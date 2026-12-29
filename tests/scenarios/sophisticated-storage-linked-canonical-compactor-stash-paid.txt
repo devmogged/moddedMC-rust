@@ -1,0 +1,1338 @@
+# Ordinary loaded canonical 27-slot Barrel + one carried linked Shulker, full paid non-Compression bank, Basic Compacting only.
+# packages: sophisticated-storage.mmc
+# -Seed 6651
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6651001: 0 tick\(s\)$ && tick query completed 6651001
+cmd forceload add 0 0 15 15
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6651002: 5 tick\(s\)$ && tick query completed 6651002
+await-cmd 45 \bLC_LOADED$ && execute if loaded 4 150 4 if loaded 10 150 4 run say LC_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setblock 10 150 5 minecraft:smooth_stone
+cmd setworldspawn 4 150 1
+botstart LinkCompact
+await 30 \[bot\] joined as LinkCompact
+bot physics manual
+cmd gamemode survival LinkCompact
+cmd tp LinkCompact 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 45 LinkCompact has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkCompact UUID
+cmd item replace entity LinkCompact hotbar.0 with sophisticatedstorage:barrel 1
+cmd item replace entity LinkCompact hotbar.1 with sophisticatedstorage:compacting_upgrade[minecraft:custom_data={PaidLinkUpgrade:665101,"sophisticatedstorage:filter_settings":{compact_non_uncraftable:1b,should_work_in_gui:0b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}] 1
+cmd item replace entity LinkCompact hotbar.2 with minecraft:honeycomb_block 3
+cmd item replace entity LinkCompact hotbar.3 with minecraft:honeycomb 63
+cmd item replace entity LinkCompact hotbar.4 with minecraft:honeycomb 2
+cmd item replace entity LinkCompact hotbar.5 with minecraft:honeycomb 3
+cmd item replace entity LinkCompact hotbar.6 with sophisticatedstorage:shulker_box 1
+cmd item replace entity LinkCompact hotbar.7 with minecraft:netherite_pickaxe[minecraft:custom_data={PaidLinkTool:665102}] 1
+cmd item replace entity LinkCompact hotbar.8 with sophisticatedcore:ender_linker 1
+cmd item replace entity LinkCompact inventory.0 with minecraft:stone[minecraft:custom_data={PaidLink:665110}] 1
+cmd item replace entity LinkCompact inventory.1 with minecraft:stone[minecraft:custom_data={PaidLink:665111}] 1
+cmd item replace entity LinkCompact inventory.2 with minecraft:stone[minecraft:custom_data={PaidLink:665112}] 1
+cmd item replace entity LinkCompact inventory.3 with minecraft:stone[minecraft:custom_data={PaidLink:665113}] 1
+cmd item replace entity LinkCompact inventory.4 with minecraft:stone[minecraft:custom_data={PaidLink:665114}] 1
+cmd item replace entity LinkCompact inventory.5 with minecraft:stone[minecraft:custom_data={PaidLink:665115}] 1
+cmd item replace entity LinkCompact inventory.6 with minecraft:stone[minecraft:custom_data={PaidLink:665116}] 1
+cmd item replace entity LinkCompact inventory.7 with minecraft:stone[minecraft:custom_data={PaidLink:665117}] 1
+cmd item replace entity LinkCompact inventory.8 with minecraft:stone[minecraft:custom_data={PaidLink:665118}] 1
+cmd item replace entity LinkCompact inventory.9 with minecraft:stone[minecraft:custom_data={PaidLink:665119}] 1
+cmd item replace entity LinkCompact inventory.10 with minecraft:stone[minecraft:custom_data={PaidLink:665120}] 1
+cmd item replace entity LinkCompact inventory.11 with minecraft:stone[minecraft:custom_data={PaidLink:665121}] 1
+cmd item replace entity LinkCompact inventory.12 with minecraft:stone[minecraft:custom_data={PaidLink:665122}] 1
+cmd item replace entity LinkCompact inventory.13 with minecraft:stone[minecraft:custom_data={PaidLink:665123}] 1
+cmd item replace entity LinkCompact inventory.14 with minecraft:stone[minecraft:custom_data={PaidLink:665124}] 1
+cmd item replace entity LinkCompact inventory.15 with minecraft:stone[minecraft:custom_data={PaidLink:665125}] 1
+cmd item replace entity LinkCompact inventory.16 with minecraft:stone[minecraft:custom_data={PaidLink:665126}] 1
+cmd item replace entity LinkCompact inventory.17 with minecraft:stone[minecraft:custom_data={PaidLink:665127}] 1
+cmd item replace entity LinkCompact inventory.18 with minecraft:stone[minecraft:custom_data={PaidLink:665128}] 1
+cmd item replace entity LinkCompact inventory.19 with minecraft:stone[minecraft:custom_data={PaidLink:665129}] 1
+cmd item replace entity LinkCompact inventory.20 with minecraft:stone[minecraft:custom_data={PaidLink:665130}] 1
+cmd item replace entity LinkCompact inventory.21 with minecraft:stone[minecraft:custom_data={PaidLink:665131}] 1
+cmd item replace entity LinkCompact inventory.22 with minecraft:stone[minecraft:custom_data={PaidLink:665132}] 1
+cmd item replace entity LinkCompact inventory.23 with minecraft:stone[minecraft:custom_data={PaidLink:665133}] 1
+cmd item replace entity LinkCompact inventory.24 with minecraft:stone[minecraft:custom_data={PaidLink:665134}] 1
+await-cmd 45 \bLC_EXACT_INITIAL_FUNDING$ && execute if entity @a[name=LinkCompact,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if block 10 150 4 minecraft:air if data entity LinkCompact Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1}] if data entity LinkCompact Inventory[{Slot:6b,id:"sophisticatedstorage:shulker_box",count:1}] if data entity LinkCompact Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1}] if data entity LinkCompact Inventory[{Slot:3b,id:"minecraft:honeycomb",count:63}] if data entity LinkCompact Inventory[{Slot:4b,id:"minecraft:honeycomb",count:2}] if data entity LinkCompact Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] if data entity LinkCompact Inventory[{Slot:2b,id:"minecraft:honeycomb_block",count:3}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665110}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665111}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665112}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665113}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665114}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665115}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665116}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665117}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665118}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665119}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665120}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665121}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665122}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665123}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665124}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665125}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665126}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665127}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665128}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665129}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665130}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665131}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665132}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665133}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665134}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_EXACT_INITIAL_FUNDING
+await-cmd 45 LinkCompact has the following entity data: \[.*\]$ && data get entity LinkCompact Inventory
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651003: 29 tick\(s\)$ && tick query completed 6651003
+await-cmd 45 \bLC_PAID_PRIMARY_PLACEMENT$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data entity LinkCompact Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_PAID_PRIMARY_PLACEMENT
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.05
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.05$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651004: 53 tick\(s\)$ && tick query completed 6651004
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 66 minecraft:honeycomb 63
+await 15 ^\[bot\] did: expect inventory-within 12 slot 66 minecraft:honeycomb 63$
+bot inventory-click 66 shift-left
+await 15 ^\[bot\] did: inventory-click 66 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651005: 73 tick\(s\)$ && tick query completed 6651005
+bot expect inventory-within 12 slot 0 minecraft:honeycomb 63
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honeycomb 63$
+bot expect inventory-within 12 slot 66 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 66 minecraft:air 0$
+bot expect inventory-within 12 slot 65 minecraft:honeycomb_block 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:honeycomb_block 3$
+bot inventory-click 65 shift-left
+await 15 ^\[bot\] did: inventory-click 65 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651006: 93 tick\(s\)$ && tick query completed 6651006
+bot expect inventory-within 12 slot 1 minecraft:honeycomb_block 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honeycomb_block 3$
+bot expect inventory-within 12 slot 65 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:air 0$
+bot expect inventory-within 12 slot 36 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:stone 1$
+bot inventory-click 36 shift-left
+await 15 ^\[bot\] did: inventory-click 36 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651007: 113 tick\(s\)$ && tick query completed 6651007
+bot expect inventory-within 12 slot 2 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:stone 1$
+bot expect inventory-within 12 slot 36 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:air 0$
+bot expect inventory-within 12 slot 37 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 37 minecraft:stone 1$
+bot inventory-click 37 shift-left
+await 15 ^\[bot\] did: inventory-click 37 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651008: 133 tick\(s\)$ && tick query completed 6651008
+bot expect inventory-within 12 slot 3 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:stone 1$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 37 minecraft:air 0$
+bot expect inventory-within 12 slot 38 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 minecraft:stone 1$
+bot inventory-click 38 shift-left
+await 15 ^\[bot\] did: inventory-click 38 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651009: 153 tick\(s\)$ && tick query completed 6651009
+bot expect inventory-within 12 slot 4 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:stone 1$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+bot expect inventory-within 12 slot 39 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 39 minecraft:stone 1$
+bot inventory-click 39 shift-left
+await 15 ^\[bot\] did: inventory-click 39 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651010: 173 tick\(s\)$ && tick query completed 6651010
+bot expect inventory-within 12 slot 5 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:stone 1$
+bot expect inventory-within 12 slot 39 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 39 minecraft:air 0$
+bot expect inventory-within 12 slot 40 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:stone 1$
+bot inventory-click 40 shift-left
+await 15 ^\[bot\] did: inventory-click 40 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651011: 193 tick\(s\)$ && tick query completed 6651011
+bot expect inventory-within 12 slot 6 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:stone 1$
+bot expect inventory-within 12 slot 40 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:air 0$
+bot expect inventory-within 12 slot 41 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:stone 1$
+bot inventory-click 41 shift-left
+await 15 ^\[bot\] did: inventory-click 41 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651012: 213 tick\(s\)$ && tick query completed 6651012
+bot expect inventory-within 12 slot 7 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:stone 1$
+bot expect inventory-within 12 slot 41 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:air 0$
+bot expect inventory-within 12 slot 42 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 42 minecraft:stone 1$
+bot inventory-click 42 shift-left
+await 15 ^\[bot\] did: inventory-click 42 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651013: 233 tick\(s\)$ && tick query completed 6651013
+bot expect inventory-within 12 slot 8 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:stone 1$
+bot expect inventory-within 12 slot 42 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 42 minecraft:air 0$
+bot expect inventory-within 12 slot 43 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 43 minecraft:stone 1$
+bot inventory-click 43 shift-left
+await 15 ^\[bot\] did: inventory-click 43 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651014: 253 tick\(s\)$ && tick query completed 6651014
+bot expect inventory-within 12 slot 9 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:stone 1$
+bot expect inventory-within 12 slot 43 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 43 minecraft:air 0$
+bot expect inventory-within 12 slot 44 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 44 minecraft:stone 1$
+bot inventory-click 44 shift-left
+await 15 ^\[bot\] did: inventory-click 44 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651015: 273 tick\(s\)$ && tick query completed 6651015
+bot expect inventory-within 12 slot 10 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:stone 1$
+bot expect inventory-within 12 slot 44 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 44 minecraft:air 0$
+bot expect inventory-within 12 slot 45 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:stone 1$
+bot inventory-click 45 shift-left
+await 15 ^\[bot\] did: inventory-click 45 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651016: 293 tick\(s\)$ && tick query completed 6651016
+bot expect inventory-within 12 slot 11 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:stone 1$
+bot expect inventory-within 12 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
+bot expect inventory-within 12 slot 46 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:stone 1$
+bot inventory-click 46 shift-left
+await 15 ^\[bot\] did: inventory-click 46 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651017: 313 tick\(s\)$ && tick query completed 6651017
+bot expect inventory-within 12 slot 12 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:stone 1$
+bot expect inventory-within 12 slot 46 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:air 0$
+bot expect inventory-within 12 slot 47 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:stone 1$
+bot inventory-click 47 shift-left
+await 15 ^\[bot\] did: inventory-click 47 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651018: 333 tick\(s\)$ && tick query completed 6651018
+bot expect inventory-within 12 slot 13 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:stone 1$
+bot expect inventory-within 12 slot 47 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:air 0$
+bot expect inventory-within 12 slot 48 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:stone 1$
+bot inventory-click 48 shift-left
+await 15 ^\[bot\] did: inventory-click 48 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651019: 353 tick\(s\)$ && tick query completed 6651019
+bot expect inventory-within 12 slot 14 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:stone 1$
+bot expect inventory-within 12 slot 48 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:air 0$
+bot expect inventory-within 12 slot 49 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:stone 1$
+bot inventory-click 49 shift-left
+await 15 ^\[bot\] did: inventory-click 49 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651020: 373 tick\(s\)$ && tick query completed 6651020
+bot expect inventory-within 12 slot 15 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:stone 1$
+bot expect inventory-within 12 slot 49 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:air 0$
+bot expect inventory-within 12 slot 50 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 50 minecraft:stone 1$
+bot inventory-click 50 shift-left
+await 15 ^\[bot\] did: inventory-click 50 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651021: 393 tick\(s\)$ && tick query completed 6651021
+bot expect inventory-within 12 slot 16 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:stone 1$
+bot expect inventory-within 12 slot 50 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 50 minecraft:air 0$
+bot expect inventory-within 12 slot 51 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:stone 1$
+bot inventory-click 51 shift-left
+await 15 ^\[bot\] did: inventory-click 51 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651022: 413 tick\(s\)$ && tick query completed 6651022
+bot expect inventory-within 12 slot 17 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:stone 1$
+bot expect inventory-within 12 slot 51 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:air 0$
+bot expect inventory-within 12 slot 52 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:stone 1$
+bot inventory-click 52 shift-left
+await 15 ^\[bot\] did: inventory-click 52 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651023: 433 tick\(s\)$ && tick query completed 6651023
+bot expect inventory-within 12 slot 18 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:stone 1$
+bot expect inventory-within 12 slot 52 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:air 0$
+bot expect inventory-within 12 slot 53 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 53 minecraft:stone 1$
+bot inventory-click 53 shift-left
+await 15 ^\[bot\] did: inventory-click 53 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651024: 453 tick\(s\)$ && tick query completed 6651024
+bot expect inventory-within 12 slot 19 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:stone 1$
+bot expect inventory-within 12 slot 53 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 53 minecraft:air 0$
+bot expect inventory-within 12 slot 54 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:stone 1$
+bot inventory-click 54 shift-left
+await 15 ^\[bot\] did: inventory-click 54 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651025: 473 tick\(s\)$ && tick query completed 6651025
+bot expect inventory-within 12 slot 20 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:stone 1$
+bot expect inventory-within 12 slot 54 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:air 0$
+bot expect inventory-within 12 slot 55 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 minecraft:stone 1$
+bot inventory-click 55 shift-left
+await 15 ^\[bot\] did: inventory-click 55 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651026: 493 tick\(s\)$ && tick query completed 6651026
+bot expect inventory-within 12 slot 21 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:stone 1$
+bot expect inventory-within 12 slot 55 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 minecraft:air 0$
+bot expect inventory-within 12 slot 56 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 56 minecraft:stone 1$
+bot inventory-click 56 shift-left
+await 15 ^\[bot\] did: inventory-click 56 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651027: 513 tick\(s\)$ && tick query completed 6651027
+bot expect inventory-within 12 slot 22 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:stone 1$
+bot expect inventory-within 12 slot 56 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 56 minecraft:air 0$
+bot expect inventory-within 12 slot 57 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 57 minecraft:stone 1$
+bot inventory-click 57 shift-left
+await 15 ^\[bot\] did: inventory-click 57 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651028: 533 tick\(s\)$ && tick query completed 6651028
+bot expect inventory-within 12 slot 23 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:stone 1$
+bot expect inventory-within 12 slot 57 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 57 minecraft:air 0$
+bot expect inventory-within 12 slot 58 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 58 minecraft:stone 1$
+bot inventory-click 58 shift-left
+await 15 ^\[bot\] did: inventory-click 58 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651029: 553 tick\(s\)$ && tick query completed 6651029
+bot expect inventory-within 12 slot 24 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:stone 1$
+bot expect inventory-within 12 slot 58 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 58 minecraft:air 0$
+bot expect inventory-within 12 slot 59 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 59 minecraft:stone 1$
+bot inventory-click 59 shift-left
+await 15 ^\[bot\] did: inventory-click 59 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651030: 573 tick\(s\)$ && tick query completed 6651030
+bot expect inventory-within 12 slot 25 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:stone 1$
+bot expect inventory-within 12 slot 59 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 59 minecraft:air 0$
+bot expect inventory-within 12 slot 60 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 60 minecraft:stone 1$
+bot inventory-click 60 shift-left
+await 15 ^\[bot\] did: inventory-click 60 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651031: 593 tick\(s\)$ && tick query completed 6651031
+bot expect inventory-within 12 slot 26 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:stone 1$
+bot expect inventory-within 12 slot 60 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 60 minecraft:air 0$
+await-cmd 45 \bLC_ALL_27_FULL_PAID$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honeycomb",count:63}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:honeycomb_block",count:3}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665110}}}] if data block 4 150 4 Items[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665111}}}] if data block 4 150 4 Items[{Slot:4b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665112}}}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665113}}}] if data block 4 150 4 Items[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665114}}}] if data block 4 150 4 Items[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665115}}}] if data block 4 150 4 Items[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665116}}}] if data block 4 150 4 Items[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665117}}}] if data block 4 150 4 Items[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665118}}}] if data block 4 150 4 Items[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665119}}}] if data block 4 150 4 Items[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665120}}}] if data block 4 150 4 Items[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665121}}}] if data block 4 150 4 Items[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665122}}}] if data block 4 150 4 Items[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665123}}}] if data block 4 150 4 Items[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665124}}}] if data block 4 150 4 Items[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665125}}}] if data block 4 150 4 Items[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665126}}}] if data block 4 150 4 Items[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665127}}}] if data block 4 150 4 Items[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665128}}}] if data block 4 150 4 Items[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665129}}}] if data block 4 150 4 Items[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665130}}}] if data block 4 150 4 Items[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665131}}}] if data block 4 150 4 Items[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665132}}}] if data block 4 150 4 Items[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665133}}}] if data block 4 150 4 Items[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665134}}}] unless data block 4 150 4 Items[27] unless data entity LinkCompact Inventory[{id:"minecraft:stone"}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb_block"}] if data entity LinkCompact Inventory[{Slot:4b,id:"minecraft:honeycomb",count:2}] if data entity LinkCompact Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_ALL_27_FULL_PAID
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 LinkCompact has the following entity data: \[.*\]$ && data get entity LinkCompact Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot look-at 4.5 150.5 4.05
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.05$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651032: 617 tick\(s\)$ && tick query completed 6651032
+await-cmd 45 \bLC_ONE_PAID_WRAPPER$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honeycomb",count:63}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:honeycomb_block",count:3}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665110}}}] if data block 4 150 4 Items[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665111}}}] if data block 4 150 4 Items[{Slot:4b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665112}}}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665113}}}] if data block 4 150 4 Items[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665114}}}] if data block 4 150 4 Items[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665115}}}] if data block 4 150 4 Items[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665116}}}] if data block 4 150 4 Items[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665117}}}] if data block 4 150 4 Items[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665118}}}] if data block 4 150 4 Items[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665119}}}] if data block 4 150 4 Items[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665120}}}] if data block 4 150 4 Items[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665121}}}] if data block 4 150 4 Items[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665122}}}] if data block 4 150 4 Items[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665123}}}] if data block 4 150 4 Items[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665124}}}] if data block 4 150 4 Items[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665125}}}] if data block 4 150 4 Items[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665126}}}] if data block 4 150 4 Items[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665127}}}] if data block 4 150 4 Items[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665128}}}] if data block 4 150 4 Items[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665129}}}] if data block 4 150 4 Items[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665130}}}] if data block 4 150 4 Items[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665131}}}] if data block 4 150 4 Items[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665132}}}] if data block 4 150 4 Items[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665133}}}] if data block 4 150 4 Items[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665134}}}] unless data block 4 150 4 Items[27] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{PaidLinkUpgrade:665101,"sophisticatedstorage:filter_settings":{compact_non_uncraftable:1b,should_work_in_gui:0b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}}}] unless data block 4 150 4 UpgradeItems[1] unless data entity LinkCompact Inventory[{id:"sophisticatedstorage:compacting_upgrade"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_ONE_PAID_WRAPPER
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot look-at 4.5 150.5 4.05
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.05$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651033: 641 tick\(s\)$ && tick query completed 6651033
+await-cmd 45 \bLC_CANONICAL_KEY_CHARGED$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if data entity LinkCompact Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity LinkCompact Inventory[{id:"minecraft:stone"}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb_block"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_CANONICAL_KEY_CHARGED
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 LinkCompact has the following entity data: \[.*\]$ && data get entity LinkCompact Inventory
+cmd tp LinkCompact 10.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 6
+await 15 ^\[bot\] did: hotbar 6$
+bot look-at 10.5 150.5 5.05
+await 15 ^\[bot\] did: look-at 10\.5 150\.5 5\.05$
+bot place 10 150 5 north
+await 15 ^\[bot\] did: place 10 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651034: 665 tick\(s\)$ && tick query completed 6651034
+await-cmd 45 \bLC_PAID_SECONDARY_PLACEMENT$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 sophisticatedstorage:shulker_box[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data entity LinkCompact Inventory[{id:"sophisticatedstorage:shulker_box"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_PAID_SECONDARY_PLACEMENT
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot look-at 10.5 150.5 4.05
+await 15 ^\[bot\] did: look-at 10\.5 150\.5 4\.05$
+bot use 10 150 4 north
+await 15 ^\[bot\] did: use 10 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651035: 689 tick\(s\)$ && tick query completed 6651035
+await-cmd 45 \bLC_SECONDARY_KEY_PAID$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 sophisticatedstorage:shulker_box[facing=north] if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data entity LinkCompact Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity LinkCompact Inventory[{id:"minecraft:stone"}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb_block"}] if data entity LinkCompact Inventory[{Slot:4b,id:"minecraft:honeycomb",count:2}] if data entity LinkCompact Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_SECONDARY_KEY_PAID
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 \b10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+await-cmd 45 LinkCompact has the following entity data: \[.*\]$ && data get entity LinkCompact Inventory
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+cmd tp LinkCompact 7.0 150 4.5 -90 16
+await 20 \[bot\] teleported to .*
+bot look-at 10.05 150.75 4.5
+await 15 ^\[bot\] did: look-at 10\.05 150\.75 4\.5$
+bot dig start 10 150 4 west
+await 15 ^\[bot\] did: dig start 10 150 4 west$
+cmd tick sprint 70t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651036: 759 tick\(s\)$ && tick query completed 6651036
+bot dig finish
+await 15 ^\[bot\] did: dig finish$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651037: 764 tick\(s\)$ && tick query completed 6651037
+await-cmd 45 \bLC_REAL_ONE_SECONDARY_DROP$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if block 10 150 5 minecraft:smooth_stone if entity @e[type=minecraft:item,x=10.5,y=150.5,z=4.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:shulker_box",count:1}}] unless data entity LinkCompact Inventory[{id:"sophisticatedstorage:shulker_box"}] run say LC_REAL_ONE_SECONDARY_DROP
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=10.5,y=150.5,z=4.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:shulker_box",count:1}}]
+cmd tp @e[type=minecraft:item,x=10.5,y=150.5,z=4.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:shulker_box",count:1}},limit=1] LinkCompact
+cmd tick sprint 34t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651038: 798 tick\(s\)$ && tick query completed 6651038
+await-cmd 45 \bLC_HELD_LINKED_SHELL_NO_COPY$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity LinkCompact Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkCompact Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] if data entity LinkCompact Inventory[{Slot:4b,id:"minecraft:honeycomb",count:2}] if data entity LinkCompact Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] unless data entity LinkCompact Inventory[{id:"minecraft:stone"}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb_block"}] run say LC_HELD_LINKED_SHELL_NO_COPY
+await-cmd 45 ^Found 1 matching item.*LinkCompact$ && clear LinkCompact sophisticatedstorage:shulker_box 0
+await-cmd 45 LinkCompact has the following entity data: \[.*\]$ && data get entity LinkCompact Inventory
+await-cmd 45 LinkCompact has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkCompact UUID
+cmd tp LinkCompact 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.05
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.05$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651039: 822 tick\(s\)$ && tick query completed 6651039
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:honeycomb 63
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honeycomb 63$
+bot expect inventory-within 12 slot 1 minecraft:honeycomb_block 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honeycomb_block 3$
+bot expect inventory-within 12 slot 2 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:stone 1$
+bot expect inventory-within 12 slot 3 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:stone 1$
+bot expect inventory-within 12 slot 4 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:stone 1$
+bot expect inventory-within 12 slot 5 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:stone 1$
+bot expect inventory-within 12 slot 6 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:stone 1$
+bot expect inventory-within 12 slot 7 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:stone 1$
+bot expect inventory-within 12 slot 8 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:stone 1$
+bot expect inventory-within 12 slot 9 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:stone 1$
+bot expect inventory-within 12 slot 10 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:stone 1$
+bot expect inventory-within 12 slot 11 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:stone 1$
+bot expect inventory-within 12 slot 12 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:stone 1$
+bot expect inventory-within 12 slot 13 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:stone 1$
+bot expect inventory-within 12 slot 14 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:stone 1$
+bot expect inventory-within 12 slot 15 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:stone 1$
+bot expect inventory-within 12 slot 16 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:stone 1$
+bot expect inventory-within 12 slot 17 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:stone 1$
+bot expect inventory-within 12 slot 18 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:stone 1$
+bot expect inventory-within 12 slot 19 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:stone 1$
+bot expect inventory-within 12 slot 20 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:stone 1$
+bot expect inventory-within 12 slot 21 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:stone 1$
+bot expect inventory-within 12 slot 22 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:stone 1$
+bot expect inventory-within 12 slot 23 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:stone 1$
+bot expect inventory-within 12 slot 24 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:stone 1$
+bot expect inventory-within 12 slot 25 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:stone 1$
+bot expect inventory-within 12 slot 26 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:stone 1$
+bot expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651040: 838 tick\(s\)$ && tick query completed 6651040
+bot expect inventory-within 12 slot 36 sophisticatedstorage:shulker_box 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 sophisticatedstorage:shulker_box 1$
+bot expect inventory-within 12 slot 40 minecraft:honeycomb 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:honeycomb 2$
+bot inventory-click 40 left
+await 15 ^\[bot\] did: inventory-click 40 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651041: 858 tick\(s\)$ && tick query completed 6651041
+bot expect inventory-within 12 cursor minecraft:honeycomb 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honeycomb 2$
+bot inventory-click 36 right
+await 15 ^\[bot\] did: inventory-click 36 right$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651042: 878 tick\(s\)$ && tick query completed 6651042
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 40 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:air 0$
+bot expect inventory-within 12 slot 36 sophisticatedstorage:shulker_box 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 sophisticatedstorage:shulker_box 1$
+await-cmd 45 \bLC_FIRST_OFFER_PHYSICAL_PAYER$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity LinkCompact Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity LinkCompact Inventory[{Slot:4b}] if data entity LinkCompact Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] unless data entity LinkCompact Inventory[{id:"minecraft:stone"}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb_block"}] if data entity LinkCompact Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] run say LC_FIRST_OFFER_PHYSICAL_PAYER
+await-cmd 45 LinkCompact has the following entity data: \[.*\]$ && data get entity LinkCompact Inventory
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.05
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.05$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651043: 902 tick\(s\)$ && tick query completed 6651043
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:honeycomb 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honeycomb 1$
+bot expect inventory-within 12 slot 1 minecraft:honeycomb_block 19
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honeycomb_block 19$
+bot expect inventory-within 12 slot 2 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:stone 1$
+bot expect inventory-within 12 slot 3 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:stone 1$
+bot expect inventory-within 12 slot 4 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:stone 1$
+bot expect inventory-within 12 slot 5 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:stone 1$
+bot expect inventory-within 12 slot 6 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:stone 1$
+bot expect inventory-within 12 slot 7 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:stone 1$
+bot expect inventory-within 12 slot 8 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:stone 1$
+bot expect inventory-within 12 slot 9 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:stone 1$
+bot expect inventory-within 12 slot 10 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:stone 1$
+bot expect inventory-within 12 slot 11 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:stone 1$
+bot expect inventory-within 12 slot 12 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:stone 1$
+bot expect inventory-within 12 slot 13 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:stone 1$
+bot expect inventory-within 12 slot 14 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:stone 1$
+bot expect inventory-within 12 slot 15 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:stone 1$
+bot expect inventory-within 12 slot 16 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:stone 1$
+bot expect inventory-within 12 slot 17 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:stone 1$
+bot expect inventory-within 12 slot 18 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:stone 1$
+bot expect inventory-within 12 slot 19 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:stone 1$
+bot expect inventory-within 12 slot 20 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:stone 1$
+bot expect inventory-within 12 slot 21 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:stone 1$
+bot expect inventory-within 12 slot 22 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:stone 1$
+bot expect inventory-within 12 slot 23 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:stone 1$
+bot expect inventory-within 12 slot 24 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:stone 1$
+bot expect inventory-within 12 slot 25 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:stone 1$
+bot expect inventory-within 12 slot 26 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:stone 1$
+bot expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1$
+await-cmd 45 \bLC_FIRST_CANONICAL_REMAINDER$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity LinkCompact Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkCompact Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] unless data entity LinkCompact Inventory[{Slot:4b}] unless data entity LinkCompact Inventory[{id:"minecraft:stone"}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb_block"}] run say LC_FIRST_CANONICAL_REMAINDER
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 45 LinkCompact has the following entity data: \[.*\]$ && data get entity LinkCompact Inventory
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 LinkCompact has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkCompact UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6651044: 902 tick\(s\)$ && tick query completed 6651044
+botstart LinkCompact
+await 30 \[bot\] joined as LinkCompact
+bot physics manual
+cmd gamemode survival LinkCompact
+cmd tp LinkCompact 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 45 LinkCompact has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkCompact UUID
+await-cmd 45 \bLC_COLD_FIRST_SAME_PAYER$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity LinkCompact Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkCompact Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] if data entity LinkCompact Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] unless data entity LinkCompact Inventory[{Slot:4b}] unless data entity LinkCompact Inventory[{id:"minecraft:stone"}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb_block"}] run say LC_COLD_FIRST_SAME_PAYER
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.05
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.05$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651045: 926 tick\(s\)$ && tick query completed 6651045
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:honeycomb 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honeycomb 1$
+bot expect inventory-within 12 slot 1 minecraft:honeycomb_block 19
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honeycomb_block 19$
+bot expect inventory-within 12 slot 2 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:stone 1$
+bot expect inventory-within 12 slot 3 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:stone 1$
+bot expect inventory-within 12 slot 4 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:stone 1$
+bot expect inventory-within 12 slot 5 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:stone 1$
+bot expect inventory-within 12 slot 6 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:stone 1$
+bot expect inventory-within 12 slot 7 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:stone 1$
+bot expect inventory-within 12 slot 8 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:stone 1$
+bot expect inventory-within 12 slot 9 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:stone 1$
+bot expect inventory-within 12 slot 10 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:stone 1$
+bot expect inventory-within 12 slot 11 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:stone 1$
+bot expect inventory-within 12 slot 12 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:stone 1$
+bot expect inventory-within 12 slot 13 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:stone 1$
+bot expect inventory-within 12 slot 14 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:stone 1$
+bot expect inventory-within 12 slot 15 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:stone 1$
+bot expect inventory-within 12 slot 16 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:stone 1$
+bot expect inventory-within 12 slot 17 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:stone 1$
+bot expect inventory-within 12 slot 18 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:stone 1$
+bot expect inventory-within 12 slot 19 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:stone 1$
+bot expect inventory-within 12 slot 20 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:stone 1$
+bot expect inventory-within 12 slot 21 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:stone 1$
+bot expect inventory-within 12 slot 22 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:stone 1$
+bot expect inventory-within 12 slot 23 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:stone 1$
+bot expect inventory-within 12 slot 24 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:stone 1$
+bot expect inventory-within 12 slot 25 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:stone 1$
+bot expect inventory-within 12 slot 26 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:stone 1$
+bot expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651046: 942 tick\(s\)$ && tick query completed 6651046
+bot expect inventory-within 12 slot 36 sophisticatedstorage:shulker_box 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 sophisticatedstorage:shulker_box 1$
+bot expect inventory-within 12 slot 41 minecraft:honeycomb 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:honeycomb 3$
+bot inventory-click 36 left
+await 15 ^\[bot\] did: inventory-click 36 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651047: 962 tick\(s\)$ && tick query completed 6651047
+bot expect inventory-within 12 cursor sophisticatedstorage:shulker_box 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:shulker_box 1$
+bot inventory-click 41 right
+await 15 ^\[bot\] did: inventory-click 41 right$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651048: 982 tick\(s\)$ && tick query completed 6651048
+bot expect inventory-within 12 slot 41 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:air 0$
+bot expect inventory-within 12 cursor sophisticatedstorage:shulker_box 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:shulker_box 1$
+bot inventory-click 36 left
+await 15 ^\[bot\] did: inventory-click 36 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651049: 1002 tick\(s\)$ && tick query completed 6651049
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 36 sophisticatedstorage:shulker_box 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 sophisticatedstorage:shulker_box 1$
+await-cmd 45 \bLC_OTHER_GESTURE_PHYSICAL_PAYER$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity LinkCompact Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkCompact Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb"}] unless data entity LinkCompact Inventory[{id:"minecraft:stone"}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb_block"}] run say LC_OTHER_GESTURE_PHYSICAL_PAYER
+await-cmd 45 LinkCompact has the following entity data: \[.*\]$ && data get entity LinkCompact Inventory
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.05
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.05$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651050: 1026 tick\(s\)$ && tick query completed 6651050
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:honeycomb_block 20
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honeycomb_block 20$
+bot expect inventory-within 12 slot 2 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:stone 1$
+bot expect inventory-within 12 slot 3 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:stone 1$
+bot expect inventory-within 12 slot 4 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:stone 1$
+bot expect inventory-within 12 slot 5 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:stone 1$
+bot expect inventory-within 12 slot 6 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:stone 1$
+bot expect inventory-within 12 slot 7 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:stone 1$
+bot expect inventory-within 12 slot 8 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:stone 1$
+bot expect inventory-within 12 slot 9 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:stone 1$
+bot expect inventory-within 12 slot 10 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:stone 1$
+bot expect inventory-within 12 slot 11 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:stone 1$
+bot expect inventory-within 12 slot 12 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:stone 1$
+bot expect inventory-within 12 slot 13 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:stone 1$
+bot expect inventory-within 12 slot 14 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:stone 1$
+bot expect inventory-within 12 slot 15 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:stone 1$
+bot expect inventory-within 12 slot 16 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:stone 1$
+bot expect inventory-within 12 slot 17 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:stone 1$
+bot expect inventory-within 12 slot 18 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:stone 1$
+bot expect inventory-within 12 slot 19 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:stone 1$
+bot expect inventory-within 12 slot 20 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:stone 1$
+bot expect inventory-within 12 slot 21 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:stone 1$
+bot expect inventory-within 12 slot 22 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:stone 1$
+bot expect inventory-within 12 slot 23 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:stone 1$
+bot expect inventory-within 12 slot 24 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:stone 1$
+bot expect inventory-within 12 slot 25 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:stone 1$
+bot expect inventory-within 12 slot 26 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:stone 1$
+bot expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1$
+await-cmd 45 \bLC_SECOND_CANONICAL_COMPACTED$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity LinkCompact Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkCompact Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb"}] unless data entity LinkCompact Inventory[{id:"minecraft:stone"}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb_block"}] run say LC_SECOND_CANONICAL_COMPACTED
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 LinkCompact has the following entity data: \[.*\]$ && data get entity LinkCompact Inventory
+await-cmd 45 LinkCompact has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkCompact UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6651051: 1026 tick\(s\)$ && tick query completed 6651051
+botstart LinkCompact
+await 30 \[bot\] joined as LinkCompact
+bot physics manual
+cmd gamemode survival LinkCompact
+cmd tp LinkCompact 10.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 45 LinkCompact has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkCompact UUID
+await-cmd 45 \bLC_SECOND_COLD_CARRIED_CUSTODY$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity LinkCompact Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity LinkCompact Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity LinkCompact Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb"}] unless data entity LinkCompact Inventory[{id:"minecraft:stone"}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb_block"}] run say LC_SECOND_COLD_CARRIED_CUSTODY
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 10.5 150.5 5.05
+await 15 ^\[bot\] did: look-at 10\.5 150\.5 5\.05$
+bot place 10 150 5 north
+await 15 ^\[bot\] did: place 10 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651052: 1050 tick\(s\)$ && tick query completed 6651052
+await-cmd 45 \bLC_REPLACED_ORIGINAL_MEMBER$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 sophisticatedstorage:shulker_box[facing=north] if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data entity LinkCompact Inventory[{id:"sophisticatedstorage:shulker_box"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_REPLACED_ORIGINAL_MEMBER
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 10.5 150.5 4.05
+await 15 ^\[bot\] did: look-at 10\.5 150\.5 4\.05$
+bot use 10 150 4 north
+await 15 ^\[bot\] did: use 10 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651053: 1074 tick\(s\)$ && tick query completed 6651053
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:honeycomb_block 20
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honeycomb_block 20$
+bot expect inventory-within 12 slot 2 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:stone 1$
+bot expect inventory-within 12 slot 3 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:stone 1$
+bot expect inventory-within 12 slot 4 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:stone 1$
+bot expect inventory-within 12 slot 5 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:stone 1$
+bot expect inventory-within 12 slot 6 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:stone 1$
+bot expect inventory-within 12 slot 7 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:stone 1$
+bot expect inventory-within 12 slot 8 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:stone 1$
+bot expect inventory-within 12 slot 9 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:stone 1$
+bot expect inventory-within 12 slot 10 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:stone 1$
+bot expect inventory-within 12 slot 11 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:stone 1$
+bot expect inventory-within 12 slot 12 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:stone 1$
+bot expect inventory-within 12 slot 13 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:stone 1$
+bot expect inventory-within 12 slot 14 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:stone 1$
+bot expect inventory-within 12 slot 15 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:stone 1$
+bot expect inventory-within 12 slot 16 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:stone 1$
+bot expect inventory-within 12 slot 17 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:stone 1$
+bot expect inventory-within 12 slot 18 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:stone 1$
+bot expect inventory-within 12 slot 19 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:stone 1$
+bot expect inventory-within 12 slot 20 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:stone 1$
+bot expect inventory-within 12 slot 21 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:stone 1$
+bot expect inventory-within 12 slot 22 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:stone 1$
+bot expect inventory-within 12 slot 23 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:stone 1$
+bot expect inventory-within 12 slot 24 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:stone 1$
+bot expect inventory-within 12 slot 25 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:stone 1$
+bot expect inventory-within 12 slot 26 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:stone 1$
+bot expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tp LinkCompact 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.05
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.05$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651054: 1098 tick\(s\)$ && tick query completed 6651054
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:honeycomb_block 20
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honeycomb_block 20$
+bot expect inventory-within 12 slot 2 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:stone 1$
+bot expect inventory-within 12 slot 3 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:stone 1$
+bot expect inventory-within 12 slot 4 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:stone 1$
+bot expect inventory-within 12 slot 5 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:stone 1$
+bot expect inventory-within 12 slot 6 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:stone 1$
+bot expect inventory-within 12 slot 7 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:stone 1$
+bot expect inventory-within 12 slot 8 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:stone 1$
+bot expect inventory-within 12 slot 9 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:stone 1$
+bot expect inventory-within 12 slot 10 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:stone 1$
+bot expect inventory-within 12 slot 11 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:stone 1$
+bot expect inventory-within 12 slot 12 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:stone 1$
+bot expect inventory-within 12 slot 13 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:stone 1$
+bot expect inventory-within 12 slot 14 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:stone 1$
+bot expect inventory-within 12 slot 15 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:stone 1$
+bot expect inventory-within 12 slot 16 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:stone 1$
+bot expect inventory-within 12 slot 17 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:stone 1$
+bot expect inventory-within 12 slot 18 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:stone 1$
+bot expect inventory-within 12 slot 19 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:stone 1$
+bot expect inventory-within 12 slot 20 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:stone 1$
+bot expect inventory-within 12 slot 21 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:stone 1$
+bot expect inventory-within 12 slot 22 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:stone 1$
+bot expect inventory-within 12 slot 23 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:stone 1$
+bot expect inventory-within 12 slot 24 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:stone 1$
+bot expect inventory-within 12 slot 25 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:stone 1$
+bot expect inventory-within 12 slot 26 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:stone 1$
+bot expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1$
+bot inventory-click 1 shift-left
+await 15 ^\[bot\] did: inventory-click 1 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651055: 1118 tick\(s\)$ && tick query completed 6651055
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:stone 1$
+bot inventory-click 2 shift-left
+await 15 ^\[bot\] did: inventory-click 2 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651056: 1138 tick\(s\)$ && tick query completed 6651056
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:stone 1$
+bot inventory-click 3 shift-left
+await 15 ^\[bot\] did: inventory-click 3 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651057: 1158 tick\(s\)$ && tick query completed 6651057
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 slot 4 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:stone 1$
+bot inventory-click 4 shift-left
+await 15 ^\[bot\] did: inventory-click 4 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651058: 1178 tick\(s\)$ && tick query completed 6651058
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:stone 1$
+bot inventory-click 5 shift-left
+await 15 ^\[bot\] did: inventory-click 5 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651059: 1198 tick\(s\)$ && tick query completed 6651059
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:stone 1$
+bot inventory-click 6 shift-left
+await 15 ^\[bot\] did: inventory-click 6 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651060: 1218 tick\(s\)$ && tick query completed 6651060
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:air 0$
+bot expect inventory-within 12 slot 7 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:stone 1$
+bot inventory-click 7 shift-left
+await 15 ^\[bot\] did: inventory-click 7 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651061: 1238 tick\(s\)$ && tick query completed 6651061
+bot expect inventory-within 12 slot 7 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:stone 1$
+bot inventory-click 8 shift-left
+await 15 ^\[bot\] did: inventory-click 8 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651062: 1258 tick\(s\)$ && tick query completed 6651062
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:air 0$
+bot expect inventory-within 12 slot 9 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:stone 1$
+bot inventory-click 9 shift-left
+await 15 ^\[bot\] did: inventory-click 9 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651063: 1278 tick\(s\)$ && tick query completed 6651063
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:stone 1$
+bot inventory-click 10 shift-left
+await 15 ^\[bot\] did: inventory-click 10 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651064: 1298 tick\(s\)$ && tick query completed 6651064
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 11 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:stone 1$
+bot inventory-click 11 shift-left
+await 15 ^\[bot\] did: inventory-click 11 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651065: 1318 tick\(s\)$ && tick query completed 6651065
+bot expect inventory-within 12 slot 11 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:air 0$
+bot expect inventory-within 12 slot 12 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:stone 1$
+bot inventory-click 12 shift-left
+await 15 ^\[bot\] did: inventory-click 12 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651066: 1338 tick\(s\)$ && tick query completed 6651066
+bot expect inventory-within 12 slot 12 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:air 0$
+bot expect inventory-within 12 slot 13 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:stone 1$
+bot inventory-click 13 shift-left
+await 15 ^\[bot\] did: inventory-click 13 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651067: 1358 tick\(s\)$ && tick query completed 6651067
+bot expect inventory-within 12 slot 13 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:stone 1$
+bot inventory-click 14 shift-left
+await 15 ^\[bot\] did: inventory-click 14 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651068: 1378 tick\(s\)$ && tick query completed 6651068
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 15 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:stone 1$
+bot inventory-click 15 shift-left
+await 15 ^\[bot\] did: inventory-click 15 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651069: 1398 tick\(s\)$ && tick query completed 6651069
+bot expect inventory-within 12 slot 15 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:air 0$
+bot expect inventory-within 12 slot 16 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:stone 1$
+bot inventory-click 16 shift-left
+await 15 ^\[bot\] did: inventory-click 16 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651070: 1418 tick\(s\)$ && tick query completed 6651070
+bot expect inventory-within 12 slot 16 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:air 0$
+bot expect inventory-within 12 slot 17 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:stone 1$
+bot inventory-click 17 shift-left
+await 15 ^\[bot\] did: inventory-click 17 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651071: 1438 tick\(s\)$ && tick query completed 6651071
+bot expect inventory-within 12 slot 17 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:air 0$
+bot expect inventory-within 12 slot 18 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:stone 1$
+bot inventory-click 18 shift-left
+await 15 ^\[bot\] did: inventory-click 18 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651072: 1458 tick\(s\)$ && tick query completed 6651072
+bot expect inventory-within 12 slot 18 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:air 0$
+bot expect inventory-within 12 slot 19 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:stone 1$
+bot inventory-click 19 shift-left
+await 15 ^\[bot\] did: inventory-click 19 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651073: 1478 tick\(s\)$ && tick query completed 6651073
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot expect inventory-within 12 slot 20 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:stone 1$
+bot inventory-click 20 shift-left
+await 15 ^\[bot\] did: inventory-click 20 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651074: 1498 tick\(s\)$ && tick query completed 6651074
+bot expect inventory-within 12 slot 20 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:air 0$
+bot expect inventory-within 12 slot 21 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:stone 1$
+bot inventory-click 21 shift-left
+await 15 ^\[bot\] did: inventory-click 21 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651075: 1518 tick\(s\)$ && tick query completed 6651075
+bot expect inventory-within 12 slot 21 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:air 0$
+bot expect inventory-within 12 slot 22 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:stone 1$
+bot inventory-click 22 shift-left
+await 15 ^\[bot\] did: inventory-click 22 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651076: 1538 tick\(s\)$ && tick query completed 6651076
+bot expect inventory-within 12 slot 22 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:air 0$
+bot expect inventory-within 12 slot 23 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:stone 1$
+bot inventory-click 23 shift-left
+await 15 ^\[bot\] did: inventory-click 23 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651077: 1558 tick\(s\)$ && tick query completed 6651077
+bot expect inventory-within 12 slot 23 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:air 0$
+bot expect inventory-within 12 slot 24 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:stone 1$
+bot inventory-click 24 shift-left
+await 15 ^\[bot\] did: inventory-click 24 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651078: 1578 tick\(s\)$ && tick query completed 6651078
+bot expect inventory-within 12 slot 24 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:air 0$
+bot expect inventory-within 12 slot 25 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:stone 1$
+bot inventory-click 25 shift-left
+await 15 ^\[bot\] did: inventory-click 25 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651079: 1598 tick\(s\)$ && tick query completed 6651079
+bot expect inventory-within 12 slot 25 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:air 0$
+bot expect inventory-within 12 slot 26 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:stone 1$
+bot inventory-click 26 shift-left
+await 15 ^\[bot\] did: inventory-click 26 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651080: 1618 tick\(s\)$ && tick query completed 6651080
+bot expect inventory-within 12 slot 26 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:air 0$
+bot expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 sophisticatedstorage:compacting_upgrade 1$
+bot inventory-click 27 shift-left
+await 15 ^\[bot\] did: inventory-click 27 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651081: 1638 tick\(s\)$ && tick query completed 6651081
+bot expect inventory-within 12 slot 27 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+await-cmd 45 \bLC_FINAL_FULL_PHYSICAL_PAYER$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 sophisticatedstorage:shulker_box[facing=north] if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] if data entity LinkCompact Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] if data entity LinkCompact Inventory[{id:"minecraft:honeycomb_block",count:20}] unless data entity LinkCompact Inventory[{id:"minecraft:honeycomb"}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665110}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665111}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665112}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665113}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665114}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665115}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665116}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665117}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665118}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665119}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665120}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665121}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665122}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665123}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665124}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665125}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665126}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665127}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665128}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665129}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665130}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665131}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665132}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665133}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665134}}}] if data entity LinkCompact Inventory[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{PaidLinkUpgrade:665101}}}] unless data entity LinkCompact Inventory[{id:"sophisticatedstorage:shulker_box"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_FINAL_FULL_PHYSICAL_PAYER
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 45 LinkCompact has the following entity data: \[.*\]$ && data get entity LinkCompact Inventory
+await-cmd 45 LinkCompact has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkCompact UUID
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 \b10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+cmd tp LinkCompact 10.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 10.5 150.5 4.05
+await 15 ^\[bot\] did: look-at 10\.5 150\.5 4\.05$
+bot use 10 150 4 north
+await 15 ^\[bot\] did: use 10 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6651082: 1662 tick\(s\)$ && tick query completed 6651082
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:air 0$
+bot expect inventory-within 12 slot 7 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:air 0$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 11 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:air 0$
+bot expect inventory-within 12 slot 12 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:air 0$
+bot expect inventory-within 12 slot 13 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 15 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:air 0$
+bot expect inventory-within 12 slot 16 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:air 0$
+bot expect inventory-within 12 slot 17 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:air 0$
+bot expect inventory-within 12 slot 18 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:air 0$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot expect inventory-within 12 slot 20 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:air 0$
+bot expect inventory-within 12 slot 21 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:air 0$
+bot expect inventory-within 12 slot 22 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:air 0$
+bot expect inventory-within 12 slot 23 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:air 0$
+bot expect inventory-within 12 slot 24 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:air 0$
+bot expect inventory-within 12 slot 25 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:air 0$
+bot expect inventory-within 12 slot 26 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:air 0$
+bot expect inventory-within 12 slot 27 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 45 \bLC_SECONDARY_EMPTY_NO_DUPLICATE$ && execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 sophisticatedstorage:shulker_box[facing=north] if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] if data entity LinkCompact Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] if data entity LinkCompact Inventory[{id:"minecraft:honeycomb_block",count:20}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665110}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665111}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665112}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665113}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665114}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665115}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665116}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665117}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665118}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665119}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665120}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665121}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665122}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665123}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665124}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665125}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665126}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665127}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665128}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665129}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665130}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665131}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665132}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665133}}}] if data entity LinkCompact Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665134}}}] if data entity LinkCompact Inventory[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{PaidLinkUpgrade:665101}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_SECONDARY_EMPTY_NO_DUPLICATE
+await-cmd 45 LinkCompact has the following entity data: \[.*\]$ && data get entity LinkCompact Inventory
+await-cmd 45 LinkCompact has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkCompact UUID
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
