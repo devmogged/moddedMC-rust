@@ -1,0 +1,196 @@
+# packages: alexscaves.mmc
+# Alex's Caves 2.0.2 ordinary loaded-owner direct ink reaction and floor-cloud control.
+# Cow entities/effects are explicit setup stimuli; the three item throws are real paid actions.
+seed 12345
+area 1024 149 1024 1055 158 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+cmd execute if loaded 1030 150 1030 if loaded 1038 150 1030 if loaded 1046 150 1031 if loaded 1048 150 1048 run say INK_WITNESS_LOADED
+expect \bINK_WITNESS_LOADED$
+cmd fill 1024 149 1024 1055 149 1055 minecraft:bedrock
+cmd fill 1024 150 1024 1055 157 1055 minecraft:air
+cmd execute if block 1048 149 1048 minecraft:bedrock if block 1048 150 1048 minecraft:air if block 1048 151 1048 minecraft:air unless entity @e[x=1048.5,y=150,z=1048.5,distance=..2] run say INK_WITNESS_SPAWN_SUPPORTED
+expect \bINK_WITNESS_SPAWN_SUPPORTED$
+cmd setworldspawn 1048 150 1048
+expect ^Set the world spawn point to 1048, 150, 1048 .* in minecraft:overworld$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1048.5,150,1048.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1048\.5d,\s*150d,\s*1048\.5d\]$
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:ink_bomb[minecraft:custom_data={InkWitness:68642001}] 2
+cmd item replace entity TestClient weapon.offhand with alexscaves:glow_ink_bomb[minecraft:custom_data={InkWitness:68642002}] 2
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={InkWitness:68642999}]
+cmd summon minecraft:cow 1030.5 150 1030.8 {NoAI:1b,PersistenceRequired:1b,Tags:["ink_direct_accept"]}
+cmd attribute @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] minecraft:scale base set 1.8
+cmd effect give @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] minecraft:conduit_power 60 0 true
+cmd execute if entity @e[type=minecraft:cow,tag=ink_direct_accept]
+expect ^Test passed\. Count: 1$
+cmd summon minecraft:cow 1038.5 150 1030.8 {NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,Tags:["ink_direct_refuse"]}
+cmd attribute @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] minecraft:scale base set 1.8
+cmd effect give @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] minecraft:conduit_power 60 0 true
+cmd execute if entity @e[type=minecraft:cow,tag=ink_direct_refuse]
+expect ^Test passed\. Count: 1$
+cmd summon minecraft:cow 1047.25 150 1031.3 {NoAI:1b,PersistenceRequired:1b,Tags:["ink_floor_cloud"]}
+cmd effect give @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] minecraft:conduit_power 60 0 true
+cmd execute if entity @e[type=minecraft:cow,tag=ink_floor_cloud]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkWitness:68642001}}}] if data entity TestClient Inventory[{Slot:-106b,id:"alexscaves:glow_ink_bomb",count:2,components:{"minecraft:custom_data":{InkWitness:68642002}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InkWitness:68642999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] unless entity @e[type=minecraft:snowball,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] {Invulnerable:1b} run say INK_WITNESS_PREIMAGE
+expect \bINK_WITNESS_PREIMAGE$
+cmd data get entity TestClient UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1030.5 150 1028.5 0 37
+client wait_position {"pos":[1030.5,150,1028.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1030.5,150,1028.5],"yaw":0,"pitch":37,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1030\.5d,\s*150d,\s*1028\.5d\]$
+client hotbar_select {"slot":0}
+client look_at {"yaw":0,"pitch":37}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 12 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkWitness:68642001}}}] if data entity TestClient Inventory[{Slot:-106b,id:"alexscaves:glow_ink_bomb",count:2,components:{"minecraft:custom_data":{InkWitness:68642002}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InkWitness:68642999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] unless entity @e[type=minecraft:snowball,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:glowing"}] run say INK_OWNER_ZERO_DAMAGE_DIRECT_PAID
+expect \bINK_OWNER_ZERO_DAMAGE_DIRECT_PAID$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob_game_time
+expect ^.+ has the following entity data: (?:[0-9]|1[0-2])[lL]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1038.5 150 1028.5 0 37
+client wait_position {"pos":[1038.5,150,1028.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1038.5,150,1028.5],"yaw":0,"pitch":37,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1038\.5d,\s*150d,\s*1028\.5d\]$
+client hotbar_select {"slot":1}
+client look_at {"yaw":0,"pitch":37}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkWitness:68642001}}}] if data entity TestClient Inventory[{Slot:-106b,id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{InkWitness:68642002}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InkWitness:68642999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] unless entity @e[type=minecraft:snowball,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] {Invulnerable:1b} if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:conduit_power"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:glowing"}] run say INK_OWNER_REJECTED_DAMAGE_DIRECT_PAID
+expect \bINK_OWNER_REJECTED_DAMAGE_DIRECT_PAID$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob_game_time
+expect ^.+ has the following entity data: (?:[0-9]|1[0-2])[lL]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1046.5 150 1028.5 0 53
+client wait_position {"pos":[1046.5,150,1028.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1046.5,150,1028.5],"yaw":0,"pitch":53,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1046\.5d,\s*150d,\s*1028\.5d\]$
+client hotbar_select {"slot":0}
+client look_at {"yaw":0,"pitch":53}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{InkWitness:68642001}}}] if data entity TestClient Inventory[{Slot:-106b,id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{InkWitness:68642002}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InkWitness:68642999}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] unless entity @e[type=minecraft:snowball,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] {Invulnerable:1b} if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:conduit_power"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:glowing"}] run say INK_OWNER_FLOOR_CLOUD_NO_ATTACK_MEMORY_PAID
+expect \bINK_OWNER_FLOOR_CLOUD_NO_ATTACK_MEMORY_PAID$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob_game_time
+expect ^.+ has the following entity data: (?:[0-9]|1[0-2])[lL]$
+cmd data get entity TestClient UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1048.5 150 1048.5 0 0
+client wait_position {"pos":[1048.5,150,1048.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1048.5,150,1048.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1048\.5d,\s*150d,\s*1048\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{InkWitness:68642001}}}] if data entity TestClient Inventory[{Slot:-106b,id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{InkWitness:68642002}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InkWitness:68642999}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] unless entity @e[type=minecraft:snowball,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] {Invulnerable:1b} if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:conduit_power"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:glowing"}] run say INK_OWNER_WARM_CUSTODY
+expect \bINK_OWNER_WARM_CUSTODY$
+cmd data get entity TestClient UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob_game_time
+expect ^.+ has the following entity data: (?:[0-9]|1[0-2])[lL]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1048.5,150,1048.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1048\.5d,\s*150d,\s*1048\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{InkWitness:68642001}}}] if data entity TestClient Inventory[{Slot:-106b,id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{InkWitness:68642002}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InkWitness:68642999}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] unless entity @e[type=minecraft:snowball,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] {Invulnerable:1b} if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:conduit_power"}] if data entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] active_effects[{id:"minecraft:glowing"}] run say INK_OWNER_COLD_CUSTODY
+expect \bINK_OWNER_COLD_CUSTODY$
+cmd data get entity TestClient UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_refuse,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_floor_cloud,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_direct_accept,limit=1] last_hurt_by_mob_game_time
+expect ^.+ has the following entity data: (?:[0-9]|1[0-2])[lL]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+stop
