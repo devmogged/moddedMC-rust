@@ -2363,5 +2363,173 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             self.assertFalse((eph_tampered / "pack" / "pack-dev").exists())
             self.assertTrue((eph_tampered / "pack" / "moddedmc-bot").exists())
 
+class ScopedPhaseProgressTests(unittest.IsolatedAsyncioTestCase):
+    class Stream:
+        def __init__(self, chunks, *, hang=False, fail=False, close_fail=False):
+            self.chunks = chunks
+            self.hang = hang
+            self.fail = fail
+            self.close_fail = close_fail
+            self.closed = False
+            self.iterated = False
+
+        async def __aiter__(self):
+            import asyncio
+
+            self.iterated = True
+            for chunk in self.chunks:
+                yield chunk
+            if self.fail:
+                raise RuntimeError("unrelated-private-output")
+            if self.hang:
+                await asyncio.Event().wait()
+
+        async def aclose(self):
+            self.closed = True
+            if self.close_fail:
+                raise RuntimeError("unrelated-private-close-error")
+
+    def setUp(self):
+        self.authority = {
+            "job": "mmc-backlog-demo", "sandbox": "sb-01DEMO", "process": "ex-01demo",
+            "intent_sha256": "a" * 64, "phases": ("source", "strict", "pack"),
+        }
+
+    @staticmethod
+    def frame(**row):
+        return "MMC_SCOPED_PHASE_V1 " + json.dumps(row) + "\n"
+
+    def start(self, name):
+        return self.frame(event="start", name=name)
+
+    def complete(self, name, **updates):
+        row = dict(
+            event="completed", name=name, rc=0, seconds=1.25,
+            stdout={"bytes": 11, "sha256": "b" * 64},
+            stderr={"bytes": 0, "sha256": hashlib.sha256(b"").hexdigest()},
+        )
+        row.update(updates)
+        return self.frame(**row)
+
+    async def read(self, stream, timeout=1):
+        return await port_delta.read_scoped_phase_progress(
+            stream, **self.authority, timeout_seconds=timeout,
+        )
+
+    async def test_split_whole_frames_only_retain_metadata_and_ordered_observed_subset(self):
+        # The actual SDK can split anywhere, including the prefix and JSON.
+        # Old stage JSON or other output may contain commands; never return it.
+        sequence = (
+            '{"name":"source","argv":["unrelated-private-output"]}\n'
+            + ("not-a-frame" * 500) + "\n"
+            + self.start("source") + self.complete("source")
+            + self.start("pack") + self.complete("pack")[:-1]
+        )
+        stream = self.Stream([sequence[i:i + 29] for i in range(0, len(sequence), 29)])
+        report = await self.read(stream)
+        self.assertEqual(report["observation"], "eof")
+        self.assertTrue(stream.closed and report["reader_closed"])
+        expected = [
+            "phase-progress-001-start.json", "phase-progress-001-completed.json",
+            "phase-progress-003-start.json",
+        ]
+        self.assertEqual([name for name, _ in report["receipts"]], expected)
+        started, complete, active = [row for _, row in report["receipts"]]
+        self.assertEqual(started["phase"], "source")
+        self.assertEqual(complete["rc"], 0)
+        self.assertEqual(complete["seconds"], 1.25)
+        self.assertEqual(complete["stdout"], {"bytes": 11, "sha256": "b" * 64})
+        self.assertEqual(complete["stderr"], {"bytes": 0, "sha256": hashlib.sha256(b"").hexdigest()})
+        self.assertEqual(active["phase"], "pack")
+        self.assertNotIn("rc", active)
+        for row in (started, complete, active, report):
+            self.assertTrue(row["diagnostic_only"])
+            self.assertFalse(row["raw_logs_durably_verified"])
+            self.assertFalse(row["terminal_verified"])
+            self.assertFalse(row["qualification"])
+        for row in (started, complete, active):
+            for key in ("job", "sandbox", "process", "intent_sha256"):
+                self.assertEqual(row[key], self.authority[key])
+        self.assertNotIn("unrelated-private-output", repr(report))
+        self.assertNotIn("not-a-frame", repr(report))
+
+    async def test_timeout_keeps_observed_completed_and_started_receipts(self):
+        stream = self.Stream([self.start("source"), self.complete("source"),
+                              self.start("strict"), self.complete("strict")[:42]], hang=True)
+        report = await self.read(stream, timeout=0.02)
+        self.assertEqual(report["observation"], "read-timeout")
+        self.assertTrue(stream.closed and report["reader_closed"])
+        self.assertEqual([name for name, _ in report["receipts"]], [
+            "phase-progress-001-start.json", "phase-progress-001-completed.json",
+            "phase-progress-002-start.json",
+        ])
+        self.assertFalse(report["terminal_verified"])
+
+    async def test_malformed_duplicate_or_unreviewed_frames_fail_closed(self):
+        prefix = self.start("source") + self.complete("source")
+        for bad in (
+            self.start("source"), self.complete("strict"), self.start("unknown"),
+            self.start("../escape"), self.frame(event="start", name="strict", argv=["secret"]),
+            'MMC_SCOPED_PHASE_V1 {"event":"start","name":"strict","name":"pack"}\n',
+            self.start("strict") + self.start("pack"),
+            self.start("strict") + self.complete("strict", rc=True),
+            self.start("strict") + self.complete("strict", seconds=float("nan")),
+            self.start("strict") + self.complete("strict", stderr={"bytes": 0, "sha256": "c" * 64}),
+            self.start("strict") + self.complete("strict", stdout={"bytes": -1, "sha256": "c" * 64}),
+            self.start("strict") + self.complete("strict", stdout={"bytes": 1, "sha256": "D" * 64}),
+            "MMC_SCOPED_PHASE_V1 " + "x" * 1024 + "\n",
+        ):
+            with self.subTest(bad=bad[:50]):
+                stream = self.Stream([prefix, bad])
+                report = await self.read(stream)
+                self.assertEqual(report["observation"], "invalid-frame")
+                self.assertTrue(report["reader_closed"])
+                observed = [name for name, _ in report["receipts"]]
+                self.assertEqual(observed[:2], [
+                    "phase-progress-001-start.json", "phase-progress-001-completed.json",
+                ])
+                self.assertNotIn("phase-progress-002-completed.json", observed)
+                self.assertNotIn("phase-progress-003-completed.json", observed)
+                self.assertNotIn("secret", repr(report))
+
+    async def test_total_byte_limit_and_errors_preserve_only_observed_metadata(self):
+        initial = self.start("source") + self.complete("source")
+        stream = self.Stream([initial, "x" * (256 << 10)])
+        report = await self.read(stream)
+        self.assertEqual(report["observation"], "byte-limit")
+        self.assertEqual(len(report["receipts"]), 2)
+        self.assertTrue(report["reader_closed"])
+        stream = self.Stream([initial, *[""] * 4096])
+        report = await self.read(stream)
+        self.assertEqual(report["observation"], "chunk-limit")
+        self.assertEqual(len(report["receipts"]), 2)
+        self.assertTrue(report["reader_closed"])
+        stream = self.Stream([initial], fail=True, close_fail=True)
+        report = await self.read(stream)
+        self.assertEqual(report["observation"], "stream-error")
+        self.assertEqual(len(report["receipts"]), 2)
+        self.assertTrue(stream.closed)
+        self.assertFalse(report["reader_closed"])
+        self.assertNotIn("unrelated-private-", repr(report))
+
+    async def test_invalid_authority_never_reads_stream(self):
+        for key, value in (
+            ("job", "../out"), ("sandbox", "other"), ("process", "other"),
+            ("intent_sha256", "A" * 64), ("phases", ("source", "source")),
+            ("phases", ("source", "bad/phase")), ("phases", ()),
+        ):
+            stream = self.Stream([])
+            with self.subTest(key=key, value=value):
+                with self.assertRaisesRegex(ValueError, "invalid scoped phase authority"):
+                    await port_delta.read_scoped_phase_progress(
+                        stream, **(self.authority | {key: value}), timeout_seconds=1,
+                    )
+                self.assertFalse(stream.iterated)
+        stream = self.Stream([])
+        with self.assertRaisesRegex(ValueError, "invalid scoped phase status timeout"):
+            await self.read(stream, timeout=4)
+        self.assertFalse(stream.iterated)
+
+
 if __name__ == "__main__":
     unittest.main()

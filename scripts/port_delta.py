@@ -1423,6 +1423,189 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
     }
 
 
+_SCOPED_PHASE_PREFIX = "MMC_SCOPED_PHASE_V1 "
+_SCOPED_PHASE_MAX_LINE = 1024
+_SCOPED_PHASE_MAX_STREAM = 256 << 10
+
+
+class _ScopedPhaseFrames:
+    """Bounded incremental projection of explicitly emitted metadata frames."""
+
+    def __init__(self, job, sandbox, process, intent_sha256, phases):
+        name = self._NAME
+        matches = self._matches
+        if (
+            not matches(job, r"[a-z0-9][a-z0-9-]{0,127}")
+            or not matches(sandbox, r"sb-[A-Za-z0-9]{1,64}")
+            or not matches(process, r"ex-[A-Za-z0-9]{1,64}")
+            or not matches(intent_sha256, r"[0-9a-f]{64}")
+            or not isinstance(phases, (tuple, list)) or not 1 <= len(phases) <= 128
+            or any(not matches(phase, name) for phase in phases)
+            or len(set(phases)) != len(phases)
+        ):
+            raise ValueError("invalid scoped phase authority")
+        self.order = {phase: index for index, phase in enumerate(phases, 1)}
+        self.identity = dict(job=job, sandbox=sandbox, process=process, intent_sha256=intent_sha256)
+        self.pending = ""
+        self.discard = False
+        self.last = 0
+        self.active = None
+        self.stream_bytes = 0
+
+    _NAME = r"[a-z0-9][a-z0-9-]{0,95}"
+
+    @staticmethod
+    def _matches(value, pattern):
+        return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+    @staticmethod
+    def _unique_object(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError("duplicate scoped phase key")
+            obj[key] = value
+        return obj
+
+    @staticmethod
+    def _reject_constant(_value):
+        raise ValueError("invalid scoped phase number")
+
+    @classmethod
+    def _log_pin(cls, value):
+        return (
+            isinstance(value, dict) and set(value) == {"bytes", "sha256"}
+            and type(value["bytes"]) is int and 0 <= value["bytes"] < 1 << 63
+            and cls._matches(value["sha256"], r"[0-9a-f]{64}")
+            and (value["bytes"] != 0 or value["sha256"] == hashlib.sha256(b"").hexdigest())
+        )
+
+    def feed(self, chunk):
+        if not isinstance(chunk, str):
+            raise ValueError("scoped phase stream is not text")
+        # Bound by UTF-8 bytes, including unrelated output. Do not retain whole
+        # stdout or interpret an incomplete line on EOF/timeout.
+        if len(chunk) > _SCOPED_PHASE_MAX_STREAM - self.stream_bytes:
+            raise OverflowError("scoped phase stream exceeds bound")
+        self.stream_bytes += len(chunk.encode("utf-8"))
+        if self.stream_bytes > _SCOPED_PHASE_MAX_STREAM:
+            raise OverflowError("scoped phase stream exceeds bound")
+        while chunk:
+            part, newline, chunk = chunk.partition("\n")
+            if self.discard:
+                self.discard = not newline
+                continue
+            if len(self.pending) + len(part) > _SCOPED_PHASE_MAX_LINE:
+                if (self.pending + part[:len(_SCOPED_PHASE_PREFIX)]).startswith(_SCOPED_PHASE_PREFIX):
+                    raise ValueError("scoped phase frame exceeds bound")
+                self.pending = ""
+                self.discard = not newline
+                continue
+            self.pending += part
+            if not newline:
+                continue
+            line, self.pending = self.pending, ""
+            if line.startswith(_SCOPED_PHASE_PREFIX):
+                yield self._frame(line)
+
+    def _frame(self, line):
+        try:
+            if not line.isascii():
+                raise ValueError("non-ASCII frame")
+            row = json.loads(
+                line[len(_SCOPED_PHASE_PREFIX):],
+                object_pairs_hook=self._unique_object, parse_constant=self._reject_constant,
+            )
+        except (ValueError, RecursionError):
+            raise ValueError("invalid scoped phase JSON") from None
+        if not isinstance(row, dict):
+            raise ValueError("invalid scoped phase frame")
+        name, event = row.get("name"), row.get("event")
+        if not self._matches(name, self._NAME) or name not in self.order:
+            raise ValueError("scoped phase not in reviewed plan")
+        index = self.order[name]
+        receipt = {
+            "schema": "mmc-scoped-phase-progress-v1", **self.identity,
+            "phase": name, "phase_index": index, "event": event,
+            "diagnostic_only": True, "raw_logs_durably_verified": False,
+            "terminal_verified": False, "qualification": False,
+        }
+        if event == "start":
+            if set(row) != {"name", "event"} or self.active is not None or index <= self.last:
+                raise ValueError("invalid scoped phase start order")
+            self.active = index
+        elif event == "completed":
+            if (
+                set(row) != {"name", "event", "rc", "seconds", "stdout", "stderr"}
+                or self.active != index or type(row["rc"]) is not int or not -255 <= row["rc"] <= 255
+                or type(row["seconds"]) not in (int, float) or not 0 <= row["seconds"] <= 86400
+                or not self._log_pin(row["stdout"]) or not self._log_pin(row["stderr"])
+            ):
+                raise ValueError("invalid scoped phase completion")
+            receipt.update(rc=row["rc"], seconds=row["seconds"],
+                           stdout=row["stdout"], stderr=row["stderr"])
+            self.last, self.active = index, None
+        else:
+            raise ValueError("invalid scoped phase event")
+        return f"phase-progress-{index:03d}-{event}.json", receipt
+
+
+async def read_scoped_phase_progress(
+    stream, *, job: str, sandbox: str, process: str, intent_sha256: str,
+    phases: tuple[str, ...] | list[str], timeout_seconds: float,
+) -> dict[str, Any]:
+    """Best-effort snapshot of an already authenticated named process stdout.
+
+    Use only in an existing bounded status invocation, outside the admission
+    lock, with the independently reviewed intent/ordered phases and original
+    recovered process's text stream. Only an increasing observed subset of
+    the reviewed phases is emitted; skipped/unseen steps are not inferred.
+    No exec, wait, poll, filesystem read,
+    publication or assertion of job completion occurs here. The caller must
+    publish only these fixed diagnostic names (compare exact prior receipts
+    on replay, create missing exclusively) and retain the ordinary terminal
+    and raw-log readback/admission gates separately.
+    """
+    import asyncio
+
+    if type(timeout_seconds) not in (int, float) or not 0 < timeout_seconds <= 3:
+        raise ValueError("invalid scoped phase status timeout")
+    frames = _ScopedPhaseFrames(job, sandbox, process, intent_sha256, phases)
+    receipts = []
+    observation = "eof"
+    chunks_seen = 0
+    try:
+        async with asyncio.timeout(timeout_seconds):
+            async for chunk in stream:
+                chunks_seen += 1
+                if chunks_seen > 4096:
+                    observation = "chunk-limit"
+                    break
+                receipts.extend(frames.feed(chunk))
+    except TimeoutError:
+        observation = "read-timeout"
+    except OverflowError:
+        observation = "byte-limit"
+    except ValueError:
+        observation = "invalid-frame"
+    except Exception:
+        # SDK failures are diagnostic-only; never expose arbitrary transport
+        # exception text or conclude anything about the original job.
+        observation = "stream-error"
+    finally:
+        try:
+            async with asyncio.timeout(1):
+                await stream.aclose()
+            closed = True
+        except Exception:
+            closed = False
+    return {
+        "observation": observation, "reader_closed": closed,
+        "receipts": receipts, "diagnostic_only": True,
+        "raw_logs_durably_verified": False, "terminal_verified": False, "qualification": False,
+    }
+
+
 def _receipt_lstat(path: Path):
     try:
         info = path.lstat()
