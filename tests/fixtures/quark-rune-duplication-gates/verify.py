@@ -26,7 +26,13 @@ FOUND = re.compile(PREFIX + r"Found ([1-9][0-9]*) matching item\(s\) on player (
 NONE = re.compile(PREFIX + r"No items were found on player (\S+)$")
 SAVED = re.compile(PREFIX + r"Saved the game$")
 REGISTRATION = re.compile(r"(?:^|\s)registered content item " + re.escape(TEMPLATE) + r"$")
-FORBIDDEN = re.compile(r"panicked|trapped|failed to register|\[bot\] error", re.IGNORECASE)
+# Quark legitimately registers trapped wooden chests. Suppress only this one
+# word occurrence on the exact healthy INFO line; all other trap text is fatal.
+FORBIDDEN = re.compile(
+    r"panicked|(?<!INFO moddedmc: registered content block quark:)trapped"
+    r"|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|\[bot\] error",
+    re.IGNORECASE,
+)
 STORAGE_FAILURE = re.compile(
     r"Failed to save|Failed flushing (?:chunk data|entity data|due regions)"
     r"|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file"

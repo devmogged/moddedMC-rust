@@ -1,5 +1,6 @@
 """Synthetic-only receipt and scene-source tests for the rune duplication gate."""
 import hashlib
+import re
 from pathlib import Path
 import runpy
 import stat
@@ -134,6 +135,33 @@ class RuneDuplicationReceipt(unittest.TestCase):
                         verify(good.replace(epoch, epoch + "\n[ERROR] " + failure, 1), "DEFAULT")
         self.assertEqual(verify(good + "Failed to flush packets for client 1\n", "DEFAULT"), "a" * 64)
 
+    def test_only_normal_quark_trapped_chest_registration_is_accepted(self):
+        good = synthetic_log("DEFAULT")
+        registration = "12:34:56  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)"
+        bad = (
+            "module trapped",
+            registration + ": module trapped",
+            "module trapped; " + registration,
+            registration.replace("INFO", "ERROR"),
+            registration.replace("quark:", "other:"),
+            registration.replace("_chest ", "_chestplate "),
+            registration.replace("24 states", "12 states"),
+            "failed to register " + registration,
+            "thread panicked; " + registration,
+            "[bot] error: " + registration,
+        )
+        self.assertEqual(verify(good + registration + "\n", "DEFAULT"), "a" * 64)
+        for stem in STEMS.values():
+            scene = (ROOT / f"tests/scenarios/quark-rune-duplication-{stem}.txt").read_text().splitlines()
+            guard = re.compile(next(line.removeprefix("reject-log ") for line in scene
+                                    if line.startswith("reject-log (?i)panicked")))
+            self.assertIsNone(guard.search(registration))
+            for message in bad:
+                with self.subTest(stem=stem, message=message):
+                    self.assertIsNotNone(guard.search(message))
+                    with self.assertRaisesRegex(ValueError, "failure"):
+                        verify(good + message + "\n", "DEFAULT")
+
     def test_exact_copied_config_bytes_and_matching_packages(self):
         with tempfile.TemporaryDirectory() as temporary:
             runs = []
@@ -223,7 +251,16 @@ class RuneDuplicationReceipt(unittest.TestCase):
                 self.assertEqual(lines.count(f"expect registered content item {TEMPLATE}$"), 2 if runes else 0)
                 self.assertEqual(lines.count(f"cmd item replace entity tester hotbar.8 with {TEMPLATE}"),
                                  0 if runes else 2)
-                self.assertEqual(lines.count("bot inventory-close"), 2 if runes else 1)
+                closes = [i for i, line in enumerate(lines) if line == "bot inventory-close"]
+                self.assertEqual(len(closes), 2 if runes else 1)
+                for i, stage in zip(closes, ("REFUSE", "PAID")):
+                    self.assertEqual(lines[i + 1], r"await 15 \[bot\] did: inventory-close")
+                    fence, count_query = lines[i + 3:i + 5]
+                    original = next(s for s in lines[i + 5:] if s.endswith(f"run say RD_{stage}_END"))
+                    conditions = original.split(" && ", 1)[1].rsplit(" run say ", 1)[0]
+                    self.assertTrue(fence.startswith("await-cmd 15 "))
+                    self.assertTrue(fence.endswith(f" && {conditions} run say RUNE_CUSTODY_{stage}"))
+                    self.assertTrue(count_query.startswith("cmd clear tester ") and count_query.endswith(" 0"))
                 self.assertEqual(lines.count("bot inventory-click 0 shift-left"), 2 if runes else 1)
                 self.assertEqual(lines.count(f"bot expect inventory-within 5 slot 0 {TEMPLATE} 2"),
                                  int(runes))

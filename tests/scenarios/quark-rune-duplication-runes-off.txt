@@ -78,6 +78,8 @@ bot inventory-click 0 shift-left
 bot expect inventory-within 5 slot 0 minecraft:air 0
 bot inventory-close
 await 15 \[bot\] did: inventory-close
+# The bot acknowledged sending Close; wait for the server to return the exact stacks before reading counts.
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RUNE_CUSTODY_REFUSE$ && execute if data entity tester Inventory[{id:"minecraft:amethyst_block",count:7}] if data entity tester Inventory[{id:"minecraft:cobblestone",count:1}] if data entity tester Inventory[{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RuneWitness:31}}}] unless data entity tester Inventory[{id:"quark:smithing_template_rune"}] run say RUNE_CUSTODY_REFUSE
 cmd clear tester minecraft:amethyst_block 0
 await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 7 matching item\(s\) on player tester$
 cmd clear tester minecraft:cobblestone 0
@@ -123,5 +125,5 @@ await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) o
 await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_COLD_END$ && execute if data entity tester Inventory[{id:"minecraft:amethyst_block",count:7}] if data entity tester Inventory[{id:"minecraft:cobblestone",count:1}] if data entity tester Inventory[{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RuneWitness:31}}}] unless data entity tester Inventory[{id:"quark:smithing_template_rune"}] run say RD_COLD_END
 bot quit
 stop
-reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+reject-log (?i)panicked|(?<!INFO moddedmc: registered content block quark:)trapped|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|\[bot\] error
 reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown)
