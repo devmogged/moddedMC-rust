@@ -1,0 +1,377 @@
+# packages: create-dragons-plus.mmc create.mmc
+# Dragons Plus real Fluid Hatch ↔ fully retracted Create Hose ordinary buckets.
+seed 20261227
+area 0 149 0 15 157 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say HoseHatchArena
+expect \bHoseHatchArena$
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 157 15 minecraft:air
+cmd setblock 7 150 8 create:hose_pulley[facing=north]
+cmd setblock 12 150 8 create:hose_pulley[facing=north]
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 7 150 8
+expect ^create:hose_pulley\[facing=north\] at 7 150 8 Speed=-?0(?:\.0)? Stress=
+cmd kinetics 12 150 8
+expect ^create:hose_pulley\[facing=north\] at 12 150 8 Speed=-?0(?:\.0)? Stress=
+cmd item replace entity TestClient hotbar.4 with create_dragons_plus:fluid_hatch[minecraft:custom_data={HoseHatch:1001}] 1
+expect Replaced a slot on TestClient with \[Fluid Hatch\]$
+cmd tp TestClient 4.5 150 8.5 -90 35
+client wait_position {"pos":[4.5,150,8.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":4}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"create_dragons_plus:fluid_hatch",count:1,components:{"minecraft:custom_data":{HoseHatch:1001}}}] if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 minecraft:air unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say HoseHatchPlaceOffer4
+expect \bHoseHatchPlaceOffer4$
+client look_at {"pos":[7.001,150.5,8.5]}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_pick {"expected":{"type":"block","block_pos":[7,150,8],"face":"west"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter unless data entity TestClient Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say HoseHatchPlacePaid4
+expect \bHoseHatchPlacePaid4$
+cmd item replace entity TestClient hotbar.5 with create_dragons_plus:fluid_hatch[minecraft:custom_data={HoseHatch:1002}] 1
+expect Replaced a slot on TestClient with \[Fluid Hatch\]$
+cmd tp TestClient 9.5 150 8.5 -90 35
+client wait_position {"pos":[9.5,150,8.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"create_dragons_plus:fluid_hatch",count:1,components:{"minecraft:custom_data":{HoseHatch:1002}}}] if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 minecraft:air unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say HoseHatchPlaceOffer5
+expect \bHoseHatchPlaceOffer5$
+client look_at {"pos":[12.001,150.5,8.5]}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_pick {"expected":{"type":"block","block_pos":[12,150,8],"face":"west"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say HoseHatchPlacePaid5
+expect \bHoseHatchPlacePaid5$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 7 150 8
+expect ^create:hose_pulley\[facing=north\] at 7 150 8 Speed=-?0(?:\.0)? Stress=
+cmd kinetics 12 150 8
+expect ^create:hose_pulley\[facing=north\] at 12 150 8 Speed=-?0(?:\.0)? Stress=
+cmd data merge block 12 150 8 {Tank:{Fluid:{id:"minecraft:water",amount:250}}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 7 150 8 Tank.Fluid unless data entity TestClient Inventory[0] run say HoseHatchRetractionAndControl
+expect \bHoseHatchRetractionAndControl$
+cmd data get block 7 150 8
+expect following block data: \{.*\}$
+cmd data get block 12 150 8
+expect following block data: \{.*\}$
+cmd data get block 6 150 8
+expect following block data: \{.*\}$
+cmd data get block 11 150 8
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket[minecraft:custom_data={HoseHatch:1011}] 1
+expect Replaced a slot on TestClient with \[Water Bucket\]$
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket[minecraft:custom_data={HoseHatch:1012}] 1
+expect Replaced a slot on TestClient with \[Water Bucket\]$
+cmd item replace entity TestClient hotbar.2 with minecraft:lava_bucket[minecraft:custom_data={HoseHatch:1013}] 1
+expect Replaced a slot on TestClient with \[Lava Bucket\]$
+cmd tp TestClient 4.5 150 8.5 -90 35
+client wait_position {"pos":[4.5,150,8.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 7 150 8 Tank.Fluid if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1011}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] if data entity TestClient {SelectedItemSlot:0} run say HoseHatchWaterOffer
+expect \bHoseHatchWaterOffer$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[6.5001,150.45,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[6,150,8],"face":"west"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] unless data entity TestClient Inventory[3] run say HoseHatchWaterPaidFrozen
+expect \bHoseHatchWaterPaidFrozen$
+cmd data get block 7 150 8
+expect following block data: \{.*\}$
+cmd data get block 12 150 8
+expect following block data: \{.*\}$
+cmd data get block 6 150 8
+expect following block data: \{.*\}$
+cmd data get block 11 150 8
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] if data entity TestClient {SelectedItemSlot:1} run say HoseHatchHalfSpaceOffer
+expect \bHoseHatchHalfSpaceOffer$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[6.5001,150.45,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[6,150,8],"face":"west"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] unless data entity TestClient Inventory[3] run say HoseHatchHalfSpaceRefused
+expect \bHoseHatchHalfSpaceRefused$
+cmd data get block 7 150 8
+expect following block data: \{.*\}$
+cmd data get block 12 150 8
+expect following block data: \{.*\}$
+cmd data get block 6 150 8
+expect following block data: \{.*\}$
+cmd data get block 11 150 8
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 9.5 150 8.5 -90 35
+client wait_position {"pos":[9.5,150,8.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] if data entity TestClient {SelectedItemSlot:2} run say HoseHatchWrongFluidOffer
+expect \bHoseHatchWrongFluidOffer$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[11.5001,150.45,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[11,150,8],"face":"west"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] unless data entity TestClient Inventory[3] run say HoseHatchWrongFluidRefused
+expect \bHoseHatchWrongFluidRefused$
+cmd data get block 7 150 8
+expect following block data: \{.*\}$
+cmd data get block 12 150 8
+expect following block data: \{.*\}$
+cmd data get block 6 150 8
+expect following block data: \{.*\}$
+cmd data get block 11 150 8
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] unless data entity TestClient Inventory[3] run say HoseHatchWaterPaidCold
+expect \bHoseHatchWaterPaidCold$
+cmd data get block 7 150 8
+expect following block data: \{.*\}$
+cmd data get block 12 150 8
+expect following block data: \{.*\}$
+cmd data get block 6 150 8
+expect following block data: \{.*\}$
+cmd data get block 11 150 8
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 7 150 8
+expect ^create:hose_pulley\[facing=north\] at 7 150 8 Speed=-?0(?:\.0)? Stress=
+cmd kinetics 12 150 8
+expect ^create:hose_pulley\[facing=north\] at 12 150 8 Speed=-?0(?:\.0)? Stress=
+cmd tp TestClient 4.5 150 8.5 -90 35
+client wait_position {"pos":[4.5,150,8.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] if data entity TestClient {SelectedItemSlot:0} run say HoseHatchWaterReclaimReady
+expect \bHoseHatchWaterReclaimReady$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[6.5001,150.45,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[6,150,8],"face":"west"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 7 150 8 Tank.Fluid if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] unless data entity TestClient Inventory[3] run say HoseHatchWaterRealReturn
+expect \bHoseHatchWaterRealReturn$
+cmd data get block 7 150 8
+expect following block data: \{.*\}$
+cmd data get block 12 150 8
+expect following block data: \{.*\}$
+cmd data get block 6 150 8
+expect following block data: \{.*\}$
+cmd data get block 11 150 8
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 7 150 8 Tank.Fluid if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] if data entity TestClient {SelectedItemSlot:2} run say HoseHatchLavaOffer
+expect \bHoseHatchLavaOffer$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[6.5001,150.45,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[6,150,8],"face":"west"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:lava",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[3] run say HoseHatchLavaPaidFrozen
+expect \bHoseHatchLavaPaidFrozen$
+cmd data get block 7 150 8
+expect following block data: \{.*\}$
+cmd data get block 12 150 8
+expect following block data: \{.*\}$
+cmd data get block 6 150 8
+expect following block data: \{.*\}$
+cmd data get block 11 150 8
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:lava",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[3] run say HoseHatchLavaPaidCold
+expect \bHoseHatchLavaPaidCold$
+cmd data get block 7 150 8
+expect following block data: \{.*\}$
+cmd data get block 12 150 8
+expect following block data: \{.*\}$
+cmd data get block 6 150 8
+expect following block data: \{.*\}$
+cmd data get block 11 150 8
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 7 150 8
+expect ^create:hose_pulley\[facing=north\] at 7 150 8 Speed=-?0(?:\.0)? Stress=
+cmd kinetics 12 150 8
+expect ^create:hose_pulley\[facing=north\] at 12 150 8 Speed=-?0(?:\.0)? Stress=
+cmd tp TestClient 4.5 150 8.5 -90 35
+client wait_position {"pos":[4.5,150,8.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:lava",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient {SelectedItemSlot:2} run say HoseHatchLavaReclaimReady
+expect \bHoseHatchLavaReclaimReady$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[6.5001,150.45,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[6,150,8],"face":"west"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 7 150 8 Tank.Fluid if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] unless data entity TestClient Inventory[3] run say HoseHatchLavaRealReturn
+expect \bHoseHatchLavaRealReturn$
+cmd data get block 7 150 8
+expect following block data: \{.*\}$
+cmd data get block 12 150 8
+expect following block data: \{.*\}$
+cmd data get block 6 150 8
+expect following block data: \{.*\}$
+cmd data get block 11 150 8
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd clear TestClient minecraft:water_bucket 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:lava_bucket 0
+expect Found 1 matching item
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 7 150 8 Tank.Fluid if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] unless data entity TestClient Inventory[3] run say HoseHatchFinalColdNoCopy
+expect \bHoseHatchFinalColdNoCopy$
+cmd data get block 7 150 8
+expect following block data: \{.*\}$
+cmd data get block 12 150 8
+expect following block data: \{.*\}$
+cmd data get block 6 150 8
+expect following block data: \{.*\}$
+cmd data get block 11 150 8
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd clear TestClient minecraft:water_bucket 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:lava_bucket 0
+expect Found 1 matching item
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+stop

@@ -1,5 +1,6 @@
 package dev.moddedmc.companion;
 
+import dev.moddedmc.companion.mixin.CommandBoxAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -12,7 +13,7 @@ public final class RecipeTransfers {
         var client = Minecraft.getInstance();
         var connection = client.getConnection();
         if (connection == null || client.player == null || client.player.containerMenu != menu) return;
-        var polymorph = connection.getCommands().getRoot().getChild("polymorph");
+        var polymorph = ((CommandBoxAccessor) connection.commandSuggestions()).moddedmc$dispatcher().getRoot().getChild("polymorph");
         if (polymorph != null && polymorph.getChild("transfer") != null) {
             connection.sendCommand("polymorph transfer " + menu.containerId + " \"" + recipe.id().identifier() + "\"");
         }

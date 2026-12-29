@@ -126,7 +126,7 @@ public record DisplayVisibility(Map<Identifier, Set<Identifier>> revealItems,
         return id != null && items.contains(id);
     }
 
-    private static Identifier heldItemId(ItemStack stack) {
+    static Identifier heldItemId(ItemStack stack) {
         if (stack.isEmpty()) return null;
         var model = stack.get(DataComponents.ITEM_MODEL);
         return model == null ? BuiltInRegistries.ITEM.getKey(stack.getItem()) : model;

@@ -4,6 +4,9 @@
 use crate::{
     craft::Pattern,
     processing::ProcessingPattern,
+    release_saved_fields::{
+        autocrafter_configuration as saved_configuration, autocrafter_state as saved_state,
+    },
     special::{SmithingPattern, StonecutterPattern},
     stack::Stack,
     storage_policy::Redstone,
@@ -379,7 +382,9 @@ impl std::ops::Deref for MappedCard {
 impl MappedCard {
     pub(crate) fn parse(bytes: &[u8]) -> Option<Self> {
         let stack = Stack::parse(bytes)?;
-        if stack.id != "refinedstorage:pattern" || stack.count != 1 {
+        if stack.id != "refinedstorage:pattern"
+            || stack.count != u32::from(crate::release_layouts::PATTERN_SLOT_LIMIT)
+        {
             return None;
         }
         let Value::Compound(components) = stack.key.get("components")? else {
@@ -525,6 +530,58 @@ impl Resource {
 #[cfg(test)]
 mod resource_tests {
     use super::*;
+
+    #[test]
+    fn released_autocrafter_defaults_preserve_native_flag_custody() {
+        fn saved(root: &mut Compound) -> &mut Compound {
+            let Value::Compound(fields) = root.get_mut(KEY).unwrap() else {
+                panic!("autocrafter compound");
+            };
+            fields
+        }
+
+        let mut root = Compound::new();
+        Autocrafter::default().encode(&mut root).unwrap();
+        for key in ["locked", "wp", "vaum"] {
+            saved(&mut root).remove(key);
+        }
+        let defaults = Autocrafter::decode(&root).unwrap();
+        assert!(!defaults.locked && !defaults.was_powered && !defaults.hidden_from_manager);
+
+        // Existing native nonzero-byte behavior, and only visibility treats a
+        // malformed value as the released default. Do not coerce lock bits.
+        saved(&mut root).insert("locked".into(), Value::Byte(-7));
+        saved(&mut root).insert("wp".into(), Value::Byte(2));
+        saved(&mut root).insert("vaum".into(), Value::Byte(0));
+        let present = Autocrafter::decode(&root).unwrap();
+        assert!(present.locked && present.was_powered && present.hidden_from_manager);
+        saved(&mut root).insert("vaum".into(), Value::Int(0));
+        assert!(!Autocrafter::decode(&root).unwrap().hidden_from_manager);
+        for key in ["locked", "wp"] {
+            let mut invalid = root.clone();
+            saved(&mut invalid).insert(key.into(), Value::Int(0));
+            assert!(Autocrafter::decode(&invalid).is_none());
+        }
+
+        let mut encoded = Compound::new();
+        defaults.encode(&mut encoded).unwrap();
+        for (key, value) in [("locked", 0), ("wp", 0), ("vaum", 1)] {
+            assert_eq!(saved(&mut encoded).get(key), Some(&Value::Byte(value)));
+        }
+        present.encode(&mut encoded).unwrap();
+        for (key, value) in [("locked", 1), ("wp", 1), ("vaum", 0)] {
+            assert_eq!(saved(&mut encoded).get(key), Some(&Value::Byte(value)));
+        }
+
+        // The surgical lock writer canonicalizes its own bit, not any other
+        // saved configuration or unrelated root field.
+        root.insert("unrelated".into(), Value::Int(42));
+        let raw = fastnbt::to_bytes(&root).unwrap();
+        let changed = with_lock(&raw, true).unwrap();
+        saved(&mut root).insert("locked".into(), Value::Byte(1));
+        assert_eq!(fastnbt::from_bytes::<Compound>(&changed).unwrap(), root);
+        assert_eq!(with_lock(&changed, true).unwrap(), changed);
+    }
 
     #[test]
     fn pending_sink_ids_roundtrip_western_and_eastern_machines() {
@@ -754,10 +811,10 @@ pub(crate) fn with_lock(raw: &[u8], locked: bool) -> Option<Vec<u8>> {
     let Value::Compound(saved) = root.get_mut(KEY)? else {
         return None;
     };
-    if saved.get("locked") == Some(&Value::Byte(i8::from(locked))) {
+    if saved.get(saved_state::LOCKED_KEY) == Some(&Value::Byte(i8::from(locked))) {
         return Some(raw.to_vec());
     }
-    saved.insert("locked".into(), Value::Byte(i8::from(locked)));
+    saved_state::set_locked(saved, locked);
     fastnbt::to_bytes(&root).ok()
 }
 
@@ -957,6 +1014,18 @@ impl Autocrafter {
         task.cancel();
         true
     }
+    /// Source configuration changes priority only when the card includes it.
+    /// Use after the full saved configuration decoder has validated the image.
+    pub(crate) fn explicit_configuration_priority(root: &Compound) -> Option<i32> {
+        let Value::Compound(saved) = root.get(KEY)? else {
+            return None;
+        };
+        let Value::Int(priority) = saved.get("pri")? else {
+            return None;
+        };
+        Some(*priority)
+    }
+
     pub fn decode(root: &Compound) -> Option<Self> {
         let Some(saved) = root.get(KEY) else {
             return Some(Self::default());
@@ -1011,11 +1080,6 @@ impl Autocrafter {
             }
             _ => return None,
         };
-        let flag = |key| match saved.get(key) {
-            None => Some(false),
-            Some(Value::Byte(value)) => Some(*value != 0),
-            _ => None,
-        };
         let lock_mode = match saved.get("lm") {
             None => LockMode::Never,
             Some(Value::Int(id)) => LockMode::from_id(*id),
@@ -1055,12 +1119,12 @@ impl Autocrafter {
                 Some(Value::Int(priority)) => *priority,
                 _ => return None,
             },
-            hidden_from_manager: matches!(saved.get("vaum"), Some(Value::Byte(0))),
+            hidden_from_manager: !saved_configuration::read_visible(saved),
             tasks,
             redstone,
             lock_mode,
-            locked: flag("locked")?,
-            was_powered: flag("wp")?,
+            locked: saved_state::read_locked(saved)?,
+            was_powered: saved_state::read_was_powered(saved)?,
             upgrades,
         };
         if patterns.len() > MAX_PATTERNS || !patterns.into_iter().all(|p| state.install(p)) {
@@ -1120,13 +1184,19 @@ impl Autocrafter {
                     )),
                 ),
                 (
-                    "vaum".into(),
+                    saved_configuration::VISIBLE_KEY.into(),
                     Value::Byte(i8::from(!self.hidden_from_manager)),
                 ),
                 ("tasks".into(), Value::List(tasks)),
                 ("lm".into(), Value::Int(self.lock_mode.id() as i32)),
-                ("locked".into(), Value::Byte(i8::from(self.locked))),
-                ("wp".into(), Value::Byte(i8::from(self.was_powered))),
+                (
+                    saved_state::LOCKED_KEY.into(),
+                    Value::Byte(i8::from(self.locked)),
+                ),
+                (
+                    saved_state::WAS_POWERED_KEY.into(),
+                    Value::Byte(i8::from(self.was_powered)),
+                ),
                 (
                     "speedUpgrades".into(),
                     Value::Byte(i8::try_from(self.speed_upgrades()).ok()?),

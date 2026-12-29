@@ -55,6 +55,10 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
+pub(crate) fn enabled() -> bool {
+    ENABLED.get() == Some(&true)
+}
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,

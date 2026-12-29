@@ -1,0 +1,66 @@
+# Wild juvenile Volitans underwater follow: nearest actual living same-species adult.
+# Full original parent-link persistence and movement convergence are not claimed.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd tp tester 1040.5 211 1032.5
+cmd forceload add 1024 1024 1071 1055
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 199 1024 if loaded 1024 199 1040 if loaded 1040 199 1024 if loaded 1040 199 1040 if loaded 1056 199 1024 if loaded 1056 199 1040
+cmd fill 1024 199 1024 1071 199 1055 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 200 1024 1071 215 1055 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1029 200 1027 1068 208 1052 minecraft:water
+await 30 Successfully filled
+bot physics manual
+await 10 \[bot\] did: physics manual
+bot fly on
+await 10 \[bot\] did: fly on
+cmd tp tester 1040.5 211 1032.5 0 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1040\.5, y: 211\.0, z: 1032\.5 \}
+cmd tick freeze
+await 10 The game is frozen
+# Two real adult candidates at 11 and 12 blocks from the subject. The
+# closer wrong-species adult and same-species juvenile are ineligible.
+cmd summon minecraft:ravager 1051.5 202 1032.5 {UUID:[I;18921,18922,18923,18924],Tags:["wild_swim_set","wild_swim_near"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,Motion:[0.0d,0.0d,0.0d],data:{moddedmc:{mob:"saintsdragons:volitans"}}}
+cmd summon minecraft:ravager 1040.5 202 1044.5 {UUID:[I;18931,18932,18933,18934],Tags:["wild_swim_set","wild_swim_far"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,Motion:[0.0d,0.0d,0.0d],data:{moddedmc:{mob:"saintsdragons:volitans"}}}
+cmd summon minecraft:ravager 1033.5 202 1032.5 {UUID:[I;18941,18942,18943,18944],Tags:["wild_swim_set","wild_swim_other_species"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,Motion:[0.0d,0.0d,0.0d],data:{moddedmc:{mob:"saintsdragons:varasuchus"}}}
+cmd summon minecraft:ravager 1040.5 202 1028.5 {UUID:[I;18951,18952,18953,18954],Tags:["wild_swim_set","wild_swim_other_baby"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,Motion:[0.0d,0.0d,0.0d],data:{moddedmc:{mob:"saintsdragons:volitans"},"saintsdragons:growth":{stunted:0b,remaining:20000}}}
+cmd summon minecraft:ravager 1040.5 202 1032.5 {UUID:[I;18961,18962,18963,18964],Tags:["wild_swim_set","wild_swim_subject"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,Motion:[0.0d,0.0d,0.0d],data:{moddedmc:{mob:"saintsdragons:volitans"},"saintsdragons:growth":{stunted:0b,remaining:20000}}}
+await-cmd 15 ^Test passed\. Count: 5$ && execute if entity @e[tag=wild_swim_set]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=wild_swim_near,limit=1] {UUID:[I;18921,18922,18923,18924],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:volitans"}}} unless data entity @e[tag=wild_swim_near,limit=1] data."saintsdragons:growth"
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=wild_swim_far,limit=1] {UUID:[I;18931,18932,18933,18934],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:volitans"}}} unless data entity @e[tag=wild_swim_far,limit=1] data."saintsdragons:growth"
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=wild_swim_other_species,limit=1] {UUID:[I;18941,18942,18943,18944],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:varasuchus"}}} unless data entity @e[tag=wild_swim_other_species,limit=1] data."saintsdragons:growth"
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=wild_swim_other_baby,limit=1] {UUID:[I;18951,18952,18953,18954],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:volitans"}}} if data entity @e[tag=wild_swim_other_baby,limit=1] data."saintsdragons:growth"
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=wild_swim_subject,limit=1] {UUID:[I;18961,18962,18963,18964],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:volitans"}}} if data entity @e[tag=wild_swim_subject,limit=1] data."saintsdragons:growth"
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if block 1051 202 1032 minecraft:water if block 1040 202 1044 minecraft:water if block 1033 202 1032 minecraft:water if block 1040 202 1028 minecraft:water if block 1040 202 1032 minecraft:water
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=wild_swim_near,x=1051.5,y=202,z=1032.5,distance=..0.03] if entity @e[tag=wild_swim_far,x=1040.5,y=202,z=1044.5,distance=..0.03] if entity @e[tag=wild_swim_other_species,x=1033.5,y=202,z=1032.5,distance=..0.03] if entity @e[tag=wild_swim_other_baby,x=1040.5,y=202,z=1028.5,distance=..0.03] if entity @e[tag=wild_swim_subject,x=1040.5,y=202,z=1032.5,distance=..0.03]
+# The existing debug vision packet reads the actual adult height from the
+# same host eye-height API. Both stock arms derive their own target Y receipt.
+bot cmd dragonvision select @e[tag=wild_swim_near,limit=1]
+await 15 Dragon debug: Volitans
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=wild_swim_near,x=1051.5,y=202,z=1032.5,distance=..0.03] if entity @e[tag=wild_swim_far,x=1040.5,y=202,z=1044.5,distance=..0.03] if entity @e[tag=wild_swim_other_species,x=1033.5,y=202,z=1032.5,distance=..0.03] if entity @e[tag=wild_swim_other_baby,x=1040.5,y=202,z=1028.5,distance=..0.03] if entity @e[tag=wild_swim_subject,x=1040.5,y=202,z=1032.5,distance=..0.03]
+cmd data merge entity @e[tag=wild_swim_subject,limit=1] {NoAI:0b,NoGravity:0b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=wild_swim_subject,limit=1] {UUID:[I;18961,18962,18963,18964],data:{moddedmc:{mob:"saintsdragons:volitans"}}} if data entity @e[tag=wild_swim_subject,limit=1] data."saintsdragons:growth" unless data entity @e[tag=wild_swim_subject,limit=1] NoAI unless data entity @e[tag=wild_swim_subject,limit=1] NoGravity
+bot cmd dragonvision select @e[tag=wild_swim_subject,limit=1]
+await 15 Dragon debug: Volitans
+cmd tick sprint 40t
+await 90 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=wild_swim_near,x=1051.5,y=202,z=1032.5,distance=..0.03] if entity @e[tag=wild_swim_far,x=1040.5,y=202,z=1044.5,distance=..0.03] if entity @e[tag=wild_swim_other_species,x=1033.5,y=202,z=1032.5,distance=..0.03] if entity @e[tag=wild_swim_other_baby,x=1040.5,y=202,z=1028.5,distance=..0.03]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=wild_swim_subject,limit=1] {UUID:[I;18961,18962,18963,18964],data:{moddedmc:{mob:"saintsdragons:volitans"}}} if data entity @e[tag=wild_swim_subject,limit=1] data."saintsdragons:growth"
+await-cmd 15 ^Test passed\. Count: 5$ && execute if entity @e[tag=wild_swim_set]
+cmd tellraw tester {"text":"moddedmc_harness_packet_fence_11"}
+await 15 ^\[bot\] moddedmc_harness_packet_fence_11$
+bot cmd dragonvision off
+cmd tick unfreeze
+await 10 The game is running normally
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

@@ -1,0 +1,95 @@
+# Future native-only #5237 test: a real controller encounter, authored stale entries.
+# Use only a fresh isolated run, verified offline/loopback config and matched stock Saints package.
+# Opt-in path (not ordinary run-all): -RequiredMmcCount 1 -PackagedAssetsOnly -NoCache -FailFast -Keep.
+# After the scenario, verify.py must bind the actual owner/member UUIDs, time and boot-package receipts.
+# Admin NBT edits here are synthetic setup, not naturally occurring UUID replacement.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 200 1024 if loaded 1039 200 1039
+cmd fill 1024 199 1024 1039 199 1039 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 200 1024 1039 211 1039 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd tp tester 1026.5 200 1025.5 0 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1026\.5, y: 200\.0, z: 1025\.5 \}
+# B is a separate unowned nucleus, indexed during the real A spawn window.
+cmd setblock 1033 200 1033 saintsdragons:draconian_nucleus[harvestable=false]
+cmd item replace entity tester hotbar.0 with saintsdragons:draconian_nucleus
+bot hotbar 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester {SelectedItemSlot:0}
+bot use 1026 199 1027 up
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Not Secure\] .+ NC_OWNER$ && execute if loaded 1024 200 1024 if loaded 1039 200 1039 if block 1026 199 1027 minecraft:stone if block 1033 199 1033 minecraft:stone if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=true] if data block 1026 200 1027 owner if block 1033 200 1033 saintsdragons:draconian_nucleus[harvestable=false] unless data block 1033 200 1033 owner if entity @a[name=tester,gamemode=creative] run say NC_OWNER
+await-cmd 15 following entity data: \[I;\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+\]$ && data get entity tester UUID
+await-cmd 15 following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1027 owner
+cmd tick freeze
+cmd item replace entity tester hotbar.0 with saintsdragons:draconian_controller
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"saintsdragons:draconian_controller",count:1}]
+await-cmd 15 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 15 ^Completed overworld game time 101: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 101
+bot use-item main
+bot cmd tellraw tester {"text":"NC_START_FENCE"}
+await 15 ^\[bot\] chat: [ -~]{0,96}NC_START_FENCE$
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Not Secure\] .+ NC_STARTED$ && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=false] if data block 1026 200 1027 {wave:1b,spawned:0b,complete:0b} unless data block 1026 200 1027 members[0] run say NC_STARTED
+await-cmd 15 following block data: [0-9]+L$ && data get block 1026 200 1027 next_action
+cmd tick sprint 225t
+await 60 commands\.tick\.sprint\.report
+await-cmd 15 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 15 ^Completed overworld game time 102: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 102
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Not Secure\] .+ NC_SPAWNED$ && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=false] if data block 1026 200 1027 {wave:1b,spawned:1b,complete:0b} if entity @e[type=saintsdragons:latcher,nbt={data:{"saintsdragons:nucleus_encounter":{position:[1026,200,1027]}}}] unless data block 1026 200 1027 members[1] run say NC_SPAWNED
+cmd tag @e[type=saintsdragons:latcher,nbt={data:{"saintsdragons:nucleus_encounter":{position:[1026,200,1027]}}},limit=1] add nc_owned
+cmd data merge entity @e[tag=nc_owned,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Not Secure\] .+ NC_ACTUAL_MEMBER$ && execute if entity @e[type=saintsdragons:latcher,tag=nc_owned] unless entity @e[type=saintsdragons:latcher,tag=!nc_owned] if data entity @e[tag=nc_owned,limit=1] {NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:latcher"},"saintsdragons:nucleus_encounter":{position:[1026,200,1027]}}} run say NC_ACTUAL_MEMBER
+await-cmd 15 following entity data: \[I;\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+\]$ && data get entity @e[tag=nc_owned,limit=1] UUID
+await-cmd 15 following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1027 members[0]
+# Only these deliberately stale entries are authored. Ordinary native admin NBT, no save-file edits.
+cmd summon saintsdragons:cindervane 1029.5 200 1026.5 {UUID:[I;33686018,33686018,33686018,33686018],Tags:["nc_foreign"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"},"saintsdragons:nucleus_encounter":{position:[1026,200,1027]}}}
+cmd summon saintsdragons:latcher 1033.5 202 1034.5 {UUID:[I;50529027,50529027,50529027,50529027],Tags:["nc_other"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:latcher"},"saintsdragons:nucleus_encounter":{position:[1033,200,1033]}}}
+cmd data merge block 1033 200 1033 {wave:1b,spawned:6b,complete:0b,members:[[3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b]]}
+cmd data modify block 1026 200 1027 members append value [2b,2b,2b,2b,2b,2b,2b,2b,2b,2b,2b,2b,2b,2b,2b,2b]
+cmd data modify block 1026 200 1027 members append value [3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=creative] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:draconian_controller",count:1}]}
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Not Secure\] .+ NC_PRE_CANCEL$ && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=false] if data block 1026 200 1027 {wave:1b,spawned:1b,complete:0b} unless data block 1026 200 1027 members[3] if entity @e[type=saintsdragons:latcher,tag=nc_owned] if block 1033 200 1033 saintsdragons:draconian_nucleus[harvestable=false] if data block 1033 200 1033 {wave:1b,spawned:6b,complete:0b} unless data block 1033 200 1033 owner unless data block 1033 200 1033 members[1] if entity @e[type=saintsdragons:cindervane,tag=nc_foreign] if data entity @e[tag=nc_foreign,limit=1] {UUID:[I;33686018,33686018,33686018,33686018],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"},"saintsdragons:nucleus_encounter":{position:[1026,200,1027]}}} if entity @e[type=saintsdragons:latcher,tag=nc_other] if data entity @e[tag=nc_other,limit=1] {UUID:[I;50529027,50529027,50529027,50529027],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:latcher"},"saintsdragons:nucleus_encounter":{position:[1033,200,1033]}}} run say NC_PRE_CANCEL
+await-cmd 15 following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1027 members[0]
+await-cmd 15 following block data: \[2b,\s*2b,\s*2b,\s*2b,\s*2b,\s*2b,\s*2b,\s*2b,\s*2b,\s*2b,\s*2b,\s*2b,\s*2b,\s*2b,\s*2b,\s*2b\]$ && data get block 1026 200 1027 members[1]
+await-cmd 15 following block data: \[3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b\]$ && data get block 1026 200 1027 members[2]
+await-cmd 15 following block data: \[3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b\]$ && data get block 1033 200 1033 members[0]
+await-cmd 15 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 15 ^Completed overworld game time 103: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 103
+# Real controller use on the frozen server; no kill/discard/NBT edit after this point.
+bot use-item main
+bot cmd tellraw tester {"text":"NC_CANCEL_FENCE"}
+await 15 ^\[bot\] chat: [ -~]{0,96}NC_CANCEL_FENCE$
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Not Secure\] .+ NC_CANCELLED$ && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=true] if data block 1026 200 1027 {wave:0b,spawned:0b,complete:0b} unless data block 1026 200 1027 members[0] unless entity @e[tag=nc_owned] if block 1033 200 1033 saintsdragons:draconian_nucleus[harvestable=false] if data block 1033 200 1033 {wave:1b,spawned:6b,complete:0b} unless data block 1033 200 1033 owner unless data block 1033 200 1033 members[1] if entity @e[type=saintsdragons:cindervane,tag=nc_foreign] if data entity @e[tag=nc_foreign,limit=1] {UUID:[I;33686018,33686018,33686018,33686018],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"},"saintsdragons:nucleus_encounter":{position:[1026,200,1027]}}} if entity @e[type=saintsdragons:latcher,tag=nc_other] if data entity @e[tag=nc_other,limit=1] {UUID:[I;50529027,50529027,50529027,50529027],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:latcher"},"saintsdragons:nucleus_encounter":{position:[1033,200,1033]}}} run say NC_CANCELLED
+await-cmd 15 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 15 ^Completed overworld game time 104: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 104
+await-cmd 15 following block data: [0-9]+L$ && data get block 1026 200 1027 cooldown_until
+await-cmd 15 following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1027 owner
+await-cmd 15 following block data: \[\]$ && data get block 1026 200 1027 members
+await-cmd 15 following block data: \[3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b\]$ && data get block 1033 200 1033 members[0]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 200 1025.5
+await 15 \[bot\] teleported to Vector3 \{ x: 1026\.5, y: 200\.0, z: 1025\.5 \}
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 200 1024 if loaded 1039 200 1039
+cmd tick freeze
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Not Secure\] .+ NC_COLD$ && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=true] if data block 1026 200 1027 {wave:0b,spawned:0b,complete:0b} unless data block 1026 200 1027 members[0] unless entity @e[tag=nc_owned] if block 1033 200 1033 saintsdragons:draconian_nucleus[harvestable=false] if data block 1033 200 1033 {wave:1b,spawned:6b,complete:0b} unless data block 1033 200 1033 owner unless data block 1033 200 1033 members[1] if entity @e[type=saintsdragons:cindervane,tag=nc_foreign] if data entity @e[tag=nc_foreign,limit=1] {UUID:[I;33686018,33686018,33686018,33686018],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"},"saintsdragons:nucleus_encounter":{position:[1026,200,1027]}}} if entity @e[type=saintsdragons:latcher,tag=nc_other] if data entity @e[tag=nc_other,limit=1] {UUID:[I;50529027,50529027,50529027,50529027],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:latcher"},"saintsdragons:nucleus_encounter":{position:[1033,200,1033]}}} run say NC_COLD
+await-cmd 15 following block data: [0-9]+L$ && data get block 1026 200 1027 cooldown_until
+await-cmd 15 following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1027 owner
+await-cmd 15 following block data: \[\]$ && data get block 1026 200 1027 members
+await-cmd 15 following block data: \[3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b\]$ && data get block 1033 200 1033 members[0]
+bot quit
+stop
+reject-log (?:(?i:panicked|could not register|\[bot\] error)|(?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:)))

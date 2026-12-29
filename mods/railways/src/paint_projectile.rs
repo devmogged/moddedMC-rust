@@ -16,7 +16,7 @@ use moddedmc_api::{
 use super::painting::{self, Stack};
 
 const LEVELS_PER_SHOT: i32 = 8;
-const SPLASH_RADIUS: f64 = 5.0;
+const SPLASH_RADIUS: f32 = 5.0;
 // 1.7.4 reduces the sampled cube shell from radius 16 to radius 8 while
 // retaining the actual five-block trace distance and unique hit positions.
 const SPLASH_GRID_RADIUS: i32 = 8;
@@ -223,11 +223,36 @@ fn splash_targets(source: Pos, hit: Pos, blocking: &mut impl FnMut(Pos) -> bool)
 }
 
 fn trace(source: Pos, direction: [i32; 3], blocking: &mut impl FnMut(Pos) -> bool) -> Option<Pos> {
-    let length = f64::from(direction.into_iter().map(|n| n * n).sum::<i32>()).sqrt();
-    let stride = direction.map(|n| length / f64::from(n.abs()));
-    let mut crossing = stride.map(|step| step / 2.0);
-    let step = direction.map(i32::signum);
+    // Released PaintPitcherItem builds a float-normalized five-block endpoint,
+    // then traverses the finite segment from the source cell's center.
+    let length = (direction.into_iter().map(|n| n * n).sum::<i32>() as f32).sqrt();
+    if length == 0.0 {
+        return None;
+    }
     let mut position = [source.x, source.y, source.z];
+    let from = position.map(|coordinate| f64::from(coordinate) + 0.5);
+    let to: [f64; 3] = std::array::from_fn(|i| {
+        from[i] + f64::from(SPLASH_RADIUS * direction[i] as f32 / length)
+    });
+
+    // Match the pinned host's block traversal convention: adjust both ends
+    // slightly outwards before comparing crossings on the finite segment.
+    // The start is at the cell center and cannot cross its boundary here.
+    let adjust = -1.0e-7;
+    let start: [f64; 3] = std::array::from_fn(|i| from[i] + (to[i] - from[i]) * adjust);
+    let end: [f64; 3] = std::array::from_fn(|i| to[i] + (from[i] - to[i]) * adjust);
+    let step = direction.map(i32::signum);
+    let stride: [f64; 3] = std::array::from_fn(|i| {
+        if step[i] == 0 {
+            f64::MAX
+        } else {
+            f64::from(step[i]) / (end[i] - start[i])
+        }
+    });
+    let mut crossing: [f64; 3] = std::array::from_fn(|i| {
+        let fraction = start[i] - f64::from(position[i]);
+        stride[i] * if step[i] > 0 { 1.0 - fraction } else { fraction }
+    });
     loop {
         let [x, y, z] = position;
         let here = Pos { x, y, z };
@@ -242,7 +267,7 @@ fn trace(source: Pos, direction: [i32; 3], blocking: &mut impl FnMut(Pos) -> boo
         } else {
             2
         };
-        if crossing[axis] >= SPLASH_RADIUS {
+        if crossing[axis] > 1.0 {
             return None;
         }
         crossing[axis] += stride[axis];
@@ -289,6 +314,34 @@ mod tests {
             Some(limit)
         );
         assert_eq!(trace(start, [8, 0, 0], &mut |cell| cell == beyond), None);
+        assert_eq!(trace(start, [0, 0, 0], &mut |_| true), None);
+    }
+
+    #[test]
+    fn finite_segment_crossings_preserve_released_paint_endpoint_membership() {
+        // Both released direction vectors cross corner boundaries in the
+        // same synthetic wall; float endpoint construction followed by the
+        // host's adjusted segment traversal chooses a different first cell
+        // than the previous double-precision distance-stride approximation.
+        let source = Pos { x: 7, y: 150, z: 13 };
+        let direct = Pos { x: 7, y: 150, z: 12 };
+        let mut wall = |cell: Pos| {
+            cell.z == 12 && (7..=9).contains(&cell.x) && (150..=152).contains(&cell.y)
+        };
+        let upper = Pos { x: 8, y: 152, z: 12 };
+        let right = Pos { x: 9, y: 151, z: 12 };
+        assert_eq!(trace(source, [2, 8, -2], &mut wall), Some(upper));
+        assert_eq!(trace(source, [8, 2, -2], &mut wall), Some(right));
+        let earlier = Pos { x: 7, y: 151, z: 13 };
+        assert_eq!(
+            trace(source, [2, 8, -2], &mut |cell| wall(cell) || cell == earlier),
+            Some(earlier)
+        );
+        let intervening = Pos { x: 8, y: 151, z: 13 };
+        let targets = splash_targets(source, direct, &mut |cell| wall(cell) || cell == intervening);
+        assert!(targets.contains(&upper));
+        assert!(targets.contains(&right));
+        assert!(!targets.contains(&direct));
     }
 
     #[test]

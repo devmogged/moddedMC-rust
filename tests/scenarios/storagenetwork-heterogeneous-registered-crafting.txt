@@ -1,0 +1,257 @@
+# One real Simple Storage Network crafting recipe uses two distinct registered owners: Sophisticated Barrel and Refined Interface.
+# The inactive ordinary Interface keeps real manually paid output-slot sticks; two item-ID filter links admit only their own ingredient.
+# Plain recipe samples reserve one of each, then the released item-ID refill takes the exact marked variants; cutting one link permits only the other marked return. Real held remote repeats after cold.
+# -Seed 47
+mods target/mods/storagenetwork.mmc
+mods target/mods/refinedstorage.mmc
+mods target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 1020 1021 1032 1033
+await-cmd 40 \bSSN_MIXED_LOADED$ && execute if loaded 1021 149 1022 if loaded 1032 149 1022 if loaded 1021 149 1033 if loaded 1032 149 1033 run say SSN_MIXED_LOADED
+cmd fill 1020 149 1021 1032 149 1033 minecraft:stone
+cmd fill 1020 156 1021 1032 156 1033 minecraft:glass
+cmd fill 1020 150 1021 1032 155 1033 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1025 150 1027 storagenetwork:kabel
+cmd setblock 1024 150 1027 storagenetwork:inventory
+cmd setblock 1025 150 1026 storagenetwork:request
+cmd data merge block 1025 150 1026 {storagenetworksort:0,storagenetworkdir:1b}
+cmd setblock 1027 150 1027 storagenetwork:filter_kabel[east=inventory]
+cmd data merge block 1027 150 1027 {storagenetwork_filter:{priority:0,allowlist:1b,nbt:0b,patterns:[{id:"minecraft:coal",count:1}]}}
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1026 150 1028 storagenetwork:filter_kabel[south=inventory]
+cmd data merge block 1026 150 1028 {storagenetwork_filter:{priority:0,allowlist:1b,nbt:0b,patterns:[{id:"minecraft:stick",count:1}]}}
+cmd setblock 1026 150 1029 refinedstorage:interface
+cmd setworldspawn 1026 150 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1021.5 150 1027.5 270 20
+await 12 \[bot\] teleported to .*1021\.5.*150(?:\.0)?.*1027\.5
+await-cmd 12 \bSSN_MIXED_EMPTY_BANKS$ && execute if loaded 1021 149 1022 if loaded 1032 149 1022 if loaded 1021 149 1033 if loaded 1032 149 1033 if block 1026 150 1029 refinedstorage:interface[active=false] if block 1027 150 1027 storagenetwork:filter_kabel[east=inventory] if block 1026 150 1028 storagenetwork:filter_kabel[south=inventory] if data block 1027 150 1027 storagenetwork_filter{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:coal",count:1}]} if data block 1026 150 1028 storagenetwork_filter{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:stick",count:1}]} unless data block 1028 150 1027 Items[{id:"minecraft:coal"}] unless data block 1026 150 1029 refinedstorage_interface.stock."0" unless data block 1026 150 1029 refinedstorage_interface.stock."1" unless data block 1028 150 1027 Items[0] unless data block 1026 150 1029 refinedstorage_interface.stock."2" unless data block 1026 150 1029 refinedstorage_interface.stock."3" unless data block 1026 150 1029 refinedstorage_interface.stock."4" unless data block 1026 150 1029 refinedstorage_interface.stock."5" unless data block 1026 150 1029 refinedstorage_interface.stock."6" unless data block 1026 150 1029 refinedstorage_interface.stock."7" unless data block 1026 150 1029 refinedstorage_interface.stock."8" run say SSN_MIXED_EMPTY_BANKS
+cmd item replace entity tester hotbar.0 with minecraft:coal
+cmd item replace entity tester hotbar.1 with minecraft:coal[minecraft:custom_data={MixedCoal:701}] 2
+cmd item replace entity tester hotbar.2 with minecraft:stick
+cmd item replace entity tester hotbar.3 with minecraft:stick[minecraft:custom_data={MixedStick:702}] 2
+cmd item replace entity tester hotbar.4 with storagenetwork:crafting_remote[minecraft:custom_data={MixedRemote:703}]
+cmd item replace entity tester hotbar.6 with minecraft:diamond[minecraft:custom_data={MixedActor:704}]
+await-cmd 12 \bSSN_MIXED_REAL_FUNDS$ && execute if data entity tester Inventory[{id:"minecraft:coal",count:1}] if data entity tester Inventory[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{MixedCoal:701}}}] if data entity tester Inventory[{id:"minecraft:stick",count:1}] if data entity tester Inventory[{id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{MixedStick:702}}}] if data entity tester Inventory[{Slot:4b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{MixedRemote:703}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] unless data entity tester Inventory[{id:"minecraft:torch"}] run say SSN_MIXED_REAL_FUNDS
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1024 150 1027 west
+await 12 ^\[bot\] did: use 1024 150 1027 west$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 10 slot 81 minecraft:coal 1
+await 12 expect inventory ok slot 81 coal 1
+bot inventory-click 81 shift-left
+await 12 ^\[bot\] did: inventory-click 81 shift-left$
+await-cmd 12 \bSSN_MIXED_BARREL_PLAIN$ && execute if data block 1028 150 1027 Items[{id:"minecraft:coal",count:1}] if data entity tester Inventory[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{MixedCoal:701}}}] unless data block 1028 150 1027 Items[1] run say SSN_MIXED_BARREL_PLAIN
+bot expect inventory-within 10 slot 82 minecraft:coal 2
+await 12 expect inventory ok slot 82 coal 2
+bot inventory-click 82 shift-left
+await 12 ^\[bot\] did: inventory-click 82 shift-left$
+await-cmd 12 \bSSN_MIXED_BARREL_FUNDED$ && execute if data block 1028 150 1027 Items[{id:"minecraft:coal",count:1}] if data block 1028 150 1027 Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{MixedCoal:701}}}] unless data entity tester Inventory[{id:"minecraft:coal"}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] unless data block 1028 150 1027 Items[2] run say SSN_MIXED_BARREL_FUNDED
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+cmd tp tester 1026.5 150 1031.5 180 20
+await 12 \[bot\] teleported to .*1026\.5.*150(?:\.0)?.*1031\.5
+bot use 1026 150 1029 south
+await 12 ^\[bot\] did: use 1026 150 1029 south$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 10 slot 83 minecraft:stick 1
+await 12 expect inventory ok slot 83 stick 1
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:stick 1
+await 12 expect inventory ok cursor stick 1
+bot inventory-click 27 left
+await 12 ^\[bot\] did: inventory-click 27 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot expect inventory-within 10 slot 27 minecraft:stick 1
+await 12 expect inventory ok slot 27 stick 1
+bot expect inventory-within 10 slot 84 minecraft:stick 2
+await 12 expect inventory ok slot 84 stick 2
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:stick 2
+await 12 expect inventory ok cursor stick 2
+bot inventory-click 28 left
+await 12 ^\[bot\] did: inventory-click 28 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot expect inventory-within 10 slot 28 minecraft:stick 2
+await 12 expect inventory ok slot 28 stick 2
+await-cmd 12 \bSSN_MIXED_INTERFACE_FUNDED$ && execute if data block 1026 150 1029 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1} if data block 1026 150 1029 refinedstorage_interface.stock."1"{id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{MixedStick:702}}} if block 1026 150 1029 refinedstorage:interface[active=false] unless data entity tester Inventory[{id:"minecraft:stick"}] if data block 1028 150 1027 Items[{id:"minecraft:coal",count:1}] if data block 1028 150 1027 Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{MixedCoal:701}}}] if data entity tester Inventory[{Slot:4b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{MixedRemote:703}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] unless data block 1028 150 1027 Items[2] unless data block 1026 150 1029 refinedstorage_interface.stock."2" unless data block 1026 150 1029 refinedstorage_interface.stock."3" unless data block 1026 150 1029 refinedstorage_interface.stock."4" unless data block 1026 150 1029 refinedstorage_interface.stock."5" unless data block 1026 150 1029 refinedstorage_interface.stock."6" unless data block 1026 150 1029 refinedstorage_interface.stock."7" unless data block 1026 150 1029 refinedstorage_interface.stock."8" run say SSN_MIXED_INTERFACE_FUNDED
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+cmd tp tester 1025.5 150 1023.5 0 20
+await 12 \[bot\] teleported to .*1025\.5.*150(?:\.0)?.*1023\.5
+bot use 1025 150 1026 north
+await 12 ^\[bot\] did: use 1025 150 1026 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 10 slot 43 minecraft:chest 1
+await 12 expect inventory ok slot 43 chest 1
+bot inventory-click 43 left
+await 12 ^\[bot\] did: inventory-click 43 left$
+bot expect inventory-within 10 slot 43 minecraft:crafting_table 1
+await 12 expect inventory ok slot 43 crafting_table 1
+await-cmd 12 \bSSN_MIXED_SINGLE_MODE$ && execute if data block 1025 150 1026 {storagenetworkfullstack:0b} run say SSN_MIXED_SINGLE_MODE
+bot expect inventory-within 10 slot 0 minecraft:coal 1
+await 12 expect inventory ok slot 0 coal 1
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:coal 1
+await 12 expect inventory ok cursor coal 1
+bot inventory-click 29 left
+await 12 ^\[bot\] did: inventory-click 29 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot expect inventory-within 10 slot 0 minecraft:stick 1
+await 12 expect inventory ok slot 0 stick 1
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:stick 1
+await 12 expect inventory ok cursor stick 1
+bot inventory-click 38 left
+await 12 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot expect inventory-within 10 slot 29 minecraft:coal 1
+await 12 expect inventory ok slot 29 coal 1
+bot expect inventory-within 10 slot 38 minecraft:stick 1
+await 12 expect inventory ok slot 38 stick 1
+bot expect inventory-within 10 slot 41 minecraft:torch 4
+await 12 expect inventory ok slot 41 torch 4
+await-cmd 12 \bSSN_MIXED_RESERVED_PLAIN$ && execute if data block 1028 150 1027 Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{MixedCoal:701}}}] unless data block 1028 150 1027 Items[{id:"minecraft:coal",count:1}] unless data block 1026 150 1029 refinedstorage_interface.stock."0" if data block 1026 150 1029 refinedstorage_interface.stock."1"{id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{MixedStick:702}}} unless data entity tester Inventory[{id:"minecraft:coal"}] unless data entity tester Inventory[{id:"minecraft:stick"}] unless data entity tester Inventory[{id:"minecraft:torch"}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] unless data block 1028 150 1027 Items[1] unless data block 1026 150 1029 refinedstorage_interface.stock."2" unless data block 1026 150 1029 refinedstorage_interface.stock."3" unless data block 1026 150 1029 refinedstorage_interface.stock."4" unless data block 1026 150 1029 refinedstorage_interface.stock."5" unless data block 1026 150 1029 refinedstorage_interface.stock."6" unless data block 1026 150 1029 refinedstorage_interface.stock."7" unless data block 1026 150 1029 refinedstorage_interface.stock."8" run say SSN_MIXED_RESERVED_PLAIN
+bot inventory-click 41 shift-left
+await 12 ^\[bot\] did: inventory-click 41 shift-left$
+await-cmd 10 Found 4 matching item && clear tester minecraft:torch 0
+bot expect inventory-within 10 slot 29 minecraft:coal 1
+await 12 expect inventory ok slot 29 coal 1
+bot expect inventory-within 10 slot 38 minecraft:stick 1
+await 12 expect inventory ok slot 38 stick 1
+bot expect inventory-within 10 slot 41 minecraft:torch 4
+await 12 expect inventory ok slot 41 torch 4
+await-cmd 12 \bSSN_MIXED_FIRST_PAID_REFILL$ && execute if data entity tester Inventory[{id:"minecraft:torch",count:4}] if data block 1028 150 1027 Items[{id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{MixedCoal:701}}}] if data block 1026 150 1029 refinedstorage_interface.stock."1"{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{MixedStick:702}}} unless data block 1026 150 1029 refinedstorage_interface.stock."0" unless data entity tester Inventory[{id:"minecraft:coal"}] unless data entity tester Inventory[{id:"minecraft:stick"}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] unless data block 1028 150 1027 Items[1] unless data block 1026 150 1029 refinedstorage_interface.stock."2" unless data block 1026 150 1029 refinedstorage_interface.stock."3" unless data block 1026 150 1029 refinedstorage_interface.stock."4" unless data block 1026 150 1029 refinedstorage_interface.stock."5" unless data block 1026 150 1029 refinedstorage_interface.stock."6" unless data block 1026 150 1029 refinedstorage_interface.stock."7" unless data block 1026 150 1029 refinedstorage_interface.stock."8" run say SSN_MIXED_FIRST_PAID_REFILL
+cmd setblock 1026 150 1028 minecraft:air
+await-cmd 12 \bSSN_MIXED_CUT_READY$ && execute if block 1026 150 1028 minecraft:air if block 1027 150 1027 storagenetwork:filter_kabel[east=inventory] if data block 1028 150 1027 Items[{id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{MixedCoal:701}}}] if data block 1026 150 1029 refinedstorage_interface.stock."1"{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{MixedStick:702}}} unless data block 1028 150 1027 Items[1] unless data block 1026 150 1029 refinedstorage_interface.stock."2" unless data block 1026 150 1029 refinedstorage_interface.stock."3" unless data block 1026 150 1029 refinedstorage_interface.stock."4" unless data block 1026 150 1029 refinedstorage_interface.stock."5" unless data block 1026 150 1029 refinedstorage_interface.stock."6" unless data block 1026 150 1029 refinedstorage_interface.stock."7" unless data block 1026 150 1029 refinedstorage_interface.stock."8" run say SSN_MIXED_CUT_READY
+bot inventory-click 27 left
+await 12 ^\[bot\] did: inventory-click 27 left$
+bot expect inventory-within 10 slot 29 minecraft:air 0
+await 12 expect inventory ok slot 29 air 0
+bot expect inventory-within 10 slot 38 minecraft:stick 1
+await 12 expect inventory ok slot 38 stick 1
+bot expect inventory-within 10 slot 41 minecraft:air 0
+await 12 expect inventory ok slot 41 air 0
+await-cmd 12 \bSSN_MIXED_CUT_PARTIAL_RETURN$ && execute if data block 1028 150 1027 Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{MixedCoal:701}}}] if data block 1026 150 1029 refinedstorage_interface.stock."1"{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{MixedStick:702}}} unless data block 1026 150 1029 refinedstorage_interface.stock."0" unless data entity tester Inventory[{id:"minecraft:coal"}] unless data entity tester Inventory[{id:"minecraft:stick"}] if data entity tester Inventory[{id:"minecraft:torch",count:4}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] unless data block 1028 150 1027 Items[1] unless data block 1026 150 1029 refinedstorage_interface.stock."2" unless data block 1026 150 1029 refinedstorage_interface.stock."3" unless data block 1026 150 1029 refinedstorage_interface.stock."4" unless data block 1026 150 1029 refinedstorage_interface.stock."5" unless data block 1026 150 1029 refinedstorage_interface.stock."6" unless data block 1026 150 1029 refinedstorage_interface.stock."7" unless data block 1026 150 1029 refinedstorage_interface.stock."8" run say SSN_MIXED_CUT_PARTIAL_RETURN
+cmd setblock 1026 150 1028 storagenetwork:filter_kabel[south=inventory]
+cmd data merge block 1026 150 1028 {storagenetwork_filter:{priority:0,allowlist:1b,nbt:0b,patterns:[{id:"minecraft:stick",count:1}]}}
+await-cmd 12 \bSSN_MIXED_REPAIRED$ && execute if block 1026 150 1028 storagenetwork:filter_kabel[south=inventory] if data block 1026 150 1028 storagenetwork_filter{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:stick",count:1}]} run say SSN_MIXED_REPAIRED
+bot inventory-click 27 left
+await 12 ^\[bot\] did: inventory-click 27 left$
+bot expect inventory-within 10 slot 29 minecraft:air 0
+await 12 expect inventory ok slot 29 air 0
+bot expect inventory-within 10 slot 38 minecraft:air 0
+await 12 expect inventory ok slot 38 air 0
+bot expect inventory-within 10 slot 41 minecraft:air 0
+await 12 expect inventory ok slot 41 air 0
+await-cmd 12 \bSSN_MIXED_BOTH_RETURNED$ && execute if data block 1028 150 1027 Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{MixedCoal:701}}}] if data block 1026 150 1029 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{MixedStick:702}}} if data block 1026 150 1029 refinedstorage_interface.stock."1"{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{MixedStick:702}}} unless data entity tester Inventory[{id:"minecraft:coal"}] unless data entity tester Inventory[{id:"minecraft:stick"}] if data entity tester Inventory[{id:"minecraft:torch",count:4}] if data entity tester Inventory[{Slot:4b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{MixedRemote:703}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stick"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:torch"}}] unless data block 1028 150 1027 Items[1] unless data block 1026 150 1029 refinedstorage_interface.stock."2" unless data block 1026 150 1029 refinedstorage_interface.stock."3" unless data block 1026 150 1029 refinedstorage_interface.stock."4" unless data block 1026 150 1029 refinedstorage_interface.stock."5" unless data block 1026 150 1029 refinedstorage_interface.stock."6" unless data block 1026 150 1029 refinedstorage_interface.stock."7" unless data block 1026 150 1029 refinedstorage_interface.stock."8" run say SSN_MIXED_BOTH_RETURNED
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1020 1021 1032 1033
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 40 \bSSN_MIXED_COLD_FIRST$ && execute if loaded 1021 149 1022 if loaded 1032 149 1022 if loaded 1021 149 1033 if loaded 1032 149 1033 if data block 1028 150 1027 Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{MixedCoal:701}}}] if data block 1026 150 1029 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{MixedStick:702}}} if data block 1026 150 1029 refinedstorage_interface.stock."1"{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{MixedStick:702}}} if data entity tester Inventory[{id:"minecraft:torch",count:4}] unless data entity tester Inventory[{id:"minecraft:coal"}] unless data entity tester Inventory[{id:"minecraft:stick"}] if data entity tester Inventory[{Slot:4b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{MixedRemote:703}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stick"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:torch"}}] unless data block 1028 150 1027 Items[1] unless data block 1026 150 1029 refinedstorage_interface.stock."2" unless data block 1026 150 1029 refinedstorage_interface.stock."3" unless data block 1026 150 1029 refinedstorage_interface.stock."4" unless data block 1026 150 1029 refinedstorage_interface.stock."5" unless data block 1026 150 1029 refinedstorage_interface.stock."6" unless data block 1026 150 1029 refinedstorage_interface.stock."7" unless data block 1026 150 1029 refinedstorage_interface.stock."8" run say SSN_MIXED_COLD_FIRST
+cmd tp tester 1026.5 150 1024.5 0 20
+await 12 \[bot\] teleported to .*1026\.5.*150(?:\.0)?.*1024\.5
+bot hotbar 4
+await 12 ^\[bot\] did: hotbar 4$
+bot use 1026 150 1027 north
+await 12 ^\[bot\] did: use 1026 150 1027 north$
+await 12 Storage remote bound to network root
+await-cmd 12 \bSSN_MIXED_REMOTE_BOUND$ && execute if data entity tester Inventory[{Slot:4b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{MixedRemote:703}}}] if data entity tester Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] run say SSN_MIXED_REMOTE_BOUND
+bot look-at 1026.5 156 1023.5
+await 12 ^\[bot\] did: look-at.*$
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 10 slot 43 minecraft:chest 1
+await 12 expect inventory ok slot 43 chest 1
+bot inventory-click 43 left
+await 12 ^\[bot\] did: inventory-click 43 left$
+bot expect inventory-within 10 slot 43 minecraft:crafting_table 1
+await 12 expect inventory ok slot 43 crafting_table 1
+bot expect inventory-within 10 slot 0 minecraft:coal 2
+await 12 expect inventory ok slot 0 coal 2
+bot inventory-click 0 right
+await 12 ^\[bot\] did: inventory-click 0 right$
+bot expect inventory-within 10 cursor minecraft:coal 1
+await 12 expect inventory ok cursor coal 1
+bot inventory-click 29 left
+await 12 ^\[bot\] did: inventory-click 29 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot expect inventory-within 10 slot 1 minecraft:stick 2
+await 12 expect inventory ok slot 1 stick 2
+bot inventory-click 1 right
+await 12 ^\[bot\] did: inventory-click 1 right$
+bot expect inventory-within 10 cursor minecraft:stick 1
+await 12 expect inventory ok cursor stick 1
+bot inventory-click 38 left
+await 12 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot expect inventory-within 10 slot 29 minecraft:coal 1
+await 12 expect inventory ok slot 29 coal 1
+bot expect inventory-within 10 slot 38 minecraft:stick 1
+await 12 expect inventory ok slot 38 stick 1
+bot expect inventory-within 10 slot 41 minecraft:torch 4
+await 12 expect inventory ok slot 41 torch 4
+await-cmd 12 \bSSN_MIXED_REMOTE_MARKED_RESERVED$ && execute if data block 1028 150 1027 Items[{id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{MixedCoal:701}}}] unless data block 1026 150 1029 refinedstorage_interface.stock."0" if data block 1026 150 1029 refinedstorage_interface.stock."1"{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{MixedStick:702}}} if data entity tester Inventory[{id:"minecraft:torch",count:4}] unless data entity tester Inventory[{id:"minecraft:coal"}] unless data entity tester Inventory[{id:"minecraft:stick"}] if data entity tester Inventory[{Slot:4b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{MixedRemote:703}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] unless data block 1028 150 1027 Items[1] unless data block 1026 150 1029 refinedstorage_interface.stock."2" unless data block 1026 150 1029 refinedstorage_interface.stock."3" unless data block 1026 150 1029 refinedstorage_interface.stock."4" unless data block 1026 150 1029 refinedstorage_interface.stock."5" unless data block 1026 150 1029 refinedstorage_interface.stock."6" unless data block 1026 150 1029 refinedstorage_interface.stock."7" unless data block 1026 150 1029 refinedstorage_interface.stock."8" run say SSN_MIXED_REMOTE_MARKED_RESERVED
+bot inventory-click 41 shift-left
+await 12 ^\[bot\] did: inventory-click 41 shift-left$
+await-cmd 10 Found 8 matching item && clear tester minecraft:torch 0
+bot expect inventory-within 10 slot 29 minecraft:coal 1
+await 12 expect inventory ok slot 29 coal 1
+bot expect inventory-within 10 slot 38 minecraft:stick 1
+await 12 expect inventory ok slot 38 stick 1
+bot expect inventory-within 10 slot 41 minecraft:torch 4
+await 12 expect inventory ok slot 41 torch 4
+await-cmd 12 \bSSN_MIXED_REMOTE_SECOND_PAID$ && execute unless data block 1028 150 1027 Items[{id:"minecraft:coal"}] unless data block 1026 150 1029 refinedstorage_interface.stock."0" unless data block 1026 150 1029 refinedstorage_interface.stock."1" if data entity tester Inventory[{id:"minecraft:torch",count:8}] unless data entity tester Inventory[{id:"minecraft:coal"}] unless data entity tester Inventory[{id:"minecraft:stick"}] if data entity tester Inventory[{Slot:4b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{MixedRemote:703}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] unless data block 1028 150 1027 Items[0] unless data block 1026 150 1029 refinedstorage_interface.stock."2" unless data block 1026 150 1029 refinedstorage_interface.stock."3" unless data block 1026 150 1029 refinedstorage_interface.stock."4" unless data block 1026 150 1029 refinedstorage_interface.stock."5" unless data block 1026 150 1029 refinedstorage_interface.stock."6" unless data block 1026 150 1029 refinedstorage_interface.stock."7" unless data block 1026 150 1029 refinedstorage_interface.stock."8" run say SSN_MIXED_REMOTE_SECOND_PAID
+bot inventory-click 27 left
+await 12 ^\[bot\] did: inventory-click 27 left$
+bot expect inventory-within 10 slot 29 minecraft:air 0
+await 12 expect inventory ok slot 29 air 0
+bot expect inventory-within 10 slot 38 minecraft:air 0
+await 12 expect inventory ok slot 38 air 0
+bot expect inventory-within 10 slot 41 minecraft:air 0
+await 12 expect inventory ok slot 41 air 0
+await-cmd 12 \bSSN_MIXED_REMOTE_BOTH_RETURNED$ && execute if data block 1028 150 1027 Items[{id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{MixedCoal:701}}}] if data block 1026 150 1029 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{MixedStick:702}}} unless data block 1026 150 1029 refinedstorage_interface.stock."1" if data entity tester Inventory[{id:"minecraft:torch",count:8}] unless data entity tester Inventory[{id:"minecraft:coal"}] unless data entity tester Inventory[{id:"minecraft:stick"}] if data entity tester Inventory[{Slot:4b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{MixedRemote:703}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stick"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:torch"}}] unless data block 1028 150 1027 Items[1] unless data block 1026 150 1029 refinedstorage_interface.stock."2" unless data block 1026 150 1029 refinedstorage_interface.stock."3" unless data block 1026 150 1029 refinedstorage_interface.stock."4" unless data block 1026 150 1029 refinedstorage_interface.stock."5" unless data block 1026 150 1029 refinedstorage_interface.stock."6" unless data block 1026 150 1029 refinedstorage_interface.stock."7" unless data block 1026 150 1029 refinedstorage_interface.stock."8" run say SSN_MIXED_REMOTE_BOTH_RETURNED
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1020 1021 1032 1033
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 40 \bSSN_MIXED_FINAL_COLD$ && execute if loaded 1021 149 1022 if loaded 1032 149 1022 if loaded 1021 149 1033 if loaded 1032 149 1033 if data block 1028 150 1027 Items[{id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{MixedCoal:701}}}] if data block 1026 150 1029 refinedstorage_interface.stock."0"{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{MixedStick:702}}} unless data block 1026 150 1029 refinedstorage_interface.stock."1" if data entity tester Inventory[{id:"minecraft:torch",count:8}] unless data entity tester Inventory[{id:"minecraft:coal"}] unless data entity tester Inventory[{id:"minecraft:stick"}] if data entity tester Inventory[{Slot:4b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{MixedRemote:703}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MixedActor:704}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stick"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:torch"}}] unless data block 1028 150 1027 Items[1] unless data block 1026 150 1029 refinedstorage_interface.stock."2" unless data block 1026 150 1029 refinedstorage_interface.stock."3" unless data block 1026 150 1029 refinedstorage_interface.stock."4" unless data block 1026 150 1029 refinedstorage_interface.stock."5" unless data block 1026 150 1029 refinedstorage_interface.stock."6" unless data block 1026 150 1029 refinedstorage_interface.stock."7" unless data block 1026 150 1029 refinedstorage_interface.stock."8" run say SSN_MIXED_FINAL_COLD
+await-cmd 10 Found 8 matching item && clear tester minecraft:torch 0
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

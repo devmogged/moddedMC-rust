@@ -98,7 +98,58 @@ function Get-Median($values) {
     if ($sorted.Count % 2) { $sorted[$mid] } else { ($sorted[$mid - 1] + $sorted[$mid]) / 2 }
 }
 
-function Get-Metrics($summaryPath, $directory) {
+# Use the same exact offline engine notices already reviewed in port_checks.py.
+# Do not admit a wildcard (including a changed asset/registration error).
+# Only perf-boot uses this: its fixture has exactly two normal start/stop pairs.
+function Get-FullBootDiagnostics($lines, $seed) {
+    $allowed = @(
+        'WARN Pumpkin is currently under heavy development!',
+        'WARN The input is not a TTY; falling back to simple logger and ignoring `use_tty` setting',
+        'ERROR Failed to fetch Bedrock OIDC keys: Public key build failed: error sending request for url (https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/1.0.0.0)'
+    )
+    $seedPresent = $seed -is [long] -or $seed -is [int]
+    $freshWorld = if ($seedPresent) {
+        "WARN No level.dat in world, creating a new world with seed $(([long]$seed).ToString([Globalization.CultureInfo]::InvariantCulture))"
+    } else { $null }
+    $normalStops = 0
+    $invalidStops = 0
+    $accepted = 0
+    $unexpected = 0
+    $lineNumber = 0
+    $firstDiagnostics = [System.Collections.Generic.List[object]]::new()
+    $pattern = [regex]::new('\A(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?[ \t]+)?(WARN|ERROR|FATAL)(?:[ \t]+(.*))?\z')
+    foreach ($line in $lines) {
+        $lineNumber++
+        # scenario.ps1 drains process stdout/stderr before adding this receipt.
+        if ($line.StartsWith('[scenario] normal-stop', [StringComparison]::Ordinal)) {
+            if ($line -ceq '[scenario] normal-stop exit-code=0') { $normalStops++ }
+            else { $invalidStops++ }
+            continue
+        }
+        # Match port_checks.py's outer whitespace normalization, not a substring.
+        $match = $pattern.Match($line.Trim())
+        if (!$match.Success) { continue }
+        $level = $match.Groups[1].Value
+        $message = "$level $($match.Groups[2].Value)"
+        if ($normalStops -lt 2 -and ($allowed -ccontains $message -or
+                ($normalStops -eq 0 -and $seedPresent -and $message -ceq $freshWorld))) {
+            $accepted++
+        } else {
+            $unexpected++
+            # The owned raw scenario log retains the complete message. Keep
+            # only safe line/level/phase references in the published record.
+            if ($firstDiagnostics.Count -lt 8) {
+                $firstDiagnostics.Add([ordered]@{ line = $lineNumber; level = $level; after_normal_stops = $normalStops })
+            }
+        }
+    }
+    [ordered]@{
+        normal_stops = $normalStops; invalid_stop_markers = $invalidStops; seed_present = $seedPresent
+        allowed = $accepted; unexpected = $unexpected; first_diagnostics = @($firstDiagnostics.ToArray())
+    }
+}
+
+function Get-Metrics($summaryPath, $directory, [bool]$fullBoot) {
     $s = Get-Content -LiteralPath $summaryPath -Raw | ConvertFrom-Json
     $m = [ordered]@{}
     $boots = @($s.boots | Where-Object event -eq 'ready')
@@ -139,7 +190,8 @@ function Get-Metrics($summaryPath, $directory) {
     $stored = Get-StoredChunks (Join-Path $directory 'world')
     if ($null -ne $stored) { $m.stored_chunks = $stored }
     if ($stored -gt 0) { $m.bytes_per_chunk = $s.storage.bytes_by_file_kind.chunks / $stored }
-    $log = Get-Content -LiteralPath (Join-Path $directory 'scenario.log')
+    $logPath = Join-Path $directory 'scenario.log'
+    $log = Get-Content -LiteralPath $logPath
     # Only count log levels. A bot disconnect after stop can mention an "os error".
     $warn = @($log | Where-Object { $_ -cmatch '\bWARN\b' })
     $err = @($log | Where-Object { $_ -cmatch '\bERROR\b' })
@@ -152,7 +204,19 @@ function Get-Metrics($summaryPath, $directory) {
     $carrierOverflow = @($log | Where-Object {
         $_ -cmatch '\A(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?[ \t]+)?WARN[ \t]+moddedmc: [1-9][0-9]* custom block states exceed the stock carrier pool and are drawn with display entities\z'
     }).Count
-    [ordered]@{ metrics = $m; log_notes = $notes; carrier_overflow_warnings = $carrierOverflow }
+    $displayCarrierExhaustion = @($log | Where-Object {
+        $_ -cmatch '\A(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?[ \t]+)?WARN[ \t]+moddedmc: stock block display carriers exhausted\z'
+    }).Count
+    $measured = [ordered]@{
+        metrics = $m; log_notes = $notes; carrier_overflow_warnings = $carrierOverflow
+        display_carrier_exhaustion_warnings = $displayCarrierExhaustion
+    }
+    if ($fullBoot) {
+        $measured.boot_diagnostics = Get-FullBootDiagnostics $log $s.inputs.seed
+        $measured.boot_diagnostics.measured_ready = $boots.Count
+        $measured.boot_diagnostics.log_sha256 = (Get-FileHash -LiteralPath $logPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    $measured
 }
 
 function Get-FileDigest($path) {
@@ -274,11 +338,31 @@ foreach ($entry in $matrix) {
                     $perf.ModsDirectory = $staged
                 }
                 $summary = & (Join-Path $PSScriptRoot 'perf.ps1') @perf | Select-Object -Last 1
-                $measured = Get-Metrics $summary (Split-Path $summary -Parent)
-                if ($set -eq 'full' -and $scenario -eq 'perf-boot' -and
-                    $subject -ne 'java' -and $measured.carrier_overflow_warnings -gt 0) {
-                    $result.carrier_overflow_warnings = $measured.carrier_overflow_warnings
-                    throw 'Full pack exceeded the stock carrier pool'
+                $fullBoot = $set -eq 'full' -and $scenario -eq 'perf-boot' -and $subject -ne 'java'
+                $measured = Get-Metrics $summary (Split-Path $summary -Parent) $fullBoot
+                if ($fullBoot) {
+                    if (!$result.Contains('boot_diagnostics')) { $result.boot_diagnostics = @() }
+                    $result.boot_diagnostics += ,$measured.boot_diagnostics
+                    if ($measured.carrier_overflow_warnings -gt 0) {
+                        $result.carrier_overflow_warnings = $measured.carrier_overflow_warnings
+                    }
+                    if ($measured.display_carrier_exhaustion_warnings -gt 0) {
+                        $result.display_carrier_exhaustion_warnings = $measured.display_carrier_exhaustion_warnings
+                    }
+                    if ($measured.carrier_overflow_warnings -gt 0) {
+                        throw 'Full pack exceeded the stock carrier pool'
+                    }
+                    if ($measured.display_carrier_exhaustion_warnings -gt 0) {
+                        throw 'Full pack exhausted the stock block display carriers'
+                    }
+                    $diagnostics = $measured.boot_diagnostics
+                    if ($diagnostics.normal_stops -ne 2 -or $diagnostics.measured_ready -ne 2 -or
+                            $diagnostics.invalid_stop_markers -or !$diagnostics.seed_present) {
+                        throw 'Full pack boot lacks two measured starts, two valid normal stops or an exact seed'
+                    }
+                    if ($diagnostics.unexpected -gt 0) {
+                        throw 'Full pack boot has unexpected server diagnostics'
+                    }
                 }
                 if ($scenario -eq 'perf-boot' -and ($null -eq $measured.metrics.boot_fresh_s -or
                         $null -eq $measured.metrics.boot_restart_s)) { throw 'Missing fresh or restart timing' }

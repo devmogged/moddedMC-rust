@@ -55,7 +55,8 @@ param(
     [switch]$NoCache,       # rerun even if this exact experiment already passed (see Get-ScenarioKey)
     [long]$DefaultSeed,     # deterministic fallback for trials without a fixture seed
     [ValidateRange(3, 32)] [int]$DefaultSimulationDistance,
-    [ValidateRange(1, 65535)] [int]$RequiredMmcCount # verify each staged .mmc on every normal boot
+    [ValidateRange(1, 65535)] [int]$RequiredMmcCount, # verify each staged .mmc on every normal boot
+    [Parameter(ParameterSetName='Scenario')] [switch]$PackagedAssetsOnly # fresh native-only receipt; no local asset JAR fallback
 )
 $ErrorActionPreference = 'Stop'
 
@@ -87,6 +88,81 @@ function Wait-PreviousBot([Diagnostics.Process]$Prior, [bool]$RequestedQuit, [st
     }
 }
 
+# The successful console transcript only prints selected expectations. Verify the
+# actual retained raw log, including unselected startup and shutdown messages.
+# Do not read any reported asset path or print it in the receipt.
+function Get-PackagedAssetReceipt(
+    [string]$LogPath,
+    [ValidateRange(1, 1024)] [int]$ExpectedBoots,
+    [ValidateRange(1, 67108864)] [int]$MaxBytes = 67108864
+) {
+    $item = Get-Item -LiteralPath $LogPath -ErrorAction Stop
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Expected a regular raw scenario log'
+    }
+    $stream = [IO.File]::Open($LogPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        $size = $stream.Length
+        if ($size -le 0 -or $size -gt $MaxBytes) { throw 'Raw scenario log size is outside the receipt bound' }
+        $bytes = [byte[]]::new([int]$size)
+        $read = 0
+        while ($read -lt $bytes.Length) {
+            $n = $stream.Read($bytes, $read, $bytes.Length - $read)
+            if ($n -le 0) { throw 'Raw scenario log was truncated' }
+            $read += $n
+        }
+        if ($stream.ReadByte() -ne -1) { throw 'Raw scenario log grew during receipt' }
+    } finally { $stream.Dispose() }
+
+    $text = ([Text.UTF8Encoding]::new($false, $true)).GetString($bytes)
+    if ($text.Length -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+    $reader = [IO.StringReader]::new($text)
+    $boots = 0
+    $state = 0 # closed -> configured -> ready -> normal stop
+    # Native d067 storage diagnostics, not generic packet/socket flush errors.
+    # A normal exit receipt alone does not prove all writes succeeded.
+    $storageFailure = ('Failed to save|Failed flushing (?:chunk data|entity data|due regions)' +
+        '|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file' +
+        '|Failed to join map save task(?::| during shutdown:)')
+    try {
+        while ($null -ne ($line = $reader.ReadLine())) {
+            $ignoreCase = [StringComparison]::OrdinalIgnoreCase
+            # The pinned host has exactly one "using local" message. Match
+            # its prefix too, so a line break inside a path cannot hide admission.
+            if ($line.IndexOf('moddedmc: cannot read local asset JAR', $ignoreCase) -ge 0 -or
+                $line.IndexOf('moddedmc: using local ', $ignoreCase) -ge 0) {
+                throw 'Local asset JAR admission or failure reported in raw scenario log'
+            }
+            if ($line -cmatch $storageFailure) {
+                throw 'Native storage failure reported in raw packaged-only scenario log'
+            }
+            if ($line.StartsWith('[scenario] packaged-assets-only=', [StringComparison]::Ordinal)) {
+                $boots++
+                if ($state -ne 0 -or $boots -gt $ExpectedBoots -or
+                    $line -cne "[scenario] packaged-assets-only=1 boot=$boots") {
+                    throw 'Missing, repeated or invalid packaged-assets-only boot marker'
+                }
+                $state = 1
+            } elseif ($line -cmatch '^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Started server; took(?:\s|$)') {
+                if ($state -ne 1) { throw 'Native readiness without one packaged-assets-only boot marker' }
+                $state = 2
+            } elseif ($line.StartsWith('[scenario] normal-stop exit-code=', [StringComparison]::Ordinal)) {
+                if ($state -ne 2 -or $line -cne '[scenario] normal-stop exit-code=0') {
+                    throw 'Packaged-assets-only boot did not have one successful normal stop'
+                }
+                $state = 0
+            }
+        }
+    } finally { $reader.Dispose() }
+    if ($state -ne 0 -or $boots -ne $ExpectedBoots) {
+        throw 'Raw scenario log lacks the expected complete packaged-assets-only boots'
+    }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') }
+    finally { $sha.Dispose() }
+    [pscustomobject]@{ Boots = $boots; LogSha256 = $hash }
+}
+
 if ($SelfTest) {
     $inventory = 'expect slot 36 minecraft:air 0'
     $riding = 'expect riding ravager'
@@ -107,6 +183,9 @@ if ($Vanilla -and (-not $Benchmark -or -not $Fresh -or $ModsDirectory)) {
     throw '-Vanilla requires -Benchmark and -Fresh with no mods directory'
 }
 if ($Vanilla -and -not $SimulationDistance) { throw '-Vanilla requires -SimulationDistance' }
+if ($PackagedAssetsOnly -and ($Vanilla -or -not $RequiredMmcCount)) {
+    throw '-PackagedAssetsOnly requires a native scenario and -RequiredMmcCount'
+}
 
 $root = Split-Path $PSScriptRoot -Parent
 $sep = [IO.Path]::DirectorySeparatorChar
@@ -180,6 +259,26 @@ function Resolve-ScenarioFixture([string]$Path) {
     if (-not $candidate.StartsWith($script:testsRoot, $pathCmp)) {
         throw "config-file source must resolve under tests/: $Path"
     }
+    # The lexical tests-root check above is not a link check. Refuse
+    # redirected existing source components before the leaf check or read.
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $current = $script:testsRoot.TrimEnd($separator)
+    $parts = @('') + $candidate.Substring($script:testsRoot.Length).Split($separator)
+    foreach ($part in $parts) {
+        if ($part) { $current = [IO.Path]::Combine($current, $part) }
+        try {
+            $attributes = [IO.File]::GetAttributes($current)
+        } catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -is [IO.FileNotFoundException] -or $cause -is [IO.DirectoryNotFoundException]) {
+                throw "config-file fixture not found: $Path"
+            }
+            throw
+        }
+        if ($attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "config-file cannot follow a redirected source: $Path"
+        }
+    }
     if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { throw "config-file fixture not found: $Path" }
     $candidate
 }
@@ -188,6 +287,15 @@ function Resolve-ConfigDestination([string]$Path) {
     if ($Path -notmatch '^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$') {
         throw "config-file destination must be a relative slash-separated path: $Path"
     }
+    foreach ($part in $Path.Split('/')) {
+        # Match the native portable fixture grammar's additional Win32 rules,
+        # before GetFullPath can normalize a nonportable authored component.
+        $stem = ($part.Split('.')[0]).ToUpperInvariant()
+        if ($part.EndsWith('.', [StringComparison]::Ordinal) -or
+            $stem -cmatch '^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$') {
+            throw "config-file destination must use portable component names: $Path"
+        }
+    }
     $candidate = [IO.Path]::GetFullPath((Join-Path $script:configRoot $Path))
     if (-not $candidate.StartsWith($script:configRoot, $pathCmp)) {
         throw "config-file destination escapes config/: $Path"
@@ -195,16 +303,94 @@ function Resolve-ConfigDestination([string]$Path) {
     $candidate
 }
 
+function Add-ScenarioConfigDestination([Collections.Generic.HashSet[string]]$Destinations, [string]$DestinationPath, [string]$Destination) {
+    if ($Destinations.Contains($DestinationPath)) { throw "config-file destination already staged: $Destination" }
+    # The config destination set deliberately uses OrdinalIgnoreCase on every platform.
+    $separator = [string][IO.Path]::DirectorySeparatorChar
+    $prefix = $DestinationPath + $separator
+    foreach ($existing in $Destinations) {
+        if ($DestinationPath.StartsWith(($existing + $separator), [StringComparison]::OrdinalIgnoreCase) -or
+            $existing.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "overlapping config-file destinations: $Destination"
+        }
+    }
+    [void]$Destinations.Add($DestinationPath)
+}
+
+function Assert-InitialConfigDestination([string]$ConfigRoot, [string]$DestinationPath, [string]$Destination) {
+    # Resolve-ConfigDestination has already confined the lexical path and
+    # supplied a root ending in the platform separator. Check existing
+    # components top-down, including that root, before creating any directory.
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $current = $ConfigRoot.TrimEnd($separator)
+    $parts = @('') + $DestinationPath.Substring($ConfigRoot.Length).Split($separator)
+    foreach ($part in $parts) {
+        if ($part) { $current = [IO.Path]::Combine($current, $part) }
+        try {
+            $attributes = [IO.File]::GetAttributes($current)
+        } catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -is [IO.FileNotFoundException] -or $cause -is [IO.DirectoryNotFoundException]) {
+                # Ordinary missing paths are allowed; the caller creates them.
+                return
+            }
+            throw
+        }
+        if ($attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "config-file cannot follow a redirected target: $Destination"
+        }
+    }
+}
+
+function Set-ScenarioConfig([string]$SourcePath, [string]$DestinationPath, [switch]$Initial) {
+    $temporary = "$DestinationPath.$([guid]::NewGuid()).staging"
+    try {
+        [IO.File]::Copy($SourcePath, $temporary, $false)
+        # The capsule stays read-only. The private run copy must allow the next live update.
+        $staged = [IO.FileInfo]::new($temporary)
+        if ($staged.IsReadOnly) { $staged.IsReadOnly = $false }
+        if ($Initial -and -not [IO.File]::Exists($DestinationPath)) {
+            [IO.File]::Move($temporary, $DestinationPath)
+        } else {
+            [IO.File]::Replace($temporary, $DestinationPath, [NullString]::Value)
+        }
+    } finally {
+        [IO.File]::Delete($temporary)
+    }
+}
+
 $newRunDir = -not (Test-Path -LiteralPath $RunDir)
+if ($PackagedAssetsOnly -and -not $newRunDir) { throw '-PackagedAssetsOnly requires a fresh, absent RunDir' }
+$declaredBoots = 0
+if ($PackagedAssetsOnly) {
+    if ($script:scenarioLines -match '^\s*(?:start-crash|recover-crash|await-crash|crash)(?:\s|$)') {
+        throw '-PackagedAssetsOnly requires normal starts and stops, not crash steps'
+    }
+    $declaredBoots = @($script:scenarioLines | Where-Object { $_ -match '^\s*start(?:\s|$)' }).Count
+    $declaredStops = @($script:scenarioLines | Where-Object { $_ -match '^\s*stop(?:\s|$)' }).Count
+    if ($declaredBoots -lt 1 -or $declaredBoots -gt 1024 -or $declaredBoots -ne $declaredStops) {
+        throw '-PackagedAssetsOnly requires 1 to 1024 declared normal start/stop pairs'
+    }
+}
 $startsEmpty = $Fresh -or -not (Get-ChildItem $RunDir -Force -ErrorAction SilentlyContinue | Where-Object Name -ne 'mods')
-if ($Fresh -and (Test-Path $RunDir)) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
+if (-not $PackagedAssetsOnly -and $Fresh -and (Test-Path $RunDir)) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
 $modsPath = Join-Path $RunDir 'mods'
-New-Item -ItemType Directory -Force $modsPath | Out-Null
+if ($PackagedAssetsOnly) {
+    # No -Force or destructive Fresh branch: a directory appearing after the
+    # absent-path preflight must refuse, not silently reuse or wipe its world.
+    New-Item -ItemType Directory -Path $RunDir -ErrorAction Stop | Out-Null
+    New-Item -ItemType Directory -Path $modsPath -ErrorAction Stop | Out-Null
+} else {
+    New-Item -ItemType Directory -Force $modsPath | Out-Null
+}
 $nameComparer = if ($pathCmp -eq [StringComparison]::OrdinalIgnoreCase) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
 $explicitArchives = [Collections.Generic.HashSet[string]]::new($nameComparer)
 if ($ModsDirectory) {
     $archives = @(Get-ChildItem -LiteralPath $ModsDirectory -File -Filter '*.mmc')
     if (-not $archives) { throw "No .mmc archives in $ModsDirectory" }
+    if ($PackagedAssetsOnly -and @($archives | Where-Object {
+        $_.Extension -cne '.mmc' -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+    }).Count) { throw '-PackagedAssetsOnly refuses linked or noncanonical .mmc inputs' }
     foreach ($archive in $archives) {
         Copy-Item -LiteralPath $archive.FullName -Destination $modsPath -Force
         [void]$explicitArchives.Add($archive.Name)
@@ -216,14 +402,16 @@ function Get-StagedModFiles {
 }
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 # A worktree's cache/ has no release jars, so point the host at the main checkout's (#59).
-$useScenarioCache = $startsEmpty -and -not $Benchmark -and -not $NoCache -and $env:MMC_SCENARIO_CACHE -ne 'off'
+$useScenarioCache = $startsEmpty -and -not $Benchmark -and -not $NoCache -and -not $PackagedAssetsOnly -and $env:MMC_SCENARIO_CACHE -ne 'off'
 $mainCache = $null
-if (-not $env:MODDEDMC_ASSET_JARS -or $useScenarioCache) {
-    $mainCache = Join-Path (Split-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) -Parent) 'cache'
-}
-if (-not $env:MODDEDMC_ASSET_JARS) {
-    $jars = @(Get-ChildItem $mainCache -Filter '*.jar' -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
-    if ($jars) { $env:MODDEDMC_ASSET_JARS = $jars -join [IO.Path]::PathSeparator }
+if (-not $PackagedAssetsOnly) {
+    if (-not $env:MODDEDMC_ASSET_JARS -or $useScenarioCache) {
+        $mainCache = Join-Path (Split-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) -Parent) 'cache'
+    }
+    if (-not $env:MODDEDMC_ASSET_JARS) {
+        $jars = @(Get-ChildItem $mainCache -Filter '*.jar' -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+        if ($jars) { $env:MODDEDMC_ASSET_JARS = $jars -join [IO.Path]::PathSeparator }
+    }
 }
 
 # A passing run is remembered under a hash of everything it read: binaries, the scenario, the mods and
@@ -314,7 +502,9 @@ $script:log = [Collections.Concurrent.ConcurrentQueue[string]]::new()
 $script:all = [Collections.Generic.List[string]]::new()
 $script:cursor = 0
 $script:p = $null
+$script:normalStopConfirmed = $false
 $script:started = $false
+$script:packagedAssetBoots = 0
 $script:configDestinations = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $failures = 0
 $botExpects = [Collections.Generic.List[string]]::new()
@@ -352,6 +542,28 @@ function Write-Measurement($record) {
     }
 }
 
+# Return the raw index of the first consecutive terminal reject-log directive.
+# Trailing or interspersed comments/blank lines do not end the terminal group.
+function Get-TerminalRejectStart([string[]]$Lines) {
+    $start = $Lines.Count
+    for ($i = $Lines.Count - 1; $i -ge 0; $i--) {
+        $line = $Lines[$i].Trim()
+        if (-not $line -or $line.StartsWith('#')) { continue }
+        if (($line -split '\s+', 2)[0] -ne 'reject-log') { break }
+        $start = $i
+    }
+    $start
+}
+
+function Test-TerminalRejectDeferral([string]$Verb, [int]$Index, [int]$Start, [bool]$NormalStop, [bool]$Exited) {
+    $Verb -eq 'reject-log' -and $Index -ge $Start -and $NormalStop -and $Exited
+}
+
+function Get-ScenarioRejectMatches([string[]]$Lines, [string]$Pattern) {
+    # Retain the ordinary runner's case-insensitive operator and regex inline overrides.
+    $Lines -match $Pattern
+}
+
 function Get-NewLines {
     $line = $null
     while ($script:log.TryDequeue([ref]$line)) { $script:all.Add(($line -replace '\x1b\[[0-9;]*m', '')) }
@@ -384,7 +596,7 @@ function Resolve-RepoPath([string]$Path) {
     if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $root $Path }
 }
 
-if ($Benchmark -and -not ('ScenarioBootObserver' -as [type])) {
+if (-not ('ScenarioBootObserver' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Concurrent;
@@ -444,7 +656,29 @@ function Assert-LoadedPackages($Archives, $Lines) {
 }
 
 function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [switch]$Frozen) {
-    $archives = @(Get-StagedModFiles)
+    $script:normalStopConfirmed = $false
+    if ($PackagedAssetsOnly) {
+        if ($script:p -and -not $script:p.HasExited) { throw '-PackagedAssetsOnly refuses overlapping server boots' }
+        if ($CrashBoundary -or $DuringRecovery -or $script:packagedAssetBoots -ge 1024) {
+            throw '-PackagedAssetsOnly requires at most 1024 normal boots'
+        }
+        $folder = Get-Item -LiteralPath $modsPath -Force
+        if (-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw '-PackagedAssetsOnly refuses a redirected mods directory'
+        }
+        # The pinned host creates mods/.cache for native extraction and package
+        # keys. Admit that real directory only on later boots; inspect every
+        # other direct entry, including raw native libraries and hidden files.
+        $archives = @(Get-ChildItem -LiteralPath $modsPath -Force | Where-Object {
+            -not ($script:packagedAssetBoots -gt 0 -and $_.Name -ceq '.cache' -and $_.PSIsContainer -and
+                -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint))
+        } | Sort-Object Name)
+        if ($archives.Count -ne $RequiredMmcCount -or @($archives | Where-Object {
+            $_.PSIsContainer -or $_.Extension -cne '.mmc' -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+        }).Count) { throw '-PackagedAssetsOnly requires exactly the declared regular .mmc archives' }
+    } else {
+        $archives = @(Get-StagedModFiles)
+    }
     foreach ($archive in $archives) {
         $hash = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash
         $entry = "[mods] SHA256 $hash $($archive.Name)"
@@ -458,6 +692,12 @@ function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [swi
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
+    if ($PackagedAssetsOnly) {
+        $psi.EnvironmentVariables['MODDEDMC_PACKAGED_ASSETS_ONLY'] = '1'
+        $psi.EnvironmentVariables.Remove('MODDEDMC_ASSET_JARS')
+        # Preserve INFO admission and WARN refusal logging even if the parent filters it.
+        $psi.EnvironmentVariables['RUST_LOG'] = 'info'
+    }
     if ($Frozen) {
         $psi.EnvironmentVariables['MODDEDMC_HARNESS_START_FROZEN'] = '1'
     }
@@ -468,18 +708,16 @@ function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [swi
     }
     $script:p = [Diagnostics.Process]::new()
     $script:p.StartInfo = $psi
-    if ($Benchmark) {
-        $bootObserver = [ScenarioBootObserver]::new($script:p, $script:log)
-    } else {
-        $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
-        Register-ObjectEvent $script:p OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
-        Register-ObjectEvent $script:p ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
-    }
+    $bootObserver = [ScenarioBootObserver]::new($script:p, $script:log)
     # Lines left from a previous server must not count as this one being ready.
     Get-NewLines | Out-Null
     # Expectations after a start search from its first line: mods may register before "Started server".
     $first = $script:all.Count
     $script:cursor = $first
+    if ($PackagedAssetsOnly) {
+        $script:packagedAssetBoots++
+        $script:log.Enqueue("[scenario] packaged-assets-only=1 boot=$($script:packagedAssetBoots)")
+    }
     $startedAt = [Diagnostics.Stopwatch]::GetTimestamp()
     if ($CrashBoundary -and [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         # Windows normally shows a crash-reporting dialog after abort(). An
@@ -613,10 +851,14 @@ $bots = @{}
 # The same bot name can refer to a new process after a restart.
 $quitBots = [Collections.Generic.HashSet[Diagnostics.Process]]::new()
 $timers = @{}
+$terminalRejectStart = Get-TerminalRejectStart @($script:scenarioLines)
+$terminalRejects = [Collections.Generic.List[string]]::new()
+$lineIndex = -1
 
 # Cleanup and the log also run when a step throws, so a failed run leaves no processes behind.
 try {
     foreach ($raw in $script:scenarioLines) {
+        $lineIndex++
         $line = $raw.Trim()
         if (-not $line -or $line.StartsWith('#')) { continue }
         $verb, $arg = $line -split '\s+', 2
@@ -632,6 +874,10 @@ try {
                         continue
                     }
                     foreach ($source in Get-Item -Path (Join-Path $root $m) -Force) {
+                        if ($PackagedAssetsOnly -and ($source.PSIsContainer -or $source.Extension -cne '.mmc' -or
+                            ($source.Attributes -band [IO.FileAttributes]::ReparsePoint))) {
+                            throw '-PackagedAssetsOnly refuses non-regular or non-.mmc mod inputs'
+                        }
                         if ($explicitArchives.Contains($source.Name)) {
                             Write-Host "  keeping -ModsDirectory archive $($source.Name)"
                             continue
@@ -658,10 +904,11 @@ try {
                 if ($script:configDestinations.Count -ge 16) { throw 'a scenario may stage at most 16 config files' }
                 $sourcePath = Resolve-ScenarioFixture $source
                 $destinationPath = Resolve-ConfigDestination $destination
-                if (-not $script:configDestinations.Add($destinationPath)) { throw "config-file destination already staged: $destination" }
+                Add-ScenarioConfigDestination $script:configDestinations $destinationPath $destination
                 if ((Get-Item -LiteralPath $sourcePath).Length -gt 64MB) { throw "config-file fixture exceeds 64 MiB: $source" }
+                Assert-InitialConfigDestination $script:configRoot $destinationPath $destination
                 New-Item -ItemType Directory -Force (Split-Path $destinationPath -Parent) | Out-Null
-                Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
+                Set-ScenarioConfig $sourcePath $destinationPath -Initial
             }
             'config-update' {
                 if (-not $script:p -or $script:p.HasExited) { throw 'config-update requires a running server' }
@@ -684,13 +931,7 @@ try {
                 }
                 $sourceFile = Get-Item -LiteralPath $sourcePath
                 if ($sourceFile.Length -gt 64MB) { throw "config-update fixture exceeds 64 MiB: $source" }
-                $temporary = "$destinationPath.$([guid]::NewGuid()).staging"
-                try {
-                    [IO.File]::Copy($sourcePath, $temporary, $false)
-                    [IO.File]::Replace($temporary, $destinationPath, [NullString]::Value)
-                } finally {
-                    [IO.File]::Delete($temporary)
-                }
+                Set-ScenarioConfig $sourcePath $destinationPath
             }
             'start' {
                 if ($arg -and $arg -ne 'frozen') { throw "unknown start mode: $arg" }
@@ -720,15 +961,10 @@ try {
                 if ($Benchmark -or $ViewDistance -ne 4) { $psi.EnvironmentVariables['MODDEDMC_BOT_VIEW_DISTANCE'] = "$ViewDistance" }
                 $script:bot = [Diagnostics.Process]::new()
                 $script:bot.StartInfo = $psi
-                if ($Benchmark) {
-                    # Drain each bot's output on the reader threads, even while PowerShell is
-                    # handling another bot. A backed-up pipe can delay a flight acknowledgement.
-                    $null = [ScenarioBootObserver]::new($script:bot, $script:log)
-                } else {
-                    $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
-                    Register-ObjectEvent $script:bot OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
-                    Register-ObjectEvent $script:bot ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
-                }
+                # Drain each bot's output on the reader threads, even while PowerShell is
+                # handling another bot. A backed-up pipe can delay a flight acknowledgement,
+                # and Register-ObjectEvent actions can deliver lines out of order.
+                $null = [ScenarioBootObserver]::new($script:bot, $script:log)
                 $script:bot.Start() | Out-Null
                 $script:bot.BeginOutputReadLine(); $script:bot.BeginErrorReadLine()
                 $bots[$arg] = $script:bot
@@ -877,11 +1113,18 @@ try {
                 $script:cursor += $consumed
             }
             { $_ -in 'reject', 'reject-log' } {
-                $lines = @(Get-NewLines)
-                if ($verb -eq 'reject-log') { $lines = $script:all }
-                $hits = @($lines -match $arg)
-                if ($hits.Count) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
-                else { Write-Host "  ok: none" -ForegroundColor Green }
+                $exitedAfterStop = $script:normalStopConfirmed -and $script:p -and $script:p.HasExited
+                if (Test-TerminalRejectDeferral $verb $lineIndex $terminalRejectStart $script:normalStopConfirmed $exitedAfterStop) {
+                    # A final bot may still be flushing output after a normal server stop.
+                    # An active-server guard must keep immediate FailFast handling.
+                    $terminalRejects.Add($arg)
+                } else {
+                    $lines = @(Get-NewLines)
+                    if ($verb -eq 'reject-log') { $lines = $script:all }
+                    $hits = @($lines -match $arg)
+                    if ($hits.Count) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
+                    else { Write-Host "  ok: none" -ForegroundColor Green }
+                }
             }
             { $_ -in 'crash', 'await-crash' } {
                 if (-not $script:p) { throw 'no scenario server' }
@@ -910,6 +1153,7 @@ try {
                 Get-NewLines | Out-Null
             }
             'stop' {
+                $script:normalStopConfirmed = $false
                 $script:p.Refresh()
                 Write-Measurement @{ event = 'stop'; peak_rss_bytes = (Get-PeakRssBytes $script:p) }
                 $script:p.StandardInput.WriteLine('stop')
@@ -924,6 +1168,7 @@ try {
                     Get-NewLines | Out-Null
                     $exitCode = $script:p.ExitCode
                     $script:log.Enqueue("[scenario] normal-stop exit-code=$exitCode")
+                    $script:normalStopConfirmed = $exitCode -eq 0
                     if ($exitCode -ne 0) { Write-Host "  FAIL: server exited with $exitCode" -ForegroundColor Red; $failures++ }
                 }
                 Start-Sleep -Milliseconds 300
@@ -953,6 +1198,14 @@ try {
     Get-NewLines | Out-Null
     $script:all | Set-Content -Encoding utf8 (Join-Path $RunDir 'scenario.log')
 }
+# The normal stops and final bot cleanup have drained the retained stream.
+# Earlier point-in-time rejections keep their original behavior.
+foreach ($pattern in $terminalRejects) {
+    $hits = @(Get-ScenarioRejectMatches $script:all.ToArray() $pattern)
+    if ($hits.Count) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
+    else { Write-Host "  ok: none" -ForegroundColor Green }
+    if ($FailFast -and $failures) { break }
+}
 if ($RequiredMmcCount) {
     # Lazy registration may fail after the host logged the aggregate load count.
     foreach ($line in ($script:all -match 'moddedmc: \S+(: registration failed| failed to register)')) {
@@ -963,6 +1216,15 @@ if ($RequiredMmcCount) {
 foreach ($command in (Get-UnacknowledgedBotExpects $botExpects.ToArray() $script:all.ToArray())) {
     Write-Host "  FAIL: bot $command (no successful acknowledgement)" -ForegroundColor Red
     $failures++
+}
+if ($PackagedAssetsOnly -and -not $failures) {
+    try {
+        $receipt = Get-PackagedAssetReceipt (Join-Path $RunDir 'scenario.log') $declaredBoots
+        Write-Host "[scenario] packaged-assets-only: $($receipt.Boots) complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=$($receipt.LogSha256)"
+    } catch {
+        Write-Host "  FAIL: packaged asset receipt: $($_.Exception.Message)" -ForegroundColor Red
+        $failures++
+    }
 }
 if ($failures) {
     $world = Join-Path $RunDir 'world'

@@ -20,7 +20,63 @@ impl SavedFields {
         })
     }
 
+    pub(crate) fn read_optional(nbt: &HashMap<String, Value>) -> Option<Option<Self>> {
+        if nbt.contains_key(CHARGE_KEY) {
+            Self::read(nbt).map(Some)
+        } else {
+            Some(None)
+        }
+    }
+
     pub(crate) fn write_to(self, nbt: &mut HashMap<String, Value>) {
         nbt.insert("stored".into(), Value::Long(self.charge));
+    }
+}
+
+pub(crate) mod autocrafter_configuration {
+    use std::collections::HashMap;
+
+    use fastnbt::Value;
+
+    pub(crate) const VISIBLE_KEY: &str = "vaum";
+    pub(crate) const VISIBLE_DEFAULT: bool = true;
+
+    pub(crate) fn read_visible(nbt: &HashMap<String, Value>) -> bool {
+        match nbt.get(VISIBLE_KEY) {
+            Some(Value::Byte(value)) => *value != 0,
+            _ => VISIBLE_DEFAULT,
+        }
+    }
+}
+
+pub(crate) mod autocrafter_state {
+    use std::collections::HashMap;
+
+    use fastnbt::Value;
+
+    pub(crate) const LOCKED_KEY: &str = "locked";
+    pub(crate) const LOCKED_DEFAULT: bool = false;
+
+    pub(crate) fn read_locked(nbt: &HashMap<String, Value>) -> Option<bool> {
+        match nbt.get(LOCKED_KEY) {
+            Some(Value::Byte(value)) => Some(*value != 0),
+            None => Some(LOCKED_DEFAULT),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn set_locked(nbt: &mut HashMap<String, Value>, value: bool) {
+        nbt.insert(LOCKED_KEY.into(), Value::Byte(i8::from(value)));
+    }
+
+    pub(crate) const WAS_POWERED_KEY: &str = "wp";
+    pub(crate) const WAS_POWERED_DEFAULT: bool = false;
+
+    pub(crate) fn read_was_powered(nbt: &HashMap<String, Value>) -> Option<bool> {
+        match nbt.get(WAS_POWERED_KEY) {
+            Some(Value::Byte(value)) => Some(*value != 0),
+            None => Some(WAS_POWERED_DEFAULT),
+            _ => None,
+        }
     }
 }

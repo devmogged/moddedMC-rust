@@ -161,6 +161,14 @@ impl State {
         true
     }
 
+    fn mate_available(&mut self, id: i32, requester: i32, now: u64) -> bool {
+        self.retry_ready(id, now)
+            && self
+                .courting
+                .get(&id)
+                .is_none_or(|court| court.partner == requester)
+    }
+
     // The host pair reservation is shared. Lock both participants before releasing it
     // so neither can be reserved again in the gap between their STOP callbacks.
     fn stop_courtship(&mut self, id: i32, now: u64, delays: [u64; 2]) {
@@ -436,31 +444,48 @@ fn find_mate(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> Option<i32
     let female = Appearance::is_female(mob);
     let body = mob.body()?;
     let now = tick_count();
+    select_mate(
+        at,
+        (body.min, body.max),
+        breeder.range,
+        mob.id(),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
+        |id| {
+            entities
+                .with_entity(world, id, |other| {
+                    let fits = mobs.kind(other) == Some(kind)
+                        && Appearance::is_female(other) != female
+                        && ready(world, other, breeder)
+                        && with(|state| state.mate_available(id, mob.id(), now));
+                    fits.then(|| position(other)).flatten()
+                })
+                .flatten()
+        },
+    )
+}
+
+/// Search every living nonplayer in the existing inflated body box. A fixed
+/// raw-match cap could hide a ready mate or the nearest ready candidate.
+fn select_mate(
+    at: [f64; 3],
+    (min, max): ([f64; 3], [f64; 3]),
+    range: f64,
+    requester: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+    mut sample: impl FnMut(i32) -> Option<[f64; 3]>,
+) -> Option<i32> {
     let mut best: Option<(f64, i32)> = None;
     // DragonBreedBehaviour.java:227-232 inflates the entire body on all axes.
-    for id in entities.entities_in(
-        world,
-        body.min.map(|c| c - breeder.range),
-        body.max.map(|c| c + breeder.range),
-        mob.id(),
+    for id in query(
+        min.map(|c| c - range),
+        max.map(|c| c + range),
+        requester,
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
-        if id == mob.id() {
+        if id == requester {
             continue;
         }
-        let candidate = entities.with_entity(world, id, |other| {
-            let fits = mobs.kind(other) == Some(kind)
-                && Appearance::is_female(other) != female
-                && ready(world, other, breeder)
-                && with(|state| {
-                    state.retry_ready(id, now)
-                        && state
-                            .courting
-                            .get(&id)
-                            .is_none_or(|court| court.partner == mob.id())
-                });
-            fits.then(|| position(other)).flatten()
-        });
-        if let Some(Some(other)) = candidate {
+        if let Some(other) = sample(id) {
             let distance = distance_sqr(at, other);
             if best.is_none_or(|(closest, _)| distance < closest) {
                 best = Some((distance, id));
@@ -819,4 +844,88 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
         ai.stop(partner);
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mate_search_uses_complete_body_query_and_nearest_eligible_candidate() {
+        let select = |ids: Vec<i32>| {
+            select_mate(
+                [0.0; 3],
+                ([-1.0, 0.0, -2.0], [1.0, 3.0, 2.0]),
+                BREEDERS[5].range,
+                1,
+                |min, max, except, exclude| {
+                    assert_eq!(min, [-31.0, -30.0, -32.0]);
+                    assert_eq!(max, [31.0, 33.0, 32.0]);
+                    assert_eq!(except, 1);
+                    assert_eq!(
+                        exclude,
+                        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
+                    );
+                    ids
+                },
+                |id| match id {
+                    1 => panic!("the requester must never be sampled"),
+                    2 => Some([18.0, 0.0, 0.0]),
+                    601 => Some([7.0, 0.0, 0.0]),
+                    _ => None,
+                },
+            )
+        };
+        assert_eq!(select((1..=601).collect()), Some(601));
+        assert_eq!(select((1..=601).rev().collect()), Some(601));
+        assert_eq!(select((1..=256).collect()), Some(2));
+    }
+
+    #[test]
+    fn mate_search_retains_first_exact_tie_and_no_candidate() {
+        let select = |ids| {
+            select_mate(
+                [0.0; 3],
+                ([-1.0; 3], [1.0; 3]),
+                20.0,
+                1,
+                |_, _, _, _| ids,
+                |id| match id {
+                    2 => Some([8.0, 0.0, 0.0]),
+                    3 => Some([-8.0, 0.0, 0.0]),
+                    _ => None,
+                },
+            )
+        };
+        assert_eq!(select(vec![2, 3]), Some(2));
+        assert_eq!(select(vec![3, 2]), Some(3));
+        assert_eq!(select(vec![1, 4, 5]), None);
+    }
+
+    #[test]
+    fn mate_availability_retains_retry_clock_and_existing_partner_rule() {
+        let mut state = State::default();
+        state.retry_until.insert(2, 40);
+        assert!(!state.mate_available(2, 1, 39));
+        assert_eq!(state.retry_until.get(&2), Some(&40));
+        assert!(state.mate_available(2, 1, 40));
+        assert!(!state.retry_until.contains_key(&2));
+
+        state.courting.insert(
+            2,
+            Courtship {
+                partner: 3,
+                timer: CourtshipTimer::WaitingForPartner,
+                ends: 300,
+                laying: false,
+            },
+        );
+        assert!(!state.mate_available(2, 1, 40));
+        assert!(state.mate_available(2, 3, 40));
+        assert_eq!(state.courting.get(&2).unwrap().partner, 3);
+
+        state.retry_until.insert(2, 80);
+        assert!(!state.mate_available(2, 3, 79));
+        assert!(state.mate_available(2, 3, 80));
+    }
 }

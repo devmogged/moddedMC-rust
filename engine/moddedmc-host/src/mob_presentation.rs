@@ -83,11 +83,39 @@ struct ScatterSample {
     scale: [f32; 3],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+struct ActorStyle {
+    version: u8,
+    orientation: &'static str,
+    material: &'static str,
+    argb: u32,
+}
+
+const fn decode_actor_style(orientation: u8, material: u8, argb: u32) -> Option<ActorStyle> {
+    let orientation = match orientation {
+        0 => "motion",
+        1 => "upright",
+        _ => return None,
+    };
+    let material = match material {
+        0 if argb >> 24 == 255 => "cutout",
+        1 => "translucent",
+        _ => return None,
+    };
+    Some(ActorStyle {
+        version: 1,
+        orientation,
+        material,
+        argb,
+    })
+}
+
 #[derive(Default)]
 struct Presentation {
     entity: i32,
     kind: String,
     projectile: bool,
+    actor_style: Option<ActorStyle>,
     fallback: Option<(i32, Uuid)>,
     pose: String,
     variant: String,
@@ -101,6 +129,11 @@ struct Presentation {
 type Presentations = HashMap<(Uuid, Uuid), Presentation>;
 static ACTIVE: LazyLock<Mutex<Presentations>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+pub static NAMED_ACTOR_TABLE: abi::NamedActorPresentationV1 = abi::NamedActorPresentationV1 {
+    size: size_of::<abi::NamedActorPresentationV1>(),
+    set: set_named_actor_presentation,
+};
 
 pub static TABLE: abi::MobPresentationV1 = abi::MobPresentationV1 {
     size: size_of::<abi::MobPresentationV1>(),
@@ -125,6 +158,7 @@ impl Presentation {
             self.overlay.clear();
             self.parts.clear();
             self.scatter = None;
+            self.actor_style = None;
         }
         self.entity = id;
         kind.clone_into(&mut self.kind);
@@ -132,6 +166,13 @@ impl Presentation {
         variant.clone_into(&mut self.variant);
         self.since = None;
         self.viewers.clear();
+    }
+
+    fn actor_style(&mut self, style: Option<ActorStyle>) {
+        if self.actor_style != style {
+            self.actor_style = style;
+            self.viewers.clear();
+        }
     }
 
     fn overlay(&mut self, id: i32, kind: &'static str, overlay: &str) {
@@ -157,6 +198,8 @@ impl Presentation {
             overlay: &'a str,
             age: u64,
             #[serde(skip_serializing_if = "Option::is_none")]
+            actor: Option<&'a ActorStyle>,
+            #[serde(skip_serializing_if = "Option::is_none")]
             fallback: Option<(i32, Uuid)>,
             #[serde(skip_serializing_if = "BTreeMap::is_empty")]
             parts: &'a Parts,
@@ -172,6 +215,7 @@ impl Presentation {
             variant: &self.variant,
             overlay: &self.overlay,
             age: age.min(u64::from(u32::MAX)),
+            actor: self.actor_style.as_ref(),
             fallback: self.fallback,
             parts: &self.parts,
             scatter: self.scatter.as_ref(),
@@ -188,49 +232,84 @@ fn quantize_part_f32(value: f32) -> f32 {
     if rounded == 0.0 { 0.0 } else { rounded }
 }
 
-fn decode_parts(parts: &[abi::MobPartTransform]) -> Option<Parts> {
-    if parts.len() > MAX_PARTS {
+fn decode_part(part: &abi::MobPartTransform) -> Option<(&str, PartSample)> {
+    if part.name.len == 0 || part.name.len > 64 || part.name.ptr.is_null() {
         return None;
     }
-    let mut result = Parts::new();
-    for part in parts {
-        if part.name.len == 0 || part.name.len > 64 || part.name.ptr.is_null() {
-            return None;
-        }
-        // SAFETY: the caller lends each bounded name with the part slice.
-        let name = unsafe { part.name.str() };
-        if name.is_empty()
-            || !valid_name(name)
-            || part
-                .translation
-                .iter()
-                .chain(&part.rotation)
-                .any(|v| !v.is_finite() || v.abs() > 4096.0)
-            || part
-                .scale
-                .iter()
-                .chain(&part.uv_scale)
-                .any(|v| !v.is_finite() || !(0.0..=16.0).contains(v))
-        {
-            return None;
-        }
-        if result
-            .insert(
-                name.to_owned(),
-                PartSample {
-                    translation: part.translation.map(quantize_part_f32),
-                    rotation: part.rotation.map(quantize_part_f32),
-                    scale: part.scale.map(quantize_part_f32),
-                    uv_scale: part.uv_scale.map(quantize_part_f32),
-                    visible: part.visible,
-                },
-            )
-            .is_some()
-        {
-            return None;
+    // SAFETY: the caller lends each bounded name with the part slice.
+    let name = unsafe { part.name.str() };
+    if name.is_empty()
+        || !valid_name(name)
+        || part
+            .translation
+            .iter()
+            .chain(&part.rotation)
+            .any(|v| !v.is_finite() || v.abs() > 4096.0)
+        || part
+            .scale
+            .iter()
+            .chain(&part.uv_scale)
+            .any(|v| !v.is_finite() || !(0.0..=16.0).contains(v))
+    {
+        return None;
+    }
+    Some((
+        name,
+        PartSample {
+            translation: part.translation.map(quantize_part_f32),
+            rotation: part.rotation.map(quantize_part_f32),
+            scale: part.scale.map(quantize_part_f32),
+            uv_scale: part.uv_scale.map(quantize_part_f32),
+            visible: part.visible,
+        },
+    ))
+}
+
+fn validate_parts(parts: &[abi::MobPartTransform]) -> bool {
+    if parts.len() > MAX_PARTS {
+        return false;
+    }
+    for (index, part) in parts.iter().enumerate() {
+        let Some((name, _)) = decode_part(part) else {
+            return false;
+        };
+        if parts[..index].iter().any(|prev| {
+            // SAFETY: prior elements were already validated by `decode_part`.
+            unsafe { prev.name.str() == name }
+        }) {
+            return false;
         }
     }
-    Some(result)
+    true
+}
+
+fn apply_validated_parts(target: &mut Parts, parts: &[abi::MobPartTransform]) -> bool {
+    let same_keys = target.len() == parts.len()
+        && parts.iter().all(|part| {
+            // SAFETY: `validate_parts` verified every part name and uniqueness.
+            target.contains_key(unsafe { part.name.str() })
+        });
+    if same_keys {
+        let mut changed = false;
+        for part in parts {
+            if let Some((name, sample)) = decode_part(part)
+                && let Some(existing) = target.get_mut(name)
+                && *existing != sample
+            {
+                *existing = sample;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+    let mut rebuilt = Parts::new();
+    for part in parts {
+        if let Some((name, sample)) = decode_part(part) {
+            rebuilt.insert(name.to_owned(), sample);
+        }
+    }
+    *target = rebuilt;
+    true
 }
 
 unsafe extern "C" fn set_parts(
@@ -256,15 +335,14 @@ unsafe extern "C" fn set_parts(
     }) else {
         return false;
     };
-    let Some(parts) = decode_parts(parts) else {
+    if !validate_parts(parts) {
         return false;
-    };
+    }
     with_presentation(world, mob, |state, id, kind| {
         if state.entity != id || state.kind != kind {
             state.update(id, kind, "", "");
         }
-        if state.parts != parts {
-            state.parts = parts;
+        if apply_validated_parts(&mut state.parts, parts) {
             state.viewers.clear();
         }
     })
@@ -438,25 +516,92 @@ pub unsafe extern "C" fn set_projectile_presentation(
     if !valid_name(variant) || entity.is_removed() || projectile.named_entity_type().is_none() {
         return false;
     }
-    let fallback = if fallback < 0 {
-        None
-    } else {
-        let Some(display) = entity.world.load().get_entity_by_id(fallback) else {
-            return false;
-        };
-        let display = display.get_entity();
-        if display.entity_type != &pumpkin_data::entity::EntityType::BLOCK_DISPLAY
-            || display.is_removed()
-        {
-            return false;
-        }
-        Some((fallback, display.entity_uuid))
+    let Ok(fallback) = resolve_actor_fallback(entity, fallback) else {
+        return false;
     };
     record_projectile(projectile, variant, fallback);
     true
 }
 
+fn resolve_actor_fallback(
+    entity: &pumpkin_core::entity::Entity,
+    fallback: i32,
+) -> Result<Option<(i32, Uuid)>, ()> {
+    if fallback < 0 {
+        return Ok(None);
+    }
+    let display = entity.world.load().get_entity_by_id(fallback).ok_or(())?;
+    let display = display.get_entity();
+    if display.entity_type != &pumpkin_data::entity::EntityType::BLOCK_DISPLAY
+        || display.is_removed()
+    {
+        return Err(());
+    }
+    Ok(Some((fallback, display.entity_uuid)))
+}
+
+unsafe extern "C" fn set_named_actor_presentation(
+    actor: EntityRef,
+    visual: *const abi::NamedActorVisual,
+) -> bool {
+    // SAFETY: the caller lends this fixed descriptor and actor handle for the call.
+    let (Some(actor), Some(visual)) = (unsafe { crate::content::entity(actor) }, unsafe {
+        visual.as_ref()
+    }) else {
+        return false;
+    };
+    if !(1..=64).contains(&visual.pose.len)
+        || visual.pose.ptr.is_null()
+        || visual.variant.len > 64
+        || (visual.variant.len != 0 && visual.variant.ptr.is_null())
+        || visual.fallback < -1
+    {
+        return false;
+    }
+    // SAFETY: both bounded byte strings are borrowed by the descriptor.
+    let (Ok(pose), Ok(variant)) = (
+        std::str::from_utf8(unsafe { visual.pose.bytes() }),
+        std::str::from_utf8(unsafe { visual.variant.bytes() }),
+    ) else {
+        return false;
+    };
+    let Some(style) = decode_actor_style(visual.orientation, visual.material, visual.argb) else {
+        return false;
+    };
+    let entity = actor.get_entity();
+    if !valid_name(pose)
+        || !valid_name(variant)
+        || entity.is_removed()
+        || actor.named_entity_type().is_none()
+        || !actor
+            .cast_any()
+            .is::<pumpkin_core::entity::interaction::InteractionEntity>()
+        || entity
+            .world
+            .load()
+            .get_entity_by_id(entity.entity_id)
+            .is_none_or(|live| !std::ptr::addr_eq(live.as_ref(), actor))
+    {
+        return false;
+    }
+    let Ok(fallback) = resolve_actor_fallback(entity, visual.fallback) else {
+        return false;
+    };
+    record_actor_pose(actor, pose, variant, fallback, Some(style));
+    true
+}
+
 fn record_projectile(projectile: &dyn EntityBase, variant: &str, fallback: Option<(i32, Uuid)>) {
+    record_actor_pose(projectile, "flight", variant, fallback, None);
+}
+
+fn record_actor_pose(
+    projectile: &dyn EntityBase,
+    pose: &str,
+    variant: &str,
+    fallback: Option<(i32, Uuid)>,
+    style: Option<ActorStyle>,
+) {
     let Some(kind) = projectile.named_entity_type() else {
         return;
     };
@@ -465,8 +610,9 @@ fn record_projectile(projectile: &dyn EntityBase, variant: &str, fallback: Optio
     let mut active = crate::lock(&ACTIVE);
     HAS_ACTIVE.store(true, Ordering::Release);
     let entry = active.entry((world.uuid, entity.entity_uuid)).or_default();
-    entry.update(entity.entity_id, kind, "flight", variant);
+    entry.update(entity.entity_id, kind, pose, variant);
     entry.projectile = true;
+    entry.actor_style(style);
     if entry.fallback != fallback {
         entry.fallback = fallback;
         entry.viewers.clear();
@@ -540,7 +686,90 @@ pub fn tick(server: &Server, time: u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::quantize_part_f32;
+    use super::{
+        Parts, Presentation, apply_validated_parts, decode_actor_style, quantize_part_f32,
+        validate_parts,
+    };
+    use moddedmc_api::abi::{MobPartTransform, Str};
+    use uuid::Uuid;
+
+    fn make_part(name: &str, rx: f32) -> MobPartTransform {
+        MobPartTransform {
+            name: Str::new(name.as_bytes()),
+            translation: [0.0, 0.0, 0.0],
+            rotation: [rx, 0.0, 0.0],
+            scale: [1.0, 1.0, 1.0],
+            uv_scale: [1.0, 1.0],
+            visible: true,
+        }
+    }
+
+    #[test]
+    fn apply_validated_parts_rejects_duplicates_and_updates_in_place() {
+        let dup = [make_part("head", 0.1), make_part("head", 0.2)];
+        assert!(!validate_parts(&dup));
+
+        let initial = [make_part("body", 0.0), make_part("head", 0.25)];
+        assert!(validate_parts(&initial));
+        let mut parts = Parts::new();
+        assert!(apply_validated_parts(&mut parts, &initial));
+        assert!(!apply_validated_parts(&mut parts, &initial));
+
+        // Sub-milliradian jitter quantizes away and does not mark parts dirty.
+        let jittered = [make_part("body", 0.0001), make_part("head", 0.2502)];
+        assert!(validate_parts(&jittered));
+        assert!(!apply_validated_parts(&mut parts, &jittered));
+
+        // Real change with same key set updates values in place and reports dirty.
+        let moved = [make_part("body", 0.0), make_part("head", 0.5)];
+        assert!(validate_parts(&moved));
+        assert!(apply_validated_parts(&mut parts, &moved));
+        assert_eq!(parts["head"].rotation[0], 0.5);
+
+        // Key set change rebuilds cleanly.
+        let reduced = [make_part("head", 0.5)];
+        assert!(validate_parts(&reduced));
+        assert!(apply_validated_parts(&mut parts, &reduced));
+        assert_eq!(parts.len(), 1);
+    }
+
+    #[test]
+    fn named_actor_style_is_bounded_and_does_not_restart_unchanged_pose()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let opaque = decode_actor_style(1, 0, 0xffff_cc88).ok_or("opaque style missing")?;
+        let transparent =
+            decode_actor_style(0, 1, 0x4080_4020).ok_or("translucent style missing")?;
+        assert!(decode_actor_style(2, 0, u32::MAX).is_none());
+        assert!(decode_actor_style(0, 2, u32::MAX).is_none());
+        assert!(decode_actor_style(1, 0, 0x00ff_ffff).is_none());
+        let mut entry = Presentation::default();
+        let uuid = Uuid::from_u128(1);
+        entry.update(7, "test:marker", "active", "");
+        entry.actor_style(Some(opaque));
+        entry.since = Some(12);
+        entry.viewers.push(uuid);
+        entry.update(7, "test:marker", "active", "");
+        entry.actor_style(Some(opaque));
+        assert_eq!(entry.viewers, [uuid]);
+        assert_eq!(entry.since, Some(12));
+        entry.actor_style(Some(transparent));
+        assert!(entry.viewers.is_empty());
+        assert_eq!(entry.since, Some(12));
+        let payload: serde_json::Value =
+            serde_json::from_slice(&entry.payload(uuid, 9).ok_or("actor payload missing")?)?;
+        assert_eq!(payload["age"], 9);
+        assert_eq!(payload["actor"]["version"], 1);
+        assert_eq!(payload["actor"]["orientation"], "motion");
+        assert_eq!(payload["actor"]["material"], "translucent");
+        assert_eq!(payload["actor"]["argb"], 0x4080_4020u32);
+        entry.update(7, "test:marker", "fade", "");
+        assert_eq!(entry.since, None);
+        entry.actor_style(None);
+        let legacy: serde_json::Value =
+            serde_json::from_slice(&entry.payload(uuid, 0).ok_or("legacy payload missing")?)?;
+        assert!(legacy.get("actor").is_none());
+        Ok(())
+    }
 
     #[test]
     fn quantizes_subnormal_and_tiny_part_values_to_zero() {

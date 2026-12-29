@@ -32,12 +32,34 @@ struct Member {
 }
 #[derive(Default)]
 struct Assignment {
+    uuid: Uuid,
     leader: Option<Uuid>,
     next: u64,
     touched: u64,
 }
-static ASSIGNMENTS: LazyLock<Mutex<HashMap<Uuid, Assignment>>> =
+static ASSIGNMENTS: LazyLock<Mutex<HashMap<i32, Assignment>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+// The release stores packLeaderUuid on the living Java instance, not in its
+// saved NBT. A restored native actor therefore starts with a new assignment.
+// Check the UUID as well so a reused numeric actor ID cannot inherit a pack.
+fn assignment(states: &HashMap<i32, Assignment>, id: i32, uuid: Uuid) -> Option<&Assignment> {
+    states.get(&id).filter(|a| a.uuid == uuid)
+}
+
+fn assignment_mut(states: &mut HashMap<i32, Assignment>, id: i32, uuid: Uuid) -> &mut Assignment {
+    let state = states.entry(id).or_insert_with(|| Assignment {
+        uuid,
+        ..Default::default()
+    });
+    if state.uuid != uuid {
+        *state = Assignment {
+            uuid,
+            ..Default::default()
+        };
+    }
+    state
+}
 type Point = [f64; 3];
 #[derive(Default)]
 struct Wander {
@@ -117,6 +139,10 @@ static PACK_FOLLOWS: LazyLock<Mutex<HashMap<i32, PackFollow>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn forget(id: i32) {
+    ASSIGNMENTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
     PACK_FOLLOWS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -150,11 +176,12 @@ fn member(mob: Entity<'_>) -> Option<Member> {
     Some(Member {
         id: mob.id(),
         uuid,
-        leader: ASSIGNMENTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&uuid)
-            .and_then(|a| a.leader),
+        leader: assignment(
+            &ASSIGNMENTS.lock().unwrap_or_else(PoisonError::into_inner),
+            mob.id(),
+            uuid,
+        )
+        .and_then(|a| a.leader),
         health: hp / max.max(1.0),
         can_lead: participating(mob) && !female,
     })
@@ -165,11 +192,15 @@ fn nearby(world: World<'_>, mob: Entity<'_>) -> Vec<Member> {
         return Vec::new();
     };
     entities
-        .entities_in(
+        .entities_matching(
             world,
             body.min.map(|x| x - 28.0),
             body.max.map(|x| x + 28.0),
             mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING
+                | moddedmc_api::entities::ENTITY_IS_PLAYER,
         )
         .into_iter()
         .filter_map(|id| {
@@ -232,7 +263,7 @@ fn resolve(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         if now.is_multiple_of(100) {
             states.retain(|_, a| now.saturating_sub(a.touched) <= 200);
         }
-        let a = states.entry(me.uuid).or_default();
+        let a = assignment_mut(&mut states, me.id, me.uuid);
         a.touched = now;
         (a.next > now).then_some(a.leader)
     };
@@ -268,8 +299,9 @@ fn resolve(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(
-            me.uuid,
+            me.id,
             Assignment {
+                uuid: me.uuid,
                 leader: Some(selected.map_or(me.uuid, |m| m.uuid)),
                 next: now + (if selected.is_some() { 60 } else { 20 }) + crate::ai::random(11),
                 touched: now,
@@ -315,6 +347,34 @@ fn assigned_baby(
     same_kind && juvenile && alive && parent() == Some(member)
 }
 
+// A complete body census is needed before deciding there are no assigned babies.
+fn assigned_baby_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    member_id: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+    assigned: impl FnMut(i32) -> bool,
+) -> bool {
+    let radius = 16.0;
+    if min.into_iter().zip(max).any(|(lo, hi)| {
+        !lo.is_finite()
+            || !hi.is_finite()
+            || lo > hi
+            || !(lo - radius).is_finite()
+            || !(hi + radius).is_finite()
+    }) {
+        return false;
+    }
+    query(
+        min.map(|v| v - radius),
+        max.map(|v| v + radius),
+        member_id,
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+    )
+    .into_iter()
+    .any(assigned)
+}
+
 fn has_assigned_babies(world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(entities), Some(mobs), Some(body)) = (ENTITIES.get(), MOBS.get(), mob.body()) else {
         return false;
@@ -322,15 +382,12 @@ fn has_assigned_babies(world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(uuid) = mobs.uuid(mob) else {
         return false;
     };
-    entities
-        .entities_in(
-            world,
-            body.min.map(|v| v - 16.0),
-            body.max.map(|v| v + 16.0),
-            mob.id(),
-        )
-        .into_iter()
-        .any(|id| {
+    assigned_baby_candidates(
+        body.min,
+        body.max,
+        mob.id(),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
+        |id| {
             entities.with_entity(world, id, |baby| {
                 assigned_baby(
                     mobs.kind(baby) == Some(KIND),
@@ -340,7 +397,8 @@ fn has_assigned_babies(world: World<'_>, mob: Entity<'_>) -> bool {
                     uuid,
                 )
             }) == Some(true)
-        })
+        },
+    )
 }
 
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -359,12 +417,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     if !participating(mob) {
-        if let Some(uuid) = mobs.uuid(mob) {
-            ASSIGNMENTS
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&uuid);
-        }
+        ASSIGNMENTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&mob.id());
         return false;
     }
     if ai.target(mob).is_some_and(|id| {
@@ -515,31 +571,53 @@ fn tempting(player: Entity<'_>) -> bool {
             })
 }
 
+// Temptation searches every player intersecting the expanded body, including
+// those after the first native query page.
+fn tempting_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let radius = 32.0;
+    if min.into_iter().zip(max).any(|(lo, hi)| {
+        !lo.is_finite()
+            || !hi.is_finite()
+            || lo > hi
+            || !(lo - radius).is_finite()
+            || !(hi + radius).is_finite()
+    }) {
+        return Vec::new();
+    }
+    query(
+        min.map(|v| v - radius),
+        max.map(|v| v + radius),
+        source,
+        moddedmc_api::abi::ENTITY_NON_LIVING,
+    )
+}
+
 fn tempting_player(world: World<'_>, mob: Entity<'_>) -> Option<Uuid> {
     let (entities, mobs, view, body) = (ENTITIES.get()?, MOBS.get()?, mob.view()?, mob.body()?);
-    entities
-        .entities_in(
-            world,
-            body.min.map(|x| x - 32.0),
-            body.max.map(|x| x + 32.0),
-            mob.id(),
-        )
-        .into_iter()
-        .filter_map(|id| {
-            entities
-                .with_entity(world, id, |p| {
-                    if !tempting(p) {
-                        return None;
-                    }
-                    Some((
-                        mobs.uuid(p)?,
-                        length_squared(offset(p.view()?.position, view.position)),
-                    ))
-                })
-                .flatten()
-        })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(player, _)| player)
+    tempting_candidates(body.min, body.max, mob.id(), |min, max, except, exclude| {
+        entities.entities_matching(world, min, max, except, exclude)
+    })
+    .into_iter()
+    .filter_map(|id| {
+        entities
+            .with_entity(world, id, |p| {
+                if !tempting(p) {
+                    return None;
+                }
+                Some((
+                    mobs.uuid(p)?,
+                    length_squared(offset(p.view()?.position, view.position)),
+                ))
+            })
+            .flatten()
+    })
+    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .map(|(player, _)| player)
 }
 
 pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -873,12 +951,13 @@ fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
         return false;
     }
     let leader = mobs.uuid(mob).and_then(|uuid| {
-        ASSIGNMENTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&uuid)
-            .and_then(|a| a.leader)
-            .filter(|leader| *leader != uuid)
+        assignment(
+            &ASSIGNMENTS.lock().unwrap_or_else(PoisonError::into_inner),
+            mob.id(),
+            uuid,
+        )
+        .and_then(|a| a.leader)
+        .filter(|leader| *leader != uuid)
     });
     !leader
         .and_then(|uuid| mobs.by_uuid(world, &uuid))
@@ -1076,5 +1155,176 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod assigned_baby_candidate_tests {
+    use super::assigned_baby_candidates;
+
+    #[test]
+    fn complete_nulljaw_body_query_finds_late_baby_or_no_match() {
+        let ids: Vec<_> = (1000..1300).collect();
+        for expected in [false, true] {
+            let mut visited = 0;
+            let actual = assigned_baby_candidates(
+                [15.5, 80.0, -0.5],
+                [16.5, 83.0, 0.5],
+                42,
+                |min, max, except, exclude| {
+                    assert_eq!(min, [-0.5, 64.0, -16.5]);
+                    assert_eq!(max, [32.5, 99.0, 16.5]);
+                    assert_eq!(except, 42);
+                    assert_eq!(
+                        exclude,
+                        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
+                    );
+                    ids.clone()
+                },
+                |id| {
+                    visited += 1;
+                    expected && id == 1299
+                },
+            );
+            assert_eq!(actual, expected);
+            assert_eq!(visited, 300);
+        }
+    }
+
+    #[test]
+    fn invalid_nulljaw_body_does_not_query() {
+        for (min, max) in [
+            ([0.0, f64::NAN, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([2.0, 0.0, 0.0], [1.0; 3]),
+        ] {
+            assert!(!assigned_baby_candidates(
+                min,
+                max,
+                42,
+                |_, _, _, _| panic!("invalid body"),
+                |_| panic!("no candidate query"),
+            ));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tempting_candidate_tests {
+    use super::tempting_candidates;
+
+    #[test]
+    fn complete_nulljaw_temptation_keeps_players_and_delivered_order() {
+        let ids: Vec<_> = (1000..1300).rev().collect();
+        let candidates = tempting_candidates(
+            [31.5, 80.0, -0.5],
+            [32.5, 83.0, 0.5],
+            42,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-0.5, 48.0, -32.5]);
+                assert_eq!(max, [64.5, 115.0, 32.5]);
+                assert_eq!(except, 42);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                assert_eq!(exclude & moddedmc_api::abi::ENTITY_IS_PLAYER, 0);
+                ids.clone()
+            },
+        );
+        assert_eq!(candidates.len(), 300);
+        assert_eq!(candidates.last(), Some(&1000));
+        assert_eq!(candidates, ids);
+    }
+
+    #[test]
+    fn invalid_nulljaw_temptation_body_does_not_query() {
+        for (min, max) in [
+            ([0.0, f64::NAN, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([2.0, 0.0, 0.0], [1.0; 3]),
+        ] {
+            let candidates = tempting_candidates(min, max, 42, |_, _, _, _| panic!("invalid"));
+            assert!(candidates.is_empty());
+        }
+    }
+}
+
+#[cfg(test)]
+mod assignment_tests {
+    use super::*;
+
+    fn candidate(id: i32, uuid: Uuid, health: f32) -> Member {
+        Member {
+            id,
+            uuid,
+            leader: None,
+            health,
+            can_lead: true,
+        }
+    }
+
+    #[test]
+    fn sticky_leader_belongs_to_one_native_incarnation() {
+        let mut states = HashMap::new();
+        let uuid = [7; 16];
+        let old = candidate(101, [1; 16], 0.4);
+        let better = candidate(102, [2; 16], 0.9);
+        let stored = assignment_mut(&mut states, 17, uuid);
+        stored.leader = Some(old.uuid);
+        stored.next = 70;
+        stored.touched = 10;
+
+        let follower = |id| Member {
+            id,
+            uuid,
+            health: 1.0,
+            can_lead: false,
+            leader: assignment(&states, id, uuid).and_then(|a| a.leader),
+        };
+        assert_eq!(
+            select(follower(17), &[old, better], |_| true).map(|m| m.uuid),
+            Some(old.uuid)
+        );
+        assert_eq!(
+            select(follower(18), &[old, better], |_| true).map(|m| m.uuid),
+            Some(better.uuid)
+        );
+
+        // A fresh actor with the same saved UUID must not inherit the old deadline.
+        let fresh = assignment_mut(&mut states, 18, uuid);
+        assert_eq!(fresh.leader, None);
+        assert_eq!(fresh.next, 0);
+        // Conversely an ID reused for another identity cannot inherit the old pack.
+        let other = [9; 16];
+        assert!(assignment(&states, 17, other).is_none());
+        let reused = assignment_mut(&mut states, 17, other);
+        assert_eq!(reused.leader, None);
+        assert_eq!(reused.next, 0);
+        assert_eq!(reused.uuid, other);
+    }
+
+    #[test]
+    fn wild_pack_selection_keeps_capacity_and_leader_order() {
+        let leader = candidate(101, [1; 16], 0.8);
+        let better = candidate(102, [2; 16], 1.0);
+        let female = Member {
+            can_lead: false,
+            ..candidate(103, [3; 16], 1.0)
+        };
+        let newcomer = Member {
+            can_lead: false,
+            ..candidate(110, [7; 16], 0.8)
+        };
+        let followers = [4, 5, 6].map(|n| Member {
+            leader: Some(better.uuid),
+            can_lead: false,
+            ..candidate(i32::from(n), [n; 16], 1.0)
+        });
+        assert!(!capacity(&followers, newcomer, better));
+        let options = [leader, better, female];
+        assert_eq!(
+            select(newcomer, &options, |m| capacity(&followers, newcomer, m)).map(|m| m.uuid),
+            Some(leader.uuid)
+        );
     }
 }

@@ -323,7 +323,7 @@ pub(crate) fn pack_chest(
             return None;
         }
         if crate::compression::blocks_fallback(container.data())
-            && !crate::compression::admits_view(&container, &container.inventory()?)
+            && !crate::compression::admits_transfer(&container, &container.inventory()?)
         {
             return None;
         }

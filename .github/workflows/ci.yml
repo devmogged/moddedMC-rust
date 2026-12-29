@@ -94,10 +94,20 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      # Cargo 1.100 stores compiled crates under target/debug/build/<crate>/<hash>/, which
-      # Swatinem/rust-cache@v2.7.8 does not preserve. Cache target/debug/build directly and prune
-      # workspace members before saving so third-party dependencies stay warm across runs.
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.rustup/toolchains/1.100.0-*
+          key: rustup-v1-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Configure bundled rust-lld
+        shell: bash
+        run: |
+          TOOLCHAIN_BIN="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin"
+          echo "$TOOLCHAIN_BIN/gcc-ld" >> "$GITHUB_PATH"
+          echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
+      # Cargo 1.100 stores compiled crates under target/debug/build/<crate>/<hash>/, which
+      # Swatinem/rust-cache@v2.7.8 does not preserve. Restore/save target/debug/build;
+      # refresh mutable local inputs after restore while retaining dependency artifacts.
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         id: cargo_cache
         with:
           path: |
@@ -105,10 +115,12 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target/debug/build
-          key: cargo-v1-root-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
+          key: cargo-v2-root-lld-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
           restore-keys: |
-            cargo-v1-root-${{ runner.os }}-
-      # rustup installs the pinned toolchain from rust-toolchain.toml on first use.
+            cargo-v2-root-lld-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}-
+            cargo-v2-root-lld-${{ runner.os }}-
+      - name: Refresh local Cargo inputs after cache restore
+        run: python3 -B .github/scripts/ci-cache-helper.py refresh-local-mtimes --target-root target/debug
       # PRs check changed crates and their dependents (base is the merge commit's first parent);
       # main and the merge queue check every crate when this job runs. check.ps1 falls back to all
       # crates on shared files.
@@ -119,13 +131,23 @@ jobs:
             pwsh -NoProfile -File scripts/check.ps1
           fi
         shell: bash
-      - name: Prune workspace crates before caching
-        if: steps.cargo_cache.outputs.cache-hit != 'true'
+      - name: Prune bulky artifacts before caching
+        if: >-
+          steps.cargo_cache.outputs.cache-hit != 'true' &&
+          (github.event_name == 'push' || steps.cargo_cache.outputs.cache-matched-key == '')
         shell: bash
-        run: |
-          for pkg in $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name'); do
-            rm -rf "target/debug/build/$pkg"
-          done
+        run: python3 .github/scripts/ci-cache-helper.py prune-target --root target/debug/build
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        if: >-
+          steps.cargo_cache.outputs.cache-hit != 'true' &&
+          (github.event_name == 'push' || steps.cargo_cache.outputs.cache-matched-key == '')
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug/build
+          key: cargo-v2-root-lld-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
 
   engine-clippy:
     name: Engine Clippy
@@ -134,7 +156,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      MC_VERSION: '26.4.1' # Keep in sync with pumpkin-data/build.rs.
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -146,6 +168,16 @@ jobs:
         shell: bash
         run: echo "sha=$(git -C engine/pumpkin rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.rustup/toolchains/1.100.0-*
+          key: rustup-v1-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Configure bundled rust-lld
+        shell: bash
+        run: |
+          TOOLCHAIN_BIN="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin"
+          echo "$TOOLCHAIN_BIN/gcc-ld" >> "$GITHUB_PATH"
+          echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         id: cargo_cache
         with:
           path: |
@@ -153,15 +185,22 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             engine/target/debug/build
-          key: cargo-v1-engine-clippy-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}
+          key: cargo-v3-engine-clippy-lld-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}-${{ github.sha }}
           restore-keys: |
-            cargo-v1-engine-clippy-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
-            cargo-v1-engine-clippy-${{ runner.os }}-
+            cargo-v3-engine-clippy-lld-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}-
+            cargo-v3-engine-clippy-lld-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v3-engine-clippy-lld-${{ runner.os }}-
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
-      - name: Fetch Minecraft server jar
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: engine/pumpkin/assets/datapack
+          key: pumpkin-datapack-v1-${{ env.MC_VERSION }}-${{ steps.pumpkin.outputs.sha }}
+          restore-keys: |
+            pumpkin-datapack-v1-${{ env.MC_VERSION }}-
+      - name: Fetch Minecraft server jar and prepare engine data
         shell: bash
         run: |
           jar="$GITHUB_WORKSPACE/cache/mc-$MC_VERSION/server.jar"
@@ -176,6 +215,12 @@ jobs:
             printf '%s  %s\n' "$server_sha1" "$jar" | sha1sum --check
           fi
           echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+          python3 .github/scripts/prep-pumpkin-datapack.py --pumpkin engine/pumpkin --server-jar "$jar" --mc-version "$MC_VERSION"
+          # Keep the merge checkout helper for optional later historical source checkouts.
+          cp .github/scripts/ci-cache-helper.py "$RUNNER_TEMP/mmc-ci-cache-helper.py"
+          python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
+      - name: Test local Cargo cache freshness with a small offline dependency
+        run: python3 -B .github/scripts/test-ci-cache-helper.py
       - run: cargo fmt --all --check
         working-directory: engine
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -191,10 +236,11 @@ jobs:
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags --depth=1 origin "$PR_HEAD"
           merged=$(git rev-parse HEAD)
-          trap 'git checkout --quiet --detach "$merged"' EXIT
+          trap 'rc=$?; if ! git checkout --quiet --detach "$merged" || ! python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack; then if (( rc == 0 )); then rc=1; fi; fi; exit "$rc"' EXIT
           git checkout --quiet --detach "$PR_HEAD"
           test "$(git rev-parse HEAD)" = "$PR_HEAD"
           test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-reader-language-target"
@@ -214,10 +260,11 @@ jobs:
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags --depth=1 origin "$PR_HEAD"
           merged=$(git rev-parse HEAD)
-          trap 'git checkout --quiet --detach "$merged"' EXIT
+          trap 'rc=$?; if ! git checkout --quiet --detach "$merged" || ! python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack; then if (( rc == 0 )); then rc=1; fi; fi; exit "$rc"' EXIT
           git checkout --quiet --detach "$PR_HEAD"
           test "$(git rev-parse HEAD)" = "$PR_HEAD"
           test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-host-calls-target"
@@ -244,22 +291,18 @@ jobs:
           before=665c8442e6abd204f6e127784a273a75bbdc1737
           git fetch --no-tags --depth=1 origin "$PR_HEAD" "$before"
           merged=$(git rev-parse HEAD)
-          trap 'git checkout --quiet --detach "$merged"' EXIT
+          trap 'rc=$?; if ! git checkout --quiet --detach "$merged" || ! python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack; then if (( rc == 0 )); then rc=1; fi; fi; exit "$rc"' EXIT
           git checkout --quiet --detach "$PR_HEAD"
           test "$(git rev-parse HEAD)" = "$PR_HEAD"
           test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           bash scripts/qualify-alex-enderiophage.sh "$before" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
       - name: Run engine tests if present
         working-directory: engine
         shell: bash
-        run: |
-          if grep -rqE '#\[([a-zA-Z0-9_]+::)?test\]' moddedmc-host moddedmc-bot harness packs world-converter 2>/dev/null; then
-            cargo test --workspace --lib --bins --tests
-          else
-            echo "No engine unit/integration tests present; skipping cargo test."
-          fi
+        run: bash ../.github/scripts/engine-test-packages.sh
       - name: Verify Alex's Mobs combat against the matching server
         if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-combat-carrier-parity' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 20
@@ -271,22 +314,32 @@ jobs:
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags --depth=1 origin "$PR_HEAD"
           merged=$(git rev-parse HEAD)
-          trap 'git checkout --quiet --detach "$merged"' EXIT
+          trap 'rc=$?; if ! git checkout --quiet --detach "$merged" || ! python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack; then if (( rc == 0 )); then rc=1; fi; fi; exit "$rc"' EXIT
           git checkout --quiet --detach "$PR_HEAD"
           test "$(git rev-parse HEAD)" = "$PR_HEAD"
           test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-combat-target"
           bash scripts/qualify-alex-combat.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
-      - name: Prune engine workspace crates before caching
-        if: steps.cargo_cache.outputs.cache-hit != 'true'
-        working-directory: engine
+      - name: Prune bulky engine artifacts before caching
+        if: >-
+          steps.cargo_cache.outputs.cache-hit != 'true' &&
+          (github.event_name == 'push' || steps.cargo_cache.outputs.cache-matched-key == '')
         shell: bash
-        run: |
-          for pkg in $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name') moddedmc-api; do
-            rm -rf "target/debug/build/$pkg"
-          done
+        run: python3 .github/scripts/ci-cache-helper.py prune-target --root engine/target/debug/build
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        if: >-
+          steps.cargo_cache.outputs.cache-hit != 'true' &&
+          (github.event_name == 'push' || steps.cargo_cache.outputs.cache-matched-key == '')
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            engine/target/debug/build
+          key: cargo-v3-engine-clippy-lld-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}-${{ github.sha }}
 
   # The desktop app is released from Windows, so it is checked there: its own Cargo workspace
   # (app/src-tauri) and its frontend (tsc and prettier).
@@ -296,15 +349,38 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.app == 'true' }}
     runs-on: windows-2025
     timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
     steps:
       # prettier checks LF endings, which Windows checkouts would otherwise convert.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
-          workspaces: app/src-tauri -> ../../target
+          path: ~/.rustup/toolchains/1.100.0-*
+          key: rustup-v1-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Configure bundled rust-lld
+        shell: bash
+        run: |
+          TOOLCHAIN_BIN="$(rustc --print sysroot)/lib/rustlib/x86_64-pc-windows-msvc/bin"
+          echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$TOOLCHAIN_BIN/rust-lld.exe" >> "$GITHUB_ENV"
+      # Cargo 1.100 stores compiled crates under target/debug/build/<crate>/<hash>/, which
+      # Swatinem/rust-cache@v2.7.8 does not preserve. Cache target/debug/build directly and prune
+      # bulky binaries before saving so third-party Tauri dependencies stay warm across runs.
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        id: cargo_cache
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug/build
+          key: cargo-v2-app-lld-${{ runner.os }}-${{ hashFiles('app/src-tauri/Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
+          restore-keys: |
+            cargo-v2-app-lld-${{ runner.os }}-${{ hashFiles('app/src-tauri/Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}-
+            cargo-v2-app-lld-${{ runner.os }}-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
@@ -315,6 +391,8 @@ jobs:
         run: |
           npm ci
           npm run check
+      - name: Refresh local Cargo inputs after cache restore
+        run: python -B .github/scripts/ci-cache-helper.py refresh-local-mtimes --target-root target/debug
       # The bundled playit files come from a release download; empty stand-ins satisfy the build.
       - name: Tauri crate
         working-directory: app/src-tauri
@@ -324,6 +402,23 @@ jobs:
           touch vendor/playitd.exe vendor/playit-LICENSE.txt
           cargo clippy --all-targets -- -D warnings
           cargo test
+      - name: Prune bulky app artifacts before caching
+        if: >-
+          steps.cargo_cache.outputs.cache-hit != 'true' &&
+          (github.event_name == 'push' || steps.cargo_cache.outputs.cache-matched-key == '')
+        shell: bash
+        run: python .github/scripts/ci-cache-helper.py prune-target --root target/debug/build
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        if: >-
+          steps.cargo_cache.outputs.cache-hit != 'true' &&
+          (github.event_name == 'push' || steps.cargo_cache.outputs.cache-matched-key == '')
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug/build
+          key: cargo-v2-app-lld-${{ runner.os }}-${{ hashFiles('app/src-tauri/Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
 
   client_java:
     name: Companion and testkit
@@ -369,7 +464,10 @@ jobs:
   scripts:
     name: Scripts
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
+    env:
+      MMC_HOST_ROLE: ci
+      MMC_PORT_BACKEND: local
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -385,6 +483,10 @@ jobs:
             api/src
             docs
             engine/pumpkin
+            engine/moddedmc-bot/src
+            mods/create/src
+            mods/create-new-age/src
+            mods/createaddition/src
             mods/curios/resources/data/curios/curios/slots
             tests/fixtures
             tests/scenarios
@@ -392,25 +494,71 @@ jobs:
         run: |
           test "$(git -C engine/pumpkin rev-parse HEAD)" = "$(git rev-parse HEAD:engine/pumpkin)"
           test -f engine/pumpkin/assets/blocks.json
-      - run: node --test .github/scripts/*.test.mjs scripts/*.test.mjs
-      - run: python3 scripts/abi-index.py --check
-      - run: python3 scripts/test_site_perf.py
-      - run: python3 scripts/test_site_contributors.py
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "25"
-      - run: python3 -m unittest discover -s scripts -p 'test_port_*.py'
-      - run: pwsh -NoProfile -File scripts/pack-mod-dependencies.test.ps1
-      - run: pwsh -NoProfile -File scripts/scenario-mod-staging.test.ps1
-      - run: pwsh -NoProfile -File scripts/perf-suite.test.ps1
-      - run: pwsh -NoProfile -File scripts/client-companion-artifact.test.ps1
-      # The rules AGENTS.md no longer spells out; fetch-depth 2 brings the merge commit's parents.
-      - if: github.event_name == 'pull_request'
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.cache/pip
+          key: pip-pillow-13.0.0-${{ runner.os }}
+      - name: Run script, importer, and policy checks in parallel
+        shell: bash
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: node scripts/repo-rules.mjs --base HEAD^1 --head HEAD
+        run: |
+          set -uo pipefail
+          logdir="$RUNNER_TEMP/scripts-ci-logs"
+          mkdir -p "$logdir"
+
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/mmc-importer-python"
+          "$RUNNER_TEMP/mmc-importer-python/bin/python" -m pip --disable-pip-version-check install --cache-dir "$HOME/.cache/pip" --only-binary=:all: --no-deps "Pillow==13.0.0"
+
+          declare -A pids
+          start_suite() {
+            local name="$1"
+            shift
+            ( "$@" ) >"$logdir/$name.log" 2>&1 &
+            pids["$name"]=$!
+          }
+
+          start_suite "importer-tests" env PATH="$RUNNER_TEMP/mmc-importer-python/bin:$PATH" python3 -B scripts/run_port_tests.py -j auto -p 'test_port_*.py,test_colab_bootstrap.py' --slowest 10
+          start_suite "node-tests" bash -c 'node --test .github/scripts/*.test.mjs scripts/*.test.mjs'
+          start_suite "python-checks" bash -c 'set -euo pipefail; python3 scripts/abi-index.py --check; python3 scripts/test_site_perf.py; python3 scripts/test_site_contributors.py'
+          start_suite "pwsh-tests" bash -c '
+            set -uo pipefail
+            p_fail=0
+            pwsh -NoProfile -File scripts/pack-mod-dependencies.test.ps1 & p1=$!
+            pwsh -NoProfile -File scripts/scenario-mod-staging.test.ps1 & p2=$!
+            pwsh -NoProfile -File scripts/perf-suite.test.ps1 & p3=$!
+            pwsh -NoProfile -File scripts/client-companion-artifact.test.ps1 & p4=$!
+            for pid in $p1 $p2 $p3 $p4; do wait "$pid" || p_fail=1; done
+            exit "$p_fail"
+          '
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            start_suite "repo-rules" node scripts/repo-rules.mjs --base HEAD^1 --head HEAD
+          fi
+
+          failed=0
+          for name in "${!pids[@]}"; do
+            if wait "${pids[$name]}"; then
+              echo "PASS: $name"
+            else
+              echo "FAIL: $name"
+              failed=1
+            fi
+          done
+
+          echo "=== importer-tests summary ==="
+          tail -n 25 "$logdir/importer-tests.log"
+          if (( failed != 0 )); then
+            for name in "${!pids[@]}"; do
+              echo "=== $name full log ==="
+              cat "$logdir/$name.log"
+            done
+            exit 1
+          fi
 
   # This is the required check. Cancellation or an unexplained skip must fail.
   # Add every new job to needs.

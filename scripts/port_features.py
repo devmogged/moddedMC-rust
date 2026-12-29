@@ -1,11 +1,13 @@
 """Read Fabric boolean feature declarations and metadata overrides without loading mods."""
 
 import argparse
+import hashlib
 import json
 import re
 import zipfile
 from pathlib import Path
 
+from port_classfile import class_members
 from port_conditions import MOD_ID, predicate
 from port_crafting import (TYPES, crafting_steps, ingredient, item, opening, recipe,
                            simple_result, smithing_steps, tag_examples)
@@ -18,9 +20,12 @@ BASE = "plus/dragons/createdragonsplus/config/FeaturesConfig"
 TYPE = f"L{BASE}$ConfigFeature;"
 
 
-def declarations(methods):
+def declarations(methods, *, hashes=None):
     """Recognize a literal feature(boolean, path, comments) stored directly in a field."""
     result = {}
+    # Registrations intentionally reads base classes only. Retain the decoded
+    # declaration, but mark a direct owner whose versioned body is unknown.
+    shadowed = class_members(hashes).numeric_shadows if hashes is not None else ()
     for (owner, name, desc), code in methods.items():
         if (name != "<init>" or desc != "()V" or len(code) < 5
                 or code[:2] != [("INSTANCE",), ("LOAD", "0")] or code[2][0] != "STRING"
@@ -52,6 +57,8 @@ def declarations(methods):
                     or code.count(code[j]) != 1 or key in result):
                 raise ValueError(f"{key}: missing or ambiguous feature field")
             result[key] = dict(field=f"{owner}#{code[j][2]}", default=code[start - 2][1] == "1", aliases=aliases)
+            if owner in shadowed:
+                result[key]["versioned_owner"] = owner
     return result
 
 
@@ -61,17 +68,20 @@ def inspect(jar, expected=None):
     release = Release(jar, reg, normalize=False)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during feature analysis")
-    return declarations(next(method_groups([reg], "--tables")))
+    return declarations(next(method_groups([reg], "--tables")), hashes=release.hashes)
 
 
-def metadata(jar, *, optional=False):
+def metadata(jar, *, optional=False, expected_sha256=None):
     with zipfile.ZipFile(jar) as archive:
         files = [f for f in archive.infolist() if f.filename == "fabric.mod.json"]
-        if optional and not files:
+        if optional and not files and expected_sha256 is None:
             return {}
         if len(files) != 1 or files[0].file_size > 1 << 20:
             raise ValueError(f"{jar}: expected one bounded fabric.mod.json")
-        value, _ = decode(archive.read(files[0]), "fabric.mod.json")
+        raw = archive.read(files[0])
+        if expected_sha256 is not None and hashlib.sha256(raw).hexdigest() != expected_sha256:
+            raise ValueError(f"{jar}: Fabric metadata differs from verified release")
+        value, _ = decode(raw, "fabric.mod.json")
     if not isinstance(value, dict) or not isinstance(value.get("custom", {}), dict):
         raise ValueError(f"{jar}: invalid Fabric metadata")
     return {k: v for k, v in value.get("custom", {}).items() if type(v) is bool}
@@ -100,13 +110,20 @@ def bindings(release, port, peers=None):
     if not isinstance(rules, dict) or not rules:
         raise ValueError(f"{path}: expected reviewed feature bindings")
     found = inspect(release.source_path, release.sha256)
-    local = metadata(release.source_path)
+    # inspect verified the declaration source, but the independent metadata
+    # read may reopen a changed path. Bind only the exact verified member.
+    metadata_sha256 = release.hashes.get(("other", "fabric.mod.json"))
+    if metadata_sha256 is None:
+        raise ValueError(f"{release.source_path}: verified release has no fabric.mod.json")
+    local = metadata(release.source_path, expected_sha256=metadata_sha256)
     nodes = {}
     for key, rule in rules.items():
         row = found.get(key)
         if (not row or not isinstance(rule, dict) or row["field"] != rule.get("field")
                 or row["default"] is not rule.get("default") or key in local):
             raise ValueError(f"{key}: review changed feature, default or override")
+        if row.get("versioned_owner") == row["field"].split("#", 1)[0]:
+            raise ValueError(f"{key}: review versioned feature declaration owner {row['versioned_owner']}")
         extra = rule.keys() - {"field", "default"}
         if (extra == {"config"} and not row["default"] and isinstance(rule["config"], str)
                 and re.fullmatch("[a-z][a-z0-9_]*", rule["config"])):

@@ -42,6 +42,7 @@ mod packing;
 mod pages;
 mod paintbrush;
 mod release_block_components;
+mod release_block_defaults;
 mod release_catalog;
 mod release_comparators;
 mod release_conditions;
@@ -288,6 +289,61 @@ impl Mod for SophisticatedStorage {
     }
 }
 
+fn reconcile_upgrade_events(world: World<'_>, events: &[ContentEvent]) {
+    for event in events {
+        if storage(event.state).is_none() && storage(event.previous).is_none() {
+            continue;
+        }
+        match event.reason {
+            content::UNLOADED => {
+                hopper_upgrades::remove(world, event.position);
+                magnets::unload(world, event.position);
+                feeding::unload(world, event.position);
+                alchemy::unload(world, event.position);
+                cooking::unload(world, event.position);
+            }
+            content::LOADED
+            | content::STATE_CHANGED
+            | content::MOVED_STATE_CHANGED
+            | content::EXTERNAL_NBT_CHANGED => {
+                let container = Container::load(world, event.position);
+                let data = container
+                    .as_ref()
+                    .and_then(|c| fastnbt::from_bytes::<inventory::Compound>(c.data()).ok());
+                let slots = container.as_ref().zip(data.as_ref()).and_then(|(c, data)| {
+                    stack_upgrades::read_slots(data, upgrade_slots::count(c.storage, data))
+                });
+                hopper_upgrades::reconcile_loaded(
+                    world,
+                    event.position,
+                    container.as_ref(),
+                    slots.as_deref(),
+                );
+                magnets::reconcile_loaded(world, event.position, container.as_ref(), data.as_ref());
+                feeding::reconcile_loaded(
+                    world,
+                    event.position,
+                    container.as_ref(),
+                    slots.as_deref(),
+                );
+                alchemy::reconcile_loaded(
+                    world,
+                    event.position,
+                    container.as_ref(),
+                    slots.as_deref(),
+                );
+                cooking::reconcile_loaded(
+                    world,
+                    event.position,
+                    container.as_ref(),
+                    slots.as_deref(),
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     controller::automatic::tick(world, events);
     linked_storage::tick(world);
@@ -296,11 +352,12 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         filter_menu::prune(world);
         infinity::prune(world);
     }
-    hopper_upgrades::tick(world, time, events);
-    magnets::tick(world, time, events);
-    feeding::tick(world, time, events);
-    alchemy::tick(world, time, events);
-    cooking::tick(world, time, events);
+    reconcile_upgrade_events(world, events);
+    hopper_upgrades::tick_scheduled(world, time);
+    magnets::tick_scheduled(world, time, events);
+    feeding::tick_scheduled(world, time);
+    alchemy::tick_scheduled(world, time);
+    cooking::tick_scheduled(world, time);
     jukebox::tick(world);
     upgrade_menu::tick(world, time);
     workstation::tick(world, time);
@@ -949,6 +1006,12 @@ fn change_inventory(mut event: ManagedChange<'_>) {
             if change.cooking {
                 cooking::changed(world, container.position);
             }
+            if change.feeding {
+                feeding::changed(world, container.position);
+            }
+            if change.alchemy {
+                alchemy::changed(world, container.position);
+            }
             if change.view {
                 pages::schedule_view_mode(world, event.change.player_uuid, view);
             }
@@ -1095,7 +1158,7 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
     {
         return;
     }
-    let Some(inventory) = Inventory::read_storage(&saved, before) else {
+    let Some(mut inventory) = Inventory::read_storage(&saved, before) else {
         return;
     };
     // Journaled replacements publish their new entity before notifying content
@@ -1104,6 +1167,10 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
     {
         return;
     }
+    // The retained image above is the actual replaced ordinary block, so
+    // known paid ordinary auxiliary layouts may return their real compression
+    // wrappers too. Linked, paired and portable images remain strict.
+    inventory.admit_ordinary_auxiliary_layout(before, &saved);
     let pos = event.position;
     let origin = [
         f64::from(pos.x) + 0.5,

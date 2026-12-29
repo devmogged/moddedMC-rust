@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    "minecraft:amethyst_shard",
+    "minecraft:clay_ball"
+  ],
+  "result": {
+    "id": "minecraft:green_glazed_terracotta",
+    "count": 2
+  }
+}

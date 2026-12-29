@@ -381,18 +381,35 @@ fn identities() -> Option<bool> {
     let legacy_v2 = placement.definition(FLOWING)?;
     let experience = placement.definition(EXPERIENCE_FLOWING)?;
     moddedmc_api::info(&format!("native_fluid source_id={source} flow_id={flow}"));
-    let water = registry.registry_id("minecraft:water")?;
-    let flowing_water = registry.registry_id("minecraft:flowing_water")?;
+    // Since 26.4, vanilla flow is state data. Registered families still have two IDs.
+    for (id, name) in [
+        (0, "minecraft:empty"),
+        (1, "minecraft:water"),
+        (2, "minecraft:lava"),
+    ] {
+        if registry.registry_id(name) != Some(id)
+            || registry.registry_name(id).as_deref() != Some(name)
+        {
+            return Some(false);
+        }
+    }
+    for (id, name) in [
+        (source, SOURCE),
+        (flow, FLOWING),
+        (registry.registry_id(EXPERIENCE_SOURCE)?, EXPERIENCE_SOURCE),
+        (
+            registry.registry_id(EXPERIENCE_FLOWING)?,
+            EXPERIENCE_FLOWING,
+        ),
+    ] {
+        if id < 3 || registry.registry_name(id).as_deref() != Some(name) {
+            return Some(false);
+        }
+    }
     Some(
         source != flow
-            && source > 4
-            && flow > 4
-            && registry.registry_name(source).as_deref() == Some(SOURCE)
-            && registry.registry_name(flow).as_deref() == Some(FLOWING)
-            && registry.registry_id("minecraft:empty") == Some(0)
-            && water != flowing_water
-            && registry.registry_name(water).as_deref() == Some("minecraft:water")
-            && registry.registry_name(flowing_water).as_deref() == Some("minecraft:flowing_water")
+            && registry.registry_id("minecraft:flowing_water").is_none()
+            && registry.registry_id("minecraft:flowing_lava").is_none()
             && registry
                 .registry_id("native_fluid_fixture:missing")
                 .is_none()

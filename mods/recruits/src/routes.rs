@@ -179,6 +179,49 @@ impl ActiveRoute {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converted_and_native_owned_leader_routes_preserve_custody_on_reload() {
+        let anchor = [1025.5, 300.0, 1024.5];
+        let mut route = ActiveRoute::new(
+            vec![Waypoint {
+                position: [1025, 300, 1052],
+                wait: 12,
+            }],
+            anchor,
+        )
+        .unwrap();
+        route.id = Some(1);
+        // Empty root NBT compound acts as an opaque original-villager image.
+        let origin = Some(vec![10, 0, 0, 0]);
+        for class in [Class::Captain, Class::PatrolLeader] {
+            for snapshot in [None, origin.clone()] {
+                let mut leader = Recruit::new(class, anchor);
+                assert!(leader.hire([3; 16], anchor));
+                leader.original_villager = snapshot;
+                leader.order = Order::Wander;
+                leader.route = Some(route.clone());
+                assert_eq!(Recruit::decode(&leader.encode()), Some(leader.clone()));
+
+                // Version 11 still rejects a route belonging to no owner,
+                // the wrong class, or incompatible movement order.
+                let mut unowned = leader.clone();
+                unowned.owner = None;
+                assert!(Recruit::decode(&unowned.encode()).is_none());
+                let mut wrong_class = leader.clone();
+                wrong_class.class = Class::Recruit;
+                assert!(Recruit::decode(&wrong_class.encode()).is_none());
+                let mut wrong_order = leader;
+                wrong_order.order = Order::Hold;
+                assert!(Recruit::decode(&wrong_order.encode()).is_none());
+            }
+        }
+    }
+}
+
 type Id = [u8; 16];
 
 // Resolve only the explicitly assigned UUIDs, never the current loaded group.
@@ -2186,7 +2229,6 @@ fn assign(
                 || !matches!(state.class, Class::PatrolLeader | Class::Captain)
                 || state.owner != Some(owner)
                 || mob.flags() & ENTITY_ALIVE == 0
-                || state.original_villager.is_some()
             {
                 return Err("Select your own living patrol leader");
             }

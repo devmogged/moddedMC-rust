@@ -1,0 +1,136 @@
+# OPT-IN only. Matched stock-only neutral fixture; manual visual/dynamic review in README.md.
+# No copied original models/textures, other mods, or client/testkit changes.
+seed 2709
+area -12 145 -12 12 158 12
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -10 150 -10 10 155 10 minecraft:air
+cmd fill -10 149 -10 10 149 10 minecraft:stone
+cmd fill -5 150 9 5 153 9 minecraft:white_concrete
+cmd fill -4 150 9 -3 153 9 minecraft:black_concrete
+cmd fill -1 150 9 0 153 9 minecraft:black_concrete
+cmd fill 2 150 9 3 153 9 minecraft:black_concrete
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd clear TestClient
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":12}
+cmd summon neutral_rig_scene:rigged -4.5 150 0.5 {UUID:[I;0,0,0,27091],Age:0,NoAI:1b,PersistenceRequired:1b,Rotation:[0.0f,0.0f],Tags:["neutral_adult"]}
+cmd execute if entity @e[type=neutral_rig_scene:rigged,tag=neutral_adult,nbt={UUID:[I;0,0,0,27091]}] run say neutral_adult_identity
+expect neutral_adult_identity$
+cmd summon neutral_rig_scene:rigged 0.5 150 0.5 {UUID:[I;0,0,0,27092],Age:-24000,NoAI:1b,PersistenceRequired:1b,Rotation:[0.0f,0.0f],Tags:["neutral_baby"]}
+cmd execute if entity @e[type=neutral_rig_scene:rigged,tag=neutral_baby,nbt={UUID:[I;0,0,0,27092]}] run say neutral_baby_identity
+expect neutral_baby_identity$
+cmd summon neutral_rig_scene:plain 4.5 150 0.5 {UUID:[I;0,0,0,27093],Age:-24000,NoAI:1b,PersistenceRequired:1b,Rotation:[0.0f,0.0f],Tags:["neutral_plain"]}
+cmd execute if entity @e[type=neutral_rig_scene:plain,tag=neutral_plain,nbt={UUID:[I;0,0,0,27093]}] run say neutral_plain_identity
+expect neutral_plain_identity$
+cmd neutral_rig_scene_hold
+expect neutral living rig poses ready$
+client-step 12 wait_ticks {"ticks":12}
+# neutral_adult: independently tracked carrier/baby and actual prepared base/local transforms.
+client camera {"pos":[-4.5,150,-4.5],"yaw":0,"pitch":12}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d3","expected":{"carrier_type":"minecraft:pig","logical_type":"neutral_rig_scene:rigged","baby":false},"ranges":{"position_x":[-4.52,-4.48],"position_y":[149.98,150.02],"position_z":[0.48,0.52]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000069d3","expected":{"custom":true,"renderer":"neutral_rig_scene:rigged","texture":"neutral_rig_scene:textures/entity/checker.png","pose":"hold","animation":"hold","model_pass.base.parts":["body","idle_constant","idle_swing","scale_bone","stride_indicator"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"CUTOUT","model_pass.accent.correct_type":true,"part_pose.scale_bone":[-5,14,0,0,0,0,1,0.75,1],"part_pose.idle_constant":[5,12,0,0,0.75,0,1,1,1],"part_pose.stride_indicator":[0,18,0,0,0,0,1,1,1]},"ranges":{"elapsed_ticks":[4,1000000],"duration_ticks":[4,4],"animation_progress":[1,1]}}
+client screenshot {"name":"neutral_adult","hide_hud":true}
+# neutral_baby: independently tracked carrier/baby and actual prepared base/local transforms.
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":12}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d4","expected":{"carrier_type":"minecraft:pig","logical_type":"neutral_rig_scene:rigged","baby":true},"ranges":{"position_x":[0.48,0.52],"position_y":[149.98,150.02],"position_z":[0.48,0.52]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000069d4","expected":{"custom":true,"renderer":"neutral_rig_scene:rigged","texture":"neutral_rig_scene:textures/entity/checker.png","pose":"hold","animation":"hold","model_pass.base.parts":["body","idle_constant","idle_swing","scale_bone","stride_indicator"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"CUTOUT","model_pass.accent.correct_type":true,"part_pose.scale_bone":[-5,14,0,0,0,0,1,1.5,1],"part_pose.idle_constant":[5,12,0,0,0.75,0,1,1,1],"part_pose.stride_indicator":[0,18,0,0,0,0,1,1,1]},"ranges":{"elapsed_ticks":[4,1000000],"duration_ticks":[4,4],"animation_progress":[1,1]}}
+client screenshot {"name":"neutral_baby","hide_hud":true}
+# Dynamic idle array deliberately unasserted: retain both samples for manual comparison.
+client-step 6 wait_ticks {"ticks":6}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d4","expected":{"carrier_type":"minecraft:pig","logical_type":"neutral_rig_scene:rigged","baby":true},"ranges":{"position_x":[0.48,0.52],"position_y":[149.98,150.02],"position_z":[0.48,0.52]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000069d4","expected":{"custom":true,"renderer":"neutral_rig_scene:rigged","texture":"neutral_rig_scene:textures/entity/checker.png","pose":"hold","animation":"hold","model_pass.base.parts":["body","idle_constant","idle_swing","scale_bone","stride_indicator"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"CUTOUT","model_pass.accent.correct_type":true,"part_pose.scale_bone":[-5,14,0,0,0,0,1,1.5,1],"part_pose.idle_constant":[5,12,0,0,0.75,0,1,1,1],"part_pose.stride_indicator":[0,18,0,0,0,0,1,1,1]},"ranges":{"elapsed_ticks":[4,1000000],"duration_ticks":[4,4],"animation_progress":[1,1]}}
+client screenshot {"name":"neutral_baby_idle_later","hide_hud":true}
+# neutral_plain: independently tracked carrier/baby and actual prepared base/local transforms.
+client camera {"pos":[4.5,150,-4.5],"yaw":0,"pitch":12}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d5","expected":{"carrier_type":"minecraft:pig","logical_type":"neutral_rig_scene:plain","baby":true},"ranges":{"position_x":[4.48,4.52],"position_y":[149.98,150.02],"position_z":[0.48,0.52]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000069d5","expected":{"custom":true,"renderer":"neutral_rig_scene:plain","texture":"neutral_rig_scene:textures/entity/checker.png","pose":"hold","animation":"hold","model_pass.base.parts":["body","idle_constant","idle_swing","scale_bone","stride_indicator"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"CUTOUT","model_pass.accent.correct_type":true,"part_pose.scale_bone":[-5,14,0,0,0,0,1,0.75,1],"part_pose.idle_constant":[5,12,0,0,0.25,0,1,1,1],"part_pose.stride_indicator":[0,18,0,0,0,0,1,1,1],"part_pose.idle_swing":[0,8,-3,0,0,0,1,1,1]},"ranges":{"elapsed_ticks":[4,1000000],"duration_ticks":[4,4],"animation_progress":[1,1]}}
+client screenshot {"name":"neutral_plain","hide_hud":true}
+# Re-observe the same baby after rendering the controls and resource reload. This does not sample secondary bone scales.
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":12}
+client reload_resources {"timeout_ms":90000}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d4","expected":{"carrier_type":"minecraft:pig","logical_type":"neutral_rig_scene:rigged","baby":true},"ranges":{"position_x":[0.48,0.52],"position_y":[149.98,150.02],"position_z":[0.48,0.52]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000069d4","expected":{"custom":true,"renderer":"neutral_rig_scene:rigged","texture":"neutral_rig_scene:textures/entity/checker.png","pose":"hold","animation":"hold","model_pass.base.parts":["body","idle_constant","idle_swing","scale_bone","stride_indicator"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"CUTOUT","model_pass.accent.correct_type":true,"part_pose.scale_bone":[-5,14,0,0,0,0,1,1.5,1],"part_pose.idle_constant":[5,12,0,0,0.75,0,1,1,1],"part_pose.stride_indicator":[0,18,0,0,0,0,1,1,1]},"ranges":{"elapsed_ticks":[4,1000000],"duration_ticks":[4,4],"animation_progress":[1,1]}}
+client screenshot {"name":"neutral_baby_reload","hide_hud":true}
+# Neutral named Interaction markers. Existing living probe cannot observe their render style.
+cmd summon neutral_rig_scene:marker -1.5 150 6.5 {UUID:[I;0,0,0,27094],Rotation:[60.0f,25.0f],Tags:["neutral_actor_marker"]}
+cmd summon neutral_rig_scene:legacy 1.5 150 6.5 {UUID:[I;0,0,0,27095],Rotation:[60.0f,25.0f],Tags:["neutral_actor_legacy"]}
+cmd execute if entity @e[type=neutral_rig_scene:marker,tag=neutral_actor_marker,nbt={UUID:[I;0,0,0,27094]}] if entity @e[type=neutral_rig_scene:legacy,tag=neutral_actor_legacy,nbt={UUID:[I;0,0,0,27095]}] run say neutral_actor_ids
+expect neutral_actor_ids$
+cmd data get entity @e[type=neutral_rig_scene:marker,tag=neutral_actor_marker,limit=1] Rotation
+expect following entity data: \[60(?:\.0)?f,\s*25(?:\.0)?f\]$
+cmd data get entity @e[type=neutral_rig_scene:legacy,tag=neutral_actor_legacy,limit=1] Rotation
+expect following entity data: \[60(?:\.0)?f,\s*25(?:\.0)?f\]$
+client hotbar_select {"slot":0}
+client camera {"pos":[0,150,3.5],"yaw":0,"pitch":18}
+client-step 12 wait_ticks {"ticks":12}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d6","expected":{"carrier_type":"minecraft:interaction","logical_type":"neutral_rig_scene:marker"},"ranges":{"position_x":[-1.52,-1.48],"position_y":[149.98,150.02],"position_z":[6.48,6.52]}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d7","expected":{"carrier_type":"minecraft:interaction","logical_type":"neutral_rig_scene:legacy"},"ranges":{"position_x":[1.48,1.52],"position_y":[149.98,150.02],"position_z":[6.48,6.52]}}
+cmd data get entity @e[type=neutral_rig_scene:marker,tag=neutral_actor_marker,limit=1] data.moddedmc.native_actor_data
+expect following entity data: \[B;\s*0b\]$
+client screenshot {"name":"neutral_actor_0_motion_opaque_tinted","hide_hud":true}
+# Stage 1: saved phase and actual pick/use only, screenshot requires manual visual inspection.
+client look_at {"pos":[-1.5,150.5,6.5]}
+client assert_pick {"expected":{"type":"entity","entity":"00000000-0000-0000-0000-0000000069d6","face":null}}
+client-step 10 use {"ticks":1}
+cmd data get entity @e[type=neutral_rig_scene:marker,tag=neutral_actor_marker,limit=1] data.moddedmc.native_actor_data
+expect following entity data: \[B;\s*1b\]$
+client-step 8 wait_ticks {"ticks":8}
+client camera {"pos":[0,150,3.5],"yaw":0,"pitch":18}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d6","expected":{"carrier_type":"minecraft:interaction","logical_type":"neutral_rig_scene:marker"},"ranges":{"position_x":[-1.52,-1.48],"position_y":[149.98,150.02],"position_z":[6.48,6.52]}}
+client screenshot {"name":"neutral_actor_1_upright_opaque","hide_hud":true}
+# Stage 2: saved phase and actual pick/use only, screenshot requires manual visual inspection.
+client look_at {"pos":[-1.5,150.5,6.5]}
+client assert_pick {"expected":{"type":"entity","entity":"00000000-0000-0000-0000-0000000069d6","face":null}}
+client-step 10 use {"ticks":1}
+cmd data get entity @e[type=neutral_rig_scene:marker,tag=neutral_actor_marker,limit=1] data.moddedmc.native_actor_data
+expect following entity data: \[B;\s*2b\]$
+client-step 8 wait_ticks {"ticks":8}
+client camera {"pos":[0,150,3.5],"yaw":0,"pitch":18}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d6","expected":{"carrier_type":"minecraft:interaction","logical_type":"neutral_rig_scene:marker"},"ranges":{"position_x":[-1.52,-1.48],"position_y":[149.98,150.02],"position_z":[6.48,6.52]}}
+client screenshot {"name":"neutral_actor_2_turned_opaque","hide_hud":true}
+# Stage 3: saved phase and actual pick/use only, screenshot requires manual visual inspection.
+client look_at {"pos":[-1.5,150.5,6.5]}
+client assert_pick {"expected":{"type":"entity","entity":"00000000-0000-0000-0000-0000000069d6","face":null}}
+client-step 10 use {"ticks":1}
+cmd data get entity @e[type=neutral_rig_scene:marker,tag=neutral_actor_marker,limit=1] data.moddedmc.native_actor_data
+expect following entity data: \[B;\s*3b\]$
+client-step 8 wait_ticks {"ticks":8}
+client camera {"pos":[0,150,3.5],"yaw":0,"pitch":18}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d6","expected":{"carrier_type":"minecraft:interaction","logical_type":"neutral_rig_scene:marker"},"ranges":{"position_x":[-1.52,-1.48],"position_y":[149.98,150.02],"position_z":[6.48,6.52]}}
+client screenshot {"name":"neutral_actor_3_turned_half_alpha","hide_hud":true}
+# Stage 4: saved phase and actual pick/use only, screenshot requires manual visual inspection.
+client look_at {"pos":[-1.5,150.5,6.5]}
+client assert_pick {"expected":{"type":"entity","entity":"00000000-0000-0000-0000-0000000069d6","face":null}}
+client-step 10 use {"ticks":1}
+cmd data get entity @e[type=neutral_rig_scene:marker,tag=neutral_actor_marker,limit=1] data.moddedmc.native_actor_data
+expect following entity data: \[B;\s*4b\]$
+client-step 8 wait_ticks {"ticks":8}
+client camera {"pos":[0,150,3.5],"yaw":0,"pitch":18}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d6","expected":{"carrier_type":"minecraft:interaction","logical_type":"neutral_rig_scene:marker"},"ranges":{"position_x":[-1.52,-1.48],"position_y":[149.98,150.02],"position_z":[6.48,6.52]}}
+client screenshot {"name":"neutral_actor_4_turned_low_alpha","hide_hud":true}
+# Independent cold boot: reapply living presentation (it's transient); actor persisted phase reapplies itself.
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd neutral_rig_scene_hold
+expect neutral living rig poses ready$
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":12}
+client-step 12 wait_ticks {"ticks":12}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d4","expected":{"carrier_type":"minecraft:pig","logical_type":"neutral_rig_scene:rigged","baby":true},"ranges":{"position_x":[0.48,0.52],"position_y":[149.98,150.02],"position_z":[0.48,0.52]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000069d4","expected":{"custom":true,"renderer":"neutral_rig_scene:rigged","texture":"neutral_rig_scene:textures/entity/checker.png","pose":"hold","animation":"hold","model_pass.base.parts":["body","idle_constant","idle_swing","scale_bone","stride_indicator"],"model_pass.accent.parts":["accent"],"model_pass.accent.mode":"CUTOUT","model_pass.accent.correct_type":true,"part_pose.scale_bone":[-5,14,0,0,0,0,1,1.5,1],"part_pose.idle_constant":[5,12,0,0,0.75,0,1,1,1],"part_pose.stride_indicator":[0,18,0,0,0,0,1,1,1]},"ranges":{"elapsed_ticks":[4,1000000],"duration_ticks":[4,4],"animation_progress":[1,1]}}
+client screenshot {"name":"neutral_baby_cold","hide_hud":true}
+client camera {"pos":[0,150,3.5],"yaw":0,"pitch":18}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d6","expected":{"carrier_type":"minecraft:interaction","logical_type":"neutral_rig_scene:marker"},"ranges":{"position_x":[-1.52,-1.48],"position_y":[149.98,150.02],"position_z":[6.48,6.52]}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000069d7","expected":{"carrier_type":"minecraft:interaction","logical_type":"neutral_rig_scene:legacy"},"ranges":{"position_x":[1.48,1.52],"position_y":[149.98,150.02],"position_z":[6.48,6.52]}}
+cmd data get entity @e[type=neutral_rig_scene:marker,tag=neutral_actor_marker,limit=1] data.moddedmc.native_actor_data
+expect following entity data: \[B;\s*4b\]$
+client screenshot {"name":"neutral_actor_4_cold","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

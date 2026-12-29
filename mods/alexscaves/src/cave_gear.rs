@@ -141,6 +141,7 @@ const GEAR: &[Gear] = &[
     Gear::new("ortholance", "Ortholance", 1)
         .durable(released::ORTHOLANCE as i32, Some(1), None)
         .melee(5.0, -2.4)
+        .attack_wear(1)
         .rarity("uncommon")
         .model("ortholance_inventory"),
     Gear::new("totem_of_possession", "Totem of Possession", 1)
@@ -219,6 +220,19 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if let Some(wear) = item.attack_wear {
             // Vanilla successful-hit wear keeps Creative, Unbreaking and break handling.
             components.insert("minecraft:weapon", nbt!({"item_damage_per_attack": wear}));
+        }
+        if id == crate::abyssal_waves::ORTHOLANCE {
+            // The released Item has ordinary mining speed and pays two wear
+            // only after a successful nonzero-hardness block break.
+            components.insert(
+                "minecraft:tool",
+                nbt!({
+                    "rules": Vec::<Value>::new(),
+                    "default_mining_speed": 1.0f32,
+                    "damage_per_block": 2i32,
+                    "can_destroy_blocks_in_creative": 1i8,
+                }),
+            );
         }
         if crate::spears::Kind::of(&id).is_some() {
             // The controller releases the throw; reaching the long held-use
