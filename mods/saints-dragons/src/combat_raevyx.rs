@@ -663,11 +663,14 @@ fn nearby(
         return Vec::new();
     };
     let mut found: Vec<_> = entities
-        .entities_in(
+        .entities_matching(
             world,
             at.map(|x| x - radius),
             at.map(|x| x + radius),
             mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter_map(|id| {
@@ -832,11 +835,14 @@ fn start_roar(
         .body()
         .map(|body| {
             entities
-                .entities_in(
+                .entities_matching(
                     world,
                     body.min.map(|v| v - 24.0),
                     body.max.map(|v| v + 24.0),
                     mob.id(),
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                        | moddedmc_api::entities::ENTITY_NON_LIVING,
                 )
                 .into_iter()
                 .filter(|id| {
@@ -1206,7 +1212,15 @@ fn tick_dash_hits(world: World<'_>, mob: Entity<'_>, state: &mut State, view: En
     };
     let (min, max, center) = dash_bounds(body.min, body.max, aim(view));
     let hits = if state.rider.is_some() {
-        entities.entities_in(world, min, max, mob.id())
+        entities.entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
+        )
     } else {
         MOB_AI
             .get()
@@ -1782,7 +1796,15 @@ fn tick_attack(
                 && let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body())
             {
                 let (min, max) = rend_bounds(body.min, body.max, view.position, dir);
-                for hit in entities.entities_in(world, min, max, mob.id()) {
+                for hit in entities.entities_matching(
+                    world,
+                    min,
+                    max,
+                    mob.id(),
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                        | moddedmc_api::entities::ENTITY_NON_LIVING,
+                ) {
                     let previous = state.hit_ids.iter().position(|&old| old == hit);
                     if previous.is_some_and(|index| age - state.hit_ticks[index] < 5) {
                         continue;
@@ -2179,7 +2201,15 @@ fn impact(world: World<'_>, mob: Entity<'_>, state: &mut State, speed: f64) {
     let min = std::array::from_fn(|i| body.min[i] - inflate[i]);
     let max = std::array::from_fn(|i| body.max[i] + inflate[i]);
     let mut closest: Option<(i32, f64)> = None;
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_NON_LIVING,
+    ) {
         let found = entities
             .with_entity(world, id, |target| {
                 if !enemy(world, mob, target) || !target.is_attackable().unwrap_or(true) {
@@ -2308,7 +2338,15 @@ fn bite_target(world: World<'_>, mob: Entity<'_>, view: EntityView, ridden: bool
         return Some(id);
     }
     entities
-        .entities_in(world, min, max, mob.id())
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
+        )
         .into_iter()
         .filter_map(|id| {
             entities
@@ -2372,7 +2410,15 @@ fn gore_targets(
             .collect();
     }
     let mut hits: Vec<_> = entities
-        .entities_in(world, min, max, mob.id())
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
+        )
         .into_iter()
         .filter_map(|id| {
             entities
@@ -2972,7 +3018,15 @@ fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State
     beam_wires(world, mob, from, to, radius);
     let min = std::array::from_fn(|i| from[i].min(to[i]) - radius);
     let max = std::array::from_fn(|i| from[i].max(to[i]) + radius);
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_NON_LIVING,
+    ) {
         entities.with_entity(world, id, |target| {
             // Only the ridden sweep checks attackable(); Java AI targets use
             // isTargetValid and isAlly instead.
@@ -3459,7 +3513,16 @@ pub fn command_storm(world: World<'_>, at: [f64; 3], command: &moddedmc_api::Com
         return 0;
     };
     let nearest = entities
-        .entities_in(world, at.map(|v| v - 4.0), at.map(|v| v + 4.0), -1)
+        .entities_matching(
+            world,
+            at.map(|v| v - 4.0),
+            at.map(|v| v + 4.0),
+            -1,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING
+                | moddedmc_api::entities::ENTITY_IS_PLAYER,
+        )
         .into_iter()
         .filter_map(|id| {
             entities
