@@ -11,7 +11,7 @@ cmd fill 1024 104 1024 1032 104 1036 minecraft:stone
 cmd fill 1024 105 1024 1032 111 1036 minecraft:air
 cmd time set midnight
 cmd cindervane spawn 1025 105 1025
-cmd data merge entity @e[type=minecraft:ravager,x=1025,y=105,z=1025,distance=..2,limit=1] {Tags:["binder_probe"],CustomName:"Ember",Health:63f}
+cmd data merge entity @e[type=minecraft:ravager,x=1025,y=105,z=1025,distance=..2,limit=1] {Tags:["binder_probe"],CustomName:"Ember"}
 cmd item replace entity tester hotbar.0 with saintsdragons:cindervane_binder
 wait 0.5
 bot use-entity ravager 1025.5 105 1025.5 main
@@ -28,6 +28,9 @@ cmd gamemode survival tester
 cmd data get entity @e[tag=binder_probe,limit=1] UUID
 wait 0.5
 expect Ember has the following entity data: \[I;
+# Wild Cindervanes recover health. Establish the exact capture value after taming.
+cmd data merge entity @e[tag=binder_probe,limit=1] {Health:63f}
+await-cmd 5 ^Ember has the following entity data: 63f$ && data get entity @e[tag=binder_probe,limit=1] Health
 cmd item replace entity tester hotbar.0 with saintsdragons:cindervane_binder
 wait 0.5
 bot use-entity ravager 1025.5 105 1025.5 main
@@ -40,6 +43,7 @@ expect Test passed
 cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".IsBound
 wait 0.5
 expect following entity data: 1b$
+await-cmd 5 following entity data: 63f$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".CindervaneData.Health
 cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantment_glint_override"
 wait 0.5
 expect following entity data: 1b$
@@ -50,6 +54,7 @@ start
 botstart tester
 wait 3
 await-cmd 8 ^Test passed && execute unless entity @e[tag=binder_probe] if entity @a[name=tester,advancements={saintsdragons:pocket_dragon=true}]
+await-cmd 5 following entity data: 63f$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".CindervaneData.Health
 cmd item replace entity tester weapon.offhand with saintsdragons:cindervane_binder[minecraft:custom_data={IsBound:1b,BoundOwnerUUID:[I;1,2,3,4]}]
 wait 0.5
 bot use-item off
@@ -79,6 +84,6 @@ expect following entity data: "Ember"
 cmd data get entity @e[tag=binder_probe,limit=1] UUID
 wait 0.5
 expect Ember has the following entity data: \[I;
-await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={saintsdragons:pocket_dragon=true}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntity
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={saintsdragons:pocket_dragon=true}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntity unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".CindervaneData
 bot quit
 stop

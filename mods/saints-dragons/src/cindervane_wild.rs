@@ -1,4 +1,4 @@
-//! Wild social behavior from CindervaneBrain (0.9.88).
+//! Wild social behavior from CindervaneBrain.
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, PoisonError},
@@ -25,7 +25,7 @@ pub(crate) const PACK: &str = "saintsdragons:pack";
 pub(crate) const PACK_RADIUS: f64 = 48.0;
 const PACK_CAPACITY: usize = 4;
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct Follow {
     next_search: u64,
     target: Option<i32>,
@@ -158,82 +158,50 @@ fn width(mob: Entity<'_>) -> f64 {
     mob.body().map_or(0.0, |body| body.max[0] - body.min[0])
 }
 
-/// DragonFollowParentBehaviour.resolveParent: retain an assigned adult, otherwise choose
-/// the nearest living female in the 20 x 8 search box.
-pub(crate) fn find_parent(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
-    let (entities, mobs, view) = (ENTITIES.get()?, MOBS.get()?, mob.view()?);
-    let kind = mobs.kind(mob)?;
-    let assigned = crate::family::assigned_parent(mob);
-    let body = mob.body()?;
-    match select_parent(
-        assigned,
-        view.position,
-        (body.min, body.max),
-        mob.id(),
-        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
-        |id| {
-            entities
-                .with_entity(world, id, |other| {
-                    (mobs.kind(other) == Some(kind)
-                        && other.flags() & ENTITY_ALIVE != 0
-                        && !eggs::is_juvenile(other))
-                    .then(|| {
-                        Some((
-                            mobs.uuid(other)?,
-                            Appearance::is_female(other),
-                            other.view()?.position,
-                        ))
-                    })
-                    .flatten()
-                })
-                .flatten()
-        },
-    ) {
-        ParentSelection::Assigned(id) => Some(id),
-        ParentSelection::Fallback(best) => {
-            save_link(mob, PARENT, best.map(|(_, uuid)| uuid));
-            best.map(|(id, _)| id)
-        }
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum ParentSelection {
-    Assigned(i32),
-    Fallback(Option<(i32, [u8; 16])>),
-}
-
-/// A fixed raw-match limit can hide the assigned adult, incorrectly replacing
-/// or clearing its persisted parent link. Search all living nonplayers with
-/// the original assigned-parent priority and nearest-female tie rule.
+/// DragonEntity.tickFamily checks for a lost parent before the adoption cooldown.
+/// An unresolved UUID (including a dragon in a binder) is not a death notice.
 fn select_parent(
-    assigned: Option<[u8; 16]>,
-    at: [f64; 3],
-    (min, max): ([f64; 3], [f64; 3]),
+    state: &mut Follow,
+    now: u64,
     child: i32,
-    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
-    mut sample: impl FnMut(i32) -> Option<([u8; 16], bool, [f64; 3])>,
-) -> ParentSelection {
-    let extent = [20.0, 8.0, 20.0];
-    let mut best: Option<(f64, i32, [u8; 16])> = None;
-    for id in query(
-        std::array::from_fn(|i| min[i] - extent[i]),
-        std::array::from_fn(|i| max[i] + extent[i]),
-        child,
-        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
-    ) {
-        let Some((uuid, female, parent_at)) = sample(id) else {
-            continue;
-        };
-        if Some(uuid) == assigned {
-            return ParentSelection::Assigned(id);
+    assigned: Option<[u8; 16]>,
+    resolve: impl FnOnce([u8; 16]) -> Option<(i32, Option<f32>)>,
+    clear: impl FnOnce(),
+    adopt: impl FnOnce() -> Option<i32>,
+) -> Option<i32> {
+    if let Some(uuid) = assigned {
+        let (id, health) = resolve(uuid)?;
+        // DragonSocialMemory.joinFamily also rejects self-links. The native
+        // death animation exposes zero health only while the parent is loaded.
+        if id != child && health != Some(0.0) {
+            return Some(id);
         }
-        let d = distance(at, parent_at);
-        if female && best.is_none_or(|(old, _, _)| d < old) {
-            best = Some((d, id, uuid));
-        }
+        clear();
     }
-    ParentSelection::Fallback(best.map(|(_, id, uuid)| (id, uuid)))
+    if now < state.next_search {
+        return None;
+    }
+    state.next_search = now + 60 + child.rem_euclid(20) as u64;
+    adopt()
+}
+
+fn find_parent(world: World<'_>, mob: Entity<'_>, state: &mut Follow, now: u64) -> Option<i32> {
+    let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
+    select_parent(
+        state,
+        now,
+        mob.id(),
+        crate::family::assigned_parent(mob),
+        |uuid| {
+            let id = mobs.by_uuid(world, &uuid)?;
+            entities.with_entity(world, id, |parent| {
+                (mobs.kind(parent) == Some(CINDERVANE) && mobs.uuid(parent) == Some(uuid))
+                    .then(|| (id, mobs.health(parent).map(|(hp, _)| hp)))
+            })?
+        },
+        || save_link(mob, PARENT, None),
+        || mobs.by_uuid(world, &crate::family::mother(world, mob)?),
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -476,23 +444,24 @@ pub fn social(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             state.next_search = 0;
         }
     }
-    if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) && state.search_due(now, baby)
-    {
-        state.target = if baby {
-            find_parent(world, mob)
-        } else {
-            find_leader(world, mob)
-        };
-        state.next_search =
-            now + if baby || state.target.is_none() {
-                20
-            } else {
-                60
-            } + crate::ai::random(11);
-        FOLLOW
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(mob.id(), state);
+    let mut resolve_parent = false;
+    if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
+        let previous = state;
+        let due = state.search_due(now, baby);
+        if baby {
+            state.target = find_parent(world, mob, &mut state, now);
+            resolve_parent = phase == goal_phase::CAN_START || state.target != previous.target;
+        } else if due {
+            state.target = find_leader(world, mob);
+            let delay = if state.target.is_none() { 20 } else { 60 };
+            state.next_search = now + delay + crate::ai::random(11);
+        }
+        if state != previous {
+            FOLLOW
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(mob.id(), state);
+        }
     }
     let target = state.target.and_then(|target| {
         entities
@@ -502,7 +471,11 @@ pub fn social(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 }
                 let other_view = other.view()?;
                 let body = other.body()?;
-                let airborne = !other_view.on_ground
+                if resolve_parent && !crate::family::parent_in_range(&mob.body()?, &body) {
+                    return None;
+                }
+                let airborne = !baby
+                    && !other_view.on_ground
                     && flight::autonomous_landing(other.id()) != Some(true)
                     && (flight::autonomous_landing(other.id()) == Some(false)
                         || (1..=4)
@@ -568,7 +541,7 @@ pub fn social(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let at = leader.view.position;
     let d = distance(view.position, at);
     let in_range = if baby {
-        d >= minimum && d <= 576.0
+        d >= minimum && (phase != goal_phase::CONTINUE || d <= 576.0)
     } else {
         d > minimum && d <= PACK_RADIUS.powi(2)
     };
@@ -977,77 +950,119 @@ pub fn drink(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 #[cfg(test)]
 mod parent_search_tests {
-    use super::{ParentSelection, select_parent};
+    use super::{Follow, select_parent};
+    use crate::family::parent_in_range;
+    use moddedmc_api::entities::EntityBody;
 
     #[test]
-    fn complete_parent_search_preserves_assignment_and_nearest_female_fallback() {
-        let uuid = |id: i32| {
-            let mut value = [0; 16];
-            value[..4].copy_from_slice(&id.to_le_bytes());
-            value
-        };
-        let sample = |id| {
-            let (female, x) = match id {
-                697 => (false, 1.0), // closer male is not a fallback
-                698 => return None,  // wrong kind, juvenile, dead or unavailable
-                699 => (true, 3.0),
-                700 => (false, 15.0), // far assigned adult wins, regardless of sex
-                _ => (true, 10.0),
-            };
-            Some((uuid(id), female, [x, 0.0, 0.0]))
-        };
-        let choose = |assigned, ids| {
-            select_parent(
-                assigned,
-                [0.0; 3],
-                ([-0.5, 0.0, -0.5], [0.5, 2.0, 0.5]),
+    fn assigned_parent_never_competes_with_nearby_females() {
+        let uuid = [7; 16];
+        for ids in [(100..=700).collect::<Vec<_>>(), (100..=700).rev().collect()] {
+            for health in [Some(42.0), None] {
+                let selected = select_parent(
+                    &mut Follow::default(),
+                    10,
+                    42,
+                    Some(uuid),
+                    |key| {
+                        assert_eq!(key, uuid);
+                        ids.iter()
+                            .copied()
+                            .find(|&id| id == 700)
+                            .map(|id| (id, health))
+                    },
+                    || panic!("live or unknown health must preserve the assignment"),
+                    || panic!("only unassigned juveniles search for a female"),
+                );
+                assert_eq!(selected, Some(700));
+            }
+        }
+    }
+
+    #[test]
+    fn unloaded_parent_can_return_before_the_next_adoption_check() {
+        let mut state = Follow::default();
+        for (now, loaded) in [(10, None), (11, Some(700))] {
+            let selected = select_parent(
+                &mut state,
+                now,
                 42,
-                |min, max, child, exclude| {
-                    assert_eq!(min, [-20.5, -8.0, -20.5]);
-                    assert_eq!(max, [20.5, 10.0, 20.5]);
-                    assert_eq!(child, 42);
-                    assert_eq!(
-                        exclude,
-                        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
-                    );
-                    ids
-                },
-                sample,
-            )
-        };
-        // The assigned adult is the 601st supplied ID. Keep the existing
-        // link rather than selecting a nearer female from the truncated list.
-        assert_eq!(
-            choose(Some(uuid(700)), (100..=700).collect()),
-            ParentSelection::Assigned(700)
-        );
-        assert_eq!(
-            choose(Some(uuid(700)), (100..=700).rev().collect()),
-            ParentSelection::Assigned(700)
-        );
-        for assigned in [None, Some(uuid(999))] {
-            assert_eq!(
-                choose(assigned, (100..=700).collect()),
-                ParentSelection::Fallback(Some((699, uuid(699))))
+                Some([7; 16]),
+                |_| loaded.map(|id| (id, Some(42.0))),
+                || panic!("unloading is not a death"),
+                || panic!("must not replace the missing parent or erase it on an empty search"),
             );
+            assert_eq!(selected, loaded);
+            assert_eq!(state.next_search, 0);
+        }
+    }
+
+    #[test]
+    fn death_and_self_links_allow_adoption_but_do_not_reset_its_cooldown() {
+        for (parent, health) in [(700, Some(0.0)), (42, Some(20.0))] {
+            let mut state = Follow::default();
+            let mut cleared = false;
+            let selected = select_parent(
+                &mut state,
+                10,
+                42,
+                Some([7; 16]),
+                |_| Some((parent, health)),
+                || cleared = true,
+                || Some(699),
+            );
+            assert!(cleared);
+            assert_eq!(selected, Some(699));
+            assert_eq!(state.next_search, 72);
+            let mut cleared = false;
             assert_eq!(
-                choose(assigned, (100..=700).rev().collect()),
-                ParentSelection::Fallback(Some((699, uuid(699))))
+                select_parent(
+                    &mut state,
+                    71,
+                    42,
+                    Some([9; 16]),
+                    |_| Some((699, Some(0.0))),
+                    || cleared = true,
+                    || panic!("adopted too early"),
+                ),
+                None
+            );
+            assert!(cleared);
+            assert_eq!(
+                select_parent(
+                    &mut state,
+                    72,
+                    42,
+                    None,
+                    |_| panic!("no assigned UUID"),
+                    || panic!("no assignment to clear"),
+                    || Some(701),
+                ),
+                Some(701)
             );
         }
-        // Exact equal distances retain the first observed valid female.
-        assert_eq!(
-            choose(None, vec![100, 101]),
-            ParentSelection::Fallback(Some((100, uuid(100))))
-        );
-        assert_eq!(
-            choose(None, vec![101, 100]),
-            ParentSelection::Fallback(Some((101, uuid(101))))
-        );
-        assert_eq!(
-            choose(Some(uuid(999)), vec![697, 698, 700]),
-            ParentSelection::Fallback(None)
-        );
+    }
+
+    #[test]
+    fn distant_adult_cannot_start_following_until_its_body_intersects() {
+        let baby = EntityBody {
+            min: [-0.5, 0.0, -0.5],
+            max: [0.5, 2.0, 0.5],
+            ..Default::default()
+        };
+        for (axis, low, high) in [(0, -20.5, 20.5), (1, -8.0, 10.0), (2, -20.5, 20.5)] {
+            let mut adult = baby;
+            adult.min[axis] = high;
+            adult.max[axis] = high + 2.0;
+            assert!(!parent_in_range(&baby, &adult));
+            adult.min[axis] -= 0.01;
+            assert!(parent_in_range(&baby, &adult));
+            adult.min[axis] = low - 2.0;
+            adult.max[axis] = low;
+            assert!(!parent_in_range(&baby, &adult));
+            adult.max[axis] += 0.01;
+            assert!(parent_in_range(&baby, &adult));
+        }
     }
 }
 

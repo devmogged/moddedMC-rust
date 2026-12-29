@@ -6,7 +6,7 @@ use std::{
 
 use moddedmc_api::{
     content::World,
-    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_MOTION},
+    entities::{ENTITY_ALIVE, Entity, EntityBody, EntityChange, SET_MOTION},
     mob_ai::goal_phase,
     tick_count,
 };
@@ -262,7 +262,16 @@ pub(crate) fn last_damager(world: World<'_>, baby: Entity<'_>) -> Option<(i32, i
         .or_else(|| mobs.last_hurt_by_mob(baby))
 }
 
-// The released mother lookup queries the baby's full anisotropic body box.
+// DragonEntity.tickFamily and DragonFollowParentBehaviour.resolveParent use the same box.
+const PARENT_RANGE: [f64; 3] = [20.0, 8.0, 20.0];
+
+pub(crate) fn parent_in_range(baby: &EntityBody, parent: &EntityBody) -> bool {
+    (0..3).all(|i| {
+        baby.min[i] - PARENT_RANGE[i] < parent.max[i]
+            && baby.max[i] + PARENT_RANGE[i] > parent.min[i]
+    })
+}
+
 // Validate the raw and expanded bounds before admitting a complete typed page.
 fn mother_candidates(
     min: [f64; 3],
@@ -273,23 +282,25 @@ fn mother_candidates(
     if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
         return Vec::new();
     }
-    let extent = [12.0, 6.0, 12.0];
-    let min = std::array::from_fn(|i| min[i] - extent[i]);
-    let max = std::array::from_fn(|i| max[i] + extent[i]);
+    let min = std::array::from_fn(|i| min[i] - PARENT_RANGE[i]);
+    let max = std::array::from_fn(|i| max[i] + PARENT_RANGE[i]);
     if min.iter().chain(&max).any(|v| !v.is_finite()) {
         return Vec::new();
     }
     query(min, max, baby, moddedmc_api::abi::ENTITY_NON_LIVING)
 }
 
-/// Assign an unclaimed juvenile to the nearest living female within the released
-/// 12 x 6 x 12 inflated body search. Keep the same persisted link as parent following.
+/// Only an unassigned wild juvenile can adopt a nearby female. Distance and chunk
+/// unloading affect following, never the saved parent UUID.
 pub(crate) fn mother(world: World<'_>, baby: Entity<'_>) -> Option<[u8; 16]> {
     use cindervane_wild::{PARENT, save_link};
     if let Some(uuid) = assigned_parent(baby) {
         return Some(uuid);
     }
     let (entities, mobs, body, view) = (ENTITIES.get()?, MOBS.get()?, baby.body()?, baby.view()?);
+    if taming::is_tamed(baby) || baby.vehicle().is_some() || !mobs.passengers(baby).is_empty() {
+        return None;
+    }
     let kind = mobs.kind(baby)?;
     let candidates = mother_candidates(
         body.min,
@@ -504,7 +515,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let now = tick_count();
     let mut state = if phase == goal_phase::CAN_START {
-        let Some(parent) = cindervane_wild::find_parent(world, mob) else {
+        let Some(parent) = mother(world, mob).and_then(|uuid| mobs.by_uuid(world, &uuid)) else {
             return false;
         };
         Follow {
@@ -530,11 +541,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         {
             return None;
         }
-        let body = parent.body()?;
+        let parent_body = parent.body()?;
+        if phase == goal_phase::CAN_START && !parent_in_range(&body, &parent_body) {
+            return None;
+        }
         Some((
             parent.view()?.position,
-            body.max[0] - body.min[0],
-            body.max[1] - body.min[1],
+            parent_body.max[0] - parent_body.min[0],
+            parent_body.max[1] - parent_body.min[1],
         ))
     }) else {
         return false;
@@ -690,7 +704,29 @@ mod tests {
 
 #[cfg(test)]
 mod mother_query_tests {
-    use super::mother_candidates;
+    use super::{EntityBody, mother_candidates, parent_in_range};
+
+    #[test]
+    fn follow_start_requires_body_overlap_even_for_an_assigned_parent() {
+        let baby = EntityBody {
+            min: [10.0, 20.0, 30.0],
+            max: [14.0, 24.0, 34.0],
+            ..Default::default()
+        };
+        for (axis, low, high) in [(0, -10.0, 34.0), (1, 12.0, 32.0), (2, 10.0, 54.0)] {
+            let mut adult = baby;
+            adult.min[axis] = high;
+            adult.max[axis] = high + 4.0;
+            assert!(!parent_in_range(&baby, &adult));
+            adult.min[axis] -= 0.01;
+            assert!(parent_in_range(&baby, &adult));
+            adult.min[axis] = low - 4.0;
+            adult.max[axis] = low;
+            assert!(!parent_in_range(&baby, &adult));
+            adult.max[axis] += 0.01;
+            assert!(parent_in_range(&baby, &adult));
+        }
+    }
 
     #[test]
     fn mother_query_preserves_anisotropic_bounds_and_all_returned_candidates() {
@@ -699,8 +735,8 @@ mod mother_query_tests {
             [14.0, 24.0, 34.0],
             701,
             |min, max, except, exclude| {
-                assert_eq!(min, [-2.0, 14.0, 18.0]);
-                assert_eq!(max, [26.0, 30.0, 46.0]);
+                assert_eq!(min, [-10.0, 12.0, 10.0]);
+                assert_eq!(max, [34.0, 32.0, 54.0]);
                 assert_eq!(except, 701);
                 assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
                 (1..=300).collect()

@@ -23,7 +23,7 @@ cmd fill 1024 120 1024 1047 127 1035 minecraft:air
 await 30 Successfully filled|No blocks were filled
 
 cmd saintsdragons spawn ignivorus 1027 120 1032
-await 20 saintsdragons:ignivorus: spawned
+await-all 20 saintsdragons:ignivorus: spawned && \[bot\] entity dimensions ravager
 cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1027.5,y=120,z=1032.5,distance=..1,limit=1] add ctl_dragon
 await 10 Added tag
 cmd data merge entity @e[tag=ctl_dragon,limit=1] {NoAI:1b,Health:450.0f}

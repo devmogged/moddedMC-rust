@@ -1,0 +1,97 @@
+# 1.0.0c CindervaneBrain -> DragonFollowParentBehaviour and DragonEntity.tickFamily.
+# Two mothers are out of follow range. Only the unassigned child can adopt.
+mods target/mods/saints-dragons.mmc
+start frozen
+botstart cindercheck
+await 90 \[bot\] joined as cindercheck
+cmd gamemode creative cindercheck
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd time set noon
+cmd forceload add 1024 1024 1119 1039
+cmd forceload add 4096 4096
+await-cmd 90 ^Test passed && execute if loaded 1024 299 1024 if loaded 1040 299 1024 if loaded 1056 299 1024 if loaded 1072 299 1024 if loaded 1088 299 1024 if loaded 1104 299 1024 if loaded 4101 299 4101
+cmd fill 1024 299 1024 1119 299 1039 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 300 1024 1119 309 1039 minecraft:air
+await 20 Successfully filled|No blocks were filled
+# Keep wandering juveniles within adoption range of both local females.
+cmd fill 1026 299 1025 1034 305 1039 minecraft:glass hollow
+await 20 Successfully filled|No blocks were filled
+cmd fill 4096 299 4096 4111 299 4111 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd tp cindercheck 1056.5 300 1026.5
+await 15 Teleported cindercheck
+await-cmd 15 ^Completed overworld game time 38401: 0 tick\(s\)$ && tick query completed 38401
+cmd summon saintsdragons:cindervane 1079.5 300 1032.5 {UUID:[I;38401,38402,38403,38404],Tags:["far_mother"],PersistenceRequired:1b,NoAI:1b,data:{"saintsdragons:appearance":{female:1b,variant:0b}}}
+cmd summon saintsdragons:cindervane 4101.5 300 4101.5 {UUID:[I;38501,38502,38503,38504],Tags:["remote_mother"],PersistenceRequired:1b,NoAI:1b,data:{"saintsdragons:appearance":{female:1b,variant:0b}}}
+# A closer male and a farther female are in the adoption box as well.
+cmd summon saintsdragons:cindervane 1036.5 300 1036.5 {Tags:["near_male"],PersistenceRequired:1b,NoAI:1b,data:{"saintsdragons:appearance":{female:0b,variant:0b}}}
+cmd summon saintsdragons:cindervane 1049.5 300 1032.5 {Tags:["other_female"],PersistenceRequired:1b,NoAI:1b,data:{"saintsdragons:appearance":{female:1b,variant:0b}}}
+cmd summon saintsdragons:cindervane 1042.5 300 1032.5 {UUID:[I;38601,38602,38603,38604],Tags:["near_mother"],PersistenceRequired:1b,NoAI:1b,data:{"saintsdragons:appearance":{female:1b,variant:0b}}}
+cmd summon saintsdragons:cindervane 1030.5 300 1027.5 {Tags:["far_child"],PersistenceRequired:1b,data:{"saintsdragons:growth":{remaining:24000},"saintsdragons:parent":{uuid:[I;38401,38402,38403,38404]}}}
+cmd summon saintsdragons:cindervane 1030.5 300 1032.5 {Tags:["remote_child"],PersistenceRequired:1b,data:{"saintsdragons:growth":{remaining:24000},"saintsdragons:parent":{uuid:[I;38501,38502,38503,38504]}}}
+cmd summon saintsdragons:cindervane 1030.5 300 1037.5 {Tags:["free_child"],PersistenceRequired:1b,data:{"saintsdragons:growth":{remaining:24000}}}
+# With no local adult at all the old fallback erased this authored UUID.
+cmd summon saintsdragons:cindervane 1111.5 300 1032.5 {Tags:["isolated_child"],PersistenceRequired:1b,data:{"saintsdragons:growth":{remaining:24000},"saintsdragons:parent":{uuid:[I;38701,38702,38703,38704]}}}
+await-cmd 15 ^Test passed && execute if data entity @e[tag=far_mother,limit=1] {UUID:[I;38401,38402,38403,38404]} if data entity @e[tag=remote_mother,limit=1] {UUID:[I;38501,38502,38503,38504]} if data entity @e[tag=near_mother,limit=1] {UUID:[I;38601,38602,38603,38604]} if entity @e[tag=near_male] if entity @e[tag=other_female]
+await-cmd 15 ^Test passed && execute if data entity @e[tag=far_child,limit=1] {data:{"saintsdragons:parent":{uuid:[I;38401,38402,38403,38404]}}} if data entity @e[tag=remote_child,limit=1] {data:{"saintsdragons:parent":{uuid:[I;38501,38502,38503,38504]}}} if entity @e[tag=free_child] unless data entity @e[tag=free_child,limit=1] data."saintsdragons:parent"
+await-cmd 15 following entity data: \[I; 38701, 38702, 38703, 38704\]$ && data get entity @e[tag=isolated_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: 24000$ && data get entity @e[tag=remote_child,limit=1] data."saintsdragons:growth".remaining
+cmd tick sprint 20t
+await-cmd 90 ^Completed overworld game time 38402: 20 tick\(s\)$ && tick query completed 38402
+await-cmd 15 following entity data: 23980$ && data get entity @e[tag=remote_child,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 ^Test passed && execute if data entity @e[tag=far_child,limit=1] data."saintsdragons:growth".remaining unless data entity @e[tag=far_child,limit=1] {data:{"saintsdragons:growth":{remaining:24000}}} if data entity @e[tag=remote_child,limit=1] data."saintsdragons:growth".remaining unless data entity @e[tag=remote_child,limit=1] {data:{"saintsdragons:growth":{remaining:24000}}}
+await-cmd 15 following entity data: \[I; 38601, 38602, 38603, 38604\]$ && data get entity @e[tag=free_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38401, 38402, 38403, 38404\]$ && data get entity @e[tag=far_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38501, 38502, 38503, 38504\]$ && data get entity @e[tag=remote_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38701, 38702, 38703, 38704\]$ && data get entity @e[tag=isolated_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 ^Test passed && execute if data entity @e[tag=isolated_child,limit=1] data."saintsdragons:growth".remaining unless data entity @e[tag=isolated_child,limit=1] {data:{"saintsdragons:growth":{remaining:24000}}}
+cmd forceload remove 4096 4096
+bot quit
+cmd save-all flush
+await 90 Saved the game
+stop
+
+start frozen
+botstart cindercheck
+await 90 \[bot\] joined as cindercheck
+cmd gamemode creative cindercheck
+cmd tp cindercheck 1056.5 300 1026.5
+await 15 Teleported cindercheck
+cmd forceload add 1024 1024 1119 1039
+await-cmd 90 ^Test passed && execute if entity @e[tag=far_mother] if entity @e[tag=near_mother] if entity @e[tag=far_child] if entity @e[tag=remote_child] if entity @e[tag=free_child] if entity @e[tag=isolated_child] unless loaded 4101 300 4101 unless entity @e[tag=remote_mother]
+await-cmd 15 ^Completed overworld game time 38403: 20 tick\(s\)$ && tick query completed 38403
+# Read all four links before any new opportunity to adopt.
+await-cmd 15 following entity data: \[I; 38601, 38602, 38603, 38604\]$ && data get entity @e[tag=free_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38401, 38402, 38403, 38404\]$ && data get entity @e[tag=far_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38501, 38502, 38503, 38504\]$ && data get entity @e[tag=remote_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38701, 38702, 38703, 38704\]$ && data get entity @e[tag=isolated_child,limit=1] data."saintsdragons:parent".uuid
+# The remote child ages one tick at a time, including while its mother is unloaded.
+await-cmd 15 following entity data: 23980$ && data get entity @e[tag=remote_child,limit=1] data."saintsdragons:growth".remaining
+cmd tick sprint 20t
+await-cmd 90 ^Completed overworld game time 38404: 40 tick\(s\)$ && tick query completed 38404
+await-cmd 15 following entity data: 23960$ && data get entity @e[tag=remote_child,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 ^Test passed && execute if entity @e[tag=far_mother] if entity @e[tag=near_mother] unless loaded 4101 300 4101 unless entity @e[tag=remote_mother]
+await-cmd 15 following entity data: \[I; 38401, 38402, 38403, 38404\]$ && data get entity @e[tag=far_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38501, 38502, 38503, 38504\]$ && data get entity @e[tag=remote_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38701, 38702, 38703, 38704\]$ && data get entity @e[tag=isolated_child,limit=1] data."saintsdragons:parent".uuid
+# The loaded mother's lethal damage permits adoption. The dormant bond survives.
+cmd damage @e[tag=far_mother,limit=1] 1000 minecraft:generic
+await 15 Applied 1000 damage
+cmd tick sprint 40t
+await-cmd 90 ^Completed overworld game time 38405: 80 tick\(s\)$ && tick query completed 38405
+# Cindervane.getDeathAnimationDurationTicks() is 50. Witness adoption before removal.
+await-cmd 15 ^Test passed && execute if data entity @e[tag=far_mother,limit=1] {Health:0f,DeathTime:40s} unless loaded 4101 300 4101
+await-cmd 15 following entity data: \[I; 38601, 38602, 38603, 38604\]$ && data get entity @e[tag=far_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38501, 38502, 38503, 38504\]$ && data get entity @e[tag=remote_child,limit=1] data."saintsdragons:parent".uuid
+cmd tick sprint 10t
+await-cmd 90 ^Completed overworld game time 38406: 90 tick\(s\)$ && tick query completed 38406
+await-cmd 15 ^Test passed && execute unless entity @e[tag=far_mother] unless loaded 4101 300 4101
+await-cmd 15 following entity data: \[I; 38601, 38602, 38603, 38604\]$ && data get entity @e[tag=far_child,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 following entity data: \[I; 38501, 38502, 38503, 38504\]$ && data get entity @e[tag=remote_child,limit=1] data."saintsdragons:parent".uuid
+cmd forceload add 4096 4096
+await-cmd 90 following entity data: \[I; 38501, 38502, 38503, 38504\]$ && data get entity @e[tag=remote_mother,limit=1] UUID
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error
