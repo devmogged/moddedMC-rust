@@ -1,0 +1,472 @@
+# Ordinary paid unlinked Barrel front display-only datapack categories and numbered preset. Actual display actors are one ghost, never duplicate bank contents.
+# packages: sophisticated-storage.mmc
+# -Seed 6619
+mods target/mods/sophisticated-storage.mmc
+datapack tests/fixtures/sophisticated-barrel-display-templates display_proof
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6619001: 0 tick\(s\)$ && tick query completed 6619001
+cmd datapack enable "file/display_proof" last
+await 20 Enabling data pack|already enabled
+cmd forceload add 0 0 15 15
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619002: 5 tick\(s\)$ && tick query completed 6619002
+await-cmd 30 \bDISPLAY_LOADED$ && execute if loaded 4 150 4 if loaded 10 150 4 run say DISPLAY_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+botstart DisplayKeeper
+await 30 \[bot\] joined as DisplayKeeper
+bot physics manual
+cmd gamemode survival DisplayKeeper
+cmd tp DisplayKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+cmd item replace entity DisplayKeeper hotbar.0 with sophisticatedstorage:copper_barrel 1
+cmd item replace entity DisplayKeeper hotbar.5 with sophisticatedstorage:copper_barrel 1
+cmd item replace entity DisplayKeeper hotbar.1 with minecraft:diamond[minecraft:custom_data={DisplayPaid:661901}] 3
+cmd item replace entity DisplayKeeper hotbar.2 with minecraft:emerald[minecraft:custom_data={DisplayPaid:661902}] 4
+cmd item replace entity DisplayKeeper hotbar.3 with minecraft:iron_ingot[minecraft:custom_data={DisplayPaid:661903}] 2
+cmd item replace entity DisplayKeeper hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={DisplayPaid:661904}] 5
+await-cmd 30 \bDISPLAY_FUNDED$ && execute if entity @a[name=DisplayKeeper,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if block 10 150 4 minecraft:air if data entity DisplayKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity DisplayKeeper Inventory[{Slot:5b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity DisplayKeeper Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] if data entity DisplayKeeper Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] if data entity DisplayKeeper Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{DisplayPaid:661903}}}] if data entity DisplayKeeper Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayPaid:661904}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_FUNDED
+await-cmd 30 DisplayKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DisplayKeeper UUID
+await-cmd 30 DisplayKeeper has the following entity data: \[.*\]$ && data get entity DisplayKeeper Inventory
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619003: 29 tick\(s\)$ && tick query completed 6619003
+await-cmd 30 \bDISPLAY_A_PLACED$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data entity DisplayKeeper Inventory[{Slot:0b}] unless data block 4 150 4 Items[0] if block 10 150 4 minecraft:air unless entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_A_PLACED
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619004: 53 tick\(s\)$ && tick query completed 6619004
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 82 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:diamond 3$
+bot inventory-click 82 shift-left
+await 15 ^\[bot\] did: inventory-click 82 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619005: 73 tick\(s\)$ && tick query completed 6619005
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 3$
+bot expect inventory-within 12 slot 83 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:emerald 4$
+bot inventory-click 83 shift-left
+await 15 ^\[bot\] did: inventory-click 83 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619006: 93 tick\(s\)$ && tick query completed 6619006
+bot expect inventory-within 12 slot 1 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 4$
+await-cmd 30 \bDISPLAY_A_PAID$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] unless data block 4 150 4 Items[2] unless data entity DisplayKeeper Inventory[{id:"minecraft:diamond"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_A_PAID
+bot expect inventory-within 12 slot 51 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 51 shift-left
+await 15 ^\[bot\] did: inventory-click 51 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619007: 113 tick\(s\)$ && tick query completed 6619007
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619008: 133 tick\(s\)$ && tick query completed 6619008
+await-cmd 30 \bDISPLAY_A_MEMORY$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] unless data block 4 150 4 Items[2] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} unless data block 4 150 4 "sophisticatedstorage:itemDisplay" unless entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_A_MEMORY
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619009: 153 tick\(s\)$ && tick query completed 6619009
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 28 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:enchanted_book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 28 left
+await 15 ^\[bot\] did: inventory-click 28 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619010: 173 tick\(s\)$ && tick query completed 6619010
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619011: 193 tick\(s\)$ && tick query completed 6619011
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+await-cmd 30 \bDISPLAY_A_SHOWN$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] unless data block 4 150 4 Items[2] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} if data block 4 150 4 {"sophisticatedstorage:itemDisplay":{color:5b,slot:1}} if entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:661902}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_A_SHOWN
+await-cmd 30 following entity data: .*minecraft:emerald.* && data get entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18,limit=1] item
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619012: 213 tick\(s\)$ && tick query completed 6619012
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 18 minecraft:writable_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:writable_book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 18 left
+await 15 ^\[bot\] did: inventory-click 18 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619013: 233 tick\(s\)$ && tick query completed 6619013
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 9 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:enchanted_book 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619014: 257 tick\(s\)$ && tick query completed 6619014
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 4$
+bot inventory-click 1 swap-0
+await 15 ^\[bot\] did: inventory-click 1 swap-0$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619015: 277 tick\(s\)$ && tick query completed 6619015
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 81 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:emerald 4$
+await-cmd 30 \bDISPLAY_A_REAL_WITHDRAW$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] unless data block 4 150 4 Items[1] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} if data block 4 150 4 {"sophisticatedstorage:itemDisplay":{color:5b,slot:1}} if data entity DisplayKeeper Inventory[{Slot:0b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] unless entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_A_REAL_WITHDRAW
+bot inventory-click 1 swap-0
+await 15 ^\[bot\] did: inventory-click 1 swap-0$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619016: 297 tick\(s\)$ && tick query completed 6619016
+bot expect inventory-within 12 slot 1 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 4$
+bot expect inventory-within 12 slot 81 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:air 0$
+await-cmd 30 \bDISPLAY_A_REAL_RETURN$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] unless data block 4 150 4 Items[2] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} if data block 4 150 4 {"sophisticatedstorage:itemDisplay":{color:5b,slot:1}} unless data entity DisplayKeeper Inventory[{id:"minecraft:emerald"}] if entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:661902}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_A_REAL_RETURN
+await-cmd 30 following entity data: .*minecraft:emerald.* && data get entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18,limit=1] item
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tp DisplayKeeper 10.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+bot look-at 10.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 10\.5 149\.99 4\.5$
+bot place 10 149 4 up
+await 15 ^\[bot\] did: place 10 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619017: 321 tick\(s\)$ && tick query completed 6619017
+await-cmd 30 \bDISPLAY_B_PLACED$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] unless data block 4 150 4 Items[2] if entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:661902}}}}] if block 10 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data entity DisplayKeeper Inventory[{Slot:5b}] unless data block 10 150 4 Items[0] unless entity @e[type=minecraft:item_display,x=10.5,y=150.5,z=3.96,distance=..0.18] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_B_PLACED
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 10.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 10\.5 150\.5 4\.02$
+bot use 10 150 4 north
+await 15 ^\[bot\] did: use 10 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619018: 345 tick\(s\)$ && tick query completed 6619018
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 84 minecraft:iron_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:iron_ingot 2$
+bot inventory-click 84 shift-left
+await 15 ^\[bot\] did: inventory-click 84 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619019: 365 tick\(s\)$ && tick query completed 6619019
+bot expect inventory-within 12 slot 0 minecraft:iron_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_ingot 2$
+bot expect inventory-within 12 slot 85 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:gold_ingot 5$
+bot inventory-click 85 shift-left
+await 15 ^\[bot\] did: inventory-click 85 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619020: 385 tick\(s\)$ && tick query completed 6619020
+bot expect inventory-within 12 slot 1 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gold_ingot 5$
+await-cmd 30 \bDISPLAY_B_PAID$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] unless data block 4 150 4 Items[2] if block 10 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 10 150 4 "sophisticatedstorage:shared_bank" unless data block 10 150 4 controllerPos unless data block 10 150 4 UpgradeItems[0] if data block 10 150 4 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{DisplayPaid:661903}}}] if data block 10 150 4 Items[{Slot:1b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayPaid:661904}}}] unless data block 10 150 4 Items[2] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} if data block 4 150 4 {"sophisticatedstorage:itemDisplay":{color:5b,slot:1}} if entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:661902}}}}] unless entity @e[type=minecraft:item_display,x=10.5,y=150.5,z=3.96,distance=..0.18] unless data entity DisplayKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:diamond"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:emerald"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:iron_ingot"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_B_PAID
+bot expect inventory-within 12 slot 51 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 51 shift-left
+await 15 ^\[bot\] did: inventory-click 51 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619021: 405 tick\(s\)$ && tick query completed 6619021
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619022: 425 tick\(s\)$ && tick query completed 6619022
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 9 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:enchanted_book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 9 left
+await 15 ^\[bot\] did: inventory-click 9 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619023: 445 tick\(s\)$ && tick query completed 6619023
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:gold_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gold_ingot 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619024: 465 tick\(s\)$ && tick query completed 6619024
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+await-cmd 30 \bDISPLAY_B_PERSONAL$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] unless data block 4 150 4 Items[2] if block 10 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 10 150 4 "sophisticatedstorage:shared_bank" unless data block 10 150 4 controllerPos unless data block 10 150 4 UpgradeItems[0] if data block 10 150 4 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{DisplayPaid:661903}}}] if data block 10 150 4 Items[{Slot:1b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayPaid:661904}}}] unless data block 10 150 4 Items[2] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} if data block 4 150 4 {"sophisticatedstorage:itemDisplay":{color:5b,slot:1}} if data block 10 150 4 {"sophisticatedstorage:itemDisplay":{color:5b,slot:1}} if entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:661902}}}}] if entity @e[type=minecraft:item_display,x=10.5,y=150.5,z=3.96,distance=..0.18,nbt={item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DisplayPaid:661904}}}}] unless data entity DisplayKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:diamond"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:emerald"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:iron_ingot"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_B_PERSONAL
+await-cmd 30 following entity data: .*minecraft:gold_ingot.* && data get entity @e[type=minecraft:item_display,x=10.5,y=150.5,z=3.96,distance=..0.18,limit=1] item
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+await-cmd 30 DisplayKeeper has the following entity data: \[.*\]$ && data get entity DisplayKeeper Inventory
+await-cmd 30 DisplayKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DisplayKeeper UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6619025: 465 tick\(s\)$ && tick query completed 6619025
+cmd tick sprint 32t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619026: 497 tick\(s\)$ && tick query completed 6619026
+botstart DisplayKeeper
+await 30 \[bot\] joined as DisplayKeeper
+bot physics manual
+cmd gamemode survival DisplayKeeper
+cmd tp DisplayKeeper 10.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 30 \bDISPLAY_COLD_BOTH$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] unless data block 4 150 4 Items[2] if block 10 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 10 150 4 "sophisticatedstorage:shared_bank" unless data block 10 150 4 controllerPos unless data block 10 150 4 UpgradeItems[0] if data block 10 150 4 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{DisplayPaid:661903}}}] if data block 10 150 4 Items[{Slot:1b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayPaid:661904}}}] unless data block 10 150 4 Items[2] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} if data block 4 150 4 {"sophisticatedstorage:itemDisplay":{color:5b,slot:1}} if data block 10 150 4 {"sophisticatedstorage:itemDisplay":{color:5b,slot:1}} if entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:661902}}}}] if entity @e[type=minecraft:item_display,x=10.5,y=150.5,z=3.96,distance=..0.18,nbt={item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DisplayPaid:661904}}}}] unless data entity DisplayKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:diamond"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:emerald"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:iron_ingot"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_COLD_BOTH
+await-cmd 30 following entity data: .*minecraft:gold_ingot.* && data get entity @e[type=minecraft:item_display,x=10.5,y=150.5,z=3.96,distance=..0.18,limit=1] item
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+await-cmd 30 DisplayKeeper has the following entity data: \[.*\]$ && data get entity DisplayKeeper Inventory
+await-cmd 30 DisplayKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DisplayKeeper UUID
+cmd tp DisplayKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619027: 521 tick\(s\)$ && tick query completed 6619027
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 51 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 51 shift-left
+await 15 ^\[bot\] did: inventory-click 51 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619028: 541 tick\(s\)$ && tick query completed 6619028
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619029: 561 tick\(s\)$ && tick query completed 6619029
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 minecraft:enchanted_book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 27 left
+await 15 ^\[bot\] did: inventory-click 27 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619030: 581 tick\(s\)$ && tick query completed 6619030
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619031: 601 tick\(s\)$ && tick query completed 6619031
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+await-cmd 30 \bDISPLAY_A_CLEAR$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] unless data block 4 150 4 Items[2] if block 10 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 10 150 4 "sophisticatedstorage:shared_bank" unless data block 10 150 4 controllerPos unless data block 10 150 4 UpgradeItems[0] if data block 10 150 4 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{DisplayPaid:661903}}}] if data block 10 150 4 Items[{Slot:1b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayPaid:661904}}}] unless data block 10 150 4 Items[2] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} if data block 4 150 4 {"sophisticatedstorage:itemDisplay":{color:5b}} unless data block 4 150 4 "sophisticatedstorage:itemDisplay".slot if data block 10 150 4 {"sophisticatedstorage:itemDisplay":{color:5b,slot:1}} unless entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18] if entity @e[type=minecraft:item_display,x=10.5,y=150.5,z=3.96,distance=..0.18,nbt={item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DisplayPaid:661904}}}}] unless data entity DisplayKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:diamond"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:emerald"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:iron_ingot"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_A_CLEAR
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tp DisplayKeeper 10.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 10.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 10\.5 150\.5 4\.02$
+bot use 10 150 4 north
+await 15 ^\[bot\] did: use 10 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619032: 625 tick\(s\)$ && tick query completed 6619032
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 51 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 51 shift-left
+await 15 ^\[bot\] did: inventory-click 51 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619033: 645 tick\(s\)$ && tick query completed 6619033
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619034: 665 tick\(s\)$ && tick query completed 6619034
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 minecraft:enchanted_book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 27 left
+await 15 ^\[bot\] did: inventory-click 27 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619035: 685 tick\(s\)$ && tick query completed 6619035
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619036: 705 tick\(s\)$ && tick query completed 6619036
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+await-cmd 30 \bDISPLAY_B_CLEAR$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] unless data block 4 150 4 Items[2] if block 10 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 10 150 4 "sophisticatedstorage:shared_bank" unless data block 10 150 4 controllerPos unless data block 10 150 4 UpgradeItems[0] if data block 10 150 4 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{DisplayPaid:661903}}}] if data block 10 150 4 Items[{Slot:1b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayPaid:661904}}}] unless data block 10 150 4 Items[2] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} if data block 4 150 4 {"sophisticatedstorage:itemDisplay":{color:5b}} unless data block 4 150 4 "sophisticatedstorage:itemDisplay".slot if data block 10 150 4 {"sophisticatedstorage:itemDisplay":{color:5b}} unless data block 10 150 4 "sophisticatedstorage:itemDisplay".slot unless entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18] unless entity @e[type=minecraft:item_display,x=10.5,y=150.5,z=3.96,distance=..0.18] unless data entity DisplayKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:diamond"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:emerald"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:iron_ingot"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_B_CLEAR
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+await-cmd 30 DisplayKeeper has the following entity data: \[.*\]$ && data get entity DisplayKeeper Inventory
+await-cmd 30 DisplayKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DisplayKeeper UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6619037: 705 tick\(s\)$ && tick query completed 6619037
+cmd tick sprint 32t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6619038: 737 tick\(s\)$ && tick query completed 6619038
+botstart DisplayKeeper
+await 30 \[bot\] joined as DisplayKeeper
+bot physics manual
+cmd gamemode survival DisplayKeeper
+cmd tp DisplayKeeper 10.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 30 \bDISPLAY_FINAL_COLD$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DisplayPaid:661901}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DisplayPaid:661902}}}] unless data block 4 150 4 Items[2] if block 10 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 10 150 4 "sophisticatedstorage:shared_bank" unless data block 10 150 4 controllerPos unless data block 10 150 4 UpgradeItems[0] if data block 10 150 4 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{DisplayPaid:661903}}}] if data block 10 150 4 Items[{Slot:1b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{DisplayPaid:661904}}}] unless data block 10 150 4 Items[2] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} if data block 4 150 4 {"sophisticatedstorage:itemDisplay":{color:5b}} unless data block 4 150 4 "sophisticatedstorage:itemDisplay".slot if data block 10 150 4 {"sophisticatedstorage:itemDisplay":{color:5b}} unless data block 10 150 4 "sophisticatedstorage:itemDisplay".slot unless entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=3.96,distance=..0.18] unless entity @e[type=minecraft:item_display,x=10.5,y=150.5,z=3.96,distance=..0.18] unless data entity DisplayKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:diamond"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:emerald"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:iron_ingot"}] unless data entity DisplayKeeper Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say DISPLAY_FINAL_COLD
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+await-cmd 30 DisplayKeeper has the following entity data: \[.*\]$ && data get entity DisplayKeeper Inventory
+await-cmd 30 DisplayKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DisplayKeeper UUID
+cmd tp DisplayKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot quit
+stop

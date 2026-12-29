@@ -1,0 +1,5 @@
+{
+  categories: {item_display: {color:"lime",slotIndexes:[1],slotRotations:{"1":0},slotZOffsets:{"1":0},displaySide:"front"}},
+  mainSettingsContext:"container",
+  searchPhrase:""
+}
