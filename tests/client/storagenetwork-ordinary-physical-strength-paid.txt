@@ -1,0 +1,531 @@
+# Exact released ordinary SSN machine physical strength, actual paid shell placement/mining and blank Drawer TNT control. No imprint/linked inventory route.
+# Native and Stock use bounded real physical attempts; longer Stock mining windows deliberately do not qualify matching client timing or direct player mining ages.
+# packages: storagenetwork.mmc
+properties save-player-data=true
+seed 6621
+area 0 148 0 15 162 15
+gamerules deterministic
+start
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd forceload add 0 0 15 15
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 2 150 5 if loaded 12 150 13 run say SSNPHYS_LOADED
+expect \bSSNPHYS_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd fill 9 149 9 15 149 15 minecraft:obsidian
+cmd setblock 10 150 13 minecraft:dirt
+cmd setworldspawn 2 150 2
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with storagenetwork:master 1
+cmd item replace entity TestClient hotbar.1 with storagenetwork:request 1
+cmd item replace entity TestClient hotbar.2 with storagenetwork:inventory 1
+cmd item replace entity TestClient hotbar.3 with storagenetwork:request_expanded 1
+cmd item replace entity TestClient hotbar.4 with storagenetwork:collector 1
+cmd item replace entity TestClient hotbar.5 with storagenetwork:exchange 1
+cmd item replace entity TestClient hotbar.6 with storagenetwork:drawer 1
+cmd item replace entity TestClient hotbar.7 with minecraft:tnt 1
+cmd item replace entity TestClient hotbar.8 with minecraft:flint_and_steel[minecraft:damage=2,minecraft:custom_data={SsnPhysics:662101}] 1
+cmd item replace entity TestClient inventory.0 with minecraft:gold_nugget[minecraft:custom_data={SsnPhysics:662102}] 3
+cmd item replace entity TestClient inventory.1 with minecraft:diamond_pickaxe[minecraft:damage=11,minecraft:custom_data={SsnPhysics:662103}] 1
+client-step 5 wait_ticks {"ticks":4}
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"storagenetwork:exchange",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"storagenetwork:drawer",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:tnt",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SsnPhysics:662103}}}] run say SSNPHYS_FUNDED
+expect \bSSNPHYS_FUNDED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd tp TestClient 2.5 150 2.5 0 32
+client camera {"pos":[2.5,150,2.5],"yaw":0,"pitch":32}
+client hotbar_select {"slot":0}
+client look_at {"pos":[2.5,149.99,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,5]}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 18 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 2 150 5 storagenetwork:master unless data entity TestClient Inventory[{id:"storagenetwork:master"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] run say SSNPHYS_ROOT_PLACED
+expect \bSSNPHYS_ROOT_PLACED$
+cmd tp TestClient 6.5 150 2.5 0 32
+client camera {"pos":[6.5,150,2.5],"yaw":0,"pitch":32}
+client hotbar_select {"slot":1}
+client look_at {"pos":[6.5,149.99,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,5]}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 26 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 6 150 5 storagenetwork:request unless data entity TestClient Inventory[{id:"storagenetwork:request"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] run say SSNPHYS_REQUEST_PLACED
+expect \bSSNPHYS_REQUEST_PLACED$
+cmd tp TestClient 10.5 150 2.5 0 32
+client camera {"pos":[10.5,150,2.5],"yaw":0,"pitch":32}
+client hotbar_select {"slot":2}
+client look_at {"pos":[10.5,149.99,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,149,5]}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 34 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 10 150 5 storagenetwork:inventory unless data entity TestClient Inventory[{id:"storagenetwork:inventory"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] run say SSNPHYS_INVENTORY_PLACED
+expect \bSSNPHYS_INVENTORY_PLACED$
+cmd tp TestClient 2.5 150 6.5 0 32
+client camera {"pos":[2.5,150,6.5],"yaw":0,"pitch":32}
+client hotbar_select {"slot":3}
+client look_at {"pos":[2.5,149.99,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,9]}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 42 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 2 150 9 storagenetwork:request_expanded unless data entity TestClient Inventory[{id:"storagenetwork:request_expanded"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] run say SSNPHYS_EXPANDED_PLACED
+expect \bSSNPHYS_EXPANDED_PLACED$
+cmd tp TestClient 6.5 150 6.5 0 32
+client camera {"pos":[6.5,150,6.5],"yaw":0,"pitch":32}
+client hotbar_select {"slot":4}
+client look_at {"pos":[6.5,149.99,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,9]}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 50 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 6 150 9 storagenetwork:collector unless data entity TestClient Inventory[{id:"storagenetwork:collector"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] run say SSNPHYS_COLLECTOR_PLACED
+expect \bSSNPHYS_COLLECTOR_PLACED$
+cmd tp TestClient 10.5 150 6.5 0 32
+client camera {"pos":[10.5,150,6.5],"yaw":0,"pitch":32}
+client hotbar_select {"slot":5}
+client look_at {"pos":[10.5,149.99,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,149,9]}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 58 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 10 150 9 storagenetwork:exchange unless data entity TestClient Inventory[{id:"storagenetwork:exchange"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] run say SSNPHYS_EXCHANGE_PLACED
+expect \bSSNPHYS_EXCHANGE_PLACED$
+cmd tp TestClient 12.5 150 10.5 0 32
+client camera {"pos":[12.5,150,10.5],"yaw":0,"pitch":32}
+client hotbar_select {"slot":6}
+client look_at {"pos":[12.5,149.99,13.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,149,13]}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 66 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 12 150 13 storagenetwork:drawer unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:drawer"}}] run say SSNPHYS_DRAWER_PLACED
+expect \bSSNPHYS_DRAWER_PLACED$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 2 150 5 storagenetwork:master if block 6 150 5 storagenetwork:request if block 10 150 5 storagenetwork:inventory if block 2 150 9 storagenetwork:request_expanded if block 6 150 9 storagenetwork:collector if block 10 150 9 storagenetwork:exchange if block 12 150 13 storagenetwork:drawer unless data entity TestClient Inventory[{id:"storagenetwork:master"}] unless data entity TestClient Inventory[{id:"storagenetwork:request"}] unless data entity TestClient Inventory[{id:"storagenetwork:inventory"}] unless data entity TestClient Inventory[{id:"storagenetwork:request_expanded"}] unless data entity TestClient Inventory[{id:"storagenetwork:collector"}] unless data entity TestClient Inventory[{id:"storagenetwork:exchange"}] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:tnt",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SsnPhysics:662103}}}] run say SSNPHYS_ALL_PAID_PLACEMENTS
+expect \bSSNPHYS_ALL_PAID_PLACEMENTS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 66 tick\(s\)$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 2 150 5 storagenetwork:master if block 6 150 5 storagenetwork:request if block 10 150 5 storagenetwork:inventory if block 2 150 9 storagenetwork:request_expanded if block 6 150 9 storagenetwork:collector if block 10 150 9 storagenetwork:exchange if block 12 150 13 storagenetwork:drawer unless data entity TestClient Inventory[{id:"storagenetwork:master"}] unless data entity TestClient Inventory[{id:"storagenetwork:request"}] unless data entity TestClient Inventory[{id:"storagenetwork:inventory"}] unless data entity TestClient Inventory[{id:"storagenetwork:request_expanded"}] unless data entity TestClient Inventory[{id:"storagenetwork:collector"}] unless data entity TestClient Inventory[{id:"storagenetwork:exchange"}] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:tnt",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SsnPhysics:662103}}}] run say SSNPHYS_COLD_PLACEMENTS
+expect \bSSNPHYS_COLD_PLACEMENTS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd tp TestClient 2.5 150 2.5 0 22
+client camera {"pos":[2.5,150,2.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":6}
+client look_at {"pos":[2.5,150.5,5.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,5]}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 2 150 5 storagenetwork:master unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{id:"storagenetwork:master"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] run say SSNPHYS_ROOT_EMPTY_HAND
+expect \bSSNPHYS_ROOT_EMPTY_HAND$
+client-step 4 attack {"ticks":3}
+completed-clock
+cmd time query gametime
+expect ^The game time is 70 tick\(s\)$
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 74 tick\(s\)$
+cmd execute if block 2 150 5 storagenetwork:master unless data entity TestClient Inventory[{id:"storagenetwork:master"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_ROOT_SHORT_ABORT
+expect \bSSNPHYS_ROOT_SHORT_ABORT$
+client-step 100 attack {"ticks":96}
+completed-clock
+cmd time query gametime
+expect ^The game time is 174 tick\(s\)$
+tick 6
+completed-clock
+cmd time query gametime
+expect ^The game time is 180 tick\(s\)$
+cmd execute if block 2 150 5 minecraft:air unless data entity TestClient Inventory[{id:"storagenetwork:master"}] if entity @e[type=minecraft:item,x=2.5,y=150,z=5.5,distance=..4,nbt={Item:{id:"storagenetwork:master",count:1}}] run say SSNPHYS_ROOT_LONG_BREAK
+expect \bSSNPHYS_ROOT_LONG_BREAK$
+cmd execute positioned 2.5 150 5.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:master",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 2.5 150 5.5 run tp TestClient @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:master"}}]
+client-step 24 wait_ticks {"ticks":22}
+completed-clock
+cmd time query gametime
+expect ^The game time is 204 tick\(s\)$
+cmd clear TestClient storagenetwork:master 0
+expect ^Found 1 matching item.*TestClient$
+cmd execute if block 2 150 5 minecraft:air if data entity TestClient Inventory[{id:"storagenetwork:master",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_ROOT_PAID_RETURN
+expect \bSSNPHYS_ROOT_PAID_RETURN$
+cmd tp TestClient 6.5 150 2.5 0 22
+client camera {"pos":[6.5,150,2.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":6}
+client look_at {"pos":[6.5,150.5,5.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,5]}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 6 150 5 storagenetwork:request unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{id:"storagenetwork:request"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] run say SSNPHYS_REQUEST_EMPTY_HAND
+expect \bSSNPHYS_REQUEST_EMPTY_HAND$
+client-step 4 attack {"ticks":3}
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 212 tick\(s\)$
+cmd execute if block 6 150 5 storagenetwork:request unless data entity TestClient Inventory[{id:"storagenetwork:request"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_REQUEST_SHORT_ABORT
+expect \bSSNPHYS_REQUEST_SHORT_ABORT$
+client-step 100 attack {"ticks":96}
+completed-clock
+cmd time query gametime
+expect ^The game time is 312 tick\(s\)$
+tick 6
+completed-clock
+cmd time query gametime
+expect ^The game time is 318 tick\(s\)$
+cmd execute if block 6 150 5 minecraft:air unless data entity TestClient Inventory[{id:"storagenetwork:request"}] if entity @e[type=minecraft:item,x=6.5,y=150,z=5.5,distance=..4,nbt={Item:{id:"storagenetwork:request",count:1}}] run say SSNPHYS_REQUEST_LONG_BREAK
+expect \bSSNPHYS_REQUEST_LONG_BREAK$
+cmd execute positioned 6.5 150 5.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:request",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 6.5 150 5.5 run tp TestClient @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:request"}}]
+client-step 24 wait_ticks {"ticks":22}
+completed-clock
+cmd time query gametime
+expect ^The game time is 342 tick\(s\)$
+cmd clear TestClient storagenetwork:request 0
+expect ^Found 1 matching item.*TestClient$
+cmd execute if block 6 150 5 minecraft:air if data entity TestClient Inventory[{id:"storagenetwork:request",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_REQUEST_PAID_RETURN
+expect \bSSNPHYS_REQUEST_PAID_RETURN$
+cmd tp TestClient 10.5 150 2.5 0 22
+client camera {"pos":[10.5,150,2.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":6}
+client look_at {"pos":[10.5,150.5,5.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,5]}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 10 150 5 storagenetwork:inventory unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{id:"storagenetwork:inventory"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] run say SSNPHYS_INVENTORY_EMPTY_HAND
+expect \bSSNPHYS_INVENTORY_EMPTY_HAND$
+client-step 4 attack {"ticks":3}
+completed-clock
+cmd time query gametime
+expect ^The game time is 346 tick\(s\)$
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 350 tick\(s\)$
+cmd execute if block 10 150 5 storagenetwork:inventory unless data entity TestClient Inventory[{id:"storagenetwork:inventory"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_INVENTORY_SHORT_ABORT
+expect \bSSNPHYS_INVENTORY_SHORT_ABORT$
+client-step 100 attack {"ticks":96}
+completed-clock
+cmd time query gametime
+expect ^The game time is 450 tick\(s\)$
+tick 6
+completed-clock
+cmd time query gametime
+expect ^The game time is 456 tick\(s\)$
+cmd execute if block 10 150 5 minecraft:air unless data entity TestClient Inventory[{id:"storagenetwork:inventory"}] if entity @e[type=minecraft:item,x=10.5,y=150,z=5.5,distance=..4,nbt={Item:{id:"storagenetwork:inventory",count:1}}] run say SSNPHYS_INVENTORY_LONG_BREAK
+expect \bSSNPHYS_INVENTORY_LONG_BREAK$
+cmd execute positioned 10.5 150 5.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:inventory",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 10.5 150 5.5 run tp TestClient @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:inventory"}}]
+client-step 24 wait_ticks {"ticks":22}
+completed-clock
+cmd time query gametime
+expect ^The game time is 480 tick\(s\)$
+cmd clear TestClient storagenetwork:inventory 0
+expect ^Found 1 matching item.*TestClient$
+cmd execute if block 10 150 5 minecraft:air if data entity TestClient Inventory[{id:"storagenetwork:inventory",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_INVENTORY_PAID_RETURN
+expect \bSSNPHYS_INVENTORY_PAID_RETURN$
+cmd tp TestClient 2.5 150 6.5 0 22
+client camera {"pos":[2.5,150,6.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":6}
+client look_at {"pos":[2.5,150.5,9.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,9]}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 2 150 9 storagenetwork:request_expanded unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{id:"storagenetwork:request_expanded"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] run say SSNPHYS_EXPANDED_EMPTY_HAND
+expect \bSSNPHYS_EXPANDED_EMPTY_HAND$
+client-step 4 attack {"ticks":3}
+completed-clock
+cmd time query gametime
+expect ^The game time is 484 tick\(s\)$
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 488 tick\(s\)$
+cmd execute if block 2 150 9 storagenetwork:request_expanded unless data entity TestClient Inventory[{id:"storagenetwork:request_expanded"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_EXPANDED_SHORT_ABORT
+expect \bSSNPHYS_EXPANDED_SHORT_ABORT$
+client-step 100 attack {"ticks":96}
+completed-clock
+cmd time query gametime
+expect ^The game time is 588 tick\(s\)$
+tick 6
+completed-clock
+cmd time query gametime
+expect ^The game time is 594 tick\(s\)$
+cmd execute if block 2 150 9 minecraft:air unless data entity TestClient Inventory[{id:"storagenetwork:request_expanded"}] if entity @e[type=minecraft:item,x=2.5,y=150,z=9.5,distance=..4,nbt={Item:{id:"storagenetwork:request_expanded",count:1}}] run say SSNPHYS_EXPANDED_LONG_BREAK
+expect \bSSNPHYS_EXPANDED_LONG_BREAK$
+cmd execute positioned 2.5 150 9.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:request_expanded",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 2.5 150 9.5 run tp TestClient @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:request_expanded"}}]
+client-step 24 wait_ticks {"ticks":22}
+completed-clock
+cmd time query gametime
+expect ^The game time is 618 tick\(s\)$
+cmd clear TestClient storagenetwork:request_expanded 0
+expect ^Found 1 matching item.*TestClient$
+cmd execute if block 2 150 9 minecraft:air if data entity TestClient Inventory[{id:"storagenetwork:request_expanded",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_EXPANDED_PAID_RETURN
+expect \bSSNPHYS_EXPANDED_PAID_RETURN$
+cmd tp TestClient 6.5 150 6.5 0 22
+client camera {"pos":[6.5,150,6.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":6}
+client look_at {"pos":[6.5,150.5,9.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,9]}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 6 150 9 storagenetwork:collector unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{id:"storagenetwork:collector"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] run say SSNPHYS_COLLECTOR_EMPTY_HAND
+expect \bSSNPHYS_COLLECTOR_EMPTY_HAND$
+client-step 4 attack {"ticks":3}
+completed-clock
+cmd time query gametime
+expect ^The game time is 622 tick\(s\)$
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 626 tick\(s\)$
+cmd execute if block 6 150 9 storagenetwork:collector unless data entity TestClient Inventory[{id:"storagenetwork:collector"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_COLLECTOR_SHORT_ABORT
+expect \bSSNPHYS_COLLECTOR_SHORT_ABORT$
+client-step 100 attack {"ticks":96}
+completed-clock
+cmd time query gametime
+expect ^The game time is 726 tick\(s\)$
+tick 6
+completed-clock
+cmd time query gametime
+expect ^The game time is 732 tick\(s\)$
+cmd execute if block 6 150 9 minecraft:air unless data entity TestClient Inventory[{id:"storagenetwork:collector"}] if entity @e[type=minecraft:item,x=6.5,y=150,z=9.5,distance=..4,nbt={Item:{id:"storagenetwork:collector",count:1}}] run say SSNPHYS_COLLECTOR_LONG_BREAK
+expect \bSSNPHYS_COLLECTOR_LONG_BREAK$
+cmd execute positioned 6.5 150 9.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:collector",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 6.5 150 9.5 run tp TestClient @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:collector"}}]
+client-step 24 wait_ticks {"ticks":22}
+completed-clock
+cmd time query gametime
+expect ^The game time is 756 tick\(s\)$
+cmd clear TestClient storagenetwork:collector 0
+expect ^Found 1 matching item.*TestClient$
+cmd execute if block 6 150 9 minecraft:air if data entity TestClient Inventory[{id:"storagenetwork:collector",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_COLLECTOR_PAID_RETURN
+expect \bSSNPHYS_COLLECTOR_PAID_RETURN$
+cmd tp TestClient 10.5 150 6.5 0 22
+client camera {"pos":[10.5,150,6.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":6}
+client look_at {"pos":[10.5,150.5,9.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,9]}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 10 150 9 storagenetwork:exchange unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{id:"storagenetwork:exchange"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] run say SSNPHYS_EXCHANGE_EMPTY_HAND
+expect \bSSNPHYS_EXCHANGE_EMPTY_HAND$
+client-step 4 attack {"ticks":3}
+completed-clock
+cmd time query gametime
+expect ^The game time is 760 tick\(s\)$
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 764 tick\(s\)$
+cmd execute if block 10 150 9 storagenetwork:exchange unless data entity TestClient Inventory[{id:"storagenetwork:exchange"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_EXCHANGE_SHORT_ABORT
+expect \bSSNPHYS_EXCHANGE_SHORT_ABORT$
+client-step 100 attack {"ticks":96}
+completed-clock
+cmd time query gametime
+expect ^The game time is 864 tick\(s\)$
+tick 6
+completed-clock
+cmd time query gametime
+expect ^The game time is 870 tick\(s\)$
+cmd execute if block 10 150 9 minecraft:air unless data entity TestClient Inventory[{id:"storagenetwork:exchange"}] if entity @e[type=minecraft:item,x=10.5,y=150,z=9.5,distance=..4,nbt={Item:{id:"storagenetwork:exchange",count:1}}] run say SSNPHYS_EXCHANGE_LONG_BREAK
+expect \bSSNPHYS_EXCHANGE_LONG_BREAK$
+cmd execute positioned 10.5 150 9.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:exchange",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 10.5 150 9.5 run tp TestClient @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:exchange"}}]
+client-step 24 wait_ticks {"ticks":22}
+completed-clock
+cmd time query gametime
+expect ^The game time is 894 tick\(s\)$
+cmd clear TestClient storagenetwork:exchange 0
+expect ^Found 1 matching item.*TestClient$
+cmd execute if block 10 150 9 minecraft:air if data entity TestClient Inventory[{id:"storagenetwork:exchange",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_EXCHANGE_PAID_RETURN
+expect \bSSNPHYS_EXCHANGE_PAID_RETURN$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:exchange",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] if block 12 150 13 storagenetwork:drawer if data entity TestClient Inventory[{Slot:7b,id:"minecraft:tnt",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SsnPhysics:662103}}}] run say SSNPHYS_SIX_REAL_RETURNS
+expect \bSSNPHYS_SIX_REAL_RETURNS$
+cmd tp TestClient 11.5 150 10.5 0 32
+client camera {"pos":[11.5,150,10.5],"yaw":0,"pitch":32}
+client hotbar_select {"slot":7}
+client look_at {"pos":[11.5,149.99,13.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,149,13]}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 902 tick\(s\)$
+cmd execute if block 11 150 13 minecraft:tnt unless data entity TestClient Inventory[{id:"minecraft:tnt"}] if block 12 150 13 storagenetwork:drawer if block 10 150 13 minecraft:dirt if data entity TestClient Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{SsnPhysics:662101}}}] run say SSNPHYS_TNT_PAID_PLACEMENT
+expect \bSSNPHYS_TNT_PAID_PLACEMENT$
+cmd tp TestClient 11.5 150 10.5 0 22
+client camera {"pos":[11.5,150,10.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":8}
+client look_at {"pos":[11.5,150.5,13.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,150,13]}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 910 tick\(s\)$
+cmd execute if block 11 150 13 minecraft:air if entity @e[type=minecraft:tnt,x=11.5,y=150,z=13.5,distance=..3,limit=1] unless data entity TestClient Inventory[{id:"minecraft:tnt"}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{SsnPhysics:662101}}}] if block 12 150 13 storagenetwork:drawer run say SSNPHYS_LIVE_TNT_IGNITION
+expect \bSSNPHYS_LIVE_TNT_IGNITION$
+cmd tp TestClient 2.5 150 2.5 0 0
+client camera {"pos":[2.5,150,2.5],"yaw":0,"pitch":0}
+tick 100
+completed-clock
+cmd time query gametime
+expect ^The game time is 1010 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 12 150 13 storagenetwork:drawer if block 10 150 13 minecraft:air unless entity @e[type=minecraft:tnt,x=0,y=148,z=0,dx=15,dy=14,dz=15] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:drawer"}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_DRAWER_BLAST_SURVIVES
+expect \bSSNPHYS_DRAWER_BLAST_SURVIVES$
+cmd tp TestClient 12.5 150 10.5 0 22
+client camera {"pos":[12.5,150,10.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":6}
+client look_at {"pos":[12.5,150.5,13.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,13]}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 12 150 13 storagenetwork:drawer unless data entity TestClient Inventory[{Slot:6b}] unless data block 12 150 13 storagenetwork_filter.patterns[0] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:drawer"}}] run say SSNPHYS_DRAWER_BLANK_HAND
+expect \bSSNPHYS_DRAWER_BLANK_HAND$
+tick 60
+completed-clock
+cmd time query gametime
+expect ^The game time is 1070 tick\(s\)$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 1078 tick\(s\)$
+cmd execute if block 12 150 13 storagenetwork:drawer unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:drawer"}}] run say SSNPHYS_DRAWER_PRE_TOOL_STILL_PLACED
+expect \bSSNPHYS_DRAWER_PRE_TOOL_STILL_PLACED$
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1094 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:diamond_pickaxe"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/43/count","equals":0}
+client-step 20 slot_click {"slot":10,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1114 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond_pickaxe"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":43,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1134 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:diamond_pickaxe"}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SsnPhysics:662103}}}] unless data entity TestClient Inventory[{Slot:10b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{SsnPhysics:662101}}}] if block 12 150 13 storagenetwork:drawer run say SSNPHYS_REAL_MARKED_TOOL_SELECTED
+expect \bSSNPHYS_REAL_MARKED_TOOL_SELECTED$
+cmd tp TestClient 12.5 150 10.5 0 22
+client camera {"pos":[12.5,150,10.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":7}
+client look_at {"pos":[12.5,150.5,13.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,13]}
+client-step 220 attack {"ticks":200,"timeout_ms":60000}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1354 tick\(s\)$
+tick 6
+completed-clock
+cmd time query gametime
+expect ^The game time is 1360 tick\(s\)$
+cmd execute if block 12 150 13 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":12,"minecraft:custom_data":{SsnPhysics:662103}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] if entity @e[type=minecraft:item,x=12.5,y=150,z=13.5,distance=..4,nbt={Item:{id:"storagenetwork:drawer",count:1}}] unless entity @e[type=minecraft:item,x=12.5,y=150,z=13.5,distance=..4,nbt={Item:{id:"storagenetwork:drawer",components:{"minecraft:custom_data":{drawer_locked_item:"minecraft:emerald"}}}}] run say SSNPHYS_DRAWER_TOOL_BREAK
+expect \bSSNPHYS_DRAWER_TOOL_BREAK$
+cmd execute positioned 12.5 150 13.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:drawer",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 12.5 150 13.5 run tp TestClient @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:drawer"}}]
+client-step 24 wait_ticks {"ticks":22}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1384 tick\(s\)$
+cmd clear TestClient storagenetwork:drawer 0
+expect ^Found 1 matching item.*TestClient$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:exchange",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:drawer",count:1}] if block 2 150 5 minecraft:air if block 6 150 5 minecraft:air if block 10 150 5 minecraft:air if block 2 150 9 minecraft:air if block 6 150 9 minecraft:air if block 10 150 9 minecraft:air if block 12 150 13 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:drawer"}}] unless data entity TestClient Inventory[{id:"minecraft:tnt"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":12,"minecraft:custom_data":{SsnPhysics:662103}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}].components."minecraft:custom_data".drawer_locked_item run say SSNPHYS_ALL_SEVEN_PAID_RETURN_WARM
+expect \bSSNPHYS_ALL_SEVEN_PAID_RETURN_WARM$
+cmd clear TestClient storagenetwork:master 0
+expect ^Found 1 matching item.*TestClient$
+cmd clear TestClient storagenetwork:request 0
+expect ^Found 1 matching item.*TestClient$
+cmd clear TestClient storagenetwork:inventory 0
+expect ^Found 1 matching item.*TestClient$
+cmd clear TestClient storagenetwork:request_expanded 0
+expect ^Found 1 matching item.*TestClient$
+cmd clear TestClient storagenetwork:collector 0
+expect ^Found 1 matching item.*TestClient$
+cmd clear TestClient storagenetwork:exchange 0
+expect ^Found 1 matching item.*TestClient$
+cmd clear TestClient storagenetwork:drawer 0
+expect ^Found 1 matching item.*TestClient$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 1384 tick\(s\)$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:exchange",count:1}] if data entity TestClient Inventory[{id:"storagenetwork:drawer",count:1}] if block 2 150 5 minecraft:air if block 6 150 5 minecraft:air if block 10 150 5 minecraft:air if block 2 150 9 minecraft:air if block 6 150 9 minecraft:air if block 10 150 9 minecraft:air if block 12 150 13 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:drawer"}}] unless data entity TestClient Inventory[{id:"minecraft:tnt"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":12,"minecraft:custom_data":{SsnPhysics:662103}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}].components."minecraft:custom_data".drawer_locked_item run say SSNPHYS_ALL_SEVEN_PAID_RETURN_COLD
+expect \bSSNPHYS_ALL_SEVEN_PAID_RETURN_COLD$
+cmd clear TestClient storagenetwork:master 0
+expect ^Found 1 matching item.*TestClient$
+cmd clear TestClient storagenetwork:request 0
+expect ^Found 1 matching item.*TestClient$
+cmd clear TestClient storagenetwork:inventory 0
+expect ^Found 1 matching item.*TestClient$
+cmd clear TestClient storagenetwork:request_expanded 0
+expect ^Found 1 matching item.*TestClient$
+cmd clear TestClient storagenetwork:collector 0
+expect ^Found 1 matching item.*TestClient$
+cmd clear TestClient storagenetwork:exchange 0
+expect ^Found 1 matching item.*TestClient$
+cmd clear TestClient storagenetwork:drawer 0
+expect ^Found 1 matching item.*TestClient$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop
