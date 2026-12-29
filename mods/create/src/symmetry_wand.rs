@@ -369,6 +369,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         // One observer per native package; only the original player action
         // funds the Grip, never this callback's detached mirror placements.
         observer.observe(registry, |world, player, pos, state, main_hand| {
+            crate::glue::automatic_placement(world, player, pos, state, main_hand);
             crate::extendo_grip::charge_block_action(world, player);
             placed(world, player, pos, state, main_hand);
         })?;

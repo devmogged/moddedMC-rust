@@ -113,7 +113,7 @@ def providers(jars, packages, *, plain_pins=()):
                 props(kind, name, raw)
 
         release = Release(path, visit, normalize=False)
-        matching = java_ids(path) & native
+        matching = java_ids(path, hashes=release.hashes) & native
         if not matching:
             raise ValueError(f"{path} requires a matching native --dependency")
         if overlap := seen & matching:

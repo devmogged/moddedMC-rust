@@ -132,6 +132,7 @@ botselect alice
 bot quit
 stop
 reject-log (?i)panicked|\[bot\] error:
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))
 start
 expect moddedmc: loaded refinedstorage
 botstart alice
@@ -155,3 +156,4 @@ botselect alice
 bot quit
 stop
 reject-log (?i)panicked|\[bot\] error:
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))
