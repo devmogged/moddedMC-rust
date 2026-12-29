@@ -373,8 +373,11 @@ def canonical_public_source_draft(candidate: dict) -> bytes:
 
 def write_public_source_draft(candidate_path: Path, candidate_sha256: str, output: Path, *,
                               inventory_path: Path | None = None,
-                              inventory_sha256: str | None = None) -> dict[str, Any]:
-    """Publish only a new explicit draft file; no Git, fetch, or admission."""
+                              inventory_sha256: str | None = None,
+                              scope_path: Path | None = None,
+                              scope_sha256: str | None = None,
+                              scope_root: Path | None = None) -> dict[str, Any]:
+    """Publish a new explicit draft; only an explicit scope may read local Git."""
     import port_delta as delta
     from port_jar import write_files
 
@@ -383,6 +386,11 @@ def write_public_source_draft(candidate_path: Path, candidate_sha256: str, outpu
             or inventory_sha256 is not None and (not isinstance(inventory_sha256, str)
                 or not _PUBLIC_SOURCE_SHA.fullmatch(inventory_sha256))):
         raise ValueError("draft inputs require explicit raw JSON SHA-256 pins")
+    scope_inputs = (scope_path, scope_sha256, scope_root)
+    if (any(value is not None for value in scope_inputs)
+            and (not all(value is not None for value in scope_inputs)
+                 or not isinstance(scope_sha256, str) or not _PUBLIC_SOURCE_SHA.fullmatch(scope_sha256))):
+        raise ValueError("cofit scope requires an explicit local checkout and exact raw scope JSON pin")
     candidate_path = safe_path(candidate_path.absolute())
     output = safe_path(output.absolute())
     if (candidate_path.suffix.lower() != ".json" or output.suffix.lower() != ".json"
@@ -396,6 +404,7 @@ def write_public_source_draft(candidate_path: Path, candidate_sha256: str, outpu
                   content_verified=False, provisioned=False, candidate_raw_sha256=input_digest,
                   canonical_plan_raw_sha256=hashlib.sha256(raw).hexdigest(), canonical_plan_bytes=len(raw),
                   rows=len(paths), rows_reordered=paths != sorted(paths), output=str(output))
+    inventory = None
     if inventory_path is not None:
         inventory_path = safe_path(inventory_path.absolute())
         if inventory_path.suffix.lower() != ".json" or not inventory_path.is_file():
@@ -403,6 +412,14 @@ def write_public_source_draft(candidate_path: Path, candidate_sha256: str, outpu
         inventory, inventory_digest = cohort.read_pinned_json(inventory_path, inventory_sha256)
         report["expected_cofit_inventory"] = dict(input_raw_sha256=inventory_digest,
                                                   **delta.cofit_git_row_digests(inventory))
+    if scope_path is not None:
+        scope_path = safe_path(scope_path.absolute())
+        if scope_path.suffix.lower() != ".json" or not scope_path.is_file():
+            raise ValueError("cofit scope requires one pinned regular JSON object")
+        root = safe_path(scope_root.absolute(), directory=True)
+        scope, scope_digest = cohort.read_pinned_json(scope_path, scope_sha256)
+        report["expected_cofit_scope"] = dict(input_raw_sha256=scope_digest,
+                                              **delta.cofit_scope_receipt(root, scope, inventory=inventory))
     # All validation precedes publication. Existing atomic missing-only
     # writer cannot overwrite a concurrently created different file.
     write_files({output: raw}, missing_only=True)
@@ -898,13 +915,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cofit-inventory", type=Path,
                         help="Optional separate explicitly selected mod Git row inventory for named draft digest domains")
     parser.add_argument("--cofit-inventory-sha256", help="Exact raw inventory JSON SHA-256 for draft authoring")
+    parser.add_argument("--cofit-scope", type=Path,
+                        help="Optional explicitly selected public cofit scope JSON for named source receipt domains")
+    parser.add_argument("--cofit-scope-sha256", help="Exact raw scope JSON SHA-256 for draft authoring")
+    parser.add_argument("--cofit-scope-root", type=Path,
+                        help="Exact local Git checkout for read-only scoped source analysis; no provision")
     parser.add_argument("--stock-controls", action="store_true",
                         help="Read-only original Stock source-control preflight for explicit named scenarios")
     parser.add_argument("--stock-control-revision",
                         help="Exact already reviewed local Git commit for the compatible Stock controls")
     args = parser.parse_args(argv)
     draft_inputs = (args.draft_public_source_plan, args.draft_input_sha256,
-                    args.cofit_inventory, args.cofit_inventory_sha256)
+                    args.cofit_inventory, args.cofit_inventory_sha256,
+                    args.cofit_scope, args.cofit_scope_sha256, args.cofit_scope_root)
     if any(value is not None for value in draft_inputs):
         if (args.draft_public_source_plan is None or args.draft_input_sha256 is None or len(args.targets) != 1
                 or args.root is not None or args.harness is not None or args.check_pins
@@ -915,8 +938,10 @@ def main(argv: list[str] | None = None) -> int:
         try:
             report = write_public_source_draft(args.targets[0], args.draft_input_sha256, args.draft_public_source_plan,
                                                inventory_path=args.cofit_inventory,
-                                               inventory_sha256=args.cofit_inventory_sha256)
-        except (OSError, ValueError) as exc:
+                                               inventory_sha256=args.cofit_inventory_sha256,
+                                               scope_path=args.cofit_scope, scope_sha256=args.cofit_scope_sha256,
+                                               scope_root=args.cofit_scope_root)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
             report = dict(ok=False, draft=True, admission=False, git_membership_verified=False,
                           content_verified=False, provisioned=False, error=str(exc)[:400])
         print(json.dumps(report, indent=2))

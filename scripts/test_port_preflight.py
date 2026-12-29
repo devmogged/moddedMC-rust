@@ -123,6 +123,250 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 port_delta.cofit_git_row_digests(invalid)
 
+    def test_cofit_scope_named_actual_control_and_selected_union_domains(self):
+        import port_delta
+
+        # Exact public current A4 control metadata subset. The full materializer
+        # had 353 custody rows, but its product receipt had 340 scripts and
+        # the separate 13 nonscript controls; those are different domains.
+        rows = [
+            dict(path=".agents/skills/moddedmc-port-importer/SKILL.md", mode="100644",
+                 blob="3a5223b9240271ce05bd3b17915f6ce6cbd827f5", bytes=2908),
+            dict(path=".cargo/config.toml", mode="100644",
+                 blob="14967cc684b440fd00f9a53ebfbbd96db13614f2", bytes=108),
+            dict(path=".gitattributes", mode="100644",
+                 blob="4842a056c0954963130a9be0d0ecf28f7c37f0e0", bytes=105),
+            dict(path=".gitignore", mode="100644",
+                 blob="cdab010c622ca0a6de1d49901b803412eb0b97ad", bytes=63),
+            dict(path=".gitmodules", mode="100644",
+                 blob="ec6cac81f4404c2636847e74aa3dc6a1d2e574af", bytes=138),
+            dict(path="AGENTS.md", mode="100644",
+                 blob="1f37d5906c3589c7d5c3e46a8e76843f62013404", bytes=3434),
+            dict(path="Cargo.lock", mode="100644",
+                 blob="4e61e0705684939b29087672fb5c0a2d1f555baf", bytes=64181),
+            dict(path="Cargo.toml", mode="100644",
+                 blob="92380d011e8b660044f22f27c79396e671557b59", bytes=1514),
+            dict(path="README.md", mode="100644",
+                 blob="2b58673b5dcf7f2d6e22db20cf410e325af46b64", bytes=5736),
+            dict(path="docs/CLIENT-HARNESS.md", mode="100644",
+                 blob="ee3b8839907382659e4a8cfb3cad4f4c0f8b231b", bytes=62364),
+            dict(path="docs/MECHANICS.md", mode="100644",
+                 blob="d4af10a0a60a0a0c598701b457172a739498d0fe", bytes=735059),
+            dict(path="docs/PORT-IMPORT.md", mode="100644",
+                 blob="bd043abceaea5566626dc6f37c027f41a1b90a81", bytes=404295),
+            dict(path="rust-toolchain.toml", mode="100644",
+                 blob="c2f94870caf5132c46427436baddfead9d9ad32a", bytes=158),
+            dict(path="scripts/port_delta.py", mode="100644",
+                 blob="557243b2691770368e8b0d691d1324b7e748efc1", bytes=60001),
+            dict(path="scripts/port_preflight.py", mode="100644",
+                 blob="4460876e4eb2a0960396ce14c316018f95302c41", bytes=30608),
+        ]
+        expected = {
+            "control_full": (15, 1370672, 1072,
+                "29a2476a5fe4c9e66cf242266ff632840dde687dfe6aebfeecf9a97a3b51d982"),
+            "control_scripts": (2, 90609, 156,
+                "d7e9d5fea7562f2b0d8d8294e51c40a25dc3197636667e4eba7f834269b50534"),
+            "control_non_scripts": (13, 1280063, 916,
+                "4ca476c6bcdfd003d797f3a88e63b1b3e98297c3601d741e7827734ad647f6ed"),
+        }
+        for name, domain in port_delta._cofit_control_domains(rows).items():
+            pin = domain["digests"]["git_content_oid_size_tsv"]
+            self.assertEqual((domain["rows"], domain["blob_bytes"], pin["bytes"], pin["sha256"]),
+                             expected[name])
+            self.assertNotEqual(pin, domain["digests"]["git_tree_metadata_tsv"])
+
+        # Current RS's original selected union accidentally included two
+        # prior BP standalone module rows. Preserve separate path/mode/OID
+        # encoding (not crate JSON with "blob") and the exact sorted subset.
+        rows = [
+            dict(path="mods/refinedstorage/src/lib.rs", mode="100644",
+                 oid="f7e8736528db887006f69c68e0689822967a1cda"),
+            dict(path="scripts/port_preflight.py", mode="100644",
+                 oid="4460876e4eb2a0960396ce14c316018f95302c41"),
+            dict(path="shared/sophisticated-linker-presentation.rs", mode="100644",
+                 oid="8389e8d0d7de8377d73a03f9c4b061219a1e69ee"),
+            dict(path="shared/sophisticated-water-wash.rs", mode="100644",
+                 oid="4f94a2e23a3c15db4bd862f2d99de93a6723343a"),
+        ]
+        canonical = port_delta._cofit_union_rows(list(reversed(rows)))
+        self.assertEqual(canonical, rows)
+        self.assertEqual(port_delta._cofit_union_domain(canonical),
+                         dict(rows=4, path_mode_oid_json=dict(bytes=441,
+                             sha256="1e964f5f90ab1a34885b2094c2aa320b116722cb4162b0986b32e00069cf1f6c")))
+        self.assertEqual(port_delta._cofit_union_domain(canonical[:2]),
+                         dict(rows=2, path_mode_oid_json=dict(bytes=210,
+                             sha256="11aec44ac40f2c01896f1b210a3d59c745f281eebdcbdeb303b7d4310dc0c778")))
+
+    def test_cofit_scope_receipt_uses_only_explicit_current_product_and_controls(self):
+        from test_port_fast_tooling import PackModTests
+        PackModTests()._with_isolated_git_fixture(self._exercise_cofit_scope_receipt)
+
+    def _exercise_cofit_scope_receipt(self, root):
+        from contextlib import redirect_stdout
+        import copy
+        import io
+        import subprocess
+        import mmc_port
+        import port_delta
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout
+
+        def oid(revision):
+            return git("rev-parse", revision).decode("ascii").strip()
+
+        def write(files):
+            for path, body in files.items():
+                target = root / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(body)
+
+        git("init", "-b", "main")
+        git("config", "user.name", "Scope fixture")
+        git("config", "user.email", "scope@example.invalid")
+        git("config", "core.autocrlf", "false")
+        control = {path: f"# fixture {path}\n".encode()
+                   for path in sorted(port_delta._COFIT_CONTROL_ROOTS)}
+        control.update({"scripts/a.py": b"# control a\n", "scripts/b.sh": b"# control b\n",
+                        "scripts/config.toml": b"# control config\n"})
+        write(dict(control, **{"scripts/test_excluded.py": b"# excluded test\n",
+                              "scripts/excluded.mjs": b"// excluded control\n"}))
+        git("add", ".")
+        git("update-index", "--chmod=+x", "scripts/b.sh")
+        git("commit", "-m", "independent control revision")
+        control_head, control_tree = oid("HEAD"), oid("HEAD^{tree}")
+        custody = dict(head=control_head, tree=control_tree, rows=[
+            [path, oid(f"{control_head}:{path}"), len(body), hashlib.sha256(body).hexdigest()]
+            for path, body in sorted(control.items())
+        ])
+        product = {
+            "mods/demo/Cargo.toml": b'[package]\nname = "demo"\nversion = "1.0.0"\nedition = "2024"\n',
+            "mods/demo/src/lib.rs": b'#[path = "../../../shared/demo-module.rs"]\nmod demo_module;\n',
+            "mods/demo/src/local.rs": b"pub fn local() {}\n",
+            "mods/demo/resources/data/demo/test.json": b"{}\n",
+            "shared/demo-module.rs": b'#[path = "nested-helper.rs"]\nmod nested_helper;\n',
+            "shared/nested-helper.rs": b"pub fn helper() {}\n",
+            "shared/common/src/lib.rs": b"pub fn common() {}\n",
+            "tests/scenarios/demo.txt": b"start\nstop\n",
+        }
+        unrelated = {"shared/unrelated-bp.rs": b"pub fn unrelated() {}\n",
+                     "mods/other/src/lib.rs": b'#[path = "../../../shared/unrelated-bp.rs"]\nmod unrelated;\n'}
+        write(dict(product, **unrelated))
+        git("add", *product, *unrelated)
+        git("commit", "-m", "exact selected product")
+        head, tree = oid("HEAD"), oid("HEAD^{tree}")
+
+        def row(path):
+            mode = "100755" if path == "scripts/b.sh" else "100644"
+            return dict(path=path, mode=mode, oid=oid(f"{head}:{path}"))
+
+        by_path = {path: row(path) for path in sorted(set(control) | set(product))}
+        scope = dict(version=1, repo="devmogged/moddedMC-rust", head=head, rootTree=tree,
+                     control_custody=custody, product_roots=["mods/demo"],
+                     selected_rows=list(reversed(list(by_path.values()))))
+        resource = "mods/demo/resources/data/demo/test.json"
+        inventory = [dict(path=resource, mode=by_path[resource]["mode"],
+                          git_blob=by_path[resource]["oid"], bytes=len(product[resource]))]
+        # These reads bind the explicit commit, never working-tree bodies.
+        (root / "mods/demo/src/lib.rs").write_bytes(b"unrelated dirty bytes\n")
+        refs = git("for-each-ref", "--format=%(refname) %(objectname)")
+        index = (root / ".git/index").read_bytes()
+        with mock.patch.object(port_preflight, "preflight_public_source") as admission, \
+                mock.patch.object(port_preflight, "_public_source_fetch") as fetch:
+            report = port_delta.cofit_scope_receipt(root, scope, inventory=inventory)
+            self.assertFalse(any(report[key] for key in
+                                 ("admission", "git_membership_verified", "content_verified", "provisioned")))
+            domains = report["domains"]
+            for name, paths in {
+                "control_full": sorted(control),
+                "control_scripts": sorted(p for p in control if p.startswith("scripts/")),
+                "control_non_scripts": sorted(p for p in control if not p.startswith("scripts/")),
+            }.items():
+                raw = "".join(f'{p}\t{by_path[p]["mode"]}\t{by_path[p]["oid"]}\t{len(control[p])}\n'
+                              for p in paths).encode("ascii")
+                self.assertEqual(domains[name]["rows"], len(paths))
+                self.assertEqual(domains[name]["digests"]["git_content_oid_size_tsv"],
+                                 dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest()))
+            union_raw = json.dumps(list(by_path.values()), separators=(",", ":")).encode("ascii")
+            self.assertEqual(domains["selected_union"]["path_mode_oid_json"],
+                             dict(bytes=len(union_raw), sha256=hashlib.sha256(union_raw).hexdigest()))
+            self.assertEqual(domains["product_standalone_shared"]["paths"],
+                             ["shared/demo-module.rs", "shared/nested-helper.rs"])
+            self.assertEqual(domains["mod_inventory"], port_delta.cofit_git_row_digests(inventory))
+
+            def reject(revise, error, other_inventory=inventory):
+                altered = copy.deepcopy(scope)
+                revise(altered)
+                with self.assertRaisesRegex(ValueError, error):
+                    port_delta.cofit_scope_receipt(root, altered, inventory=other_inventory)
+
+            def remove(path):
+                return lambda s: s.update(selected_rows=[r for r in s["selected_rows"] if r["path"] != path])
+
+            reject(lambda s: s["selected_rows"].append(row("shared/unrelated-bp.rs")), "unexpected=.*unrelated-bp")
+            reject(remove("shared/nested-helper.rs"), "missing=.*nested-helper")
+            reject(remove("mods/demo/src/local.rs"), "missing=.*local.rs")
+            reject(lambda s: s["selected_rows"].append(dict(by_path["scripts/a.py"], path="scripts/A.py")),
+                   "case-aliased")
+            reject(lambda s: s["selected_rows"].append(row("scripts/test_excluded.py")), "unexpected=.*test_excluded")
+            reject(lambda s: s["selected_rows"].append(row("scripts/excluded.mjs")), "unexpected=.*excluded.mjs")
+
+            def remove_control(s, path):
+                remove(path)(s)
+                s["control_custody"]["rows"] = [r for r in s["control_custody"]["rows"] if r[0] != path]
+
+            reject(lambda s: remove_control(s, "scripts/config.toml"), "missing=.*config.toml")
+            reject(lambda s: remove_control(s, "docs/PORT-IMPORT.md"), "missing=.*PORT-IMPORT.md")
+            reject(lambda s: s["control_custody"]["rows"][0].__setitem__(2, 999), "metadata does not match")
+            reject(lambda s: next(r for r in s["selected_rows"] if r["path"] == "scripts/b.sh")
+                   .__setitem__("mode", "100644"), "metadata does not match")
+            reject(lambda s: None, "inventory disagrees",
+                   [dict(inventory[0], path="mods/other/resources/test.json")])
+
+            # Same existing draft entrypoint, exact separate scope pin,
+            # optional inventory, and no output if bound scope is wrong.
+            with tempfile.TemporaryDirectory() as tmp:
+                directory = Path(tmp)
+                inp, scope_file, inv_file = (directory / n for n in ("candidate.json", "scope.json", "inventory.json"))
+                path = "mods/demo/src/lib.rs"
+                candidate = dict(version=1, repo=scope["repo"], head=head, rootTree=tree, rows=[
+                    dict(path=path, mode="100644", git_blob=by_path[path]["oid"], bytes=len(product[path]),
+                         sha256=hashlib.sha256(product[path]).hexdigest())])
+
+                def save(path, obj):
+                    raw = json.dumps(obj).encode()
+                    path.write_bytes(raw)
+                    return hashlib.sha256(raw).hexdigest()
+
+                inp_pin, scope_pin, inv_pin = save(inp, candidate), save(scope_file, scope), save(inv_file, inventory)
+
+                def invoke(output, pin=scope_pin):
+                    args = ["preflight", str(inp), "--draft-input-sha256", inp_pin,
+                            "--draft-public-source-plan", str(output), "--cofit-inventory", str(inv_file),
+                            "--cofit-inventory-sha256", inv_pin, "--cofit-scope", str(scope_file),
+                            "--cofit-scope-sha256", pin, "--cofit-scope-root", str(root)]
+                    with redirect_stdout(io.StringIO()) as out:
+                        rc = mmc_port.main(args)
+                    return rc, json.loads(out.getvalue())
+
+                output = directory / "draft.json"
+                rc, draft = invoke(output)
+                self.assertEqual(rc, 0)
+                self.assertEqual(draft["expected_cofit_scope"], dict(input_raw_sha256=scope_pin, **report))
+                self.assertEqual(output.read_bytes(), port_preflight.canonical_public_source_draft(candidate))
+                wrong = directory / "wrong.json"
+                self.assertEqual(invoke(wrong, "0" * 64)[0], 1)
+                self.assertFalse(wrong.exists())
+                altered = copy.deepcopy(scope)
+                altered["selected_rows"].append(row("shared/unrelated-bp.rs"))
+                self.assertEqual(invoke(wrong, save(scope_file, altered))[0], 1)
+                self.assertFalse(wrong.exists())
+            admission.assert_not_called()
+            fetch.assert_not_called()
+        self.assertEqual(git("for-each-ref", "--format=%(refname) %(objectname)"), refs)
+        self.assertEqual((root / ".git/index").read_bytes(), index)
+        self.assertEqual((root / "mods/demo/src/lib.rs").read_bytes(), b"unrelated dirty bytes\n")
+
     def test_public_source_draft_writes_only_new_pinned_plan_and_optional_inventory(self):
         from contextlib import redirect_stderr, redirect_stdout
         import io
