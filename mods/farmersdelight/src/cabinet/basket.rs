@@ -8,7 +8,10 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{LOADED, MOVED_STATE_CHANGED, NEIGHBOR_CHANGED, STATE_CHANGED, ShapeBox, UNLOADED},
+    abi::{
+        EXTERNAL_NBT_CHANGED, LOADED, MOVED_STATE_CHANGED, NEIGHBOR_CHANGED, STATE_CHANGED,
+        ShapeBox, UNLOADED,
+    },
     block_physics,
     containers::{self, GroundBlockEntityInsert},
     content::{Block, Content, ContentEvent, Placement, State, World, WorldExtension},
@@ -51,6 +54,12 @@ type Baskets = HashMap<&'static str, HashMap<Pos, BasketTrack>>;
 static LOADED_BASKETS: LazyLock<Mutex<Baskets>> = LazyLock::new(Mutex::default);
 static HAS_LOADED_BASKETS: AtomicBool = AtomicBool::new(false);
 
+fn mark_dirty(positions: &mut HashMap<Pos, BasketTrack>, pos: Pos) {
+    if let Some(track) = positions.get_mut(&pos) {
+        track.synced = false;
+    }
+}
+
 pub(super) fn note_dirty(world: World<'_>, pos: Pos) {
     if !HAS_LOADED_BASKETS.load(Ordering::Acquire) {
         return;
@@ -58,13 +67,25 @@ pub(super) fn note_dirty(world: World<'_>, pos: Pos) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
-    if let Some(track) = LOADED_BASKETS
+    if let Some(positions) = LOADED_BASKETS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get_mut(&dimension)
-        .and_then(|positions| positions.get_mut(&pos))
     {
-        track.synced = false;
+        mark_dirty(positions, pos);
+    }
+}
+
+fn external_basket_position(
+    event: &ContentEvent,
+    is_basket: impl FnOnce(u32) -> bool,
+) -> Option<Pos> {
+    (event.reason == EXTERNAL_NBT_CHANGED && is_basket(event.state)).then_some(event.position)
+}
+
+pub(crate) fn note_external_change(world: World<'_>, event: &ContentEvent) {
+    if let Some(pos) = external_basket_position(event, |state| variant(state).is_some()) {
+        note_dirty(world, pos);
     }
 }
 
@@ -468,5 +489,56 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn external_basket_edits_only_dirty_existing_basket_cookies() {
+        let pos = Pos { x: 1, y: 2, z: 3 };
+        let other = Pos { x: 2, ..pos };
+        let absent = Pos { x: 3, ..pos };
+        let initial = BasketTrack {
+            state: 7,
+            incarnation: 18,
+            cooldown: 6,
+            awaiting_loot: true,
+            synced: true,
+        };
+        let mut positions = HashMap::from([(pos, initial), (other, initial)]);
+        let event = |position, state, reason| ContentEvent {
+            position,
+            previous: state,
+            state,
+            reason,
+        };
+        for event in [
+            event(pos, 7, STATE_CHANGED),
+            event(pos, 9, EXTERNAL_NBT_CHANGED),
+            event(absent, 7, EXTERNAL_NBT_CHANGED),
+        ] {
+            if let Some(pos) = external_basket_position(&event, |state| state == 7) {
+                mark_dirty(&mut positions, pos);
+            }
+            assert!(positions[&pos] == initial && positions[&other] == initial);
+            assert_eq!(positions.len(), 2);
+        }
+
+        let position =
+            external_basket_position(&event(pos, 7, EXTERNAL_NBT_CHANGED), |state| state == 7)
+                .unwrap();
+        mark_dirty(&mut positions, position);
+        assert!(
+            positions[&pos]
+                == BasketTrack {
+                    synced: false,
+                    ..initial
+                }
+        );
+        assert!(positions[&other] == initial);
+        assert_eq!(positions.len(), 2);
     }
 }
