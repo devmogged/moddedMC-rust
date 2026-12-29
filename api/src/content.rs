@@ -200,8 +200,12 @@ impl VanillaTrapdoorSelectors {
                 [open_rows!($facing, "bottom"), open_rows!($facing, "top")]
             };
         }
-        const ROWS: [[[[[VanillaTrapdoorSelectors; 2]; 2]; 2]; 2]; 4] =
-            [halves!("north"), halves!("east"), halves!("south"), halves!("west")];
+        const ROWS: [[[[[VanillaTrapdoorSelectors; 2]; 2]; 2]; 2]; 4] = [
+            halves!("north"),
+            halves!("east"),
+            halves!("south"),
+            halves!("west"),
+        ];
         ROWS[facing][top as usize][open as usize][powered as usize][wet as usize]
     }
 }
@@ -231,8 +235,7 @@ mod trapdoor_selector_tests {
                 let previous = format!(
                     "facing={facing},half={half},open={open},powered={powered},waterlogged={wet}"
                 );
-                let row =
-                    VanillaTrapdoorSelectors::for_state(direction, top, open, powered, wet);
+                let row = VanillaTrapdoorSelectors::for_state(direction, top, open, powered, wet);
                 assert_eq!(row.properties, previous);
                 assert_eq!(
                     row.iron_physical,
