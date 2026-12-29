@@ -658,9 +658,39 @@ def _tail_text(text, max_lines=40, max_chars=2400):
     return clipped[-max_chars:]
 
 
+_FMT_FAILURE_REPORT_MAX_BYTES = 64 << 10
+
+
+def _fmt_failure_report(stdout, stderr):
+    """Retain exact formatter output only when both complete streams fit."""
+    streams = {"stdout": stdout, "stderr": stderr}
+    report = dict(byte_limit=_FMT_FAILURE_REPORT_MAX_BYTES, complete=False, truncated=None)
+    for name, raw in streams.items():
+        report[name] = (dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+                        if isinstance(raw, bytes) else dict(bytes=None, sha256=None))
+    if not all(isinstance(raw, bytes) for raw in streams.values()):
+        report["reason"] = "raw_capture_unavailable"
+        return report
+    report["truncated"] = sum(len(raw) for raw in streams.values()) > _FMT_FAILURE_REPORT_MAX_BYTES
+    if report["truncated"]:
+        report["reason"] = "byte_limit"
+        return report
+    try:
+        text = {name: raw.decode("utf-8", errors="strict") for name, raw in streams.items()}
+    except UnicodeDecodeError:
+        report["reason"] = "not_utf8"
+        return report
+    for name, value in text.items():
+        report[name]["text"] = value
+    report.update(complete=True, encoding="utf-8")
+    return report
+
+
 def _run_verify_stage(name, cmd, cwd, *, expected_checks=None):
     start = time.monotonic()
-    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False)
+    # Formatter receipts need original bytes, including line endings and ANSI
+    # escapes. All other stage capture remains unchanged.
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=name != "fmt-check", check=False)
     elapsed = round(time.monotonic() - start, 3)
     result = dict(stage=name, ok=proc.returncode == 0, exit_code=proc.returncode,
                   elapsed_s=elapsed, cmd=cmd)
@@ -677,8 +707,14 @@ def _run_verify_stage(name, cmd, cwd, *, expected_checks=None):
         if isinstance(report, dict) and "first_issue" in report:
             result["first_issue"] = report["first_issue"]
     if proc.returncode != 0:
-        err_tail = _tail_text(proc.stderr)
-        out_tail = _tail_text(proc.stdout)
+        err, out = proc.stderr, proc.stdout
+        if name == "fmt-check":
+            result["fmt_report"] = _fmt_failure_report(out, err)
+            # Only the legacy display tails may replace invalid UTF-8.
+            err = err.decode("utf-8", errors="replace") if isinstance(err, bytes) else err if isinstance(err, str) else ""
+            out = out.decode("utf-8", errors="replace") if isinstance(out, bytes) else out if isinstance(out, str) else ""
+        err_tail = _tail_text(err)
+        out_tail = _tail_text(out)
         if err_tail:
             result["stderr_tail"] = err_tail
         if out_tail:
