@@ -6,6 +6,7 @@ use moddedmc_api::abi::{self, PlayerRef, Str, WorldRef};
 use pumpkin_core::world::World;
 use pumpkin_data::{BlockDirection, item::Item, item_stack::ItemStack};
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
+use pumpkin_util::{GameMode, math::position::BlockPos};
 
 use super::{ContentEntitySettlement, MenuTarget, PlayerEnd, decode_participant, world};
 use crate::{
@@ -216,9 +217,117 @@ pub(super) unsafe extern "C" fn fill(
     )
 }
 
+/// The one opposite item contact is unchanged; only the distinct owned
+/// fluid cell changes. No alias may be substituted for either participant.
+fn local_water_contacts(cells: [(BlockPos, bool); 2], attached: BlockPos, payer: BlockPos) -> bool {
+    attached != payer
+        && cells[0].0 != cells[1].0
+        && cells.iter().all(|(position, _)| *position != payer)
+        && cells
+            .iter()
+            .any(|(position, changed)| *position == attached && !*changed)
+        && cells.iter().filter(|(_, changed)| *changed).count() == 1
+}
+
+pub(super) unsafe extern "C" fn fill_local_water(
+    raw: WorldRef,
+    player: PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    offer: *const abi::LocalRegisteredCatalogueWaterEdit,
+) -> bool {
+    // SAFETY: both handles and the initialized fixed-size descriptor are lent
+    // synchronously by the registered menu owner.
+    let (Some(world), Some(player), Some(offer)) = (
+        unsafe { world(raw) },
+        unsafe { crate::native::player(player) },
+        unsafe { offer.as_ref() },
+    ) else {
+        return false;
+    };
+    if cursor.len != 0
+        || !std::ptr::eq(raw, offer.provider.world)
+        || !std::ptr::eq(world, player.world().as_ref())
+        || player.gamemode.load() != GameMode::Survival
+        || !player.living_entity.is_alive()
+        || offer.slot >= abi::MAX_CONTAINER_PAGE_SLOTS
+        || CONTENT_AUTOMATION.with(Cell::get)
+    {
+        return false;
+    }
+    let (Some(cells), Some(payer), Some(attached)) = (
+        decode(&offer.cells),
+        RegisteredPayer::prepare(&offer.provider, offer.slot),
+        super::linked::provider_contact(offer.provider.position, offer.provider.face),
+    ) else {
+        return false;
+    };
+    if !local_water_contacts(
+        [
+            (cells[0].position, !unchanged(&cells[0])),
+            (cells[1].position, !unchanged(&cells[1])),
+        ],
+        attached,
+        payer.cell.position,
+    ) {
+        return false;
+    }
+    crate::player_transactions::transfer_menu::<false>(
+        world,
+        player,
+        Some(((kind, inventory), ItemStack::EMPTY)),
+        &ItemStack::new(1, &Item::WATER_BUCKET),
+        &PlayerEnd::Cursor,
+        MenuTarget::LocalRegisteredCatalogueWater {
+            owned: &cells,
+            payer,
+        },
+        None,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_water_requires_one_owned_change_and_one_distinct_exact_contact() {
+        let payer = BlockPos::new(1, 64, 1);
+        let contact = BlockPos::new(1, 64, 0);
+        let fluid = BlockPos::new(0, 64, 0);
+        let other = BlockPos::new(3, 64, 3);
+        assert!(local_water_contacts(
+            [(fluid, true), (contact, false)],
+            contact,
+            payer,
+        ));
+        assert!(!local_water_contacts(
+            [(fluid, true), (contact, false)],
+            other,
+            payer,
+        ));
+        assert!(!local_water_contacts(
+            [(fluid, true), (contact, true)],
+            contact,
+            payer,
+        ));
+        assert!(!local_water_contacts(
+            [(fluid, false), (contact, false)],
+            contact,
+            payer,
+        ));
+        assert!(!local_water_contacts(
+            [(contact, true), (contact, false)],
+            contact,
+            payer,
+        ));
+        assert!(!local_water_contacts(
+            [(payer, true), (contact, false)],
+            contact,
+            payer,
+        ));
+    }
 
     #[test]
     fn payer_only_accepts_the_native_plain_bucket_variant() {

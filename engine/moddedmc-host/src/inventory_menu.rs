@@ -147,6 +147,7 @@ struct CatalogueDispatch {
     screen: *const Mutex<dyn ScreenHandler>,
     used: bool,
     bucket_quick: Option<bool>,
+    local_water_result: bool,
     bucket_deposit: Option<CataloguePayment>,
     fluid_container: Option<CataloguePayment>,
     device_gesture: Option<CatalogueDeviceGesture>,
@@ -197,6 +198,7 @@ impl BucketResultGuard {
                     screen: Arc::as_ptr(&current),
                     used: false,
                     bucket_quick: None,
+                    local_water_result: false,
                     bucket_deposit: None,
                     fluid_container: None,
                     device_gesture: None,
@@ -1277,6 +1279,16 @@ pub fn linked_bucket_result_view(
     )
 }
 
+/// Admit only the actual current left water sample and empty cursor. The
+/// single-use token already binds the owner, live screen, player and world.
+pub fn local_registered_water_result_view(
+    player: &Player,
+    menu: (u64, u64),
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
+    consume_catalogue_result(player, menu, |scope| scope.local_water_result, owns)
+}
+
 /// Admit only the captured native cursor pickup or physically clicked quick-move.
 pub fn linked_bucket_deposit_view(
     player: &Player,
@@ -1461,6 +1473,16 @@ fn linked_catalogue_payment(
     (!payment.is_empty() && payment.item_count == 1).then_some((slot, payment))
 }
 
+fn local_water_result_click(click: &pumpkin_inventory::native_menu::GhostClick) -> bool {
+    click.kind == GhostClickKind::Pickup
+        && click.slot.is_some()
+        && click.player_slot.is_none()
+        && click.button == 0
+        && click.cursor.is_empty()
+        && click.stack.item_count == 1
+        && click.stack.item.id == pumpkin_data::item::Item::WATER_BUCKET.id
+}
+
 fn linked_bucket_deposit_click(
     payment: Option<(Option<usize>, &ItemStack)>,
 ) -> Option<CataloguePayment> {
@@ -1565,6 +1587,7 @@ unsafe extern "C" fn allow_managed_catalogue(
             screen: Arc::as_ptr(&screen),
             used: false,
             bucket_quick,
+            local_water_result: local_water_result_click(click),
             bucket_deposit: linked_bucket_deposit_click(payment),
             fluid_container: payment.map(|(slot, stack)| (slot, stack.item)),
             device_gesture: catalogue_device_gesture(click),
@@ -1800,8 +1823,44 @@ fn persist_player_only(
 
 #[cfg(test)]
 mod physical_result_tests {
-    use super::{ItemStack, PRIMARY_RESULT_CURSOR, primary_result_cursor_matches};
+    use super::{
+        ItemStack, PRIMARY_RESULT_CURSOR, local_water_result_click, primary_result_cursor_matches,
+    };
     use pumpkin_data::item::Item;
+    use pumpkin_inventory::native_menu::{GhostClick, GhostClickKind};
+
+    #[test]
+    fn local_registered_water_result_requires_the_actual_left_sample_and_empty_cursor() {
+        let mut click = GhostClick {
+            kind: GhostClickKind::Pickup,
+            slot: Some(0),
+            player_slot: None,
+            button: 0,
+            drag_slots: 0,
+            stack: ItemStack::new(1, &Item::WATER_BUCKET),
+            cursor: ItemStack::EMPTY.clone(),
+        };
+        assert!(local_water_result_click(&click));
+        click.button = 1;
+        assert!(!local_water_result_click(&click));
+        click.button = 0;
+        click.kind = GhostClickKind::QuickMove;
+        assert!(!local_water_result_click(&click));
+        click.kind = GhostClickKind::Pickup;
+        click.player_slot = Some(0);
+        assert!(!local_water_result_click(&click));
+        click.player_slot = None;
+        click.slot = None;
+        assert!(!local_water_result_click(&click));
+        click.slot = Some(0);
+        click.cursor = ItemStack::new(1, &Item::BUCKET);
+        assert!(!local_water_result_click(&click));
+        click.cursor = ItemStack::EMPTY.clone();
+        click.stack = ItemStack::new(1, &Item::LAVA_BUCKET);
+        assert!(!local_water_result_click(&click));
+        click.stack = ItemStack::new(2, &Item::WATER_BUCKET);
+        assert!(!local_water_result_click(&click));
+    }
 
     #[test]
     fn an_actual_empty_cursor_is_not_an_absent_primary_result_scope() {
