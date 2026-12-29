@@ -34,7 +34,7 @@ pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/host-logica
 python tests/fixtures/host-logical-map-colors/check_map.py run/<new-id> --minecraft-version 26.4.1
 ```
 
-At engine `d06740ebd2739f98afb125ea2f076abf1cb89037`, the native map writer
+At engine `8619917b0f2ba9c49119889b81b03e6a001c09d1`, the native map writer
 records `MAXIMUM_SUPPORTED_WORLD_DATA_VERSION` = `WORLD_VERSION=5141`,
 and the pinned packet registry (version 778, distinct from the advertised
 game protocol) assigns clientbound play `map_item_data=53`. The bot counts
@@ -44,6 +44,10 @@ both ordered boots; it does not infer version from the receipt or substitute
 the other profile's packet ID. Other packets can use either numeric ID, so the
 caller must still establish independently matched host/bot provenance; raw
 traffic counters do not identify the protocol or map pixels by themselves.
+The raw terminal guard preserves the historical four case-sensitive stop
+markers and recognizes the current engine's explicit map-save-task join,
+chunk/entity flush, due/idle region sync and region/chunk write failures.
+A normal wrapper exit does not prove those operations succeeded.
 The new scene preserves all historical placement, paid-map,
 cold selection, carrier and raster checks, changing only its version marker
 and the two traffic awaits. This is **unrun current-version fixture

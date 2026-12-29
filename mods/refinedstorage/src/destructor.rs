@@ -919,7 +919,15 @@ fn pick_up(api: Runtime, world: World<'_>, target: Pos, net: &Network, destructo
     ];
     let max = [min[0] + 1.0, min[1] + 1.0, min[2] + 1.0];
     let mut destinations = None;
-    for id in api.entities.entities_in(world, min, max, 0) {
+    for id in api.entities.entities_matching(
+        world,
+        min,
+        max,
+        0,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_IS_PLAYER,
+    ) {
         let Some(Some(raw)) = api.entities.with_entity(world, id, |entity| {
             let alive = entity.flags() & ENTITY_ALIVE != 0;
             let item = entity

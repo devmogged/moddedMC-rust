@@ -18,7 +18,7 @@ const SPEED: f64 = 0.3_f32 as f64;
 const SPEED_ATTRIBUTE: &str = "minecraft:movement_speed";
 const TRAVEL_MODIFIER: &str = "alexsmobs:straddler_travel";
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct State {
     launch: Option<u8>,
     see: i32,
@@ -39,10 +39,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn observe(&mut self, visible: bool, distance: f64) {
         if visible != (self.see > 0) {

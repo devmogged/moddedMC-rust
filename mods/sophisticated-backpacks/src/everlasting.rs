@@ -166,10 +166,7 @@ pub(super) fn tick(world: World<'_>, now: u64, has_everlasting: bool) {
     }
     let mut exclude = abi::ENTITY_HANGING | abi::ENTITY_PUSH_IGNORED | abi::ENTITY_IS_PLAYER;
     if !scan_items {
-        exclude |= abi::ENTITY_NON_LIVING;
-    }
-    if !has_everlasting {
-        exclude |= abi::ENTITY_NO_MOD_EQUIPMENT;
+        exclude |= abi::ENTITY_NON_LIVING | abi::ENTITY_NO_MOD_EQUIPMENT;
     }
     let mut store = None;
     for id in

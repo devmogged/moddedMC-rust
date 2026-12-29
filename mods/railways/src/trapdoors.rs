@@ -2,7 +2,7 @@
 use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
-    content::{self, Block, BlockMaterial, BlockUpdate, Content, State},
+    content::{self, Block, BlockMaterial, BlockUpdate, Content, State, VanillaTrapdoorSelectors},
     interaction::{BlockUseResult, UseBlock},
 };
 use serde::Deserialize;
@@ -22,23 +22,22 @@ pub(super) fn register(
         };
         let id = format!("railways:{path}");
         let variants = std::array::from_fn::<_, 128, _>(|i| {
-            let (facing, rotation) =
-                [("north", 0), ("east", 90), ("south", 180), ("west", 270)][i / 32];
+            let facing = i / 32;
+            let rotation = [0, 90, 180, 270][facing];
             let windowed = i & 1 != 0;
             let waterlogged = i & 2 != 0;
             let powered = i & 4 != 0;
             let open = i & 8 != 0;
             let top = i & 16 != 0;
             let half = if top { "top" } else { "bottom" };
-            let physical = format!(
-                "facing={facing},half={half},open={open},powered={powered},waterlogged={waterlogged}"
-            );
+            let selectors =
+                VanillaTrapdoorSelectors::for_state(facing, top, open, powered, waterlogged);
             let model = if open { "open" } else { half };
             let window = if windowed { "windowed_" } else { "" };
             let flip = open && top;
             (
-                format!("{physical},windowed={windowed}"),
-                format!("minecraft:iron_trapdoor[{physical}]"),
+                format!("{},windowed={windowed}", selectors.properties),
+                selectors.iron_physical,
                 format!("railways:block/palettes/{color}/trapdoors/{window}trapdoor_{model}"),
                 if flip { 180 } else { 0 },
                 (rotation + if flip { 180 } else { 0 }) % 360,

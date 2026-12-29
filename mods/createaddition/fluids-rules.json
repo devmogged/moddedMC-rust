@@ -2,6 +2,7 @@
   "native": {
     "namespace": "createaddition",
     "abi": 1,
+    "registration_glue": true,
     "rows": [
       {
         "field": "com/mrh0/createaddition/index/CAFluids#SEED_OIL"

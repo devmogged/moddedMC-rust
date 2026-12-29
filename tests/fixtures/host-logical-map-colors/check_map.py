@@ -17,9 +17,15 @@ LIMIT = 1 << 20
 # Explicit saved-world DataVersion and actual clientbound map_item_data ID.
 # Preserve the historical 26.3 profile for its exact retained fixture.
 PROFILES = {"26.3": (5023, 52), "26.4.1": (5141, 53)}
-# Same case-sensitive raw log markers as Server::finish_stop for both pins.
+# Preserve the existing historical Server::finish_stop guard. The current
+# engine can also log map-task join, region, and entity/chunk flush failures
+# without a matching prefix; the wrapper exit code alone cannot exclude them.
 NATIVE_STOP_FAILURES = (
     "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+    "Failed to join map save task:", "Failed to join map save task during shutdown:",
+    "Failed flushing chunk data:", "Failed flushing entity data:",
+    "Failed flushing due regions:", "Failed syncing idle regions:",
+    "Failed writing Chunk to disk ", "Failed writing region file:",
 )
 
 
@@ -404,13 +410,18 @@ def self_test():
         verify_run_log(valid, version)
         epochs = valid.split(stop)
         assert len(epochs) == 3
-        for marker in ("Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region"):
+        for marker in NATIVE_STOP_FAILURES:
             for boot in (0, 1):
                 bad = epochs.copy()
-                bad[boot] += f"00:00:00 ERROR {marker}: synthetic stop failure\n"
+                bad[boot] += f"00:00:00 ERROR {marker} synthetic stop failure\n"
                 refuse(lambda: verify_run_log(stop.join(bad), version))
-        # Preserve the source guard's exact case-sensitive spelling.
-        verify_run_log(valid.replace(stop, "00:00:00 INFO failed to save\n" + stop, 1), version)
+        # Preserve case-sensitive spelling and avoid rejecting unrelated logs.
+        for unrelated in (
+            "failed to save", "failed to join map save task:",
+            "Failed flushing network packets:", "Failed to join unrelated background task:",
+            "Failed writing chunk to disk: wrong spelling",
+        ):
+            verify_run_log(valid.replace(stop, f"00:00:00 INFO {unrelated}\n" + stop, 1), version)
 
     refuse(lambda: verify_run_log(good_log.replace("MAP_COLD_0", "unrelated")))
     phase1 = "00:00:00 INFO abi map colors phase=1 passed=true heights=[301]"
