@@ -870,6 +870,15 @@ archive verification; ordinary regeneration from the verified original is still
 required when that input is available. Check the complete native order/selector
 and physical model equality independently, without crediting new gameplay.
 
+`native_domain_fragments` selects existing complete reviewed enum or integer
+property domains for ordered static `property=value` strings. Create's belt,
+Storage's limited barrel and Alex's Caves' confection oven use these fragments;
+native facing, water, model, registration order and placement policy stay unchanged.
+For a prior protected lock, `--render-locked-domain-fragments` uses the same
+port-only exact raw prior/current receipt guards and appends only those fragments.
+An existing alternate archive pin stays distinct and unchanged; no fresh archive
+verification is claimed. Ordinary extraction generates the same fragments.
+
 ### Generate released entity traits
 
 Use `entity_traits-rules.json` to select registered logical IDs and released

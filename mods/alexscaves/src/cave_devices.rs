@@ -11,6 +11,7 @@ use crate::{
     CONTENT,
     galena::{Material, Variant, register_block, whole_block},
     neodymium::FACES,
+    release_block_defaults::{CONFECTION_OVEN_COOKSTATE, CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES},
 };
 
 const HORIZONTAL: [(&str, i16); 4] = [("north", 0), ("east", 90), ("south", 180), ("west", 270)];
@@ -534,7 +535,9 @@ impl Device {
                 for face in [2, 0, 1, 3, 4, 5] {
                     let (facing, _, _, _) = FACES[face];
                     let (x, y) = [(90, 0), (270, 0), (0, 0), (0, 180), (0, 270), (0, 90)][face];
-                    for cookstate in crate::release_block_defaults::CONFECTION_OVEN_COOKSTATE {
+                    for (cookstate, property) in
+                        CONFECTION_OVEN_COOKSTATE.zip(CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES)
+                    {
                         let model = [
                             "confection_oven",
                             "confection_oven_spawning",
@@ -543,7 +546,7 @@ impl Device {
                         for powered in [false, true] {
                             add(
                                 model,
-                                format!("cookstate={cookstate},facing={facing},powered={powered}"),
+                                format!("{property},facing={facing},powered={powered}"),
                                 x,
                                 y,
                                 false,
@@ -790,7 +793,8 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
             if matches!(device.form, Form::Barrel) {
                 format!("facing={facing},open=false")
             } else {
-                format!("cookstate=0,facing={facing},powered={powered}")
+                let property = CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES[0];
+                format!("{property},facing={facing},powered={powered}")
             }
         }
     };
@@ -867,6 +871,10 @@ mod released_default_tests {
             .collect();
         assert_eq!(actual, expected);
         assert_eq!(actual.len(), 36);
+        assert_eq!(
+            CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES[0],
+            "cookstate=0"
+        );
     }
 
     #[test]
