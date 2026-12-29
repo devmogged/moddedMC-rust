@@ -674,7 +674,11 @@ mod tests {
         assert!(!unmodified_single_stack(&water_bucket));
         assert!(!named_water_bucket(&water_bucket, 1, water));
         assert!(!named_water_bucket(&bucket, 0, water));
-        assert!(!named_water_bucket(&named("minecraft:lava_bucket"), 0, empty));
+        assert!(!named_water_bucket(
+            &named("minecraft:lava_bucket"),
+            0,
+            empty
+        ));
         assert!(!named_water_bucket(&counted(bucket.clone(), 2), 1, water));
         assert!(!named_water_bucket(
             &bucket,
