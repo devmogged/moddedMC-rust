@@ -938,6 +938,60 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                     expected_sha256=hashlib.sha256(b"{}").hexdigest(), max_bytes=2,
                 )
 
+    def test_exact_receipt_windows_ctime_uses_stable_per_api_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            leaf = root / "pinned.stdout"
+            body = b"actual receipt\n"
+            leaf.write_bytes(body)
+            path_lstat = port_delta._receipt_lstat
+            fd_stat = os.fstat
+            birth, change = 1798542225252607900, 1798542225253198100
+
+            def observed(info, ctime, birthtime, shift=0):
+                return mock.Mock(
+                    st_dev=info.st_dev, st_ino=info.st_ino + shift,
+                    st_mode=info.st_mode, st_nlink=info.st_nlink,
+                    st_size=info.st_size, st_mtime_ns=info.st_mtime_ns,
+                    st_ctime_ns=ctime, st_birthtime_ns=birthtime,
+                )
+
+            def read(windows, *, path_times=(birth, birth), fd_times=(change, change),
+                     fd_birth=birth, path_birth=birth, shift=0):
+                path_calls, fd_calls = iter(path_times), iter(fd_times)
+
+                def path_info(path):
+                    info = path_lstat(path)
+                    if path != leaf:
+                        return info
+                    return observed(info, next(path_calls), path_birth)
+
+                def fd_info(fd):
+                    return observed(fd_stat(fd), next(fd_calls), fd_birth, shift)
+
+                with (
+                    mock.patch.object(port_delta, "_RECEIPT_WINDOWS", windows),
+                    mock.patch.object(port_delta, "_receipt_lstat", side_effect=path_info),
+                    mock.patch.object(port_delta.os, "fstat", side_effect=fd_info),
+                ):
+                    return port_delta.read_exact_receipt(
+                        root, leaf.name, expected_bytes=len(body),
+                        expected_sha256=hashlib.sha256(body).hexdigest(), max_bytes=len(body),
+                    )
+
+            self.assertEqual(read(True), body)
+            for windows, kwargs, message in (
+                (False, {}, "identity changed before read"),
+                (True, {"fd_birth": birth + 1}, "identity changed before read"),
+                (True, {"path_birth": None, "fd_birth": None}, "identity changed before read"),
+                (True, {"path_times": (birth + 1, birth + 1)}, "identity changed before read"),
+                (True, {"shift": 1}, "identity changed before read"),
+                (True, {"fd_times": (change, change + 1)}, "identity changed during read"),
+                (True, {"path_times": (birth, birth + 1)}, "path identity changed during read"),
+            ):
+                with self.subTest(windows=windows, kwargs=kwargs), self.assertRaisesRegex(ValueError, message):
+                    read(windows, **kwargs)
+
     def test_receipt_collection_reads_only_the_admitted_descriptor_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
