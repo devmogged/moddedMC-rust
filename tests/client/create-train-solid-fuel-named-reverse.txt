@@ -1,0 +1,592 @@
+# Ordinary two separately assembled carriages: a reverse departure starts with the actual resting front Bamboo, then a moving negative-speed scan uses the rear Coal and retains both marked cargo plus the front reserve. Exact supported flat manual/named service; no liquid policy or broader train timing claim.
+# packages: create.mmc
+seed 20270162
+area -8 149 -5 39 159 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/create-train-motion/server.toml create/server.toml
+start
+cmd forceload add -8 -5 39 7
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded -7 150 -3 if loaded -7 150 1 if loaded 1 150 -3 if loaded 1 150 1 if loaded 17 150 -3 if loaded 17 150 1 if loaded 33 150 -3 if loaded 33 150 1
+expect ^Test passed$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[0] run say FuelScheduleFresh
+expect \bFuelScheduleFresh$
+cmd fill -8 150 -5 39 150 7 minecraft:smooth_stone
+cmd fill -8 151 -5 39 159 7 minecraft:air
+cmd fill -4 151 0 35 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd railway 4 151 0
+expect ^Create railway: Graphs=1
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:2}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+cmd tp TestClient 27.5 151 -0.5 -90 36
+client wait_position {"pos":[27.5,151,-0.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=27.5,y=151,z=-0.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[27\.5d,\s*151d,\s*-0\.5d\]$
+client assert_model {"pos":[27,150,-1],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client look_at {"pos":[29.5,151.1,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[29,151,0],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 6 tick\(s\)$
+client look_at {"pos":[28.5,150.999,1.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[28,150,1],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if block 28 151 1 create:track_station if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:1}] run say FuelScheduleDestinationStation
+expect \bFuelScheduleDestinationStation$
+cmd station 28 151 1
+expect ^Track Station targets 29 151 0 Connected
+cmd tp TestClient 5.5 151 -0.5 90 36
+client wait_position {"pos":[5.5,151,-0.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=5.5,y=151,z=-0.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*151d,\s*-0\.5d\]$
+client assert_model {"pos":[5,150,-1],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client look_at {"pos":[3.5,151.1,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[3,151,0],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 7 tick\(s\)$
+client look_at {"pos":[5.5,150.999,1.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,1],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if block 5 151 1 create:track_station if block 28 151 1 create:track_station unless data entity TestClient Inventory[{Slot:0b}] run say FuelScheduleBothStationsPaid
+expect \bFuelScheduleBothStationsPaid$
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected
+client look_at {"pos":[5.5,151.5,1.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,1],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if block 5 151 1 create:track_station[assembling=true] run say FuelScheduleAssemblyMode
+expect \bFuelScheduleAssemblyMode$
+cmd item replace entity TestClient hotbar.1 with create:railway_casing 2
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:railway_casing",count:2}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+client look_at {"pos":[4.5,151.1,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,151,0],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if block 4 152 0 create:small_bogey[axis=x] if data entity TestClient Inventory[{Slot:1b,id:"create:railway_casing",count:1}] run say FuelScheduleFrontBogey
+expect \bFuelScheduleFrontBogey$
+cmd tp TestClient 8.5 151 -1.5 0 36
+client wait_position {"pos":[8.5,151,-1.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=8.5,y=151,z=-1.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[8\.5d,\s*151d,\s*-1\.5d\]$
+client assert_model {"pos":[8,150,-2],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client look_at {"pos":[8.5,151.1,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,151,0],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if block 4 152 0 create:small_bogey[axis=x] if block 8 152 0 create:small_bogey[axis=x] unless data entity TestClient Inventory[{Slot:1b}] run say FuelScheduleBothBogeysPaid
+expect \bFuelScheduleBothBogeysPaid$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 5 152 0 minecraft:barrel[facing=north]
+cmd setblock 5 153 0 minecraft:stone
+cmd setblock 8 153 0 create:blaze_burner[blaze=smouldering,facing=west]
+cmd setblock 9 152 0 minecraft:barrel[facing=north]
+cmd setblock 9 153 0 create:controls[facing=west,open=false,waterlogged=false]
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd execute unless data block 5 152 0 Items[0] unless data block 9 152 0 Items[0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.5 with minecraft:coal 1
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:coal",count:1}]
+expect ^Test passed$
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5}
+expect ^Test passed$
+cmd tp TestClient 8.5 151 -1.5 0 -15
+client wait_position {"pos":[8.5,151,-1.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=8.5,y=151,z=-1.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[8\.5d,\s*151d,\s*-1\.5d\]$
+client assert_model {"pos":[8,150,-2],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client look_at {"pos":[8.5,153.5,0.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,153,0],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if block 8 153 0 create:blaze_burner[blaze=kindled] if data block 8 153 0 {fuelLevel:1b} unless data entity TestClient Inventory[{Slot:5b}] run say FuelScheduleRealRearConductorPaid
+expect \bFuelScheduleRealRearConductorPaid$
+cmd item replace entity TestClient hotbar.6 with minecraft:bamboo[minecraft:custom_data={FrontFuel:1b}] 1
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bamboo",count:1,components:{"minecraft:custom_data":{FrontFuel:1b}}}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.7 with minecraft:charcoal[minecraft:custom_data={FrontReserve:1b}] 1
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{FrontReserve:1b}}}]
+expect ^Test passed$
+cmd item replace entity TestClient inventory.0 with minecraft:copper_ingot[minecraft:custom_data={FrontCargo:1b}] 3
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{FrontCargo:1b}}}]
+expect ^Test passed$
+cmd item replace entity TestClient inventory.1 with minecraft:coal[minecraft:custom_data={RearFuel:1b}] 1
+cmd execute if data entity TestClient Inventory[{Slot:10b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{RearFuel:1b}}}]
+expect ^Test passed$
+cmd item replace entity TestClient inventory.2 with minecraft:emerald[minecraft:custom_data={RearCargo:1b}] 4
+cmd execute if data entity TestClient Inventory[{Slot:11b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{RearCargo:1b}}}]
+expect ^Test passed$
+cmd tp TestClient 5.5 151 -1.5 0 -10
+client wait_position {"pos":[5.5,151,-1.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=5.5,y=151,z=-1.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*151d,\s*-1\.5d\]$
+client assert_model {"pos":[5,150,-2],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8}
+expect ^Test passed$
+client look_at {"pos":[5.5,152.5,0.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,152,0],"face":"north"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client read_screen
+client assert_result {"pointer":"/slots/60/item","equals":"minecraft:bamboo"}
+client assert_result {"pointer":"/slots/60/count","equals":1}
+client slot_click {"slot":60,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bamboo"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bamboo"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/61/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/61/count","equals":1}
+client slot_click {"slot":61,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/27/count","equals":3}
+client slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":3}
+client close_screen
+client read_screen {"expected_class":null}
+cmd execute if data block 5 152 0 Items[{Slot:0b,id:"minecraft:bamboo",count:1,components:{"minecraft:custom_data":{FrontFuel:1b}}}] if data block 5 152 0 Items[{Slot:1b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{FrontReserve:1b}}}] if data block 5 152 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{FrontCargo:1b}}}] unless data block 5 152 0 Items[3] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:9b}] run say FuelScheduleRealFrontPaid
+expect \bFuelScheduleRealFrontPaid$
+cmd data get block 5 152 0 Items
+expect ^5, 152, 0 has the following block data: \[\{.*\}\]$
+cmd tp TestClient 9.5 151 -1.5 0 -10
+client wait_position {"pos":[9.5,151,-1.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=9.5,y=151,z=-1.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[9\.5d,\s*151d,\s*-1\.5d\]$
+client assert_model {"pos":[9,150,-2],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8}
+expect ^Test passed$
+client look_at {"pos":[9.5,152.5,0.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,152,0],"face":"north"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client read_screen
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client slot_click {"slot":28,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/29/count","equals":4}
+client slot_click {"slot":29,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client close_screen
+client read_screen {"expected_class":null}
+cmd execute if data block 9 152 0 Items[{Slot:0b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{RearFuel:1b}}}] if data block 9 152 0 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{RearCargo:1b}}}] unless data block 9 152 0 Items[2] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{Slot:11b}] run say FuelScheduleRealRearPaid
+expect \bFuelScheduleRealRearPaid$
+cmd data get block 9 152 0 Items
+expect ^9, 152, 0 has the following block data: \[\{.*\}\]$
+cmd item replace entity TestClient hotbar.2 with create:super_glue 1
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"
+expect ^Test passed$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+cmd tp TestClient 4.5 151 -1.5 0 10
+client wait_position {"pos":[4.5,151,-1.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=4.5,y=151,z=-1.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[4\.5d,\s*151d,\s*-1\.5d\]$
+client assert_model {"pos":[4,150,-2],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client look_at {"pos":[4.5,152.5,0.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,152,0],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+client look_at {"pos":[5.5,153.5,0.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,153,0],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.25,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" run say FuelScheduleFrontSeparateGlue
+expect \bFuelScheduleFrontSeparateGlue$
+cmd tp TestClient 8.5 151 -1.5 0 10
+client wait_position {"pos":[8.5,151,-1.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=8.5,y=151,z=-1.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[8\.5d,\s*151d,\s*-1\.5d\]$
+client assert_model {"pos":[8,150,-2],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client look_at {"pos":[8.5,152.5,0.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,152,0],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+client look_at {"pos":[9.5,153.5,0.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,153,0],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @e[type=minecraft:marker,x=9,y=152,z=0.5,distance=..0.25,limit=1] if entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.25,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":2}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" run say FuelScheduleRearSeparateGlue
+expect \bFuelScheduleRearSeparateGlue$
+cmd execute if entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.25,limit=1] Pos
+expect has the following entity data: \[5d,\s*152d,\s*0\.5d\]$
+cmd execute if entity @e[type=minecraft:marker,x=9,y=152,z=0.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:marker,x=9,y=152,z=0.5,distance=..0.25,limit=1] Pos
+expect has the following entity data: \[9d,\s*152d,\s*0\.5d\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*Slot:\s*2b,.*minecraft:damage:\s*2.*\}\]$
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8}
+expect ^Test passed$
+cmd tp TestClient 5.5 151 -1.5 0 20
+client wait_position {"pos":[5.5,151,-1.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=5.5,y=151,z=-1.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*151d,\s*-1\.5d\]$
+client assert_model {"pos":[5,150,-2],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client look_at {"pos":[5.5,151.5,1.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,1],"face":"north"}}
+client use {"phase":"tap","sneaking":true}
+client read_screen {"expected_class":null}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 11 tick\(s\)$
+cmd execute if block 5 152 0 minecraft:air if block 9 152 0 minecraft:air if block 4 152 0 minecraft:air if block 8 152 0 minecraft:air if block 5 151 1 create:track_station[assembling=false] unless entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.25] unless entity @e[type=minecraft:marker,x=9,y=152,z=0.5,distance=..0.25] run say FuelScheduleTwoSeparatePaidBodies
+expect \bFuelScheduleTwoSeparatePaidBodies$
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected .* Docked Carriages=2 WheelPoints=4$
+cmd station 28 151 1
+expect ^Track Station targets 29 151 0 Connected at [0-9.]+/[0-9.]+$
+completed-clock
+cmd time query gametime
+expect ^The game time is 11 tick\(s\)$
+cmd item replace entity TestClient hotbar.3 with create:wrench 1
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"create:wrench",count:1}]
+expect ^Test passed$
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+cmd tp TestClient 28.5 151 3.5 180 35
+client wait_position {"pos":[28.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=28.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[28\.5d,\s*151d,\s*3\.5d\]$
+client assert_model {"pos":[28,150,3],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client look_at {"pos":[28.5,151.5,1.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[28,151,1],"face":"south"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Door Control"}
+client screen_click {"label":"Rename station"}
+client wait_ticks {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Name"}
+client type_text {"text":"Fuel Rear"}
+client screen_key {"key":"enter"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 13 tick\(s\)$
+cmd station 28 151 1
+expect ^Fuel Rear targets 29 151 0 Connected
+cmd item replace entity TestClient hotbar.4 with create:schedule[minecraft:custom_data={NamedFuelSchedule:1b}] 1
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{NamedFuelSchedule:1b}}}]
+expect ^Test passed$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+cmd tp TestClient 14.5 151 -3.5 180 0
+client wait_position {"pos":[14.5,151,-3.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=14.5,y=151,z=-3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[14\.5d,\s*151d,\s*-3\.5d\]$
+client assert_model {"pos":[14,150,-4],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client type_text {"text":"Fuel Rear"}
+client screen_key {"key":"enter"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 15 tick\(s\)$
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 17 tick\(s\)$
+cmd tp TestClient 5.5 151 3.5 180 35
+client wait_position {"pos":[5.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=5.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*151d,\s*3\.5d\]$
+client assert_model {"pos":[5,150,3],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+cmd execute if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{NamedFuelSchedule:1b}}}] if data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:data" run say FuelScheduleNamedProgramReady
+expect \bFuelScheduleNamedProgramReady$
+client look_at {"pos":[5.5,151.5,1.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,1],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute unless data entity TestClient Inventory[{Slot:4b}] run say FuelScheduleOriginalMarkedItineraryPaid
+expect \bFuelScheduleOriginalMarkedItineraryPaid$
+cmd execute unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"create:schedule"}}] run say FuelScheduleNoLooseItinerary
+expect \bFuelScheduleNoLooseItinerary$
+tick 150
+completed-clock
+cmd time query gametime
+expect ^The game time is 167 tick\(s\)$
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+$
+tick 220
+completed-clock
+cmd time query gametime
+expect ^The game time is 387 tick\(s\)$
+cmd station 28 151 1
+expect ^Fuel Rear targets 29 151 0 Connected .* Docked Carriages=2 WheelPoints=4 Schedule complete$
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+$
+completed-clock
+cmd time query gametime
+expect ^The game time is 387 tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*Slot:\s*2b,.*minecraft:damage:\s*2.*\}\]$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded -7 150 -3 if loaded -7 150 1 if loaded 1 150 -3 if loaded 1 150 1 if loaded 17 150 -3 if loaded 17 150 1 if loaded 33 150 -3 if loaded 33 150 1
+expect ^Test passed$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 387 tick\(s\)$
+cmd station 28 151 1
+expect ^Fuel Rear targets 29 151 0 Connected .* Docked Carriages=2 WheelPoints=4 Schedule complete$
+cmd tp TestClient 28.5 151 3.5 180 35
+client wait_position {"pos":[28.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=28.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[28\.5d,\s*151d,\s*3\.5d\]$
+client assert_model {"pos":[28,150,3],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8}
+expect ^Test passed$
+client look_at {"pos":[28.5,151.5,1.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[28,151,1],"face":"south"}}
+client use {"phase":"tap","sneaking":true}
+client read_screen {"expected_class":null}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 388 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{NamedFuelSchedule:1b}}}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"create:schedule"}}] run say FuelScheduleItineraryReclaimedExactOnce
+expect \bFuelScheduleItineraryReclaimedExactOnce$
+cmd clear TestClient create:schedule 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5} unless data entity TestClient Inventory[{Slot:5b}]
+expect ^Test passed$
+client look_at {"pos":[28.5,151.5,1.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[28,151,1],"face":"south"}}
+client use {"phase":"tap","sneaking":true}
+client read_screen {"expected_class":null}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 389 tick\(s\)$
+cmd execute if block 24 152 0 create:small_bogey[axis=x] if block 28 152 0 create:small_bogey[axis=x] if block 25 152 0 minecraft:barrel[facing=north] if block 29 152 0 minecraft:barrel[facing=north] if block 4 152 0 minecraft:air if block 8 152 0 minecraft:air if block 5 152 0 minecraft:air if block 9 152 0 minecraft:air run say FuelScheduleBothReturnedBodies
+expect \bFuelScheduleBothReturnedBodies$
+cmd execute if data block 25 152 0 Items[{Slot:1b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{FrontReserve:1b}}}] if data block 25 152 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{FrontCargo:1b}}}] unless data block 25 152 0 Items[{Slot:0b}] unless data block 25 152 0 Items[2] if data block 29 152 0 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{RearCargo:1b}}}] unless data block 29 152 0 Items[{Slot:0b}] unless data block 29 152 0 Items[1] run say FuelScheduleReleasedFrontThenRearFuelOnly
+expect \bFuelScheduleReleasedFrontThenRearFuelOnly$
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:bamboo"}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"minecraft:bamboo"}}] unless data entity TestClient Inventory[{id:"minecraft:charcoal"}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"minecraft:charcoal"}}] unless data entity TestClient Inventory[{id:"minecraft:copper_ingot"}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"minecraft:copper_ingot"}}] unless data entity TestClient Inventory[{id:"minecraft:coal"}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"minecraft:coal"}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"minecraft:emerald"}}] run say FuelScheduleNoCopyIntoPayerOrGround
+expect \bFuelScheduleNoCopyIntoPayerOrGround$
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":2}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{NamedFuelSchedule:1b}}}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"create:schedule"}}] run say FuelScheduleNoCopyIntoPayerOrGroundTools
+expect \bFuelScheduleNoCopyIntoPayerOrGroundTools$
+cmd clear TestClient create:schedule 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd data get block 25 152 0 Items
+expect ^25, 152, 0 has the following block data: \[\{.*\}\]$
+cmd data get block 29 152 0 Items
+expect ^29, 152, 0 has the following block data: \[\{.*\}\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*Slot:\s*2b,.*minecraft:damage:\s*2.*\}\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 389 tick\(s\)$
+cmd station 28 151 1
+expect ^Fuel Rear targets 29 151 0 Connected at [0-9.]+/[0-9.]+$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded -7 150 -3 if loaded -7 150 1 if loaded 1 150 -3 if loaded 1 150 1 if loaded 17 150 -3 if loaded 17 150 1 if loaded 33 150 -3 if loaded 33 150 1
+expect ^Test passed$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 389 tick\(s\)$
+cmd execute if block 24 152 0 create:small_bogey[axis=x] if block 28 152 0 create:small_bogey[axis=x] if block 25 152 0 minecraft:barrel[facing=north] if block 29 152 0 minecraft:barrel[facing=north] if block 4 152 0 minecraft:air if block 8 152 0 minecraft:air if block 5 152 0 minecraft:air if block 9 152 0 minecraft:air run say FuelScheduleColdExactMotionRestored
+expect \bFuelScheduleColdExactMotionRestored$
+cmd execute if data block 25 152 0 Items[{Slot:1b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{FrontReserve:1b}}}] if data block 25 152 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{FrontCargo:1b}}}] unless data block 25 152 0 Items[{Slot:0b}] unless data block 25 152 0 Items[2] if data block 29 152 0 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{RearCargo:1b}}}] unless data block 29 152 0 Items[{Slot:0b}] unless data block 29 152 0 Items[1] run say FuelScheduleColdReleasedFrontThenRearFuelOnly
+expect \bFuelScheduleColdReleasedFrontThenRearFuelOnly$
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:bamboo"}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"minecraft:bamboo"}}] unless data entity TestClient Inventory[{id:"minecraft:charcoal"}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"minecraft:charcoal"}}] unless data entity TestClient Inventory[{id:"minecraft:copper_ingot"}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"minecraft:copper_ingot"}}] unless data entity TestClient Inventory[{id:"minecraft:coal"}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"minecraft:coal"}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"minecraft:emerald"}}] run say FuelScheduleColdNoCopy
+expect \bFuelScheduleColdNoCopy$
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":2}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{NamedFuelSchedule:1b}}}] unless entity @e[type=minecraft:item,x=-8,y=149,z=-5,dx=47,dy=10,dz=12,nbt={Item:{id:"create:schedule"}}] run say FuelScheduleColdNoCopyTools
+expect \bFuelScheduleColdNoCopyTools$
+cmd clear TestClient create:schedule 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd data get block 25 152 0 Items
+expect ^25, 152, 0 has the following block data: \[\{.*\}\]$
+cmd data get block 29 152 0 Items
+expect ^29, 152, 0 has the following block data: \[\{.*\}\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*Slot:\s*2b,.*minecraft:damage:\s*2.*\}\]$
+cmd station 28 151 1
+expect ^Fuel Rear targets 29 151 0 Connected at [0-9.]+/[0-9.]+$
+client assert_no_render_errors
+stop
