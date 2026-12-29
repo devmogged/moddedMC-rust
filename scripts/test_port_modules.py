@@ -6498,6 +6498,145 @@ class PersistedModules(JavaFixture):
         with self.assertRaises(ValueError):
             source(dict(profile, scalar_codec="J"))
 
+    def test_direct_value_defaults_keep_released_literal_and_native_policy_separate(self):
+        owner = "trial/ValueMachine"
+        root = "net/minecraft/world/level/storage/"
+        read = f"(L{root}ValueInput;)V"
+        write = f"(L{root}ValueOutput;)V"
+        self.compile_fixture({
+            root + "ValueInput": """
+                public interface ValueInput {
+                    boolean getBooleanOr(String key, boolean defaultValue);
+                    int getIntOr(String key, int defaultValue);
+                }""",
+            root + "ValueOutput": """
+                public interface ValueOutput {
+                    void putBoolean(String key, boolean value);
+                    void putInt(String key, int value);
+                }""",
+            owner: """
+                import net.minecraft.world.level.storage.*;
+                public class ValueMachine {
+                    static final int DEFAULT_COLOR = 0x6F8598;
+                    boolean visible, locked;
+                    int color;
+                    ValueInput alternate;
+                    void load(ValueInput in) {
+                        visible = in.getBooleanOr("show", true);
+                        locked = in.getBooleanOr("locked", false);
+                        color = in.getIntOr("color", DEFAULT_COLOR);
+                    }
+                    void save(ValueOutput out) {
+                        if (!visible) out.putBoolean("show", visible);
+                        out.putBoolean("locked", locked);
+                        out.putInt("color", color);
+                    }
+                    void wrongDefault(ValueInput in) { visible = in.getBooleanOr("show", locked); }
+                    void otherInput(ValueInput in) { visible = alternate.getBooleanOr("show", true); }
+                    void reversed(ValueInput in) { visible = !in.getBooleanOr("show", true); }
+                    void premature(ValueInput in) {
+                        if (locked) return;
+                        visible = in.getBooleanOr("show", true);
+                    }
+                    void repeated(ValueInput in) {
+                        visible = in.getBooleanOr("show", true);
+                        visible = false;
+                    }
+                    void reassign(ValueInput in) {
+                        in = alternate;
+                        visible = in.getBooleanOr("show", true);
+                    }
+                    void wrongGuard(ValueOutput out) { if (visible) out.putBoolean("show", visible); }
+                    void otherGuard(ValueOutput out) { if (locked) out.putBoolean("show", visible); }
+                    void nestedGuard(ValueOutput out) {
+                        if (locked && !visible) out.putBoolean("show", visible);
+                    }
+                    void wrongKey(ValueOutput out) { out.putBoolean("other", visible); }
+                    void repeatedWrite(ValueOutput out) {
+                        out.putBoolean("show", visible);
+                        out.putBoolean("other", visible);
+                    }
+                    void transformed(ValueOutput out) { out.putBoolean("show", !visible); }
+                    void always(ValueOutput out) { out.putBoolean("show", visible); }
+                    void changedField(ValueOutput out) {
+                        out.putBoolean("show", visible);
+                        visible = false;
+                    }
+                    void deadDefault(ValueInput in) { color = in.getIntOr("color", color + 1); }
+                }""",
+        })
+        jar = self.root / "value-defaults.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"testmod"}')
+            archive.writestr(owner + ".class", (self.root / (owner + ".class")).read_bytes())
+        digest = self.sha(jar)
+        visible = dict(name="visible", native_read="default", native_write="omit_default", boolean="nonzero")
+        locked = dict(name="locked", native_read="reject", native_write="explicit", boolean="nonzero")
+        color = dict(name="color", native_read="none", native_write="explicit", expected_default=7308696)
+        policy = dict(owner=owner, read=["load", read], write=["save", write], map="HashMap",
+                      value_defaults=True, fields=dict(visible=visible, locked=locked, color=color))
+
+        def select(rule):
+            return port_blocks.select_saved_fields(jar, rule, expected=digest)
+
+        with port_factory_receivers.reuse_class_tables():
+            selected = select(policy)
+            self.assertEqual(selected, {
+                "visible": dict(key="show", kind="Z", default=True, released_write="nondefault",
+                                native_read="default", native_write="omit_default", boolean="nonzero"),
+                "locked": dict(key="locked", kind="Z", default=False, released_write="always",
+                               native_read="reject", native_write="explicit", boolean="nonzero"),
+                "color": dict(key="color", kind="I", default=7308696, released_write="always",
+                              native_read="none", native_write="explicit"),
+            })
+            generated = port_blocks.saved_module(selected, policy)
+            self.assertIn(b'pub(crate) const VISIBLE_KEY: &str = "show";', generated)
+            self.assertIn(b'pub(crate) const VISIBLE_DEFAULT: bool = true;', generated)
+            self.assertIn(b'Some(Value::Byte(value)) => *value != 0,\n        _ => VISIBLE_DEFAULT,', generated)
+            self.assertIn(b'if value == VISIBLE_DEFAULT {\n        nbt.remove(VISIBLE_KEY);', generated)
+            self.assertIn(b'None => Some(LOCKED_DEFAULT),\n        _ => None,', generated)
+            self.assertIn(b'Some(Value::Byte(value)) => Some(*value != 0),', generated)
+            self.assertIn(b'nbt.insert(LOCKED_KEY.into(), Value::Byte(i8::from(value)));', generated)
+            self.assertIn(b'pub(crate) const COLOR_DEFAULT: i32 = 7308696;', generated)
+            self.assertIn(b'nbt.insert(COLOR_KEY.into(), Value::Int(value));', generated)
+            self.assertNotIn(b'fn read_color(', generated)
+
+            # Explicit native writing is also valid for a Java omit-default pair.
+            explicit = dict(policy, fields={"visible": dict(visible, native_write="explicit")})
+            self.assertIn(b'nbt.insert(VISIBLE_KEY.into(), Value::Byte(i8::from(value)));',
+                          port_blocks.saved_module(select(explicit), explicit))
+            typed_int = dict(policy, map="BTreeMap",
+                             fields={"color": dict(color, native_read="default")})
+            profile = dict(explicit, profiles={"color": typed_int})
+            merged = port_blocks.saved_module(select(profile), profile)
+            self.assertIn(b'pub(crate) mod color {', merged)
+            self.assertIn(b'Some(Value::Int(value)) => *value,', merged)
+            self.assertIn(b'_ => COLOR_DEFAULT,', merged)
+            self.assertTrue(merged.startswith(port_blocks.saved_module(select(explicit), explicit)))
+
+            # Direct load/writes fail closed on receiver, branch, key, field,
+            # computed default, repeated write, and native conversion changes.
+            only = dict(policy, fields={"visible": visible})
+            invalid = [dict(only, read=[method, read]) for method in (
+                "wrongDefault", "otherInput", "reversed", "premature", "repeated", "reassign")]
+            invalid += [dict(only, write=[method, write]) for method in (
+                "wrongGuard", "otherGuard", "nestedGuard", "wrongKey", "repeatedWrite",
+                "transformed", "always", "changedField")]
+            invalid += [dict(policy, fields={"color": color}, read=["deadDefault", read]),
+                        dict(policy, fields={"locked": dict(locked, native_write="omit_default")}),
+                        dict(only, fields={"visible": {k: v for k, v in visible.items() if k != "boolean"}}),
+                        dict(policy, fields={"color": dict(color, boolean="nonzero")}),
+                        dict(policy, fields={"color": dict(color, expected_default=7308695)}),
+                        dict(only, fields={"visible": dict(visible, expected_default=1)}),
+                        dict(only, fields={"visible": dict(visible, native_read="coerce")}),
+                        dict(only, value_defaults=False), dict(only, map="serde"),
+                        dict(only, read=["load", self.signature])]
+            for rule in invalid:
+                with self.subTest(rule=rule), self.assertRaises(ValueError):
+                    select(rule)
+            with self.assertRaisesRegex(ValueError, "release changed"):
+                port_blocks.select_saved_fields(jar, policy, expected="0" * 64)
+
     def test_required_saved_field_owner_refuses_active_class_shadow(self):
         jar = self.fixture_jar("shadow")
         profile = self.contract()

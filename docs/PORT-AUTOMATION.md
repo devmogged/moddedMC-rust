@@ -157,6 +157,20 @@ policies: `energy` (Int), `Energy` (Long) and `stored` (Long) are distinct. A re
 one side, conditional or computed IO, multiple writes and transformed optional values stop
 generation. Capacity, component nesting, malformed-data handling and payment stay with the port.
 
+Direct modern block fields can use `value_defaults: true`: select a void instance
+`ValueInput.getBooleanOr/getIntOr` literal-default assignment and the same key, type and field
+written by `ValueOutput.putBoolean/putInt`. The writer must be unconditional on normal exits
+or a single same-boolean branch that omits precisely its released default. Computed defaults,
+ambiguous writes, reassigned arguments, opaque control and unrelated conditional stores are refused.
+For each field, choose the existing native behavior explicitly: `native_read` is `default`,
+`reject` (absent defaults, wrong type rejects), or `none`; boolean readers require
+`boolean: "nonzero"`. `native_write` is `explicit`, `omit_default` only for a proved
+nondefault Java store, or `none` when the caller owns writing. An optional typed
+`expected_default` guard refuses a changed literal that another reviewed contract depends on.
+Refined Storage's Autocrafter `locked`, `wp`, and `vaum` use this release-backed form;
+its visibility inversion, task/slot state and transactional ownership remain native.
+Do not infer Java coercion, field layout, or payment from these direct operations.
+
 A port can add a `profiles` map to the existing policy for additional block entities.
 Each named entry is another complete persisted-field policy, emitted in its own Rust module.
 The importer checks one release digest and batches all selected class reads. Create's gauge dial
