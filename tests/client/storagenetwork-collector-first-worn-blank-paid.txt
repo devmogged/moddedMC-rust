@@ -1,0 +1,566 @@
+# Exact ordinary Collector Remote priority: first blank matching Curio falls back to a real carried bound remote, then the first bound worn remote wins. All marked ground cargo is physically dropped by the player.
+# packages: curios.mmc storagenetwork.mmc
+seed 6689
+area 1024 98 1024 1055 108 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/curios-paged.json curios/curios.json
+world-file ../fixtures/curios-test-slots/pack.mcmeta datapacks/curios-test-slots/pack.mcmeta
+world-file ../fixtures/curios-test-slots/data/curios_test/curios/entities/player.json datapacks/curios-test-slots/data/curios_test/curios/entities/player.json
+world-file ../fixtures/curios-test-slots/data/curios/tags/item/charm.json datapacks/curios-test-slots/data/curios/tags/item/charm.json
+world-file ../fixtures/curios-test-slots/data/curios/tags/item/back.json datapacks/curios-test-slots/data/curios/tags/item/back.json
+start
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd forceload add 1024 1024 1055 1055
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+cmd execute if loaded 1024 99 1024 if loaded 1024 99 1040 if loaded 1040 99 1024 if loaded 1040 99 1040 run say FW_ALL_FOUR_LOADED
+expect \bFW_ALL_FOUR_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 99 1024 1055 99 1055 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 106 1055 minecraft:air
+cmd setworldspawn 1029 100 1029
+cmd setblock 1027 100 1027 storagenetwork:master
+cmd setblock 1028 100 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1029 100 1027 minecraft:barrel[facing=south]
+cmd setblock 1044 100 1027 storagenetwork:master
+cmd setblock 1045 100 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1046 100 1027 minecraft:barrel[facing=south]
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 20 tick\(s\)$
+cmd execute if block 1027 100 1027 storagenetwork:master if block 1044 100 1027 storagenetwork:master if block 1028 100 1027 storagenetwork:storage_kabel[east=inventory] if block 1045 100 1027 storagenetwork:storage_kabel[east=inventory] if block 1029 100 1027 minecraft:barrel if block 1046 100 1027 minecraft:barrel unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_SEPARATE_EMPTY_ROOTS
+expect \bFW_SEPARATE_EMPTY_ROOTS$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 32 tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient EnderItems
+expect following entity data: \[\]$
+cmd item replace entity TestClient hotbar.0 with storagenetwork:collector_remote[minecraft:custom_name="Blank First"] 1
+cmd item replace entity TestClient hotbar.1 with storagenetwork:collector_remote[minecraft:custom_name="Worn Bank",minecraft:custom_data={FirstWorn:668901}] 1
+cmd item replace entity TestClient hotbar.2 with storagenetwork:collector_remote[minecraft:custom_name="Carried Bank",minecraft:custom_data={FirstWorn:668902}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={FirstWorn:668903}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={FirstWorn:668904}] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:iron_ingot[minecraft:custom_data={FirstWorn:668905}] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:lapis_lazuli[minecraft:custom_data={FirstWorn:668906}] 1
+cmd item replace entity TestClient hotbar.8 with minecraft:emerald[minecraft:custom_data={FirstWorn:668907}] 7
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:collector_remote",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}] unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_REAL_INITIAL_FUNDS
+expect \bFW_REAL_INITIAL_FUNDS$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd clear TestClient storagenetwork:collector_remote 0
+expect Found 3 matching item
+cmd tp TestClient 1027.5 100 1030.5 180 20
+client wait_position {"pos":[1027.5,100,1030.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":1}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 36 tick\(s\)$
+client look_at {"pos":[1027.5,100.5,1027.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1027]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 48 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if block 1027 100 1027 storagenetwork:master if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}].components."minecraft:custom_data"."moddedmc:data" unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_WORN_BOUND
+expect \bFW_WORN_BOUND$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd tp TestClient 1044.5 100 1030.5 180 20
+client wait_position {"pos":[1044.5,100,1030.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":2}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 52 tick\(s\)$
+client look_at {"pos":[1044.5,100.5,1027.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1044,100,1027]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 64 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if block 1044 100 1027 storagenetwork:master if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}].components."minecraft:custom_data"."moddedmc:data" unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_CARRIED_BOUND
+expect \bFW_CARRIED_BOUND$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client hotbar_select {"slot":7}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 68 tick\(s\)$
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+completed-clock
+cmd time query gametime
+expect ^The game time is 80 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Curios (1/2)"}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client-step 6 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 86 tick\(s\)$
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Blank First"}
+client assert_result {"pointer":"/title","equals":"Curios (1/2)"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 10 slot_click {"slot":8,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 96 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Curios (2/2)"}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client-step 6 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 102 tick\(s\)$
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Worn Bank"}
+client assert_result {"pointer":"/title","equals":"Curios (2/2)"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 110 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:collector_remote"}] unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_BLANK_FIRST_AND_BOUND_SECOND_WORN
+expect \bFW_BLANK_FIRST_AND_BOUND_SECOND_WORN$
+cmd clear TestClient storagenetwork:collector_remote 0
+expect Found 1 matching item
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd tp TestClient 1036.5 100 1036.5 0 90
+client wait_position {"pos":[1036.5,100,1036.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":3}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 114 tick\(s\)$
+client look_at {"yaw":0,"pitch":90}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,Rotation:[0f,90f]} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_FIRST_BLANK_FALLBACK_FUNDED
+expect \bFW_FIRST_BLANK_FALLBACK_FUNDED$
+completed-clock
+cmd time query gametime
+expect ^The game time is 114 tick\(s\)$
+client key_press {"mapping":"key.drop","ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}},PickupDelay:40s},limit=1] run say FW_FIRST_BLANK_FALLBACK_REAL_DROP
+expect \bFW_FIRST_BLANK_FALLBACK_REAL_DROP$
+cmd execute if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}},limit=1] Thrower
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}},limit=1] Item
+expect following entity data: \{.*\}$
+cmd tp TestClient 1049.5 100 1049.5 0 0
+client wait_position {"pos":[1049.5,100,1049.5],"tolerance":0.35}
+client wait_chunks
+tick 45
+completed-clock
+cmd time query gametime
+expect ^The game time is 159 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}},PickupDelay:0s},limit=1] run say FW_FIRST_BLANK_FALLBACK_ELIGIBLE
+expect \bFW_FIRST_BLANK_FALLBACK_ELIGIBLE$
+cmd tp TestClient @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}},limit=1]
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] at TestClient if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}},PickupDelay:0s},limit=1] run say FW_FIRST_BLANK_FALLBACK_CONTACT
+expect \bFW_FIRST_BLANK_FALLBACK_CONTACT$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 167 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data block 1029 100 1027 Items[0] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_FIRST_BLANK_FALLBACK_SETTLED
+expect \bFW_FIRST_BLANK_FALLBACK_SETTLED$
+cmd data get block 1029 100 1027
+expect following block data: .+$
+cmd data get block 1046 100 1027
+expect following block data: .+$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 167 tick\(s\)$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 179 tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient EnderItems
+expect following entity data: \[\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] unless data block 1029 100 1027 Items[0] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_FIRST_COLD_BANK_AND_CARRIED
+expect \bFW_FIRST_COLD_BANK_AND_CARRIED$
+cmd data get block 1029 100 1027
+expect following block data: .+$
+cmd data get block 1046 100 1027
+expect following block data: .+$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client hotbar_select {"slot":7}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 183 tick\(s\)$
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+completed-clock
+cmd time query gametime
+expect ^The game time is 195 tick\(s\)$
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Blank First"}
+client assert_result {"pointer":"/title","equals":"Curios (1/2)"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 10 slot_click {"slot":8,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 205 tick\(s\)$
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Worn Bank"}
+client assert_result {"pointer":"/title","equals":"Curios (2/2)"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 10 slot_click {"slot":7,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 215 tick\(s\)$
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Blank First"}
+client assert_result {"pointer":"/title","equals":"Curios (1/2)"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 6 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 221 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Curios (1/2)"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 229 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data block 1029 100 1027 Items[0] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_FIRST_BLANK_REAL_RETURN
+expect \bFW_FIRST_BLANK_REAL_RETURN$
+cmd clear TestClient storagenetwork:collector_remote 0
+expect Found 2 matching item
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd tp TestClient 1036.5 100 1036.5 0 90
+client wait_position {"pos":[1036.5,100,1036.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":4}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 233 tick\(s\)$
+client look_at {"yaw":0,"pitch":90}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,Rotation:[0f,90f]} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data block 1029 100 1027 Items[0] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_SECOND_WORN_WINS_FUNDED
+expect \bFW_SECOND_WORN_WINS_FUNDED$
+completed-clock
+cmd time query gametime
+expect ^The game time is 233 tick\(s\)$
+client key_press {"mapping":"key.drop","ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] unless data block 1029 100 1027 Items[0] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}},PickupDelay:40s},limit=1] run say FW_SECOND_WORN_WINS_REAL_DROP
+expect \bFW_SECOND_WORN_WINS_REAL_DROP$
+cmd execute if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}},limit=1] Thrower
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}},limit=1] Item
+expect following entity data: \{.*\}$
+cmd tp TestClient 1049.5 100 1049.5 0 0
+client wait_position {"pos":[1049.5,100,1049.5],"tolerance":0.35}
+client wait_chunks
+tick 45
+completed-clock
+cmd time query gametime
+expect ^The game time is 278 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data block 1029 100 1027 Items[0] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}},PickupDelay:0s},limit=1] run say FW_SECOND_WORN_WINS_ELIGIBLE
+expect \bFW_SECOND_WORN_WINS_ELIGIBLE$
+cmd tp TestClient @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}},limit=1]
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] at TestClient if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}},PickupDelay:0s},limit=1] run say FW_SECOND_WORN_WINS_CONTACT
+expect \bFW_SECOND_WORN_WINS_CONTACT$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 286 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_SECOND_WORN_WINS_SETTLED
+expect \bFW_SECOND_WORN_WINS_SETTLED$
+cmd data get block 1029 100 1027
+expect following block data: .+$
+cmd data get block 1046 100 1027
+expect following block data: .+$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client hotbar_select {"slot":7}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 290 tick\(s\)$
+client-step 12 key_press {"mapping":"key.storagenetwork.collector_toggle","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 302 tick\(s\)$
+cmd tp TestClient 1036.5 100 1036.5 0 90
+client wait_position {"pos":[1036.5,100,1036.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":5}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 306 tick\(s\)$
+client look_at {"yaw":0,"pitch":90}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,Rotation:[0f,90f]} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_DISABLED_WORN_REFUSES_LOWER_FUNDED
+expect \bFW_DISABLED_WORN_REFUSES_LOWER_FUNDED$
+completed-clock
+cmd time query gametime
+expect ^The game time is 306 tick\(s\)$
+client key_press {"mapping":"key.drop","ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}},PickupDelay:40s},limit=1] run say FW_DISABLED_WORN_REFUSES_LOWER_REAL_DROP
+expect \bFW_DISABLED_WORN_REFUSES_LOWER_REAL_DROP$
+cmd execute if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}},limit=1] Thrower
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}},limit=1] Item
+expect following entity data: \{.*\}$
+cmd tp TestClient 1049.5 100 1049.5 0 0
+client wait_position {"pos":[1049.5,100,1049.5],"tolerance":0.35}
+client wait_chunks
+tick 45
+completed-clock
+cmd time query gametime
+expect ^The game time is 351 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}},PickupDelay:0s},limit=1] run say FW_DISABLED_WORN_REFUSES_LOWER_ELIGIBLE
+expect \bFW_DISABLED_WORN_REFUSES_LOWER_ELIGIBLE$
+cmd tp TestClient @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}},limit=1]
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] at TestClient if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}},PickupDelay:0s},limit=1] run say FW_DISABLED_WORN_REFUSES_LOWER_CONTACT
+expect \bFW_DISABLED_WORN_REFUSES_LOWER_CONTACT$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 359 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_DISABLED_WORN_REFUSES_LOWER_SETTLED
+expect \bFW_DISABLED_WORN_REFUSES_LOWER_SETTLED$
+cmd data get block 1029 100 1027
+expect following block data: .+$
+cmd data get block 1046 100 1027
+expect following block data: .+$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 359 tick\(s\)$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 371 tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient EnderItems
+expect following entity data: \[\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_SECOND_COLD_LOCKED_WORN
+expect \bFW_SECOND_COLD_LOCKED_WORN$
+cmd data get block 1029 100 1027
+expect following block data: .+$
+cmd data get block 1046 100 1027
+expect following block data: .+$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd tp TestClient 1036.5 100 1036.5 0 90
+client wait_position {"pos":[1036.5,100,1036.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":6}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 375 tick\(s\)$
+client look_at {"yaw":0,"pitch":90}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,Rotation:[0f,90f]} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_COLD_DISABLED_WORN_STILL_REFUSES_FUNDED
+expect \bFW_COLD_DISABLED_WORN_STILL_REFUSES_FUNDED$
+completed-clock
+cmd time query gametime
+expect ^The game time is 375 tick\(s\)$
+client key_press {"mapping":"key.drop","ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] unless data entity TestClient Inventory[{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}},PickupDelay:40s},limit=1] run say FW_COLD_DISABLED_WORN_STILL_REFUSES_REAL_DROP
+expect \bFW_COLD_DISABLED_WORN_STILL_REFUSES_REAL_DROP$
+cmd execute if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}},limit=1] Thrower
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}},limit=1] Item
+expect following entity data: \{.*\}$
+cmd tp TestClient 1049.5 100 1049.5 0 0
+client wait_position {"pos":[1049.5,100,1049.5],"tolerance":0.35}
+client wait_chunks
+tick 45
+completed-clock
+cmd time query gametime
+expect ^The game time is 420 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}},PickupDelay:0s},limit=1] run say FW_COLD_DISABLED_WORN_STILL_REFUSES_ELIGIBLE
+expect \bFW_COLD_DISABLED_WORN_STILL_REFUSES_ELIGIBLE$
+cmd tp TestClient @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}},limit=1]
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] at TestClient if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}},PickupDelay:0s},limit=1] run say FW_COLD_DISABLED_WORN_STILL_REFUSES_CONTACT
+expect \bFW_COLD_DISABLED_WORN_STILL_REFUSES_CONTACT$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 428 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] if data entity TestClient Inventory[{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_COLD_DISABLED_WORN_STILL_REFUSES_SETTLED
+expect \bFW_COLD_DISABLED_WORN_STILL_REFUSES_SETTLED$
+cmd data get block 1029 100 1027
+expect following block data: .+$
+cmd data get block 1046 100 1027
+expect following block data: .+$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client hotbar_select {"slot":7}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 432 tick\(s\)$
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+completed-clock
+cmd time query gametime
+expect ^The game time is 444 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Curios (1/2)"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 10 slot_click {"slot":8,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 454 tick\(s\)$
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Worn Bank"}
+client assert_result {"pointer":"/title","equals":"Curios (2/2)"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 6 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 460 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Curios (2/2)"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 468 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] if data block 1029 100 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data block 1046 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_WORN_ORIGINAL_REAL_RETURN
+expect \bFW_WORN_ORIGINAL_REAL_RETURN$
+cmd clear TestClient storagenetwork:collector_remote 0
+expect Found 3 matching item
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd tp TestClient 1029.5 100 1030.5 180 20
+client wait_position {"pos":[1029.5,100,1030.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":7}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 472 tick\(s\)$
+client look_at {"pos":[1029.5,100.5,1027.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1029,100,1027]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 484 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 496 tick\(s\)$
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 504 tick\(s\)$
+cmd tp TestClient 1046.5 100 1030.5 180 20
+client wait_position {"pos":[1046.5,100,1030.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":7}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 508 tick\(s\)$
+client look_at {"pos":[1046.5,100.5,1027.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1046,100,1027]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 520 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 532 tick\(s\)$
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 540 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient EnderItems unless data entity TestClient EnderItems[0] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{FirstWorn:668907}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668901}}}] if data entity TestClient Inventory[{id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{FirstWorn:668902}}}] unless data block 1029 100 1027 Items[0] unless data block 1046 100 1027 Items[0] if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FirstWorn:668903}}}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668904}}}] if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{FirstWorn:668905}}}] if data entity TestClient Inventory[{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{FirstWorn:668906}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=31,dy=10,dz=31] run say FW_FINAL_ALL_PHYSICAL_CUSTODY
+expect \bFW_FINAL_ALL_PHYSICAL_CUSTODY$
+cmd clear TestClient storagenetwork:collector_remote 0
+expect Found 3 matching item
+cmd data get block 1029 100 1027
+expect following block data: .+$
+cmd data get block 1046 100 1027
+expect following block data: .+$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient EnderItems
+expect following entity data: \[\]$
+client assert_no_render_errors
+client disconnect
+stop
