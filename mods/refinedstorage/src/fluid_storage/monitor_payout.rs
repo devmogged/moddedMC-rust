@@ -69,7 +69,20 @@ pub(crate) fn monitor_withdraw(
                     && resource.components.is_empty()
                     && matches!(resource.id.as_str(), "minecraft:water" | "minecraft:lava")
                     && containers::require_player_registered_bucket_provider().is_ok();
-                let payment = if mixed_network {
+                // The full-inventory case needs a physical overflow settlement
+                // when the entire water measure is foreign. Keep the existing
+                // free-destination, owned and mixed paths unchanged.
+                let whole_registered_network = matches!(physical, PhysicalMeasure::One(_, amount) if amount == BUCKET as u32)
+                    && cells.len() == 1
+                    && cells
+                        .first()
+                        .is_some_and(|cell| blocks::kind(api.content, cell.before.state).is_none())
+                    && after[..36].iter().all(|slot| !slot.is_empty())
+                    && resource.components.is_empty()
+                    && resource.id == "minecraft:water"
+                    && containers::require_player_registered_bucket_provider().is_ok();
+                let registered_network = mixed_network || whole_registered_network;
+                let payment = if registered_network {
                     PhysicalBucketProvider::MonitorRegistered
                 } else {
                     PhysicalBucketProvider::Monitor
@@ -84,7 +97,7 @@ pub(crate) fn monitor_withdraw(
                     }) => {
                         native_payment = Some((endpoint, state, slot, expected));
                     }
-                    Some(NetworkBucketPayment::Registered(payer)) if mixed_network => {
+                    Some(NetworkBucketPayment::Registered(payer)) if registered_network => {
                         let PhysicalMeasure::One(endpoint, amount) = physical else {
                             return Some(MonitorPayout::Refused);
                         };
