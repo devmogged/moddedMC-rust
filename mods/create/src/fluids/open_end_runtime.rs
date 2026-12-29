@@ -369,7 +369,8 @@ fn tea_effect(world: World<'_>, area: abi::CollisionBox) -> bool {
         return false;
     };
     if time % 5 == 0 {
-        for id in entities.entities_in(world, area.min, area.max, -1) {
+        for id in entities.entities_matching(world, area.min, area.max, -1, abi::ENTITY_NON_LIVING)
+        {
             entities.with_entity(world, id, |entity| {
                 if entity
                     .view()

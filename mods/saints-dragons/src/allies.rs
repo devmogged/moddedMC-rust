@@ -94,6 +94,11 @@ fn player(commands: Commands, command: &Command<'_>, key: &str) -> Option<Ally> 
     result
 }
 
+// DragonAllyManager uses Java String.trim, not Unicode whitespace trimming.
+fn trim_username(name: &str) -> &str {
+    name.trim_matches(|c: char| c <= '\u{20}')
+}
+
 fn add_named(
     world: World<'_>,
     commands: Commands,
@@ -101,7 +106,7 @@ fn add_named(
     owner: &Ally,
     username: &str,
 ) -> &'static str {
-    let username = username.trim();
+    let username = trim_username(username);
     if !valid_name(username) {
         return INVALID;
     }
@@ -140,7 +145,7 @@ fn add_named(
 }
 
 fn remove_named(world: World<'_>, owner: Uuid, username: &str) -> &'static str {
-    let username = username.trim();
+    let username = trim_username(username);
     if username.is_empty() {
         return INVALID;
     }
@@ -375,4 +380,37 @@ pub fn is_ally(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
     taming::owner(mob).is_some_and(|owner| trusts(world, owner, target))
         || taming::is_kin(mob, target)
         || taming::companion_ally(mob, target)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{trim_username, valid_name};
+
+    #[test]
+    fn command_username_uses_java_boundary_trim() {
+        let name = trim_username("\0\t\r Alice_12 \u{1f}\n");
+        assert_eq!(name, "Alice_12");
+        assert!(valid_name(name));
+        assert!(name.eq_ignore_ascii_case("ALICE_12"));
+        assert_eq!(trim_username("\u{1f}\0 "), "");
+        assert_eq!(trim_username("Alice_12"), "Alice_12");
+        assert!(!valid_name(trim_username("Al ice")));
+    }
+
+    #[test]
+    fn quoted_unicode_whitespace_is_not_an_ally_name_boundary() {
+        for name in [
+            "\u{a0}Alice_12",
+            "Alice_12\u{2003}",
+            "\u{a0}Alice_12\u{2003}",
+        ] {
+            assert_eq!(trim_username(name), name);
+            assert!(!valid_name(trim_username(name)));
+            assert!(!"Alice_12".eq_ignore_ascii_case(trim_username(name)));
+        }
+        assert_eq!(
+            trim_username("\t\u{a0}Alice_12\u{2003}\r"),
+            "\u{a0}Alice_12\u{2003}"
+        );
+    }
 }

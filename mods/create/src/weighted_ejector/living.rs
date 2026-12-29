@@ -190,7 +190,11 @@ pub(super) fn occupants(world: World<'_>, pos: Pos) -> Vec<i32> {
             [x + 0.0625, y, z + 0.0625],
             [x + 0.9375, y + 1.0, z + 0.9375],
             -1,
-            ENTITY_PUSH_IGNORED | ENTITY_PASSENGER | ENTITY_NO_PHYSICS,
+            ENTITY_HANGING
+                | ENTITY_FLYING
+                | ENTITY_PUSH_IGNORED
+                | ENTITY_PASSENGER
+                | ENTITY_NO_PHYSICS,
         )
         .into_iter()
         .filter(|&id| {

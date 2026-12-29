@@ -131,6 +131,6 @@ cmd say ST_AFTER_TICKS_END
 await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_AFTER_TICKS_END$
 
 await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4]
-reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+reject-log (?i)panicked|(?<!INFO moddedmc: registered content block quark:)trapped|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|\[bot\] error
 bot quit
 stop

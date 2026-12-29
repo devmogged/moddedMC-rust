@@ -216,6 +216,17 @@ class WholeZipOnePortReceiptTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 checker.verify_log(bad)
 
+    def test_native_stop_failure_refuses_otherwise_complete_receipt(self):
+        good = log()
+        checker.verify_log(good)
+        for marker in (
+            "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+        ):
+            with self.subTest(marker=marker), self.assertRaisesRegex(
+                ValueError, "Native boot log reports save or flush failure"
+            ):
+                checker.verify_log(good + f"12:31:04 ERROR {marker}: synthetic stop failure\n")
+
     def test_archive_metadata_identity_types_size_and_counters_are_exact(self):
         expected = (17, 2, PAYLOAD)
         for meta, sha, digest, offered, size, cold in (

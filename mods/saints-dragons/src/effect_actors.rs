@@ -399,11 +399,14 @@ impl Fireball {
                 1.1,
             );
         }
-        for id in entities.entities_in(
+        for id in entities.entities_matching(
             world,
             point.map(|x| x - 7.0),
             point.map(|x| x + 7.0),
             direct.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
         ) {
             entities.with_entity(world, id, |target| {
                 if !self.eligible(world, target, owner) || crate::abilities::fire_immune(target) {
@@ -536,11 +539,14 @@ impl Fissure {
         let r = self.radius + 0.5;
         self.next.retain(|(_, next)| *next > self.age);
         let mut cooldowns: HashMap<_, _> = self.next.iter().copied().collect();
-        for id in entities.entities_in(
+        for id in entities.entities_matching(
             world,
             [x - r, y - 2.5, z - r],
             [x + r, y + 2.6, z + r],
             owner,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
         ) {
             entities.with_entity(world, id, |target| {
                 let (Some(uuid), Some(body)) = (mobs.uuid(target), target.body()) else {

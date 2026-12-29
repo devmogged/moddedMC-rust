@@ -87,6 +87,8 @@ def select(path, release, entities, policy, released_eggs=None):
                 binding = released_eggs[egg]
                 if binding["entity"] != key:
                     raise ValueError(f"{egg}: registered for {binding['entity']}, not {key}")
+                if owner := binding.get("versioned_supplier"):
+                    raise ValueError(f"{egg}: review versioned spawn egg supplier {owner}")
                 if binding["rarity"] != "common":
                     raise ValueError(f"{egg}: use --eggs for non-common eggs")
             eggs.add(egg)
