@@ -577,9 +577,10 @@ def _public_standalone_module_declarations(text: str, declared: set[str]) -> Non
         raise ValueError("review implicit or ambiguous shared public module declaration")
 
 
-# Metadata-only receipt domains for the current portable public product source
-# cofits. Ordinary strict source authorization, whole-content and package
-# admission are separate; no new public payload path allowlist is created.
+# Receipt domains for the current portable public product source cofits.
+# Ordinary strict source authorization, whole-content and package admission
+# are separate; no new public payload path allowlist is created.
+_COFIT_PRODUCT_LEDGER = "docs/MECHANICS.md"
 _COFIT_CONTROL_ROOTS = frozenset((
     ".agents/skills/moddedmc-port-importer/SKILL.md", ".cargo/config.toml",
     ".gitattributes", ".gitignore", ".gitmodules", "AGENTS.md", "Cargo.lock",
@@ -639,7 +640,7 @@ def _cofit_control_domains(rows: list[dict[str, Any]]) -> dict[str, Any]:
                 control_non_scripts=describe(non_scripts))
 
 
-def _cofit_control_metadata(root, custody, union):
+def _cofit_control_metadata(root, custody, union, *, ledger=None):
     if (not isinstance(custody, dict) or set(custody) != {"head", "tree", "rows"}
             or not all(isinstance(custody[key], str) and re.fullmatch(r"[0-9a-f]{40}", custody[key])
                        for key in ("head", "tree"))
@@ -655,7 +656,8 @@ def _cofit_control_metadata(root, custody, union):
         if (not isinstance(path, str) or path <= previous
                 or path not in _COFIT_CONTROL_ROOTS and not _cofit_selected_script(path)
                 or path not in _COFIT_CONTROL_ROOTS and any(part.startswith(".") for part in path.split("/"))
-                or path not in union or union[path]["oid"] != oid or not isinstance(oid, str)
+                or path not in union or not isinstance(oid, str)
+                or (ledger is None or path != _COFIT_PRODUCT_LEDGER) and union[path]["oid"] != oid
                 or not re.fullmatch(r"[0-9a-f]{40}", oid)
                 or type(size) is not int or not 0 <= size <= DEFAULT_MAX_FILE_BYTES
                 or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
@@ -666,7 +668,10 @@ def _cofit_control_metadata(root, custody, union):
         if total > DEFAULT_MAX_DELTA_BYTES:
             raise ValueError("cofit control custody exceeds bounded bytes")
         previous = path
-        rows.append(dict(path=path, mode=union[path]["mode"], blob=oid, bytes=size))
+        # A separately reviewed changed product ledger stays a regular
+        # non-executable file; its new OID is not part of old C custody.
+        mode = "100644" if ledger is not None and path == _COFIT_PRODUCT_LEDGER else union[path]["mode"]
+        rows.append(dict(path=path, mode=mode, blob=oid, bytes=size))
     # The already-verified custody provides the body SHA. Bind its metadata
     # to the exact current control tree's ordinary script selection and the
     # explicitly reviewed nonscript roots, without reading any new bodies.
@@ -699,6 +704,31 @@ def _cofit_sized_entries(root, head, selected):
     except ValueError as exc:
         raise ValueError("cofit selected local Git object metadata unavailable") from exc
     return entries
+
+
+def _cofit_selected_product_ledger(root, head, union, raw):
+    if (not isinstance(raw, dict) or set(raw) != {"path", "mode", "oid", "bytes", "sha256"}
+            or raw["path"] != _COFIT_PRODUCT_LEDGER or raw["mode"] != "100644"
+            or not isinstance(raw["oid"], str) or not re.fullmatch(r"[0-9a-f]{40}", raw["oid"])
+            or type(raw["bytes"]) is not int or not 0 <= raw["bytes"] <= DEFAULT_MAX_FILE_BYTES
+            or not isinstance(raw["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", raw["sha256"])):
+        raise ValueError("cofit selected product ledger requires the exact reviewed regular mechanics path")
+    path = _COFIT_PRODUCT_LEDGER
+    if union.get(path) != dict(path=path, mode=raw["mode"], oid=raw["oid"]):
+        raise ValueError("cofit selected product ledger disagrees with selected union")
+    row = _public_manifest_row(_cofit_sized_entries(root, head, [path]), path)
+    if (row["mode"], row["git_blob"], row["bytes"]) != (raw["mode"], raw["oid"], raw["bytes"]):
+        raise ValueError("cofit selected product ledger disagrees with exact donor Git metadata")
+    # One explicitly selected ordinary public text body already approved by
+    # the caller's source plan. Never substitute the old C body's digest.
+    (_, body), = _public_blob_bodies(root, [row])
+    if hashlib.sha256(body).hexdigest() != raw["sha256"] or b"\0" in body:
+        raise ValueError("cofit selected product ledger exact body SHA-256 disagrees")
+    try:
+        body.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError("cofit selected product ledger is not UTF-8 text") from exc
+    return dict(raw)
 
 
 def _cofit_product_modules(root, head, product_roots, union):
@@ -798,12 +828,14 @@ def cofit_scope_receipt(checkout_root: Path, scope: dict, *,
                         inventory: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Named receipt domains for explicitly selected current public source, not admission.
 
-    Uses only already available exact Git metadata and selected Rust source.
-    The caller retains complete independent source/content, common, fixture
-    and package checks. Never provision, apply source or qualify a runtime.
+    Uses only already available exact Git metadata, selected Rust source and
+    an optional explicitly pinned product ledger. The caller retains complete
+    independent source/content, common, fixture and package checks. Never
+    provision, apply source or qualify a runtime.
     """
-    if (not isinstance(scope, dict) or set(scope) != {"version", "repo", "head", "rootTree",
-                                                     "control_custody", "product_roots", "selected_rows"}
+    required = {"version", "repo", "head", "rootTree", "control_custody", "product_roots", "selected_rows"}
+    if (not isinstance(scope, dict) or not required <= scope.keys()
+            or scope.keys() - required - {"selected_product_ledger"}
             or type(scope["version"]) is not int or scope["version"] != 1
             or scope["repo"] != "devmogged/moddedMC-rust"):
         raise ValueError("invalid explicit cofit scope receipt input")
@@ -813,8 +845,20 @@ def cofit_scope_receipt(checkout_root: Path, scope: dict, *,
         raise ValueError("cofit scope root tree changed")
     rows = _cofit_union_rows(scope["selected_rows"])
     union = {row["path"]: row for row in rows}
-    controls = _cofit_control_metadata(root, scope["control_custody"], union)
+    ledger = None
+    if "selected_product_ledger" in scope:
+        ledger = _cofit_selected_product_ledger(root, head, union, scope["selected_product_ledger"])
+    controls = _cofit_control_metadata(root, scope["control_custody"], union, ledger=ledger)
     domains = _cofit_control_domains(controls)
+    if ledger is not None:
+        old = next(row for row in scope["control_custody"]["rows"] if row[0] == _COFIT_PRODUCT_LEDGER)
+        if old[1] == ledger["oid"] or old[3] == ledger["sha256"]:
+            raise ValueError("cofit selected product ledger must differ from old control custody")
+        domains["selected_product_ledger"] = dict(
+            path=_COFIT_PRODUCT_LEDGER,
+            control=dict(mode="100644", oid=old[1], bytes=old[2], sha256=old[3]),
+            selected={key: ledger[key] for key in ("mode", "oid", "bytes", "sha256")},
+        )
     shared_rows = _cofit_product_modules(root, head, scope["product_roots"], union)
     domains["selected_union"] = _cofit_union_domain(rows)
     domains["product_standalone_shared"] = dict(paths=[row["path"] for row in shared_rows],
