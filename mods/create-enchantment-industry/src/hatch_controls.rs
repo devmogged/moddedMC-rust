@@ -29,15 +29,23 @@ pub(super) fn filter_hit(facing: usize, hit: [f32; 3]) -> bool {
         < (0.5_f32 * 0.965 / 2.).powi(2)
 }
 
-fn is_sample(data: &Tag) -> bool {
-    matches!(data.get("id"), Some(Value::String(id)) if id == SAMPLE)
+fn sample(data: &Tag) -> Option<(String, u32)> {
+    if matches!(data.get("id"), Some(Value::String(id)) if id == SAMPLE) {
+        return Some((crate::blaze_fuel::XP.into(), 1));
+    }
+    let mut one = data.clone();
+    one.insert("count".into(), Value::Int(1));
+    crate::experience_fuel::sample_fluid(&fastnbt::to_bytes(&one).ok()?)
 }
 
-pub(super) fn ordinary_filter(data: &Tag) -> bool {
+pub(super) fn selected_fluid(data: &Tag) -> Option<(String, u32)> {
     match data.get("Filter") {
-        None => true,
-        Some(Value::Compound(filter)) => filter.is_empty() || is_sample(filter),
-        _ => false,
+        None => Some((crate::blaze_fuel::XP.into(), 1)),
+        Some(Value::Compound(filter)) if filter.is_empty() => {
+            Some((crate::blaze_fuel::XP.into(), 1))
+        }
+        Some(Value::Compound(filter)) => sample(filter),
+        _ => None,
     }
 }
 
@@ -131,7 +139,7 @@ pub(super) fn interact(ctx: &mut UseBlock<'_>, facing: usize) -> Option<BlockUse
         {
             return None;
         }
-        if !is_sample(&held) {
+        if sample(&held).is_none() {
             player.action_bar("Invalid experience fluid filter");
             return Some(BlockUseResult::Fail);
         }
