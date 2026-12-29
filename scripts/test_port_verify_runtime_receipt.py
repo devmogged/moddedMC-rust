@@ -658,21 +658,65 @@ class LinuxCommonRestoreTest(unittest.TestCase):
     def compact(obj):
         return (json.dumps(obj, sort_keys=True, separators=(",", ":")) + "\n").encode()
 
-    def fixture(self, parent, *, duplicate=False, extra_rows=()):
+    def fixture(self, parent, *, duplicate=False, extra_rows=(), current=False, bad_current=None):
         files = {n: ("inert " + n).encode("ascii") for n in
                  ("pack-dev", "moddedmc-harness", "moddedmc-bot")}
         elf = {"class": "ELF64", "machine": "x86-64", "interpreter": self.LOADER,
                "needed": ["ld-linux-x86-64.so.2", "libc.so.6"],
                "version_requirements_by_library": {"libc.so.6": ["GLIBC_2.34"]}}
-        artifacts = [{"name": n, "size": self.pin(b)[0], "sha256": self.pin(b)[1], "elf": elf}
-                     for n, b in sorted(files.items())]
         authority = {"source": {"cofit_tree": self.COMPILE_TREE,
                                 "exact_external_compile_fixture_rows": list(extra_rows)},
                      "owner": {"owner": self.OWNER}, "native_server": {},
                      "image_tools": {"toolchain": "1.100.0-x86_64-unknown-linux-gnu"}}
-        manifest = self.compact({"job": self.JOB, **authority, "artifacts": artifacts,
-                                 "strict_stages": [{"rc": 0} for _ in range(19)]})
-        archive = parent / "common-v2-bot-00573a71-d067.tar"
+        job, name, status = self.JOB, "common-v2-bot-00573a71-d067.tar", (
+            "DURABLE_COMMON_PREBUILT_AWAIT_COLAB_CROSS_HOST_QUALIFICATION")
+        stages = [{"rc": 0} for _ in range(19)]
+        manifest_extra = {}
+        profile = None
+        if current:
+            profile = dict(verifier._LINUX_COMMON_CURRENT)
+            profile.update(job="inert-current-common", name="inert-current-common.tar",
+                           source_head="a" * 40, compiled_tree="b" * 40, owner="c" * 40,
+                           owner_tree="d" * 40, source_custody=(2, 3, "a" * 64, "b" * 64),
+                           owner_custody=(4, 5, "c" * 64, "d" * 64),
+                           native_server=(7, "e" * 40, "e" * 64), terminal=(8, "f" * 64),
+                           stages=("inert-strict", "inert-elf"), remote_volume="private-current",
+                           remote_prefix="common-prebuilt/inert-current/",
+                           remote_external="common-prebuilt/inert-current/terminal-external-readback.json")
+            job, name, status = profile["job"], profile["name"], profile["external_status"]
+            authority["source"].update(head=profile["source_head"], cofit=profile["source_head"],
+                                       cofit_tree=profile["compiled_tree"], head_tree=profile["compiled_tree"],
+                                       rows=2, bytes=3, selected_metadata_sha256="a" * 64,
+                                       selected_manifest_sha256="b" * 64,
+                                       no_private_guarded_or_impulse_graft=True)
+            authority["owner"].update(owner=profile["owner"], owner_tree=profile["owner_tree"],
+                                      rows=4, bytes=5, selected_metadata_sha256="c" * 64,
+                                      selected_manifest_sha256="d" * 64)
+            authority["native_server"] = dict(bytes=7, sha1="e" * 40, sha256="e" * 64)
+            for key in ("actual_compiler_datapack_member_verified", "before_strict_server_pin_verified",
+                        "after_compiler_server_pin_verified", "local_server_env", "no_download_fallback",
+                        "owned_exact_copy", "private_pair_verified"):
+                authority["native_server"][key] = True
+            authority["image_tools"]["no_tool_download"] = True
+            elf.update(actual_loader_verify_rc=0, actual_loader_list_rc=0)
+            manifest_extra = dict(schema=1, same_immutable_image_loader_verified=True,
+                                  old_private_guarded_or_impulse_parity_claimed=False,
+                                  matched_product_gameplay_claimed=False,
+                                  cross_host_runtime_status=profile["cross_host_status"])
+            stages = [{"stage": stage, "rc": 0, "stdout_bytes": 0, "stderr_bytes": 0,
+                       "stdout_sha256": self.pin(b"")[1], "stderr_sha256": self.pin(b"")[1]}
+                      for stage in profile["stages"]]
+            if bad_current == "source":
+                authority["source"]["cofit_tree"] = "9" * 40
+            elif bad_current == "owner":
+                authority["owner"]["owner_tree"] = "9" * 40
+            elif bad_current == "stages":
+                stages.reverse()
+        artifacts = [{"name": n, "size": self.pin(b)[0], "sha256": self.pin(b)[1], "elf": elf}
+                     for n, b in sorted(files.items())]
+        manifest = self.compact({"job": job, **authority, "artifacts": artifacts,
+                                 "strict_stages": stages, **manifest_extra})
+        archive = parent / name
         with tarfile.open(archive, "w", format=tarfile.USTAR_FORMAT) as tar:
             def item(name, raw, mode):
                 member = tarfile.TarInfo(name)
@@ -688,20 +732,35 @@ class LinuxCommonRestoreTest(unittest.TestCase):
         side = (archive_pin[1] + "  " + archive.name + "\n").encode()
         side_path = archive.with_name(archive.name + ".sha256")
         side_path.write_bytes(side)
-        external = self.compact({
-            "status": "DURABLE_COMMON_PREBUILT_AWAIT_COLAB_CROSS_HOST_QUALIFICATION",
-            "job": self.JOB, "process_poll": 0, "sandbox_terminal_poll": 137,
+        external_obj = {
+            "status": status, "job": job, "process_poll": 0, "sandbox_terminal_poll": 137,
             "private_archive_full_readback_verified": True, "private_sidecar_verified": True,
             "all_four_tar_members_independently_verified": True, "shared_ready": False,
             "candidate": {"bytes": archive_pin[0], "sha256": archive_pin[1],
                           "manifest_sha256": self.pin(manifest)[1], "artifacts": artifacts},
-            **authority})
+            **authority}
+        if current:
+            external_obj["candidate"].update(archive=archive.name, independent_restore_verified=True,
+                                             sidecar_bytes=self.pin(side)[0], sidecar_sha256=self.pin(side)[1])
+            external_obj["manifest"] = dict(zip(("bytes", "sha256"), self.pin(manifest)))
+            external_obj["terminal"] = dict(zip(("bytes", "sha256"), profile["terminal"]))
+            external_obj["stage_raw"] = {row["stage"] + "." + suffix: {
+                "bytes": row[suffix + "_bytes"], "sha256": row[suffix + "_sha256"]}
+                for row in stages for suffix in ("stdout", "stderr")}
+            if bad_current == "stream":
+                external_obj["stage_raw"]["inert-strict.stdout"]["sha256"] = "0" * 64
+        external = self.compact(external_obj)
         ext = parent / "external-readback.json"
         ext.write_bytes(external)
-        pins = {"_LINUX_COMMON_ARCHIVE": archive_pin, "_LINUX_COMMON_SIDE": self.pin(side),
-                "_LINUX_COMMON_MANIFEST": self.pin(manifest),
-                "_LINUX_COMMON_EXTERNAL": self.pin(external),
-                "_LINUX_COMMON_EXPECTED": {n: self.pin(f) for n, f in files.items()}}
+        expected = {n: self.pin(f) for n, f in files.items()}
+        if current:
+            profile.update(archive=archive_pin, side=self.pin(side), manifest=self.pin(manifest),
+                           external=self.pin(external), expected=expected)
+            pins = {"_LINUX_COMMON_CURRENT": profile}
+        else:
+            pins = {"_LINUX_COMMON_ARCHIVE": archive_pin, "_LINUX_COMMON_SIDE": self.pin(side),
+                    "_LINUX_COMMON_MANIFEST": self.pin(manifest),
+                    "_LINUX_COMMON_EXTERNAL": self.pin(external), "_LINUX_COMMON_EXPECTED": expected}
         return archive, ext, pins, files
 
     def fake_run(self, argv, *, versions=True, **kwargs):
@@ -725,6 +784,120 @@ class LinuxCommonRestoreTest(unittest.TestCase):
         else:
             self.fail("unexpected synthetic loader/readelf command")
         return SimpleNamespace(returncode=0, stdout=out.encode(), stderr=b"")
+
+    def test_explicit_current_common_kit_restore_keeps_historical_default_and_source_gates(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t).resolve()
+            archive, ext, pins, files = self.fixture(p, current=True)
+            profile = pins["_LINUX_COMMON_CURRENT"]
+            current = "1" * 40
+            def object_id(root, ref):
+                if ref in ("HEAD^{commit}", "base^{commit}"):
+                    return current
+                if ref == profile["compiled_tree"] + "^{tree}":
+                    return profile["compiled_tree"]
+                if ref.startswith(profile["compiled_tree"] + ":") or ref.startswith(current + ":"):
+                    return "2" * 40
+                self.fail("unexpected synthetic object query: " + ref)
+            def git(root, *args):
+                if "ls-files" in args:
+                    return "".join("H 100644 " + "2" * 40 + " 0\t" + name + "\0"
+                                   for name in ("engine", "api", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo"))
+                if "status" in args:
+                    return ""
+                self.fail("unexpected synthetic Git query: " + repr(args))
+            dest = p / "new-current"
+            with (patch.multiple(verifier, **pins), patch.object(verifier.subprocess, "run", side_effect=self.fake_run) as run,
+                  patch.object(verifier, "object_id", side_effect=object_id),
+                  patch.object(verifier, "expect_engine") as owner,
+                  patch.object(verifier, "checkout_engine", return_value={"root_head": current, "nested_head": profile["owner"]}),
+                  patch.object(verifier, "check_engine_filters"), patch.object(verifier, "git", side_effect=git)):
+                self.assertEqual(verifier._linux_common_profile(None)["job"], self.JOB)
+                with self.assertRaisesRegex(ValueError, "unknown explicit Linux common kit"):
+                    verifier.restore_verified_linux_common(p, archive, ext, p / "unknown", kit="unknown")
+                with self.assertRaisesRegex(ValueError, "exact named archive"):
+                    verifier.restore_verified_linux_common(p, archive, ext, p / "historical-default")
+                run.assert_not_called()
+                result = verifier.restore_verified_linux_common(p, archive, ext, dest,
+                                                                 source_base="base", kit=profile["job"])
+                owner.assert_called_once_with(p, current, profile["owner"])
+                self.assertEqual(run.call_count, 12)
+            self.assertEqual(result["linux_common_kit"], profile["job"])
+            self.assertTrue(result["source"]["source_compatible"])
+            self.assertEqual(result["source"]["compiled_tree"], profile["compiled_tree"])
+            self.assertFalse(result["shared_ready"])
+            self.assertFalse(result["runtime_ready"])
+            self.assertEqual(result["gameplay"], "not_run")
+            for name, body in files.items():
+                self.assertEqual((dest / name).read_bytes(), body)
+            self.assertFalse((p / "unknown").exists())
+            self.assertFalse((p / "historical-default").exists())
+            self.assertEqual((dest / "cross-host-restore-receipt.json").read_bytes(), self.compact(result))
+
+    def test_explicit_current_common_rejects_changed_source_owner_stages_and_raw_stream(self):
+        for problem in ("source", "owner", "stages", "stream"):
+            with self.subTest(problem=problem), tempfile.TemporaryDirectory() as t:
+                p = Path(t).resolve()
+                archive, ext, pins, _ = self.fixture(p, current=True, bad_current=problem)
+                with (patch.multiple(verifier, **pins), patch.object(verifier.subprocess, "run") as run):
+                    with self.assertRaisesRegex(ValueError, "exact common restore failed: exact_four_members"):
+                        verifier.restore_verified_linux_common(p, archive, ext, p / "not-published",
+                                                               kit=pins["_LINUX_COMMON_CURRENT"]["job"])
+                    run.assert_not_called()
+                self.assertFalse((p / "not-published").exists())
+                self.assertEqual(list(p.glob(".common-restore-*")), [])
+
+    def test_explicit_current_common_remote_reads_only_exact_copied_three_files(self):
+        import port_stock_inputs as stock
+
+        class FakeVolume:
+            object_id = "vo-approved000"
+            def __init__(self, blobs):
+                self.blobs, self.reads = blobs, []
+            def read_file(self, path):
+                self.reads.append(path)
+                return iter([self.blobs[path]])
+
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t).resolve()
+            archive, ext, pins, _ = self.fixture(p, current=True)
+            profile = pins["_LINUX_COMMON_CURRENT"]
+            side = archive.with_name(archive.name + ".sha256")
+            remote = {"/" + profile["remote_external"]: ext.read_bytes(),
+                      "/" + profile["remote_prefix"] + side.name: side.read_bytes(),
+                      "/" + profile["remote_prefix"] + archive.name: archive.read_bytes()}
+            v = FakeVolume(remote)
+            with (patch.multiple(verifier, **pins),
+                  patch.object(stock, "_stock_modal_env") as env):
+                for key, volume in (("unknown", profile["remote_volume"]), (profile["job"], "other")):
+                    with self.assertRaises(ValueError):
+                        verifier.restore_verified_linux_common_modal(
+                            p, p / "pre-sdk", volume=volume, profile="selected", workspace="expected",
+                            volume_id=v.object_id, kit=key)
+                env.assert_not_called()
+                self.assertFalse((p / "pre-sdk").exists())
+            with (patch.multiple(verifier, **pins),
+                  patch.object(stock, "_stock_modal_volume", return_value=(v, FileNotFoundError)) as hydrate):
+                with self.assertRaisesRegex(ValueError, "unknown explicit Linux common kit"):
+                    verifier._linux_common_modal_child(p / "unknown", profile["remote_volume"], "expected",
+                                                       v.object_id, "unknown")
+                with self.assertRaisesRegex(ValueError, "exact existing private volume name"):
+                    verifier._linux_common_modal_child(p / "wrong-name", "other", "expected", v.object_id, profile["job"])
+                hydrate.assert_not_called()
+                self.assertFalse((p / "unknown").exists())
+                self.assertFalse((p / "wrong-name").exists())
+                result = verifier._linux_common_modal_child(p / "exact", profile["remote_volume"], "expected",
+                                                          v.object_id, profile["job"])
+                self.assertTrue(result["exact_private_readback"])
+                self.assertEqual(v.reads, list(remote))
+                self.assertEqual((p / "exact" / archive.name).read_bytes(), archive.read_bytes())
+                self.assertEqual((p / "exact" / "external-readback.json").read_bytes(), ext.read_bytes())
+                v.reads.clear()
+                v.blobs["/" + profile["remote_prefix"] + side.name] = b"x" * len(side.read_bytes())
+                with self.assertRaises(ValueError):
+                    verifier._linux_common_modal_child(p / "wrong-side", profile["remote_volume"], "expected",
+                                                       v.object_id, profile["job"])
+                self.assertEqual(v.reads, list(remote)[:2])
 
     def test_exact_inert_common_restore_does_not_claim_source_or_gameplay(self):
         with tempfile.TemporaryDirectory() as t:
