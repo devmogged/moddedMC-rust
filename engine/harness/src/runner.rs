@@ -643,13 +643,7 @@ impl Bot {
 fn fenced_local_bot_action(verb: &str) -> bool {
     matches!(
         verb,
-        "physics"
-            | "physics-tick"
-            | "expect"
-            | "input"
-            | "fly"
-            | "particles-clear"
-            | "menu-mark"
+        "physics" | "physics-tick" | "expect" | "input" | "fly" | "particles-clear" | "menu-mark"
     )
 }
 
@@ -667,10 +661,23 @@ mod tests {
             let verb = input.split_whitespace().next().unwrap_or_default();
             assert!(fenced_local_bot_action(verb));
         }
-        for verb in ["physics", "physics-tick", "expect", "input", "fly", "particles-clear"] {
+        for verb in [
+            "physics",
+            "physics-tick",
+            "expect",
+            "input",
+            "fly",
+            "particles-clear",
+        ] {
             assert!(fenced_local_bot_action(verb));
         }
-        for verb in ["use", "break", "inventory-click", "inventory-close", "not-a-command"] {
+        for verb in [
+            "use",
+            "break",
+            "inventory-click",
+            "inventory-close",
+            "not-a-command",
+        ] {
             assert!(!fenced_local_bot_action(verb));
         }
     }
