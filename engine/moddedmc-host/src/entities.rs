@@ -10,7 +10,9 @@ use moddedmc_api::abi::{self, Str, WorldRef};
 use pumpkin_core::entity::{
     Entity, EntityBase, living::LivingEntity, player::Player, r#type::from_type,
 };
-use pumpkin_data::{attributes::Attributes, effect::StatusEffect, entity::EntityType};
+use pumpkin_data::{
+    attributes::Attributes, effect::StatusEffect, entity::EntityType, item_stack::ItemStack,
+};
 use pumpkin_nbt::Nbt;
 use pumpkin_protocol::java::server::play::SPlayerInput;
 use pumpkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
@@ -1812,6 +1814,86 @@ pub unsafe extern "C" fn player_reset_attack(raw: abi::EntityRef) -> bool {
     true
 }
 
+/// The active blocker still names the exact physical stack image observed
+/// before the native wear. Item identity alone cannot authorize a refresh.
+fn same_blocking_item_image(a: &ItemStack, b: &ItemStack) -> bool {
+    !a.is_empty()
+        && !b.is_empty()
+        && a.uid == b.uid
+        && a.item_count == b.item_count
+        && a.are_items_and_components_equal(b)
+}
+
+/// Native successful surviving wear may change only durability. Do not adopt
+/// an unrelated replacement, added components, or an unchanged/vetoed stack.
+fn surviving_blocking_wear(before: &ItemStack, after: &ItemStack) -> bool {
+    let damage = after.get_damage();
+    if damage <= before.get_damage() || after.get_max_damage().is_none_or(|max| damage >= max) {
+        return false;
+    }
+    let mut expected = before.clone();
+    expected.set_damage(damage);
+    same_blocking_item_image(&expected, after)
+}
+
+/// Refresh the native active snapshot from the actual surviving physical
+/// shield only. All gates are nonblocking and no callback runs under them.
+fn refresh_blocking_wear_snapshot(
+    player: &Player,
+    hand: pumpkin_util::Hand,
+    equipment: &pumpkin_data::data_component_impl::EquipmentSlot,
+    slot: usize,
+    before: &ItemStack,
+) {
+    use pumpkin_util::Hand;
+
+    let living = &player.living_entity;
+    if !living.is_alive() || player.get_entity().is_removed() {
+        return;
+    }
+    let inventory = player.inventory();
+    let Some(_selection) = inventory.try_selection_gate() else {
+        return;
+    };
+    if inventory.equipment_slot_index(equipment) != Some(slot) {
+        return;
+    }
+    let Ok(mut active) = living.item_in_use.try_lock() else {
+        return;
+    };
+    let Ok(active_hand) = living.active_hand.try_lock() else {
+        return;
+    };
+    if *active_hand != Some(hand)
+        || !active
+            .as_ref()
+            .is_some_and(|stack| same_blocking_item_image(stack, before))
+    {
+        return;
+    }
+    let mut refresh = |current: &ItemStack| {
+        if surviving_blocking_wear(before, current) {
+            *active = Some(current.clone());
+        }
+    };
+    match hand {
+        Hand::Right => {
+            if let Ok(main) = inventory.main_inventory.try_read()
+                && let Some(current) = main.get(slot)
+            {
+                refresh(current);
+            }
+        }
+        Hand::Left => {
+            if let Ok(equipped) = inventory.entity_equipment.try_lock()
+                && let Some(current) = equipped.get_ref(equipment)
+            {
+                refresh(current);
+            }
+        }
+    }
+}
+
 pub unsafe extern "C" fn damage_blocking_item(raw: abi::EntityRef, wear: u32) -> bool {
     use pumpkin_core::entity::player::statistics::StatisticCategory;
     use pumpkin_data::data_component_impl::EquipmentSlot;
@@ -1830,7 +1912,18 @@ pub unsafe extern "C" fn damage_blocking_item(raw: abi::EntityRef, wear: u32) ->
     let Some(hand) = *crate::lock(&living.active_hand) else {
         return false;
     };
-    let held = player.inventory().get_stack_in_hand(hand);
+    let (held_slot, held) = match hand {
+        Hand::Right => {
+            let (slot, held) = player.inventory().held_item_with_slot();
+            (Some(slot), held)
+        }
+        Hand::Left => (
+            player
+                .inventory()
+                .equipment_slot_index(&EquipmentSlot::OFF_HAND),
+            player.inventory().get_stack_in_hand(hand),
+        ),
+    };
     if held.is_empty()
         || !crate::lock(&living.item_in_use)
             .as_ref()
@@ -1844,19 +1937,21 @@ pub unsafe extern "C" fn damage_blocking_item(raw: abi::EntityRef, wear: u32) ->
             Hand::Right => &EquipmentSlot::MAIN_HAND,
             Hand::Left => &EquipmentSlot::OFF_HAND,
         };
-        if player.damage_item_in_slot(equipment, wear)
-            && player.inventory().get_stack_in_hand(hand).is_empty()
-        {
-            living.clear_active_hand();
-            let world = player.world();
-            let position = player.get_entity().pos.load();
-            world.play_sound_fine(
-                pumpkin_data::sound::Sound::ItemShieldBreak,
-                pumpkin_data::sound::SoundCategory::Players,
-                &position,
-                0.8,
-                1.0,
-            );
+        if player.damage_item_in_slot(equipment, wear) {
+            if player.inventory().get_stack_in_hand(hand).is_empty() {
+                living.clear_active_hand();
+                let world = player.world();
+                let position = player.get_entity().pos.load();
+                world.play_sound_fine(
+                    pumpkin_data::sound::Sound::ItemShieldBreak,
+                    pumpkin_data::sound::SoundCategory::Players,
+                    &position,
+                    0.8,
+                    1.0,
+                );
+            } else if let Some(slot) = held_slot {
+                refresh_blocking_wear_snapshot(player, hand, equipment, slot, &held);
+            }
         }
     }
     true
@@ -2403,7 +2498,31 @@ pub fn commit_journal_data(
 
 #[cfg(test)]
 mod tests {
-    use super::namespaced_key_starts_with;
+    use super::{namespaced_key_starts_with, same_blocking_item_image, surviving_blocking_wear};
+    use pumpkin_data::{data_component_impl::MaxDamageImpl, item::Item, item_stack::ItemStack};
+
+    #[test]
+    fn active_blocking_snapshot_refresh_accepts_only_same_surviving_wear() {
+        let mut before = ItemStack::new(1, &Item::SHIELD);
+        before.set_damage(7);
+        let mut paid = before.clone();
+        paid.set_damage(9);
+        assert!(same_blocking_item_image(&before, &before.clone()));
+        assert!(!same_blocking_item_image(&before, &paid));
+        assert!(surviving_blocking_wear(&before, &paid));
+        assert!(!surviving_blocking_wear(&before, &before));
+        assert!(!surviving_blocking_wear(&before, &ItemStack::EMPTY));
+
+        let mut replacement = ItemStack::new(1, &Item::SHIELD);
+        replacement.set_damage(9);
+        assert!(!surviving_blocking_wear(&before, &replacement));
+        let mut wrong_count = paid.clone();
+        wrong_count.item_count = 2;
+        assert!(!surviving_blocking_wear(&before, &wrong_count));
+        let mut wrong_component = paid.clone();
+        wrong_component.set_data_component(MaxDamageImpl { max_damage: 999 });
+        assert!(!surviving_blocking_wear(&before, &wrong_component));
+    }
 
     #[test]
     fn namespaced_key_prefix_matching_handles_vanilla_and_modded_keys() {
