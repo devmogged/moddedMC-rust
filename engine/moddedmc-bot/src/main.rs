@@ -212,27 +212,25 @@ async fn main() -> Result<(), String> {
                 )
                 .await
             }
-            "physical-search" if harness => {
-                match serde_json::from_str::<String>(rest) {
-                    Ok(text) => {
-                        let data = actions.lock().await.physical_search_input(&text);
-                        match data {
-                            Ok(data) => {
-                                send(
-                                    &writer,
-                                    &SCustomPayload {
-                                        channel: NATIVE_SCREEN_CHANNEL,
-                                        data: &data,
-                                    },
-                                )
-                                .await
-                            }
-                            Err(error) => Err(error),
+            "physical-search" if harness => match serde_json::from_str::<String>(rest) {
+                Ok(text) => {
+                    let data = actions.lock().await.physical_search_input(&text);
+                    match data {
+                        Ok(data) => {
+                            send(
+                                &writer,
+                                &SCustomPayload {
+                                    channel: NATIVE_SCREEN_CHANNEL,
+                                    data: &data,
+                                },
+                            )
+                            .await
                         }
+                        Err(error) => Err(error),
                     }
-                    Err(_) => Err("physical-search requires one JSON string".into()),
                 }
-            }
+                Err(_) => Err("physical-search requires one JSON string".into()),
+            },
             "screen-click" => {
                 let screen = menus.lock().await.screen.clone();
                 screen_click(&writer, screen.as_ref(), rest).await

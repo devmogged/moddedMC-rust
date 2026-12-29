@@ -956,9 +956,21 @@ mod menu_observation_tests {
         assert!(!state.observe_physical_search(&binding(7, 15, 8, 1))?);
         open(&mut state, 7)?;
         assert!(!state.observe_physical_search(&binding(8, 16, 8, 1))?);
-        assert!(state.observe_physical_search(&binding(7, 16, 0, 1)).is_err());
-        assert!(state.observe_physical_search(&binding(7, 16, 8, 0)).is_err());
-        assert!(state.observe_physical_search(&binding(7, 16, 8, 1 << 54)).is_err());
+        assert!(
+            state
+                .observe_physical_search(&binding(7, 16, 0, 1))
+                .is_err()
+        );
+        assert!(
+            state
+                .observe_physical_search(&binding(7, 16, 8, 0))
+                .is_err()
+        );
+        assert!(
+            state
+                .observe_physical_search(&binding(7, 16, 8, 1 << 54))
+                .is_err()
+        );
         assert!(state.observe_physical_search(&binding(7, 16, 8, 1))?);
         assert!(state.physical_search_input("Gem B").is_err());
         assert!(state.check_inventory("physical-search").is_err());
