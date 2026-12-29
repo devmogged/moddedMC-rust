@@ -800,7 +800,20 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
 pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
     let content = CONTENT.get()?;
     let state = content.describe_state(query.state)?;
-    let (id, _) = state.split_once('[')?;
+    let (id, props) = state.split_once('[')?;
+    if id == "alexscaves:forsaken_idol" {
+        // The release checks the floor only on the neighbor opposite FACING,
+        // not on the floor change itself or on an arbitrary side update.
+        // Waterlogged neighbor scheduling remains the existing host path.
+        let face = facing(props)?;
+        if usize::from(query.direction) == face ^ 1
+            && crate::release_support::FORSAKEN_IDOL.check_shape(query.world, query.position, 0)
+                == Some(false)
+        {
+            return content.state("minecraft:air");
+        }
+        return None;
+    }
     // These lamps follow a boolean redstone input. The rotating emitter and siren
     // playback use their block entity behaviors.
     if !matches!(id, "alexscaves:siren_light" | "alexscaves:nuclear_siren") {
