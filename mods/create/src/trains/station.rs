@@ -698,7 +698,15 @@ pub(super) fn collect_landed_templates(
         f64::from(position.z),
     );
     entities
-        .entities_in(world, [x, y - 0.05, z], [x + 1.0, y + 0.05, z + 1.0], 0)
+        .entities_matching(
+            world,
+            [x, y - 0.05, z],
+            [x + 1.0, y + 0.05, z + 1.0],
+            0,
+            moddedmc_api::abi::ENTITY_HANGING
+                | moddedmc_api::abi::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_IS_PLAYER,
+        )
         .into_iter()
         .any(|id| {
             entities.with_entity(world, id, |item| {
