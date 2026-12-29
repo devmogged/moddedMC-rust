@@ -426,16 +426,11 @@ mod resistance_tests {
     }
 }
 
-
 #[cfg(test)]
 mod registration_settings_tests {
     use super::*;
 
-    fn decoded_amounts(
-        set: Set,
-        root: Option<&toml::Value>,
-        index: usize,
-    ) -> [Option<f64>; 4] {
+    fn decoded_amounts(set: Set, root: Option<&toml::Value>, index: usize) -> [Option<f64>; 4] {
         let set = configured_set(set, root);
         let (kind, slot, wear) = SLOTS[index];
         let material = if set.epic { "iron" } else { set.carrier };
@@ -451,7 +446,12 @@ mod registration_settings_tests {
         let Value::List(modifiers) = &components["minecraft:attribute_modifiers"] else {
             panic!("expected registered attribute list");
         };
-        let names = ["armor", "armor_toughness", "knockback_resistance", "max_health"];
+        let names = [
+            "armor",
+            "armor_toughness",
+            "knockback_resistance",
+            "max_health",
+        ];
         let amounts = std::array::from_fn(|i| {
             let name = names[i];
             let mut matching = modifiers.iter().filter_map(|modifier| {
@@ -470,7 +470,14 @@ mod registration_settings_tests {
             assert_eq!(modifier["slot"], Value::String(slot.into()));
             assert_eq!(
                 modifier["operation"],
-                Value::String(if i == 3 { "add_multiplied_base" } else { "add_value" }.into())
+                Value::String(
+                    if i == 3 {
+                        "add_multiplied_base"
+                    } else {
+                        "add_value"
+                    }
+                    .into()
+                )
             );
             match modifier.get("amount") {
                 Some(Value::Double(amount)) => Some(*amount),
@@ -492,7 +499,10 @@ bloodTempestArmorToughness = 100001.0
 bloodTempestKnockbackResistance = 1.1",
         )
         .expect("blood tempest config");
-        for (index, armor) in [None, Some(100000.0), Some(3.5), None].into_iter().enumerate() {
+        for (index, armor) in [None, Some(100000.0), Some(3.5), None]
+            .into_iter()
+            .enumerate()
+        {
             assert_eq!(
                 decoded_amounts(SETS[1], Some(&blood), index),
                 [armor, Some(100000.0), Some(1.0), None]
@@ -565,11 +575,21 @@ dragonlordBlastResistancePerPiece = 100001",
             0.0_f64.to_bits()
         );
         assert_eq!(
-            configured_number(Some(&root), "dragonlordFireResistancePerPiece", 25.0, 100000.0),
+            configured_number(
+                Some(&root),
+                "dragonlordFireResistancePerPiece",
+                25.0,
+                100000.0
+            ),
             25.0
         );
         assert_eq!(
-            configured_number(Some(&root), "dragonlordBlastResistancePerPiece", 25.0, 100000.0),
+            configured_number(
+                Some(&root),
+                "dragonlordBlastResistancePerPiece",
+                25.0,
+                100000.0
+            ),
             25.0
         );
     }
