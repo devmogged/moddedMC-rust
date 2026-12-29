@@ -49,6 +49,7 @@ def synthetic_log(overrides=None, cold_uuid=UUID):
         if stage == "COLD":
             lines += [
                 "Saved the game",
+                "[scenario] normal-stop exit-code=0",
                 f"[mods] SHA256 {sha} quark.mmc",
                 "[scenario] packaged-assets-only=1 boot=2",
                 "12:02:00 INFO Started server; took 2s",
@@ -70,6 +71,7 @@ def synthetic_log(overrides=None, cold_uuid=UUID):
                 "Item has the following entity data: 1",
             ]
         lines.append(f"[Server] ST_{stage}_END")
+    lines.append("[scenario] normal-stop exit-code=0")
     return "\n".join(lines)
 
 
@@ -82,6 +84,10 @@ class SignedToretoiseReceipt(unittest.TestCase):
             "trapped before " + normal,
             normal + " trapped after",
             normal.replace("INFO", "ERROR"),
+            "ERROR copied " + normal,
+            normal.replace("INFO", "info"),
+            " " + normal,
+            normal + " extra",
             normal.replace("quark:", "other:"),
             normal.replace("_chest ", "_chestplate "),
             normal.replace("24 states", "23 states"),
@@ -101,6 +107,36 @@ class SignedToretoiseReceipt(unittest.TestCase):
         for failure in failures:
             with self.subTest(failure=failure):
                 self.assertIsNotNone(checker.search(failure))
+
+    def test_native_stops_and_known_storage_errors(self):
+        raw = synthetic_log()
+        stop = "[scenario] normal-stop exit-code=0"
+        for bad in (raw.replace(stop, ""), raw + "\n" + stop, raw.replace(stop, stop + " ", 1),
+                    raw.replace(stop, "[scenario] normal-stop exit-code=1", 1),
+                    raw.replace("Saved the game\n" + stop, stop + "\nSaved the game"),
+                    raw.replace("[Server] ST_AFTER_TICKS_END\n" + stop,
+                                stop + "\n[Server] ST_AFTER_TICKS_END")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verify(bad)
+        storage = (
+            "Failed to save",
+            "Failed to join map save task:", "Failed to join map save task during shutdown:",
+            "Failed flushing chunk data:", "Failed flushing entity data:",
+            "Failed flushing due regions:", "Failed syncing idle regions:",
+            "Failed writing Chunk to disk ", "Failed writing region file:",
+        )
+        self.assertEqual(set(CHECKER["NATIVE_STOP_FAILURES"]), set(storage))
+        for msg in storage:
+            for bad in (raw.replace(stop, msg + "\n" + stop, 1), raw + "\n" + msg):
+                with self.subTest(msg=msg), self.assertRaisesRegex(ValueError, "storage"):
+                    verify(bad)
+        for msg in ("Failed to flush packet for client 1: closed", "Failed to flush packets for client 1: closed"):
+            self.assertEqual(verify(raw + "\n" + msg)["completedTicks"], 120)
+        normal = "12:20:46  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)"
+        self.assertEqual(verify(raw + "\n" + normal)["completedTicks"], 120)
+        for bad in ("ERROR copied " + normal, " " + normal, normal.replace("INFO", "info")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verify(raw + "\n" + bad)
 
     def test_complete_signed_sequence_same_cold_uuid_and_owned_ore(self):
         result = verify(synthetic_log())

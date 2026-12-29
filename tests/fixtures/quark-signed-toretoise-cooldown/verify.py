@@ -32,8 +32,17 @@ MARKERS = tuple(
     for stage in STAGES
     for boundary in ("BEGIN", "END")
 )
+STOP_PREFIX = "[scenario] normal-stop exit-code="
+NORMAL_STOP = STOP_PREFIX + "0"
+NATIVE_STOP_FAILURES = (
+    "Failed to save",
+    "Failed to join map save task:", "Failed to join map save task during shutdown:",
+    "Failed flushing chunk data:", "Failed flushing entity data:",
+    "Failed flushing due regions:", "Failed syncing idle regions:",
+    "Failed writing Chunk to disk ", "Failed writing region file:",
+)
 FORBIDDEN = re.compile(
-    r"panicked|(?<!INFO moddedmc: registered content block quark:)trapped|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|\[bot\] error", re.IGNORECASE
+    r"panicked|^(?!(?-i:[0-9]{2}:[0-9]{2}:[0-9]{2}  INFO moddedmc: registered content block quark:trapped_[a-z0-9_]+_chest \(24 states\))$).*trapped|failed to register|\[bot\] error", re.IGNORECASE
 )
 
 
@@ -105,8 +114,15 @@ def snapshot(lines: list[str], start: int, end: int, stage: str):
 
 
 def verify(log: str) -> dict[str, object]:
-    lines = [line.strip() for line in log.lstrip("\ufeff").splitlines()]
-    require(not any(FORBIDDEN.search(line) for line in lines), "server or bot failure")
+    raw = log.lstrip("\ufeff").splitlines()
+    require(not any(FORBIDDEN.search(line) for line in raw), "server or bot failure")
+    require(not any(message in line for line in raw for message in NATIVE_STOP_FAILURES),
+            "native storage failure")
+    stops = [(i, line) for i, line in enumerate(raw) if line.lstrip().startswith(STOP_PREFIX)]
+    require([line for _, line in stops] == [NORMAL_STOP, NORMAL_STOP],
+            "expected two exact normal native stops")
+    first_stop, last_stop = (i for i, _ in stops)
+    lines = [line.strip() for line in raw]
     packages: list[tuple[int, str]] = []
     boots: list[tuple[int, str]] = []
     ready: list[int] = []
@@ -132,12 +148,12 @@ def verify(log: str) -> dict[str, object]:
     positions = {name: i for i, name in markers}
     require(
         packages[0][0] < boots[0][0] < ready[0] < positions["ST_SPAWN_BEGIN"]
-        < positions["ST_REGROWN_END"] < packages[1][0] < boots[1][0] < ready[1]
-        < positions["ST_COLD_BEGIN"],
+        < positions["ST_REGROWN_END"] < first_stop < packages[1][0] < boots[1][0] < ready[1]
+        < positions["ST_COLD_BEGIN"] < positions["ST_AFTER_TICKS_END"] < last_stop,
         "state observations were not separated by two actual package boots",
     )
     require(any("Saved the game" in line for line in
-                lines[positions["ST_REGROWN_END"] + 1:packages[1][0]]),
+                lines[positions["ST_REGROWN_END"] + 1:first_stop]),
             "missing save receipt before cold boot")
 
     fence_values = {}
