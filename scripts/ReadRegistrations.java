@@ -853,6 +853,8 @@ class ReadRegistrations {
             }
         }
         var fields = new StringBuilder(owner).append("\t<config>\t").append(configName);
+        var ui = new StringBuilder(owner).append("\t<auto-config-ui>\t-");
+        int uiStart = ui.length();
         for (var field : model.fields()) {
             var flags = field.flags();
             if (flags.has(java.lang.reflect.AccessFlag.FINAL)) continue;
@@ -862,6 +864,7 @@ class ReadRegistrations {
                     fields.append("\tINSTANCE ").append(symbol(field.fieldName().stringValue())).append(' ')
                             .append(symbol(field.fieldType().stringValue())).append(" AUTO_CONFIG");
                     if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized config fields");
+                    autoConfigUi(field, ui);
                 }
                 continue;
             }
@@ -877,11 +880,48 @@ class ReadRegistrations {
             }
         }
         emitGoal(fields);
+        if (ui.length() != uiStart) emitGoal(ui);
         for (var method : model.methods()) {
             var name = method.methodName().stringValue();
             if (name.equals("<init>") || name.equals("<clinit>"))
                 tableMethod(owner, method, name, symbol(method.methodType().stringValue()), true);
         }
+    }
+
+
+    // Only explicit annotation metadata on an already indexed AutoConfig int field.
+    // Neither the annotation's default elements nor the loader's UI behavior are inferred.
+    static void autoConfigUi(java.lang.classfile.FieldModel field, StringBuilder rows) throws IOException {
+        if (!field.fieldType().equalsString("I")) return;
+        String name = symbol(field.fieldName().stringValue());
+        if (name.equals("?")) return;
+        var annotations = field.findAttribute(java.lang.classfile.Attributes.runtimeVisibleAnnotations()).stream()
+                .flatMap(a -> a.annotations().stream()).toList();
+        var bounds = annotations.stream().filter(a -> a.className().equalsString(
+                "Lme/shedaniel/autoconfig/annotation/ConfigEntry$BoundedDiscrete;")).toList();
+        if (bounds.size() != 1 || bounds.getFirst().elements().size() != 2) return;
+        Long min = null, max = null;
+        for (var element : bounds.getFirst().elements()) {
+            if (!(element.value() instanceof java.lang.classfile.AnnotationValue.OfLong number)) return;
+            if (element.name().equalsString("min") && min == null) min = number.longValue();
+            else if (element.name().equalsString("max") && max == null) max = number.longValue();
+            else return;
+        }
+        if (min == null || max == null || min < Integer.MIN_VALUE || max > Integer.MAX_VALUE || min > max) return;
+        var categories = annotations.stream().filter(a -> a.className().equalsString(
+                "Lme/shedaniel/autoconfig/annotation/ConfigEntry$Category;")).toList();
+        String category = null;
+        if (!categories.isEmpty()) {
+            if (categories.size() != 1 || categories.getFirst().elements().size() != 1) return;
+            var element = categories.getFirst().elements().getFirst();
+            if (!element.name().equalsString("value")
+                    || !(element.value() instanceof java.lang.classfile.AnnotationValue.OfString text)
+                    || !text.stringValue().matches("[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}")) return;
+            category = text.stringValue();
+        }
+        rows.append('\t').append(name).append(" I ").append(min).append(' ').append(max);
+        if (category != null) rows.append(' ').append(category);
+        if (rows.length() > 4 * 1024 * 1024) throw new IOException("Oversized config UI metadata");
     }
 
     // Count writes even in helpers, other constructors and methods with exception handlers.

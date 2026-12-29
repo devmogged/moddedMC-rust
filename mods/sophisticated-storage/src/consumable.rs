@@ -15,35 +15,60 @@ pub(crate) enum Remainder {
     RequireStorage,
 }
 
-/// The first compressed Alchemy scope is a single ordinary native potion
-/// and its plain native glass bottle, not a new consumable or virtual dose.
-/// Cosmetic item markers remain part of the exact paid physical image.
+/// Ordinary native singletons with their exact native remainder. Potion
+/// returns one plain glass bottle; splash impact and ominous use spend the
+/// entire item. No authored effect, alternate component or virtual dose is
+/// admitted. Cosmetic markers stay on the paid physical source.
 pub(crate) fn compressed_alchemy_dose(stack: &[u8], remainder: &[u8]) -> bool {
     let Some(stack) = decode_stack(stack) else {
         return false;
     };
-    let Some(Value::Compound(components)) = stack.get("components") else {
+    let Some(id) = crate::filters::item_id(&stack) else {
         return false;
     };
+    if stack.get("count") != Some(&Value::Int(1)) {
+        return false;
+    }
+    let Some(Value::Compound(components)) = stack.get("components") else {
+        // A normal default ominous bottle has no explicit amplifier patch.
+        return id == "minecraft:ominous_bottle" && stack.len() == 2 && remainder.is_empty();
+    };
+    if stack.len() != 3 {
+        return false;
+    }
+    let cosmetic = |key: &str| {
+        matches!(
+            key,
+            "minecraft:custom_data" | "minecraft:custom_name" | "minecraft:item_name"
+        )
+    };
+    if id == "minecraft:ominous_bottle" {
+        // The native default is amplifier zero. Explicit ordinary values
+        // are the five released strengths, never a custom consumable patch.
+        return remainder.is_empty()
+            && components
+                .keys()
+                .all(|key| cosmetic(key) || key == "minecraft:ominous_bottle_amplifier")
+            && components
+                .get("minecraft:ominous_bottle_amplifier")
+                .is_none_or(|value| matches!(value, Value::Int(0..=4)));
+    }
+    if !matches!(id, "minecraft:potion" | "minecraft:splash_potion") {
+        return false;
+    }
     let Some(Value::Compound(contents)) = components.get("minecraft:potion_contents") else {
         return false;
     };
-    if stack.len() != 3
-        || crate::filters::item_id(&stack) != Some("minecraft:potion")
-        || stack.get("count") != Some(&Value::Int(1))
-        || contents.len() != 1
+    if contents.len() != 1
         || !matches!(contents.get("potion"), Some(Value::String(id)) if id.starts_with("minecraft:"))
-        || !components.keys().all(|key| {
-            matches!(
-                key.as_str(),
-                "minecraft:potion_contents"
-                    | "minecraft:custom_data"
-                    | "minecraft:custom_name"
-                    | "minecraft:item_name"
-            )
-        })
+        || !components
+            .keys()
+            .all(|key| cosmetic(key) || key == "minecraft:potion_contents")
     {
         return false;
+    }
+    if id == "minecraft:splash_potion" {
+        return remainder.is_empty();
     }
     let Ok(mut bottle) = fastnbt::from_bytes::<crate::inventory::Compound>(remainder) else {
         return false;
@@ -184,6 +209,7 @@ mod tests {
         let raw = encode(&potion)?;
         let bottle = encode(&glass)?;
         assert!(compressed_alchemy_dose(&raw, &bottle));
+        assert!(!compressed_alchemy_dose(&raw, &[]));
         for refusal in [
             fastnbt::nbt!({"id": "minecraft:glass_bottle", "count": 2i32}),
             fastnbt::nbt!({"id": "minecraft:glass_bottle"}),
@@ -206,6 +232,57 @@ mod tests {
                     "minecraft:consumable": {}}}),
         ] {
             assert!(!compressed_alchemy_dose(&encode(&refusal)?, &bottle));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn compressed_alchemy_admits_native_splash_and_omen_only_with_no_remainder()
+    -> Result<(), String> {
+        let splash = fastnbt::nbt!({
+            "id": "minecraft:splash_potion", "count": 1i32,
+            "components": {
+                "minecraft:potion_contents": {"potion": "minecraft:night_vision"},
+                "minecraft:custom_data": {"AlchemyExtra": 1i32},
+            },
+        });
+        let ominous = fastnbt::nbt!({
+            "id": "minecraft:ominous_bottle", "count": 1i32,
+            "components": {
+                "minecraft:ominous_bottle_amplifier": 2i32,
+                "minecraft:custom_data": {"AlchemyExtra": 2i32},
+            },
+        });
+        let default_omen = fastnbt::nbt!({"id": "minecraft:ominous_bottle", "count": 1i32});
+        let glass = fastnbt::nbt!({"id": "minecraft:glass_bottle", "count": 1i32});
+        let encode = |stack: &Value| fastnbt::to_bytes(stack).map_err(|error| error.to_string());
+        for allowed in [splash, ominous, default_omen] {
+            let raw = encode(&allowed)?;
+            assert!(compressed_alchemy_dose(&raw, &[]));
+            assert!(!compressed_alchemy_dose(&raw, &encode(&glass)?));
+        }
+        for refusal in [
+            fastnbt::nbt!({"id": "minecraft:splash_potion", "count": 1i32,
+                "components": {"minecraft:potion_contents": {"potion": "minecraft:night_vision",
+                    "custom_effects": []}}}),
+            fastnbt::nbt!({"id": "minecraft:splash_potion", "count": 1i32,
+                "components": {"minecraft:potion_contents": {"potion": "minecraft:night_vision"},
+                    "minecraft:consumable": {}}}),
+            fastnbt::nbt!({"id": "minecraft:lingering_potion", "count": 1i32,
+                "components": {"minecraft:potion_contents": {"potion": "minecraft:night_vision"}}}),
+            fastnbt::nbt!({"id": "minecraft:ominous_bottle", "count": 2i32,
+                "components": {"minecraft:ominous_bottle_amplifier": 2i32}}),
+            fastnbt::nbt!({"id": "minecraft:ominous_bottle", "count": 1i32,
+                "components": {"minecraft:ominous_bottle_amplifier": 5i32}}),
+            fastnbt::nbt!({"id": "minecraft:ominous_bottle", "count": 1i32,
+                "components": {"minecraft:ominous_bottle_amplifier": -1i32}}),
+            fastnbt::nbt!({"id": "minecraft:ominous_bottle", "count": 1i32,
+                "components": {"minecraft:ominous_bottle_amplifier": 2i32,
+                    "minecraft:use_remainder": {"id": "minecraft:glass_bottle", "count": 1i32}}}),
+            fastnbt::nbt!({"id": "minecraft:ominous_bottle", "count": 1i32,
+                "components": {"minecraft:consumable": {}}}),
+        ] {
+            assert!(!compressed_alchemy_dose(&encode(&refusal)?, &[]));
         }
         Ok(())
     }

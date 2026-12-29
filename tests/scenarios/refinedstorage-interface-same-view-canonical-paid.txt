@@ -1,0 +1,222 @@
+# -Seed 9940
+# Paid Interface menu canonical post-item session view, exact frozen item and bucket actions.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1036 1036
+await-cmd 35 \bRF_INTERFACE_VIEW_LOADED_1$ && execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say RF_INTERFACE_VIEW_LOADED_1
+cmd fill 1021 149 1021 1036 149 1036 minecraft:stone
+cmd fill 1021 150 1021 1036 155 1036 minecraft:air
+cmd setblock 1025 150 1025 refinedstorage:creative_controller
+cmd setblock 1026 150 1025 refinedstorage:interface
+cmd setworldspawn 1026 150 1028
+await-cmd 35 \bRF_INTERFACE_VIEW_SAFE_SPAWN$ && execute if block 1026 149 1028 minecraft:stone if block 1026 150 1028 minecraft:air if block 1026 151 1028 minecraft:air run say RF_INTERFACE_VIEW_SAFE_SPAWN
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 35 \bRF_INTERFACE_VIEW_ALIVE_1$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f,DeathTime:0s} run say RF_INTERFACE_VIEW_ALIVE_1
+await-cmd 35 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 29001: [0-9]+ tick\(s\)$ && tick query completed 29001
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd item replace entity tester hotbar.1 with minecraft:oak_log[minecraft:custom_data={InterfaceViewLog:9941}] 1
+cmd item replace entity tester hotbar.5 with minecraft:lava_bucket 1
+cmd item replace entity tester hotbar.6 with minecraft:bucket 1
+cmd item replace entity tester hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={InterfaceViewActor:9940}] 1
+await-cmd 35 \bRF_INTERFACE_VIEW_REAL_FUNDS$ && execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] unless data block 1026 150 1025 refinedstorage_interface.stock."0" unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity tester Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_REAL_FUNDS
+await-cmd 35 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd tp tester 1026.5 150 1027.9 180 20
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1026.5 150.5 1025.95
+await 12 ^\[bot\] did: look-at 1026\.5 150\.5 1025\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_INTERFACE_VIEW_SELECT_8_29002$ && execute if data entity tester {SelectedItemSlot:8} run say RF_INTERFACE_VIEW_SELECT_8_29002
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1025 south
+await 12 ^\[bot\] did: use 1026 150 1025 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 41 minecraft:chest 1
+await-all 12 ^\[bot\] expect inventory ok slot 41 (?:minecraft:)?chest 1$ && ^\[bot\] did: expect inventory-within 10 slot 41 minecraft:chest 1$
+bot inventory-click 41 left
+await 12 ^\[bot\] did: inventory-click 41 left$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_INTERFACE_VIEW_PHYSICAL_FLUID_MODE$ && execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} unless data block 1026 150 1025 refinedstorage_interface.stock."0" unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity tester Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_PHYSICAL_FLUID_MODE
+bot hotbar 5
+await 12 ^\[bot\] did: hotbar 5$
+await-cmd 35 \bRF_INTERFACE_VIEW_SELECT_5_29003$ && execute if data entity tester {SelectedItemSlot:5} run say RF_INTERFACE_VIEW_SELECT_5_29003
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1025 south
+await 12 ^\[bot\] did: use 1026 150 1025 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 45 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 45 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 45 minecraft:bucket 1$
+bot expect inventory-within 10 slot 86 minecraft:lava_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 86 (?:minecraft:)?lava_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:lava_bucket 1$
+bot inventory-click 45 left
+await 12 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 10 slot 86 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 86 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:bucket 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_INTERFACE_VIEW_REAL_LAVA_PAID$ && execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} if data block 1026 150 1025 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity tester Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_REAL_LAVA_PAID
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_INTERFACE_VIEW_SELECT_8_29004$ && execute if data entity tester {SelectedItemSlot:8} run say RF_INTERFACE_VIEW_SELECT_8_29004
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1025 south
+await 12 ^\[bot\] did: use 1026 150 1025 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 27 minecraft:lava_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 27 (?:minecraft:)?lava_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 27 minecraft:lava_bucket 1$
+bot expect inventory-within 10 slot 28 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 28 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 28 minecraft:air 0$
+bot expect inventory-within 10 slot 82 minecraft:oak_log 1
+await-all 12 ^\[bot\] expect inventory ok slot 82 (?:minecraft:)?oak_log 1$ && ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:oak_log 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:oak_log 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?oak_log 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:oak_log 1$
+bot inventory-click 28 left
+await 12 ^\[bot\] did: inventory-click 28 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 28 minecraft:oak_log 1
+await-all 12 ^\[bot\] expect inventory ok slot 28 (?:minecraft:)?oak_log 1$ && ^\[bot\] did: expect inventory-within 10 slot 28 minecraft:oak_log 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_INTERFACE_VIEW_REAL_BOTH_INPUTS_PAID$ && execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} if data block 1026 150 1025 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] if data block 1026 150 1025 refinedstorage_interface.stock."1"{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}} unless data entity tester Inventory[{id:"minecraft:oak_log"}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_REAL_BOTH_INPUTS_PAID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1036 1036
+await-cmd 35 \bRF_INTERFACE_VIEW_LOADED_29005$ && execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say RF_INTERFACE_VIEW_LOADED_29005
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 35 \bRF_INTERFACE_VIEW_ALIVE_2$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f,DeathTime:0s} run say RF_INTERFACE_VIEW_ALIVE_2
+await-cmd 35 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 29006: [0-9]+ tick\(s\)$ && tick query completed 29006
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_INTERFACE_VIEW_COLD_BOTH_INPUTS_PAID$ && execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} if data block 1026 150 1025 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] if data block 1026 150 1025 refinedstorage_interface.stock."1"{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}} unless data entity tester Inventory[{id:"minecraft:oak_log"}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_COLD_BOTH_INPUTS_PAID
+await-cmd 35 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd tp tester 1026.5 150 1027.9 180 20
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1026.5 150.5 1025.95
+await 12 ^\[bot\] did: look-at 1026\.5 150\.5 1025\.95$
+bot hotbar 5
+await 12 ^\[bot\] did: hotbar 5$
+await-cmd 35 \bRF_INTERFACE_VIEW_SELECT_5_29007$ && execute if data entity tester {SelectedItemSlot:5} run say RF_INTERFACE_VIEW_SELECT_5_29007
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1025 south
+await 12 ^\[bot\] did: use 1026 150 1025 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 27 minecraft:lava_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 27 (?:minecraft:)?lava_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 27 minecraft:lava_bucket 1$
+bot expect inventory-within 10 slot 28 minecraft:oak_log 1
+await-all 12 ^\[bot\] expect inventory ok slot 28 (?:minecraft:)?oak_log 1$ && ^\[bot\] did: expect inventory-within 10 slot 28 minecraft:oak_log 1$
+bot expect inventory-within 10 slot 82 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 82 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:air 0$
+bot expect inventory-within 10 slot 86 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 86 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:bucket 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 45 ^Completed overworld game time 29008: [0-9]+ tick\(s\)$ && tick query completed 29008
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+# Same current menu, no world sprint or reopen from here through exact paid bucket.
+bot inventory-click 28 left
+await 12 ^\[bot\] did: inventory-click 28 left$
+bot expect inventory-within 10 cursor minecraft:oak_log 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?oak_log 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:oak_log 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 82 minecraft:oak_log 1
+await-all 12 ^\[bot\] expect inventory ok slot 82 (?:minecraft:)?oak_log 1$ && ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:oak_log 1$
+await-cmd 35 \bRF_INTERFACE_VIEW_SAME_VIEW_ITEM_PAID$ && execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} if data block 1026 150 1025 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity tester Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_SAME_VIEW_ITEM_PAID
+bot expect inventory-within 10 slot 45 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 45 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 45 minecraft:bucket 1$
+bot inventory-click 45 left
+await 12 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 10 slot 86 minecraft:lava_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 86 (?:minecraft:)?lava_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:lava_bucket 1$
+bot expect inventory-within 10 slot 82 minecraft:oak_log 1
+await-all 12 ^\[bot\] expect inventory ok slot 82 (?:minecraft:)?oak_log 1$ && ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:oak_log 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 35 \bRF_INTERFACE_VIEW_SAME_VIEW_BUCKET_PAID$ && execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} unless data block 1026 150 1025 refinedstorage_interface.stock."0" unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity tester Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_SAME_VIEW_BUCKET_PAID
+await-cmd 45 ^Completed overworld game time 29009: [0-9]+ tick\(s\)$ && tick query completed 29009
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_INTERFACE_VIEW_AFTER_CLOSE_BOTH_PAID$ && execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} unless data block 1026 150 1025 refinedstorage_interface.stock."0" unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity tester Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_AFTER_CLOSE_BOTH_PAID
+await-cmd 35 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+bot hotbar 6
+await 12 ^\[bot\] did: hotbar 6$
+await-cmd 35 \bRF_INTERFACE_VIEW_SELECT_6_29010$ && execute if data entity tester {SelectedItemSlot:6} run say RF_INTERFACE_VIEW_SELECT_6_29010
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1025 south
+await 12 ^\[bot\] did: use 1026 150 1025 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 45 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 45 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 45 minecraft:bucket 1$
+bot expect inventory-within 10 slot 87 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 87 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 87 minecraft:bucket 1$
+await-cmd 45 ^Completed overworld game time 29011: [0-9]+ tick\(s\)$ && tick query completed 29011
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot inventory-click 45 left
+await 12 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 10 slot 87 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 87 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 87 minecraft:bucket 1$
+await-cmd 35 \bRF_INTERFACE_VIEW_EMPTY_INTERFACE_REFUSES$ && execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} unless data block 1026 150 1025 refinedstorage_interface.stock."0" unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity tester Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_EMPTY_INTERFACE_REFUSES
+await-cmd 45 ^Completed overworld game time 29012: [0-9]+ tick\(s\)$ && tick query completed 29012
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1036 1036
+await-cmd 35 \bRF_INTERFACE_VIEW_LOADED_29013$ && execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say RF_INTERFACE_VIEW_LOADED_29013
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 35 \bRF_INTERFACE_VIEW_ALIVE_3$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f,DeathTime:0s} run say RF_INTERFACE_VIEW_ALIVE_3
+await-cmd 35 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 29014: [0-9]+ tick\(s\)$ && tick query completed 29014
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_INTERFACE_VIEW_FINAL_COLD_NO_COPY$ && execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} unless data block 1026 150 1025 refinedstorage_interface.stock."0" unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity tester Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_FINAL_COLD_NO_COPY
+await-cmd 35 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+bot quit
+stop

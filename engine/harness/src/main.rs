@@ -65,6 +65,7 @@ fn cli(args: &[String]) -> Result<u8, String> {
         "compare-lights" => return compare_lights(args),
         "canonical-terrain" => return snapshot::canonical_cli(args),
         "compare-portal-materials" => return compare_portal_materials(args),
+        "compare-biome-cells" => return snapshot::biome_cells_cli(args),
         "world-metrics" => return world_metrics_cli(args),
         "inspect-pump-copy" => return pump_copy_cli(args),
         "client" => return client_cli(args),
@@ -655,8 +656,9 @@ struct Output<'a> {
 #[expect(clippy::print_stdout, reason = "CLI usage text")]
 fn print_help() {
     println!(
-        "{USAGE}\n{WORLD_METRICS_USAGE}\n{PUMP_COPY_USAGE}\n{}\ncompare-lights optional trailing --minecraft <26.3|26.4.1> (default 26.3; both saves must match)",
-        snapshot::CANONICAL_TERRAIN_USAGE
+        "{USAGE}\n{WORLD_METRICS_USAGE}\n{PUMP_COPY_USAGE}\n{}\n{}\ncompare-lights optional trailing --minecraft <26.3|26.4.1> (default 26.3; both saves must match)",
+        snapshot::CANONICAL_TERRAIN_USAGE,
+        snapshot::BIOME_CELLS_USAGE
     );
 }
 
