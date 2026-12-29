@@ -34,6 +34,11 @@ const SUMMONS: [(f32, &str); 6] = [
     (1.0, "alexscaves:caniac"),
 ];
 
+/// Released Licowitch adds only Hunger to the native effect rejection path.
+pub(crate) fn effect_allowed(effect: &str) -> bool {
+    effect != potion::HUNGER
+}
+
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     body::require(content)?;
     potion::require()?;
@@ -51,13 +56,23 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require_stateful_goals()?;
     mob_ai::require_timed_goals()?;
     mobs::require_lifecycle()?;
+    mobs::require_fall_damage_reduction()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
+    effects::require()?.require_effect_veto()?;
     effects::require()?.require_entity_sound()
 }
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     body::register(reg)?;
     let missing = |_| RegistrationError::InvalidDefinition;
+    // The release subtracts two from the calculated physical fall integer, not
+    // from raw FALL damage or ordinary incoming combat damage.
+    mobs::require_fall_damage_reduction()
+        .map_err(missing)?
+        .configure(reg, ID, 2)?;
+    effects::require()
+        .map_err(missing)?
+        .on_effect(reg, ID, crate::mob_catalog::effect_allowed)?;
     mob_ai::require().map_err(missing)?.replace_goals(reg, ID)?;
     let goals = mob_ai::require_goals().map_err(missing)?;
     goals.add(reg, ID, 0, NativeGoal::Swim)?;
@@ -680,6 +695,12 @@ fn is_possessable(kind: &str) -> bool {
     SUMMONS.iter().any(|(_, id)| *id == kind)
 }
 
+// The ordinary unpossessed path must not infer absence from an unresolved
+// reverse reference. This only reads the registered owner marker.
+pub(crate) fn has_possession_marker(minion: Entity<'_>) -> bool {
+    minion.data(OWNER_KEY).is_some()
+}
+
 // The offspring retains its reverse reference across close/reload. Verify the
 // caster's ownership before using it, so an unowned mob never gains protection.
 pub(crate) fn live_owner(world: World<'_>, minion: Entity<'_>) -> Option<i32> {
@@ -717,6 +738,19 @@ pub(crate) fn friendly_spell(api: Mobs, witch: Entity<'_>, victim: Entity<'_>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_hunger_is_added_to_native_effect_rejections() {
+        assert!(!effect_allowed("minecraft:hunger"));
+        for effect in [
+            "minecraft:poison",
+            "minecraft:weakness",
+            "minecraft:regeneration",
+            "alexscaves:magnetizing",
+        ] {
+            assert!(effect_allowed(effect));
+        }
+    }
 
     #[test]
     fn invisible_target_does_not_queue_and_mints_fire_only_at_tick_eighteen() {

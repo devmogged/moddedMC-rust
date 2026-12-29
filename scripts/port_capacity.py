@@ -102,6 +102,26 @@ def jobs(value):
     return number
 
 
+def batch_workers(args, count, kind, root=ROOT, *, default="auto"):
+    """Only a number on the command line opts out of sharing."""
+    request = getattr(args, "jobs", None)
+    if request is None and (value := os.environ.get("MMC_PORT_JOBS", "").strip()):
+        try:
+            ceiling = jobs(value)
+        except argparse.ArgumentTypeError as error:
+            raise ValueError(f"MMC_PORT_JOBS: {error}") from error
+        if ceiling != "auto":
+            count = min(count, ceiling)
+        request = "auto"
+    request = request or default
+    if kind == "client" and request == "auto":
+        slots = int(os.environ.get("MMC_CLIENT_SLOTS") or 1) if sys.platform.startswith("linux") else 1
+        if not 1 <= slots <= 16:
+            raise ValueError("MMC_CLIENT_SLOTS must be between 1 and 16")
+        count = min(count, slots)
+    return workers(request, count, kind, root)
+
+
 @contextmanager
 def workers(request, count, kind, root=ROOT):
     """Borrow spare CPU slots across checkouts. Never queue the foreground worker."""
@@ -215,6 +235,40 @@ def run_on_ports(items, jobs, base, stride, run):
         list(pool.map(one, items))
 
 
+LOW_DISK_MIB = 4096
+
+
+def server_thread_budget(capacity=None):
+    cap = snapshot() if capacity is None else capacity
+    return 1 if cap["cpus"] <= 2 else 2
+
+
+def cargo_jobs(capacity=None):
+    cap = snapshot() if capacity is None else capacity
+    cpus = max(1, cap["cpus"])
+    if cap["ram_mib"] is None:
+        return cpus
+    return max(1, min(cpus, cap["ram_mib"] // 1024))
+
+
+def stock_batch_size(capacity=None):
+    cap = snapshot() if capacity is None else capacity
+    if cap["ram_mib"] is not None and cap["ram_mib"] < 4096:
+        return 4
+    return 6
+
+
+def profile(root=ROOT):
+    cap = snapshot(root)
+    return dict(
+        **cap,
+        low_disk=cap["disk_mib"] < LOW_DISK_MIB,
+        auto={kind: width(kind, cap) for kind in COST},
+        server_threads=server_thread_budget(cap),
+        cargo_jobs=cargo_jobs(cap),
+        stock_batch_size=stock_batch_size(cap),
+    )
+
+
 def describe():
-    capacity = snapshot()
-    print(json.dumps(dict(**capacity, auto={kind: width(kind, capacity) for kind in COST}), sort_keys=True))
+    print(json.dumps(profile(), sort_keys=True))

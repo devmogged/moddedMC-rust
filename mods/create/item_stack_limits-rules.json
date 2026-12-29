@@ -1,0 +1,14 @@
+{
+  "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+  "namespace": "create",
+  "profiles": {
+    "GOGGLES": {
+      "dialect": "registrate",
+      "owner": "com/simibubi/create/AllItems",
+      "path": "goggles",
+      "field": "GOGGLES",
+      "item_class": "com/simibubi/create/content/equipment/goggles/GogglesItem",
+      "model_class": "com/simibubi/create/content/equipment/goggles/GogglesModel"
+    }
+  }
+}

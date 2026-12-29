@@ -60,17 +60,17 @@ class CohortChecks(unittest.TestCase):
         data.write_bytes(b"fixture\n")
         scene = self.repo / "tests" / "client" / "demo.txt"
         scene.parent.mkdir(parents=True)
-        scene.write_text("config-file ../owned.toml demo.toml\n", encoding="utf-8")
+        scene.write_text("# packages: demo.mmc\nconfig-file ../owned.toml demo.toml\n", encoding="utf-8")
         dep = self.repo / "tests" / "owned.toml"
         dep.write_bytes(b"owner\n")
         git("add", "check.txt", "tests")
         git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "tracked")
         oid = git("rev-parse", "HEAD")
         self.assertEqual(q.tracked(self.repo, oid, "check.txt"), data)
-        q.stock_fixture_inputs(self.repo, oid, scene)
+        q.stock_fixture_inputs(self.repo, oid, scene, ["demo.mmc"])
         dep.write_text("changed\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "regular file"):
-            q.stock_fixture_inputs(self.repo, oid, scene)
+            q.stock_fixture_inputs(self.repo, oid, scene, ["demo.mmc"])
         data.write_bytes(b"new bytes\n")
         with self.assertRaisesRegex(ValueError, "regular file"):
             q.tracked(self.repo, oid, "check.txt")
@@ -944,6 +944,8 @@ class GameplayChecks(unittest.TestCase):
         self.assertEqual(row["first"]["reason"], "player quit before the restart join")
         self.assertEqual(row["boot_evidence"], {"status": "partial", "recorded": 1})
         self.assertEqual(row["server_log_sha256"], paths.digest(self.root / row["directory"] / "server.log"))
+        self.assertFalse((self.root / row["directory"] / "mods").exists())
+        self.assertEqual(paths.digest(self.root / "demo.mmc"), expected["demo"])
         boot, = row["boots"]
         self.assertEqual((boot["packages"], boot["loaded"], boot["unexpected"]), (expected, ["demo"], 1))
         self.assertEqual(boot["placeholder_refs"]["status"], "unavailable")

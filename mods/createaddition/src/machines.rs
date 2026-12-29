@@ -973,6 +973,28 @@ fn register_pump(content: &Content, registry: &mut Registry<'_>) -> Result<(), R
     )
 }
 
+type MotorRegistrationPose = (u8, String, (&'static str, i16, i16));
+
+// The released pose selectors are complete; powered is the existing native flag,
+// not an additional model selector. Reuse each pose for both native motor rows.
+fn motor_registration_poses(id: &str, motor: bool) -> Option<Vec<MotorRegistrationPose>> {
+    let powered: &[bool] = if motor { &[false, true] } else { &[false] };
+    let mut rows =
+        Vec::with_capacity(crate::release_models::MOTOR_NATIVE_POSE_ROWS.len() * powered.len());
+    for (facing, selector) in crate::release_models::MOTOR_NATIVE_POSE_ROWS {
+        let pose = crate::release_models::pose(id, selector)?;
+        for &powered in powered {
+            let properties = if motor {
+                format!("{selector},powered={powered}")
+            } else {
+                selector.to_owned()
+            };
+            rows.push((facing, properties, pose));
+        }
+    }
+    Some(rows)
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
     let settings = SETTINGS.get().ok_or(RegistrationError::InvalidDefinition)?;
@@ -995,42 +1017,12 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (MOTOR, "Electric Motor", true),
         (ALTERNATOR, "Alternator", false),
     ] {
-        let kinds: Vec<_> = (0..6)
-            .flat_map(|facing| {
-                if motor {
-                    vec![
-                        Kind::Motor {
-                            facing,
-                            powered: false,
-                        },
-                        Kind::Motor {
-                            facing,
-                            powered: true,
-                        },
-                    ]
-                } else {
-                    vec![Kind::Alternator { facing }]
-                }
-            })
-            .collect();
-        let props: Vec<_> = kinds
+        let rows =
+            motor_registration_poses(id, motor).ok_or(RegistrationError::InvalidDefinition)?;
+        let shapes: Vec<_> = rows
             .iter()
-            .map(|kind| {
-                kind.selector()
-                    .split_once('[')
-                    .unwrap()
-                    .1
-                    .trim_end_matches(']')
-                    .to_owned()
-            })
-            .collect();
-        let shapes: Vec<_> = kinds
-            .iter()
-            .map(|kind| {
-                let facing = match kind {
-                    Kind::Motor { facing, .. } | Kind::Alternator { facing } => *facing,
-                    _ => unreachable!(),
-                };
+            .map(|(facing, _, _)| {
+                let facing = *facing;
                 if motor {
                     [
                         shape_box([0, 5, 0], [16, 11, 16], facing),
@@ -1049,33 +1041,20 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         } else {
             "createaddition:item/alternator"
         };
-        let states: Vec<_> = kinds
+        let states: Vec<_> = rows
             .iter()
-            .zip(&props)
             .zip(&shapes)
-            .map(|((kind, properties), shape)| {
-                let facing = match kind {
-                    Kind::Motor { facing, .. } | Kind::Alternator { facing } => *facing,
-                    _ => unreachable!(),
-                };
-                // Powered is a native simulation flag; both values use the original facing selector.
-                let released = properties
-                    .split_once(',')
-                    .map_or(properties.as_str(), |(face, _)| face);
-                let (model, x, y) = crate::release_models::pose(id, released)?;
-                Some(State {
-                    properties,
-                    physical: "minecraft:gold_block",
-                    model,
-                    rotating_model: "create:block/shaft_half",
-                    x,
-                    y,
-                    orientation: orientation(facing),
-                    shape,
-                })
+            .map(|((facing, properties, (model, x, y)), shape)| State {
+                properties,
+                physical: "minecraft:gold_block",
+                model,
+                rotating_model: "create:block/shaft_half",
+                x: *x,
+                y: *y,
+                orientation: orientation(*facing),
+                shape,
             })
-            .collect::<Option<_>>()
-            .ok_or(RegistrationError::InvalidDefinition)?;
+            .collect();
         content.add_block(
             registry,
             &Block {
@@ -2499,6 +2478,38 @@ mod mounted_tests {
         assert_eq!(motor.mounted_rotation(3, 1), None);
         assert_eq!(alternator.mounted_rotation(1, 4), None);
         assert_eq!(Kind::Creative.mounted_rotation(1, 1), None);
+    }
+
+    #[test]
+    fn generated_motor_pose_rows_preserve_native_registration_order() -> Result<(), &'static str> {
+        for (id, motor) in [(MOTOR, true), (ALTERNATOR, false)] {
+            let rows = motor_registration_poses(id, motor).ok_or("generated poses")?;
+            let mut old = Vec::new();
+            for facing in 0..6 {
+                for &powered in if motor {
+                    &[false, true][..]
+                } else {
+                    &[false][..]
+                } {
+                    let kind = if motor {
+                        Kind::Motor { facing, powered }
+                    } else {
+                        Kind::Alternator { facing }
+                    };
+                    let selector = kind.selector();
+                    let (_, properties) = selector.split_once('[').ok_or("native selector")?;
+                    let properties = properties.strip_suffix(']').ok_or("closing selector")?;
+                    let released = properties
+                        .split_once(',')
+                        .map_or(properties, |(face, _)| face);
+                    let pose = crate::release_models::pose(id, released).ok_or("previous pose")?;
+                    old.push((facing, properties.to_owned(), pose));
+                }
+            }
+            assert_eq!(rows, old);
+        }
+        assert!(motor_registration_poses("minecraft:stone", false).is_none());
+        Ok(())
     }
 
     #[test]

@@ -409,6 +409,63 @@ class FillTest(unittest.TestCase):
             self.assertEqual(result.read_bytes(), b"existing destination")
             self.assertEqual(package.read_bytes(), before)
 
+    def test_static_item_wrapper_seed_follows_only_its_model_and_texture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            package, donor, result = root / "base.mmc", root / "owner.jar", root / "copy.mmc"
+            wrapper = "assets/demo/items/upgrade.json"
+            model = "assets/demo/models/item/upgrade.json"
+            texture = "assets/demo/textures/item/upgrade.png"
+            raw = {
+                wrapper: b'{"model":{"type":"minecraft:model","model":"demo:item/upgrade"}}',
+                model: b'{"textures":{"layer0":"demo:item/upgrade"}}',
+                texture: b"fixture texture",
+            }
+            with ZipFile(package, "w") as archive:
+                archive.comment = b"native package"
+                archive.writestr("linux-x86_64.so", b"fixture binary")
+                archive.writestr("assets/demo/items/backpack.json", b'{"generated":"native"}')
+            original = package.read_bytes()
+            rejected = {
+                "custom": {"model": {"type": "demo:backpack", "base": "demo:block/backpack"}},
+                "tints": {"model": {"type": "minecraft:model", "model": "demo:item/upgrade", "tints": []}},
+                "condition": {"model": {"type": "minecraft:condition", "on_true": {"model": "demo:item/upgrade"}}},
+                "extra": {"model": {"type": "minecraft:model", "model": "demo:item/upgrade"}, "hand_animation_on_swap": False},
+                "builtin": {"model": {"type": "minecraft:model", "model": "builtin/generated"}},
+                "named-builtin": {"model": {"type": "minecraft:model", "model": "minecraft:builtin/generated"}},
+            }
+            with ZipFile(donor, "w") as archive:
+                for name, data in raw.items():
+                    archive.writestr(name, data)
+                for name, obj in rejected.items():
+                    archive.writestr(f"assets/demo/items/{name}.json", json.dumps(obj))
+                archive.writestr("assets/demo/models/item/unselected.json", "{}")
+                archive.writestr("assets/minecraft/models/builtin/generated.json", "{}")
+            def pin(path):
+                return {"path": str(path), "sha256": packer.visual_sha(path)}
+            plan = {"package": pin(package), "output": str(result), "sources": [pin(donor)],
+                    "vanilla": [], "seeds": [wrapper]}
+            # The same visual path helper used by reproduced stage mode still
+            # refuses items. Only the explicitly typed seed route admits it.
+            with self.assertRaisesRegex(ValueError, "not a selected visual asset path"):
+                packer.visual_path(wrapper)
+            for name in rejected:
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "unsupported selected static item"):
+                    packer.fill_visual_seeds(dict(plan, seeds=[f"assets/demo/items/{name}.json"]))
+                self.assertFalse(result.exists())
+                self.assertEqual(package.read_bytes(), original)
+            report = packer.fill_visual_seeds(plan)
+            self.assertEqual(set(report["added"]), set(raw))
+            self.assertEqual(package.read_bytes(), original)
+            with ZipFile(result) as archive:
+                self.assertEqual(archive.comment, b"native package")
+                self.assertEqual(archive.read("linux-x86_64.so"), b"fixture binary")
+                self.assertEqual(archive.read("assets/demo/items/backpack.json"), b'{"generated":"native"}')
+                for name, data in raw.items():
+                    self.assertEqual(archive.read(name), data)
+                    self.assertEqual(report["added"][name]["source_sha256"], plan["sources"][0]["sha256"])
+                self.assertNotIn("assets/demo/models/item/unselected.json", archive.namelist())
+
     def test_every_listed_crate_exists(self):
         paths = [f"mods/{crate}/Cargo.toml" for crate in JARS]
         if (ROOT / ".git").exists():

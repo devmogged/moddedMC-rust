@@ -5,6 +5,7 @@ import com.mojang.math.Axis;
 import dev.moddedmc.companion.EquipmentOverlays;
 import dev.moddedmc.companion.CustomEffectGlows;
 import dev.moddedmc.companion.MobModels;
+import dev.moddedmc.companion.MobEquipmentAnchors;
 import dev.moddedmc.companion.MobPresentation;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.HumanoidModel;
@@ -40,11 +41,15 @@ abstract class MobModelRendererMixin {
 
     @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;F)V", at = @At("TAIL"))
     private void moddedmc$extractModel(LivingEntity entity, LivingEntityRenderState state, float delta, CallbackInfo ci) {
+        var equipment = (MobEquipmentAnchors.Holder) state;
+        equipment.moddedmc$equipmentAnchors(null);
         var presentation = MobPresentation.state(entity);
         ((CustomEffectGlows.Holder) state).moddedmc$effectGlow(CustomEffectGlows.color(entity, delta));
         var horizontal = MobPresentation.Horizontal.of(entity, presentation);
         ((MobPresentation.HorizontalHolder) state).moddedmc$horizontal(horizontal);
-        ((MobModels.Holder) state).moddedmc$mobFrame(MobModels.frame(presentation, state, delta));
+        var frame = MobModels.frame(presentation, state, delta);
+        ((MobModels.Holder) state).moddedmc$mobFrame(frame);
+        MobEquipmentAnchors.extract(equipment, frame, entity);
         if (horizontal != null) {
             state.pose = Pose.STANDING;
             state.bedOrientation = null;
@@ -125,6 +130,8 @@ abstract class MobModelRendererMixin {
                             material.texture(), material.uvMapping(frame), glow);
             });
             MobModels.submitAttachments(frame, pose, collector, light, overlay, outline);
+            MobEquipmentAnchors.submit(((MobEquipmentAnchors.Holder) living).moddedmc$equipmentAnchors(),
+                    frame, pose, collector, light, overlay, outline);
         }
     }
 }

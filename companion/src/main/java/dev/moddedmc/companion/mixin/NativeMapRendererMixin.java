@@ -26,7 +26,7 @@ abstract class NativeMapRendererMixin {
         MapWaypoints.extract(state, decorationSprites);
     }
 
-    @Inject(method = "render", at = @At("TAIL"))
+    @Inject(method = "submit", at = @At("TAIL"))
     private void moddedmc$submitCanvasOverlays(MapRenderState state, PoseStack pose, SubmitNodeCollector collector,
                                                boolean frame, int light, CallbackInfo ci) {
         NativeMapCanvas.submit(state, pose, collector, frame, light);

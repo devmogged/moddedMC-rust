@@ -272,11 +272,15 @@ VISUAL_MAX_PATHS = 2048
 VISUAL_MAX_BYTES = 128 << 20
 _VISUAL_ID = re.compile(r"(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+")
 _VISUAL_PATH = re.compile(r"assets/([a-z0-9_.-]+)/(blockstates|models|textures)/([a-z0-9_./-]+)")
+_VISUAL_ITEM_PATH = re.compile(r"assets/([a-z0-9_.-]+)/(items)/([a-z0-9_./-]+)")
 _BUILTIN_PARENT = {"builtin/generated", "builtin/entity", "minecraft:builtin/generated", "minecraft:builtin/entity"}
 
 
-def visual_path(name):
-    if not isinstance(name, str) or not (match := _VISUAL_PATH.fullmatch(name)):
+def visual_path(name, *, items=False):
+    if not isinstance(name, str):
+        raise ValueError(f"not a selected visual asset path: {name}")
+    match = _VISUAL_PATH.fullmatch(name) or (items and _VISUAL_ITEM_PATH.fullmatch(name))
+    if not match:
         raise ValueError(f"not a selected visual asset path: {name}")
     namespace, kind, path = match.groups()
     if namespace in {".", ".."} or any(part in {"", ".", ".."} for part in path.split("/")):
@@ -324,10 +328,22 @@ def exact_visual_json(raw, where):
 
 
 def visual_dependencies(name, data):
-    _, kind, _ = visual_path(name)
+    _, kind, _ = visual_path(name, items=True)
     if kind == "textures":
         return ()
     obj = exact_visual_json(data, name)
+    if kind == "items":
+        # Only the ordinary static item wrapper. A custom model type, tints,
+        # conditional/range dispatch, special renderer or any extra field has
+        # different dependency semantics and needs separate review.
+        model = obj.get("model")
+        if (set(obj) != {"model"} or not isinstance(model, dict)
+                or set(model) != {"type", "model"} or model["type"] != "minecraft:model"):
+            raise ValueError(f"unsupported selected static item definition: {name}")
+        path = visual_ref(model["model"], "models")
+        if path is None or model["model"] in _BUILTIN_PARENT:
+            raise ValueError(f"unsupported selected static item definition: {name}")
+        return [path]
     if "loader" in obj or "forge_marker" in obj:
         # Custom loaders have different dependency semantics. Use the
         # reviewed ordinary release packer rather than guessing their paths.
@@ -523,7 +539,7 @@ def fill_visual_seeds(plan):
             or output.exists() or output.is_symlink()):
         raise ValueError("expected a new canonical visual package output")
     for name in plan["seeds"]:
-        visual_path(name)
+        visual_path(name, items=True)
         if name.endswith(".mcmeta"):
             raise ValueError("texture animation metadata is selected only with its original texture")
 
@@ -546,7 +562,8 @@ def fill_visual_seeds(plan):
         original = {}
         for i, archive in enumerate(original_archives):
             for info in archive.infolist():
-                if not info.is_dir() and _VISUAL_PATH.fullmatch(info.filename):
+                if not info.is_dir() and (_VISUAL_PATH.fullmatch(info.filename)
+                                          or _VISUAL_ITEM_PATH.fullmatch(info.filename)):
                     original.setdefault(info.filename, []).append((i, info))
 
         def read_asset(archive, info):
@@ -572,7 +589,7 @@ def fill_visual_seeds(plan):
             name = pending.pop()
             if name in selected:
                 continue
-            visual_path(name)
+            visual_path(name, items=True)
             if len(selected) >= VISUAL_MAX_PATHS:
                 raise ValueError("too many selected visual dependency paths")
             if name in carried:

@@ -148,7 +148,7 @@ $lines.Add('stop')
 if ($setup.Count -or $probe.Count) {
     $functions = Join-Path $directory 'fixture/data/perf/function'
     New-Item -ItemType Directory -Force -Path $functions | Out-Null
-    [IO.File]::WriteAllText((Join-Path $directory 'fixture/pack.mcmeta'), '{"pack":{"description":"Local performance fixture","min_format":[97,1],"max_format":[97,1]}}')
+    [IO.File]::WriteAllText((Join-Path $directory 'fixture/pack.mcmeta'), '{"pack":{"description":"Local performance fixture","min_format":[104,0],"max_format":[104,0]}}')
     if ($setup.Count) { [IO.File]::WriteAllLines((Join-Path $functions 'setup.mcfunction'), $setup) }
     if ($probe.Count) { [IO.File]::WriteAllLines((Join-Path $functions 'probe.mcfunction'), $probe) }
 } else {

@@ -35,6 +35,7 @@ fn main() {
     configure_allocator();
 
     let launch = pumpkin::Launch::default()
+        .before_world_conversion(moddedmc_host::open_world_for_conversion)
         .before_world_open(moddedmc_host::open_world)
         .on_server_created(|server| {
             if std::env::var_os("MODDEDMC_HARNESS_START_FROZEN").is_some_and(|value| value == "1") {

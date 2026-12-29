@@ -11,6 +11,9 @@ use crate::{
     CONTENT,
     galena::{Material, Variant, register_block, whole_block},
     neodymium::FACES,
+    release_block_defaults::{
+        CONFECTION_OVEN_COOKSTATE, CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES,
+    },
 };
 
 const HORIZONTAL: [(&str, i16); 4] = [("north", 0), ("east", 90), ("south", 180), ("west", 270)];
@@ -413,27 +416,27 @@ impl Device {
                     }
                 }
             }
+            Form::Wet if path == "gobthumper" => {
+                for ([wet], properties) in crate::release_block_defaults::GOBTHUMPER_NATIVE_VARIANTS
+                {
+                    add(path, properties.into(), 0, 0, wet);
+                }
+            }
             Form::Wet => {
-                let initial = if path == "gobthumper" {
-                    crate::release_block_defaults::GOBTHUMPER_WATERLOGGED
-                } else {
-                    false
-                };
-                for wet in [initial, !initial] {
+                for wet in [false, true] {
                     add(path, format!("waterlogged={wet}"), 0, 0, wet);
                 }
             }
+            Form::PoweredWet if path == "nuclear_siren" => {
+                for ([_, wet], properties) in
+                    crate::release_block_defaults::NUCLEAR_SIREN_NATIVE_VARIANTS
+                {
+                    add(path, properties.into(), 0, 0, wet);
+                }
+            }
             Form::PoweredWet => {
-                let (initial_power, initial_wet) = if path == "nuclear_siren" {
-                    (
-                        crate::release_block_defaults::NUCLEAR_SIREN_POWERED,
-                        crate::release_block_defaults::NUCLEAR_SIREN_WATERLOGGED,
-                    )
-                } else {
-                    (false, false)
-                };
-                for powered in [initial_power, !initial_power] {
-                    for wet in [initial_wet, !initial_wet] {
+                for powered in [false, true] {
+                    for wet in [false, true] {
                         add(
                             path,
                             format!("powered={powered},waterlogged={wet}"),
@@ -444,18 +447,18 @@ impl Device {
                     }
                 }
             }
-            Form::ActiveWet => {
-                let (initial_active, initial_wet) = if path == "abyssal_altar" {
-                    (
-                        crate::release_block_defaults::ABYSSAL_ALTAR_ACTIVE,
-                        crate::release_block_defaults::ABYSSAL_ALTAR_WATERLOGGED,
-                    )
-                } else {
-                    (false, false)
-                };
-                for active in [initial_active, !initial_active] {
+            Form::ActiveWet if path == "abyssal_altar" => {
+                for ([active, wet], properties) in
+                    crate::release_block_defaults::ABYSSAL_ALTAR_NATIVE_VARIANTS
+                {
                     let model = if active { "abyssal_altar_active" } else { path };
-                    for wet in [initial_wet, !initial_wet] {
+                    add(model, properties.into(), 0, 0, wet);
+                }
+            }
+            Form::ActiveWet => {
+                for active in [false, true] {
+                    let model = if active { "abyssal_altar_active" } else { path };
+                    for wet in [false, true] {
                         add(
                             model,
                             format!("active={active},waterlogged={wet}"),
@@ -534,16 +537,18 @@ impl Device {
                 for face in [2, 0, 1, 3, 4, 5] {
                     let (facing, _, _, _) = FACES[face];
                     let (x, y) = [(90, 0), (270, 0), (0, 0), (0, 180), (0, 270), (0, 90)][face];
-                    for cookstate in 0..=2 {
+                    for (cookstate, property) in
+                        CONFECTION_OVEN_COOKSTATE.zip(CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES)
+                    {
                         let model = [
                             "confection_oven",
                             "confection_oven_spawning",
                             "confection_oven_cooling",
-                        ][cookstate];
+                        ][usize::from(cookstate)];
                         for powered in [false, true] {
                             add(
                                 model,
-                                format!("cookstate={cookstate},facing={facing},powered={powered}"),
+                                format!("{property},facing={facing},powered={powered}"),
                                 x,
                                 y,
                                 false,
@@ -760,13 +765,22 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
         Form::Solid | Form::Active => return None,
         Form::Horizontal => format!("facing={facing}"),
         Form::Wet if path == "forsaken_idol" => format!("facing={facing},waterlogged={wet}"),
-        Form::Wet => format!("waterlogged={wet}"),
-        Form::PoweredWet => format!("powered={powered},waterlogged={wet}"),
-        Form::ActiveWet => {
-            let active =
-                path == "abyssal_altar" && crate::release_block_defaults::ABYSSAL_ALTAR_ACTIVE;
-            format!("active={active},waterlogged={wet}")
+        Form::Wet if path == "gobthumper" => {
+            crate::release_block_defaults::gobthumper_native_selector([wet]).into()
         }
+        Form::Wet => format!("waterlogged={wet}"),
+        Form::PoweredWet if path == "nuclear_siren" => {
+            crate::release_block_defaults::nuclear_siren_native_selector([powered, wet]).into()
+        }
+        Form::PoweredWet => format!("powered={powered},waterlogged={wet}"),
+        Form::ActiveWet if path == "abyssal_altar" => {
+            crate::release_block_defaults::abyssal_altar_native_selector([
+                crate::release_block_defaults::ABYSSAL_ALTAR_ACTIVE,
+                wet,
+            ])
+            .into()
+        }
+        Form::ActiveWet => format!("active=false,waterlogged={wet}"),
         Form::FacePowered => format!("facing={face},powered={powered}"),
         Form::FaceTurnedWet => format!("facing={face},turned={powered},waterlogged={wet}"),
         Form::Open => format!("open={powered}"),
@@ -781,7 +795,8 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
             if matches!(device.form, Form::Barrel) {
                 format!("facing={facing},open=false")
             } else {
-                format!("cookstate=0,facing={facing},powered={powered}")
+                let property = CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES[0];
+                format!("{property},facing={facing},powered={powered}")
             }
         }
     };
@@ -791,7 +806,20 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
 pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
     let content = CONTENT.get()?;
     let state = content.describe_state(query.state)?;
-    let (id, _) = state.split_once('[')?;
+    let (id, props) = state.split_once('[')?;
+    if id == "alexscaves:forsaken_idol" {
+        // The release checks the floor only on the neighbor opposite FACING,
+        // not on the floor change itself or on an arbitrary side update.
+        // Waterlogged neighbor scheduling remains the existing host path.
+        let face = facing(props)?;
+        if usize::from(query.direction) == face ^ 1
+            && crate::release_support::FORSAKEN_IDOL.check_shape(query.world, query.position, 0)
+                == Some(false)
+        {
+            return content.state("minecraft:air");
+        }
+        return None;
+    }
     // These lamps follow a boolean redstone input. The rotating emitter and siren
     // playback use their block entity behaviors.
     if !matches!(id, "alexscaves:siren_light" | "alexscaves:nuclear_siren") {
@@ -820,9 +848,46 @@ mod released_default_tests {
     use super::*;
 
     #[test]
+    fn released_confection_oven_domain_keeps_existing_state_order() {
+        let oven = DEVICES
+            .iter()
+            .find(|device| device.path == "confection_oven")
+            .unwrap();
+        let expected: Vec<_> = [2, 0, 1, 3, 4, 5]
+            .into_iter()
+            .flat_map(|face| {
+                (0..=2).flat_map(move |cookstate| {
+                    [false, true].map(move |powered| {
+                        format!(
+                            "cookstate={cookstate},facing={},powered={powered}",
+                            FACES[face].0
+                        )
+                    })
+                })
+            })
+            .collect();
+        let actual: Vec<_> = oven
+            .variants()
+            .into_iter()
+            .map(|variant| variant.properties)
+            .collect();
+        assert_eq!(actual, expected);
+        assert_eq!(actual.len(), 36);
+        assert_eq!(
+            CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES[0],
+            "cookstate=0"
+        );
+    }
+
+    #[test]
     fn released_devices_keep_existing_state_order() {
         for (path, expected) in [
             ("gobthumper", &["waterlogged=false", "waterlogged=true"][..]),
+            (
+                "hologram_projector",
+                &["waterlogged=false", "waterlogged=true"][..],
+            ),
+            ("beholder", &["waterlogged=false", "waterlogged=true"][..]),
             (
                 "nuclear_siren",
                 &[
@@ -843,15 +908,65 @@ mod released_default_tests {
             ),
         ] {
             let device = DEVICES.iter().find(|device| device.path == path).unwrap();
-            let actual: Vec<_> = device
-                .variants()
-                .into_iter()
-                .map(|variant| variant.properties)
-                .collect();
+            let actual = device.variants();
             assert_eq!(
-                actual.iter().map(String::as_str).collect::<Vec<_>>(),
+                actual
+                    .iter()
+                    .map(|variant| variant.properties.as_str())
+                    .collect::<Vec<_>>(),
                 expected
             );
+            for (index, variant) in actual.iter().enumerate() {
+                let wet = index % 2 != 0;
+                let active = index >= 2;
+                let model = if path == "abyssal_altar" && active {
+                    "abyssal_altar_active"
+                } else {
+                    path
+                };
+                let expected_physical = if wet {
+                    "minecraft:amethyst_cluster[facing=up,waterlogged=true]"
+                } else {
+                    device.material.template
+                };
+                assert_eq!(variant.physical, expected_physical);
+                assert_eq!(variant.model, format!("alexscaves:block/{model}"));
+                assert_eq!((variant.x, variant.y), (0, 0));
+                let selector = match path {
+                    "gobthumper" => {
+                        Some(crate::release_block_defaults::gobthumper_native_selector([
+                            wet,
+                        ]))
+                    }
+                    "nuclear_siren" => Some(
+                        crate::release_block_defaults::nuclear_siren_native_selector([active, wet]),
+                    ),
+                    "abyssal_altar" => Some(
+                        crate::release_block_defaults::abyssal_altar_native_selector([active, wet]),
+                    ),
+                    _ => None,
+                };
+                if let Some(selector) = selector {
+                    assert_eq!(selector, expected[index]);
+                }
+            }
+        }
+        let idol = DEVICES
+            .iter()
+            .find(|device| device.path == "forsaken_idol")
+            .unwrap();
+        let rows = idol.variants();
+        assert_eq!(rows.len(), 8);
+        let (pairs, remainder) = rows.as_chunks::<2>();
+        assert!(remainder.is_empty());
+        for ((facing, y), pair) in HORIZONTAL.into_iter().zip(pairs) {
+            for (wet, variant) in [false, true].into_iter().zip(pair) {
+                assert_eq!(
+                    variant.properties,
+                    format!("facing={facing},waterlogged={wet}")
+                );
+                assert_eq!((variant.x, variant.y), (0, y));
+            }
         }
     }
 }

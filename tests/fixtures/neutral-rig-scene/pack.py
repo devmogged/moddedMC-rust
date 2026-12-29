@@ -1,14 +1,21 @@
-"""Pack one already-built neutral test fixture; its models reference stock textures, not image files."""
+"""Pack one built neutral test fixture with its own procedural checker texture."""
 import argparse
+import binascii
 import json
 from pathlib import Path
 import platform
+import struct
 import sys
+import zlib
 from zipfile import ZIP_DEFLATED, ZipFile
 
 HERE = Path(__file__).resolve().parent
-STOCK = "minecraft:textures/entity/pig/pig_temperate.png"
 ID = "neutral_rig_scene"
+TEXTURE = f"{ID}:textures/entity/checker.png"
+TEXTURE_MEMBER = f"assets/{ID}/textures/entity/checker.png"
+TEXTURE_SIZE = (64, 32)
+LIGHT = bytes((224, 232, 235, 255))
+DARK = bytes((72, 94, 108, 255))
 
 
 def native_names():
@@ -22,12 +29,28 @@ def native_names():
     return f"{prefix}{ID}.{extension}", f"{os_name}-{arch}.{extension}"
 
 
+def checker_png():
+    """Authored opaque two-color 8x8 test tiles; no image input or external dependency."""
+    def chunk(kind, value):
+        payload = kind + value
+        return struct.pack(">I", len(value)) + payload + struct.pack(">I", binascii.crc32(payload))
+
+    width, height = TEXTURE_SIZE
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    rows = b"".join(
+        b"\x00" + b"".join(LIGHT if (x // 8 + y // 8) % 2 == 0 else DARK for x in range(width))
+        for y in range(height)
+    )
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
 def model(name):
     raw = json.loads((HERE / name).read_text(encoding="utf-8"))
-    if raw["textures"] != [STOCK] or any(
-        value["texture"] != STOCK for value in raw.get("materials", {}).values()
+    if raw["texture_size"] != list(TEXTURE_SIZE) or raw["textures"] != [TEXTURE] or any(
+        value["texture"] != TEXTURE for value in raw.get("materials", {}).values()
     ):
-        raise ValueError("the neutral scene uses only its single stock entity texture reference")
+        raise ValueError("the neutral scene uses only its authored checker texture at the declared size")
     return raw
 
 
@@ -46,6 +69,7 @@ def pack(library, out_dir):
         archive.writestr("mod.json", json.dumps({"id": ID, "version": "0.1.0", "abi": 1},
                                                 separators=(",", ":")))
         archive.write(library, member)
+        archive.writestr(TEXTURE_MEMBER, checker_png())
         for name, data in {"rigged": living, "plain": plain, "marker": actor, "legacy": actor}.items():
             archive.writestr(f"assets/{ID}/moddedmc/mob_models/{name}.json",
                              json.dumps(data, separators=(",", ":")))

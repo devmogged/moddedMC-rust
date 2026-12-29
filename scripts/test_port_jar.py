@@ -2,13 +2,17 @@
 
 import io
 import json
+import os
+import stat
 import tempfile
 import unittest
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
+import port_crafting
 import port_jar
 import port_recipes
 from port_conditions import enabled
@@ -42,6 +46,188 @@ class ImportTest(unittest.TestCase):
     def init(self, path):
         self.invoke(path, "--port", self.crate, "--select", "demo/recipe/*", "--write", "--init")
         return self.crate / "resources" / RECIPE
+
+
+    def test_local_data_keeps_regular_resources_and_canonical_alias_checks(self):
+        self.assertEqual(port_jar.local_data(self.crate), {})
+        data = self.crate / "resources/data"
+        recipe = data / "demo/recipes/widget.json"
+        tag = data / "demo/tags/items/foods/green.json"
+        for path in (recipe, tag):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("{}", encoding="utf-8")
+        (data / "notes.txt").write_text("not a resource", encoding="utf-8")
+        self.assertEqual(port_jar.local_data(self.crate), {
+            "demo/recipe/widget.json": recipe,
+            "demo/tags/item/foods/green.json": tag,
+        })
+        duplicate = data / "demo/recipe/widget.json"
+        duplicate.parent.mkdir()
+        duplicate.write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "duplicate data alias"):
+            port_jar.local_data(self.crate)
+
+    def test_tag_examples_use_only_guarded_local_tag_roots_and_keep_choices(self):
+        data = self.crate / "resources/data"
+        stock = self.root / "engine/pumpkin/assets/datapack/data"
+        files = {
+            stock / "demo/tags/item/foods/green.json": {"values": ["minecraft:coal"]},
+            stock / "demo/tags/item/stock_only.json": {"values": ["minecraft:paper"]},
+            data / "demo/tags/items/foods/green.json": {
+                "values": [{"id": "other:optional", "required": False},
+                           "minecraft:apple", "minecraft:carrot"]},
+            data / "demo/tags/item/local_only.json": {"values": ["minecraft:stick"]},
+            data / "demo/tags/fluids/river.json": {
+                "values": ["minecraft:flowing_water", "minecraft:water"]},
+            data / "demo/recipes/unrelated.json": SHAPED,
+        }
+        for path, value in files.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(value), encoding="utf-8")
+        fake_script = self.root / "scripts/port_crafting.py"
+        scan_dir = os.scandir
+        with patch.object(port_crafting, "__file__", str(fake_script)):
+            with patch.object(port_jar.os, "scandir", wraps=scan_dir) as scan:
+                self.assertEqual(port_crafting.tag_examples(self.crate, alternatives=True), {
+                    "demo:foods/green": ["minecraft:apple", "minecraft:carrot"],
+                    "demo:stock_only": ["minecraft:paper"],
+                    "demo:local_only": ["minecraft:stick"],
+                })
+            scanned = {Path(call.args[0]).resolve() for call in scan.call_args_list}
+            self.assertNotIn(data / "demo/recipes", scanned)
+            self.assertNotIn(data / "demo/tags/fluids", scanned)
+            self.assertEqual(port_crafting.tag_examples(self.crate)["demo:foods/green"],
+                             "minecraft:apple")
+            self.assertEqual(port_crafting.tag_examples(self.crate, "fluid", alternatives=True),
+                             {"demo:river": ["minecraft:water", "minecraft:flowing_water"]})
+
+            # Do not silently overwrite the same canonical tag via two folder aliases.
+            duplicate = data / "demo/tags/item/foods/green.json"
+            duplicate.parent.mkdir()
+            duplicate.write_text('{"values":["minecraft:stone"]}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate data alias"):
+                port_crafting.tag_examples(self.crate)
+
+    def test_tag_examples_refuse_linked_local_roots_ancestors_and_json_before_read(self):
+        outside = self.root / "synthetic-outside"
+        outside.mkdir()
+        external = outside / "synthetic.json"
+        external.write_text('{"values":["minecraft:stone"]}', encoding="utf-8")
+        fake_script = self.root / "scripts/port_crafting.py"
+        scan_dir = os.scandir
+        for relative, is_directory in [
+            ("", True), ("linked_namespace", True), ("demo/tags", True),
+            ("demo/tags/items", True), ("demo/tags/item/linked_subtree", True),
+            ("demo/tags/item/linked.json", False),
+        ]:
+            with self.subTest(relative=relative):
+                port = self.root / ("case-" + relative.replace("/", "_"))
+                target = port / "resources/data" / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    target.symlink_to(outside if is_directory else external,
+                                      target_is_directory=is_directory)
+                except (OSError, NotImplementedError) as error:
+                    self.skipTest(f"symlinks unavailable: {error}")
+                with (patch.object(port_crafting, "__file__", str(fake_script)),
+                      patch.object(port_jar.os, "scandir", wraps=scan_dir) as scan,
+                      patch.object(Path, "read_text", side_effect=AssertionError("linked tag read")) as read):
+                    with self.assertRaisesRegex(ValueError, "linked or indirect"):
+                        port_crafting.tag_examples(port)
+                    read.assert_not_called()
+                scanned = [Path(call.args[0]).resolve() for call in scan.call_args_list]
+                self.assertFalse(any(path.is_relative_to(outside) for path in scanned), scanned)
+
+    def test_local_data_refuses_links_before_enumerating_their_targets(self):
+        outside = self.root / "sibling"
+        outside.mkdir()
+        (outside / "synthetic.json").write_text("{}", encoding="utf-8")
+        resource_dir = self.crate / "resources"
+        resource_dir.mkdir(parents=True)
+        data = resource_dir / "data"
+
+        def link(path, target, *, directory):
+            try:
+                path.symlink_to(target, target_is_directory=directory)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(f"symlinks unavailable: {error}")
+
+        # A linked inventory root is rejected before even its first scandir.
+        link(data, outside, directory=True)
+        with patch.object(port_jar.os, "scandir", side_effect=AssertionError("linked root scan")) as scan:
+            with self.assertRaisesRegex(ValueError, "linked or indirect"):
+                port_jar.local_data(self.crate)
+            scan.assert_not_called()
+        data.unlink()
+        resource_dir.rmdir()
+
+        # A link in a parent component also makes the whole inventory indirect.
+        (outside / "data").mkdir()
+        link(resource_dir, outside, directory=True)
+        with patch.object(port_jar.os, "scandir", side_effect=AssertionError("linked parent scan")) as scan:
+            with self.assertRaisesRegex(ValueError, "linked or indirect"):
+                port_jar.local_data(self.crate)
+            scan.assert_not_called()
+        resource_dir.unlink()
+        resource_dir.mkdir()
+
+        # Neither an unrelated child directory nor a cycle back to the root
+        # is entered. The regular root is the only scanned directory.
+        data.mkdir()
+        scan_dir = os.scandir
+        child = data / "linked"
+        for target in (outside, data):
+            with self.subTest(target=target.name):
+                link(child, target, directory=True)
+                try:
+                    with patch.object(port_jar.os, "scandir", wraps=scan_dir) as scan:
+                        with self.assertRaisesRegex(ValueError, "linked or indirect"):
+                            port_jar.local_data(self.crate)
+                        scan.assert_called_once_with(str(data))
+                finally:
+                    child.unlink()
+
+        # A linked JSON file is not returned as a local resource either.
+        child = data / "linked.json"
+        link(child, outside / "synthetic.json", directory=False)
+        try:
+            with patch.object(port_jar.os, "scandir", wraps=scan_dir) as scan:
+                with self.assertRaisesRegex(ValueError, "linked or indirect"):
+                    port_jar.local_data(self.crate)
+                scan.assert_called_once_with(str(data))
+        finally:
+            child.unlink()
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "requires a local synthetic FIFO")
+    def test_local_data_refuses_nonregular_json_without_opening_it(self):
+        data = self.crate / "resources/data"
+        data.mkdir(parents=True)
+        fifo = data / "not-a-file.json"
+        os.mkfifo(fifo)
+        try:
+            with self.assertRaisesRegex(ValueError, "not a regular data file"):
+                port_jar.local_data(self.crate)
+        finally:
+            fifo.unlink()
+
+    def test_local_data_entry_reparse_metadata_is_checked_without_following(self):
+        # Synthetic Windows junction/reparse metadata. No test needs to create
+        # a real junction or inspect a non-test filesystem target.
+        entry = Mock()
+        entry.is_symlink.return_value = False
+        entry.stat.return_value = SimpleNamespace(st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        self.assertTrue(port_jar.linked_data_entry(entry, windows=True))
+        entry.stat.assert_called_once_with(follow_symlinks=False)
+        entry.stat.reset_mock()
+        entry.stat.return_value = SimpleNamespace(st_file_attributes=0)
+        self.assertFalse(port_jar.linked_data_entry(entry, windows=True))
+        entry.stat.assert_called_once_with(follow_symlinks=False)
+        entry.stat.reset_mock()
+        self.assertFalse(port_jar.linked_data_entry(entry, windows=False))
+        entry.stat.assert_not_called()
+        entry.is_symlink.return_value = True
+        self.assertTrue(port_jar.linked_data_entry(entry, windows=True))
+        entry.stat.assert_not_called()
 
     def test_member_receipt_reuses_complete_archive_without_decoded_data_or_shared_mutation(self):
         files = {

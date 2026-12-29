@@ -4,5 +4,29 @@
     "enablePlacingOnWater": ["bool"],
     "maximumCrawlDistance": ["u8", 6, 255],
     "maximumWaterDrain": ["u16", 64, 65535]
-  }
+  },
+  "json_groups": [
+    {
+      "name": "ImprovedSponges",
+      "mode": "value_lenient",
+      "copy": true,
+      "deny_unknown": false,
+      "fields": [
+        {
+          "key": "maximumCrawlDistance",
+          "source": "maximumCrawlDistance",
+          "as": "i64"
+        },
+        {
+          "key": "maximumWaterDrain",
+          "source": "maximumWaterDrain",
+          "as": "i64"
+        },
+        {
+          "key": "enablePlacingOnWater",
+          "source": "enablePlacingOnWater"
+        }
+      ]
+    }
+  ]
 }

@@ -508,6 +508,9 @@ impl Transfer {
         {
             return None;
         }
+        if !block::valid_paired_flower_sources(&self.edits) {
+            return None;
+        }
         let mut seen = HashSet::new();
         let mut list = Vec::with_capacity(self.edits.len());
         let single_archive = self

@@ -9,9 +9,11 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, Content, ContentEvent, ShapeBox, State, World},
     effects::{SOUND_BLOCKS, SOUND_PLAYERS},
-    entities::{ENTITY_ALIVE, Entity},
+    entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
     interaction::{BlockUseResult, UseBlock},
+    mobs,
     multi_entity_cas::{self, Participant},
+    player_transactions::{self, BlockEntityEdit, SlotEdit},
 };
 use serde::{Deserialize, Serialize};
 
@@ -31,17 +33,14 @@ pub const ID: &str = "create:depot";
 const UP: u8 = 1;
 const DOWN: u8 = 0;
 const SURFACE: f64 = 13.0 / 16.0;
-const OUTPUT_SLOTS: u8 = 8;
+const OUTPUT_SLOTS: u8 = {
+    let width = crate::release_layouts::DEPOT_OUTPUT_SLOTS;
+    assert!(width <= u8::MAX as usize);
+    width.to_le_bytes()[0]
+};
 
 fn depot_state_properties() -> [&'static str; 2] {
-    let initial = crate::release_block_defaults::DEPOT_WATERLOGGED;
-    [initial, !initial].map(|wet| {
-        if wet {
-            "waterlogged=true"
-        } else {
-            "waterlogged=false"
-        }
-    })
+    crate::release_block_defaults::DEPOT_NATIVE_VARIANTS.map(|(_, properties)| properties)
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -659,6 +658,260 @@ fn play_insert(world: World<'_>, pos: Pos, side: u8) {
     }
 }
 
+/// The ordinary real Survival hand only. A missing inventory/simulation
+/// service is not an admission to the older non-durable hand mutation.
+fn ordinary_hand_slot(context: &UseBlock<'_>, player: Entity<'_>) -> Option<Option<u32>> {
+    if !context.main_hand || context.creative || context.sneaking || !player.may_build() {
+        return Some(None);
+    }
+    let entities = entities::require().ok()?;
+    entities
+        .require_extension(EntitiesExtension::PlayerInventory)
+        .ok()?;
+    entities
+        .require_extension(EntitiesExtension::SimulatedPlayer)
+        .ok()?;
+    if player.is_simulated_player() || mobs::require().ok()?.game_mode(player)? != 0 {
+        return Some(None);
+    }
+    let selected = player.player_selected_slot().filter(|slot| *slot < 9)?;
+    if player.player_inventory_item(40).is_some() {
+        return Some(None);
+    }
+    Some(Some(selected))
+}
+
+fn ordinary_held(item: &TransportedItemStack) -> bool {
+    !item.locked && !item.locked_externally && item.fan_processing.is_none()
+}
+
+/// Keep the complete saved cell image, including native identity, coordinates
+/// and unrelated fields. Admit only the exact ordinary held/cache image and
+/// empty output buffer; do not decode away unsupported or stale contents.
+fn ordinary_saved_fields(
+    bytes: &[u8],
+    held: Option<&TransportedItemStack>,
+) -> Option<HashMap<String, Value>> {
+    let fields: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+    let Value::Compound(output) = fields.get("OutputBuffer")? else {
+        return None;
+    };
+    if fields.contains_key("Incoming")
+        || output.get("Size") != Some(&Value::Int(i32::from(OUTPUT_SLOTS)))
+        || !matches!(output.get("Items"), Some(Value::List(items)) if items.is_empty())
+    {
+        return None;
+    }
+    match (held, fields.get("HeldItem")) {
+        (None, None) => {}
+        (Some(held), Some(saved))
+            if ordinary_held(held) && fastnbt::to_value(held).ok().as_ref() == Some(saved) => {}
+        _ => return None,
+    }
+    Some(fields)
+}
+
+impl DepotBehaviour {
+    fn take_ordinary(&mut self, context: &UseBlock<'_>, player: Entity<'_>) -> Option<()> {
+        if self.dirty || !self.processing_output_buffer.is_empty() {
+            return None;
+        }
+        let held = self.held_item.as_ref()?;
+        let stack = held.bytes()?;
+        let amount = count(&held.item);
+        if amount <= 0 || amount > held.max_count() {
+            return None;
+        }
+        let (world, pos) = (context.world, context.position);
+        let expected = world
+            .entity_snapshot(pos)
+            .filter(|cell| cell.state == context.state)?;
+        let mut fields = ordinary_saved_fields(&expected.nbt, Some(held))?;
+        fields.remove("HeldItem")?;
+        let replacement = fastnbt::to_bytes(&fields).ok()?;
+        let block = BlockEntityEdit {
+            position: pos,
+            expected: &expected,
+            replacement: &replacement,
+        };
+        // This is the existing native empty-hand default callback, outside the
+        // staged hand copy. The journal owns the complete give/overflow and cell
+        // debit together; the live Depot is changed only after it succeeds.
+        if !player_transactions::require_durable_block_overflow_give()
+            .ok()?
+            .give_block(world, player, &stack, block)
+        {
+            return None;
+        }
+        if let Some(item) = self.held_item.take() {
+            remove_display(world, &item);
+        }
+        self.saved(world, pos);
+        if let Some(&effects) = EFFECTS.get() {
+            let pitch = 1.0 + next_int(1 << 24) as f32 / (1 << 24) as f32;
+            effects.play_sound(
+                world,
+                center(pos, 0.5),
+                "minecraft:entity.item.pickup",
+                SOUND_PLAYERS,
+                0.2,
+                pitch,
+            );
+        }
+        Some(())
+    }
+
+    fn insert_ordinary(
+        &mut self,
+        context: &UseBlock<'_>,
+        player: Entity<'_>,
+        slot: u32,
+        hand: Value,
+    ) -> Option<()> {
+        if self.dirty || self.is_occupied() {
+            return None;
+        }
+        let raw = player.player_inventory_stack(slot)?;
+        if fastnbt::from_bytes::<Value>(&raw).ok()? != hand {
+            return None;
+        }
+        let mut item = TransportedItemStack::new(hand);
+        let amount = count(&item.item);
+        if amount <= 0
+            || amount > item.max_count()
+            || u32::try_from(amount).ok()? != context.stack.count()
+        {
+            return None;
+        }
+        let yaw = player.view().map_or(0.0, |view| view.yaw);
+        let from = [3, 4, 2, 5][((yaw / 90.0 + 0.5).floor() as i32 & 3) as usize];
+        item.in_direction = i32::from(from);
+        item.pos = 0.25;
+        item.prev_pos = item.pos;
+        let (world, pos) = (context.world, context.position);
+        let expected = world
+            .entity_snapshot(pos)
+            .filter(|cell| cell.state == context.state)?;
+        let mut fields = ordinary_saved_fields(&expected.nbt, None)?;
+        fields.insert("HeldItem".into(), fastnbt::to_value(&item).ok()?);
+        let replacement = fastnbt::to_bytes(&fields).ok()?;
+        // Existing player/cell CAS mirrors the committed selected hand, so
+        // native use cannot overwrite the paid slot from its borrowed copy.
+        if !multi_entity_cas::require_player().ok()?.compare_player(
+            world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: &raw,
+                replacement: &[],
+            }],
+            &[Participant {
+                position: pos,
+                expected: &expected,
+                replacement: &replacement,
+            }],
+            None,
+        ) {
+            return None;
+        }
+        self.held_item = Some(item);
+        self.saved(world, pos);
+        play_insert(world, pos, from);
+        Some(())
+    }
+
+    fn ordinary_hand_exchange(
+        &mut self,
+        context: &UseBlock<'_>,
+        player: Entity<'_>,
+    ) -> Option<BlockUseResult> {
+        if !self.processing_output_buffer.is_empty()
+            || self
+                .held_item
+                .as_ref()
+                .is_some_and(|held| !ordinary_held(held))
+        {
+            return None;
+        }
+        let raw = context.stack.read();
+        let taking = raw.is_none() && self.held_item.is_some();
+        let inserting = context.with_item && raw.is_some() && self.held_item.is_none();
+        if !taking && !inserting {
+            return None;
+        }
+        let hand = if inserting {
+            let Some(hand) = raw
+                .as_deref()
+                .and_then(|bytes| fastnbt::from_bytes::<Value>(bytes).ok())
+            else {
+                return Some(BlockUseResult::Fail);
+            };
+            if crate::processing_recipes::item_id(&hand) == Some("create:mechanical_arm") {
+                return None;
+            }
+            Some(hand)
+        } else {
+            None
+        };
+        let slot = match ordinary_hand_slot(context, player) {
+            Some(Some(slot)) => slot,
+            Some(None) => return None,
+            None => return Some(BlockUseResult::Fail),
+        };
+        if taking {
+            if !context.with_item || player.player_inventory_item(slot).is_some() {
+                return Some(BlockUseResult::Fail);
+            }
+            // The main hand was actually empty. Route only to the dedicated
+            // ordinary default callback, outside the borrowed/staged hand.
+            return Some(BlockUseResult::TryEmptyHand);
+        }
+        let Some(hand) = hand else {
+            return Some(BlockUseResult::Fail);
+        };
+        let committed = self.insert_ordinary(context, player, slot, hand);
+        Some(if committed.is_some() {
+            BlockUseResult::Success
+        } else {
+            BlockUseResult::Fail
+        })
+    }
+}
+
+/// Native default block interaction, never the older held/output/swap path.
+/// The staged ordinary item callback requested this only for a real empty
+/// main hand; recheck that live hand and source before the durable give.
+pub(crate) fn use_ordinary_empty(
+    depots: &mut FxHashMap<Pos, DepotBehaviour>,
+    context: &UseBlock<'_>,
+) -> BlockUseResult {
+    if context.with_item || context.face != UP || context.stack.read().is_some() {
+        return BlockUseResult::Pass;
+    }
+    let Some(player) = context.player else {
+        return BlockUseResult::Pass;
+    };
+    let depot = depots
+        .entry(context.position)
+        .or_insert_with(|| DepotBehaviour::load(context.world, context.position));
+    if !depot.processing_output_buffer.is_empty()
+        || !depot.held_item.as_ref().is_some_and(ordinary_held)
+    {
+        return BlockUseResult::Pass;
+    }
+    match ordinary_hand_slot(context, player) {
+        Some(Some(slot)) if player.player_inventory_item(slot).is_none() => {
+            if depot.take_ordinary(context, player).is_some() {
+                BlockUseResult::Success
+            } else {
+                BlockUseResult::Fail
+            }
+        }
+        Some(_) => BlockUseResult::Pass,
+        None => BlockUseResult::Fail,
+    }
+}
+
 /// SharedDepotBlockMethods.onUse. The held stack is returned before the output slots.
 pub fn use_item_on(
     depots: &mut FxHashMap<Pos, DepotBehaviour>,
@@ -675,6 +928,9 @@ pub fn use_item_on(
     let depot = depots
         .entry(pos)
         .or_insert_with(|| DepotBehaviour::load(world, pos));
+    if let Some(result) = depot.ordinary_hand_exchange(context, player) {
+        return result;
+    }
     let was_empty_handed = context.stack.read().is_none();
     if let Some(item) = &depot.held_item {
         if !item.bytes().is_some_and(|bytes| context.give(&bytes)) {
@@ -1125,6 +1381,44 @@ mod weighted_arrival_tests {
             depot_state_properties(),
             ["waterlogged=false", "waterlogged=true"]
         );
+    }
+
+    #[test]
+    fn frozen_hand_exchange_only_admits_exact_saved_ordinary_held_and_empty_output() {
+        let empty = fastnbt::nbt!({
+            "id": "create:depot",
+            "x": 4i32, "y": 149i32, "z": 4i32,
+            "OutputBuffer": {"Size": 8i32, "Items": [], "unknown": 91i32},
+            "future_metadata": {"owner": "test"}
+        });
+        let empty_bytes = fastnbt::to_bytes(&empty).unwrap();
+        let original = ordinary_saved_fields(&empty_bytes, None).unwrap();
+        let marked = fastnbt::nbt!({
+            "id": "minecraft:iron_ingot", "count": 64i32,
+            "components": {"minecraft:custom_data": {"DepotFrozenPaid": 1301i32}}
+        });
+        let mut held = TransportedItemStack::new(marked);
+        let full_bytes = weighted_arrival_image(&empty_bytes, &held).unwrap();
+        assert!(ordinary_saved_fields(&full_bytes, None).is_none());
+        let mut full = ordinary_saved_fields(&full_bytes, Some(&held)).unwrap();
+        full.remove("HeldItem");
+        assert_eq!(full, original);
+        held.locked = true;
+        assert!(ordinary_saved_fields(&full_bytes, Some(&held)).is_none());
+        held.locked = false;
+        held.item = with_count(&held.item, 63);
+        assert!(ordinary_saved_fields(&full_bytes, Some(&held)).is_none());
+        let mut incoming = original.clone();
+        incoming.insert("Incoming".into(), Value::List(Vec::new()));
+        assert!(ordinary_saved_fields(&fastnbt::to_bytes(&incoming).unwrap(), None).is_none());
+        let mut outputs = original;
+        outputs.insert(
+            "OutputBuffer".into(),
+            fastnbt::nbt!({
+                "Size": 8i32, "Items": [{"Slot": 0i32, "id": "minecraft:iron_ingot", "count": 1i32}]
+            }),
+        );
+        assert!(ordinary_saved_fields(&fastnbt::to_bytes(&outputs).unwrap(), None).is_none());
     }
 
     #[test]

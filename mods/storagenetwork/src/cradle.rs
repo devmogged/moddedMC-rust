@@ -12,9 +12,15 @@ use moddedmc_api::{
     stacks::{self, ItemDisplay, StacksExtension},
 };
 use std::collections::{HashMap, HashSet};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{
+    LazyLock, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
-pub const ID: &str = "storagenetwork:cradle";
+pub const ID: &str = {
+    let [id] = crate::release_machine_owners::CRADLE;
+    id
+};
 pub fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require()?.require_extension(StacksExtension::Match)?;
     stacks::require_displays()?;
@@ -77,25 +83,38 @@ static DISPLAYS: LazyLock<Mutex<HashMap<String, HashMap<Pos, DisplayIds>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static DIRTY: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_DIRTY: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn mark(world: World<'_>, site: Pos) {
     if let Some(dimension) = world.dimension_id()
         && let Ok(mut dirty) = DIRTY.lock()
     {
         dirty.entry(dimension.into()).or_default().insert(site);
+        HAS_DIRTY.store(true, Ordering::Release);
     }
     comparator::mark_dimension(world);
 }
 
 pub fn tick(api: Runtime, world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_DIRTY.load(Ordering::Acquire) {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
-    let mut due = DIRTY
-        .lock()
-        .ok()
-        .and_then(|mut queue| queue.remove(dimension))
-        .unwrap_or_default();
+    let mut due = if HAS_DIRTY.load(Ordering::Acquire) {
+        DIRTY
+            .lock()
+            .ok()
+            .and_then(|mut queue| {
+                let removed = queue.remove(dimension);
+                HAS_DIRTY.store(!queue.is_empty(), Ordering::Release);
+                removed
+            })
+            .unwrap_or_default()
+    } else {
+        HashSet::new()
+    };
     for event in events {
         if event.reason != content::NEIGHBOR_CHANGED
             && [event.state, event.previous].into_iter().any(|state| {

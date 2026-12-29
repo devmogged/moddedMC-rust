@@ -81,5 +81,13 @@
       "xivcenturyknight_chestplate",
       "xivcenturyknight_leggings"
     ]
+  },
+  "native_armor_components": {
+    "modifier_identity": "vanilla_slot",
+    "prior_compiled": {
+      "commit": "d34b9156f066ca5f715cf00b2a32a2e18e9b398e",
+      "rule_sha256": "be1cd8c8a8deac5bb70a28eaacd2bc9c00e5490eb38a4b24ba6570cb72a544ec",
+      "rust_sha256": "caa0169af7037da0ff78f905cee7702cdbfb943e03486b95ad7c0218cc431f7e"
+    }
   }
 }

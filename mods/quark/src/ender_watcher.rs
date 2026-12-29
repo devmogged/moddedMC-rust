@@ -19,6 +19,16 @@ const PLAYER_RANGE: f64 = 80.0;
 const RAY_RANGE: f64 = 64.0;
 
 static HOST: OnceLock<(Entities, Effects, Mobs)> = OnceLock::new();
+static STATES: OnceLock<[[Option<u32>; 2]; 16]> = OnceLock::new();
+
+fn states(content: Content) -> &'static [[Option<u32>; 2]; 16] {
+    STATES.get_or_init(|| {
+        std::array::from_fn(|power| {
+            [false, true]
+                .map(|watched| content.state(&format!("{ID}[power={power},watched={watched}]")))
+        })
+    })
+}
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     if !module_enabled("ender-watcher.json") {
@@ -57,15 +67,11 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 }
 
 pub(crate) fn output(state: u32) -> Option<u8> {
-    let state = CONTENT.get()?.describe_state(state)?;
-    let properties = state
-        .strip_prefix("quark:ender_watcher[")?
-        .strip_suffix(']')?;
-    properties
-        .split(',')
-        .find_map(|pair| pair.strip_prefix("power="))?
-        .parse()
-        .ok()
+    let content = *CONTENT.get()?;
+    states(content)
+        .iter()
+        .enumerate()
+        .find_map(|(power, variants)| variants.contains(&Some(state)).then_some(power as u8))
 }
 
 pub(crate) fn tick(world: World<'_>, pos: Pos, state: u32) {
@@ -132,10 +138,9 @@ pub(crate) fn tick(world: World<'_>, pos: Pos, state: u32) {
         })
         .max();
     let watched = power.is_some();
-    if let Some(next) = content.state(&format!(
-        "{ID}[power={},watched={watched}]",
-        power.unwrap_or_default(),
-    )) && next != state
+    if let Some(next) =
+        states(*content)[usize::from(power.unwrap_or_default())][usize::from(watched)]
+        && next != state
     {
         world.compare_state(pos, state, next);
     }

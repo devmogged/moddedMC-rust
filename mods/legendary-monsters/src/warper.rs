@@ -21,6 +21,9 @@ const RADIUS: f64 = 4.0;
 const COOLDOWN_TICKS: u32 = 140;
 const TELEPORT_SOUND: &str = "minecraft:entity.enderman.teleport";
 const PARTICLE: &str = "minecraft:end_rod";
+// Hanging entities are source-eligible. Keep invisible native marker/seat
+// carriers excluded until ownership can distinguish them from vanilla targets.
+const WARP_ENTITY_EXCLUDE: u32 = moddedmc_api::entities::ENTITY_PUSH_IGNORED;
 const LORE: [&str; 2] = [
     "§6Special Ability: §7Teleports all entities",
     "§7in 4 block radius to player! §6[RIGHT CLICK TO USE].",
@@ -70,6 +73,15 @@ fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sum()
 }
 
+fn eligible_target(id: i32, except: i32, kind: &str, position: [f64; 3]) -> bool {
+    id != except
+        && !matches!(
+            kind,
+            "item" | "minecraft:item" | "armor_stand" | "minecraft:armor_stand"
+        )
+        && position.iter().all(|coordinate| coordinate.is_finite())
+}
+
 /// Candidate list follows the source's AABB radius check. That is a cube,
 /// rather than a sphere, then sorting by distance before teleporting.
 fn candidates(world: World<'_>, center: [f64; 3], except: i32) -> Vec<i32> {
@@ -79,28 +91,14 @@ fn candidates(world: World<'_>, center: [f64; 3], except: i32) -> Vec<i32> {
     let low = center.map(|coordinate| coordinate - RADIUS);
     let high = center.map(|coordinate| coordinate + RADIUS);
     let mut candidates: Vec<_> = entities
-        .entities_matching(
-            world,
-            low,
-            high,
-            except,
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
-        )
+        .entities_matching(world, low, high, except, WARP_ENTITY_EXCLUDE)
         .into_iter()
         .filter_map(|id| {
             entities.with_entity(world, id, |entity| {
                 let kind = entity.type_id();
                 let view = entity.view()?;
-                (id != except
-                    && !matches!(
-                        kind,
-                        "item" | "minecraft:item" | "armor_stand" | "minecraft:armor_stand"
-                    )
-                    && view
-                        .position
-                        .iter()
-                        .all(|coordinate| coordinate.is_finite()))
-                .then_some((id, distance_squared(center, view.position)))
+                eligible_target(id, except, kind, view.position)
+                    .then_some((id, distance_squared(center, view.position)))
             })?
         })
         .collect();
@@ -163,4 +161,54 @@ pub fn on_use(context: &mut UseItem<'_>) -> UseResult {
         context.cooldown(COOLDOWN_TICKS);
     }
     UseResult::Success
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use moddedmc_api::entities::{ENTITY_HANGING, ENTITY_PUSH_IGNORED};
+
+    #[test]
+    fn warper_query_admits_hanging_but_preserves_internal_carrier_exclusion() {
+        assert_eq!(WARP_ENTITY_EXCLUDE, ENTITY_PUSH_IGNORED);
+        assert_eq!(WARP_ENTITY_EXCLUDE & ENTITY_HANGING, 0);
+        assert_ne!(WARP_ENTITY_EXCLUDE & ENTITY_PUSH_IGNORED, 0);
+        for kind in [
+            "painting",
+            "minecraft:painting",
+            "item_frame",
+            "minecraft:item_frame",
+            "glow_item_frame",
+            "minecraft:glow_item_frame",
+            "minecraft:cow",
+            "minecraft:player",
+        ] {
+            assert!(eligible_target(2, 1, kind, [0.0; 3]));
+        }
+    }
+
+    #[test]
+    fn warper_postfilter_still_excludes_user_items_stands_and_nonfinite_positions() {
+        for kind in [
+            "item",
+            "minecraft:item",
+            "armor_stand",
+            "minecraft:armor_stand",
+        ] {
+            assert!(!eligible_target(2, 1, kind, [0.0; 3]));
+        }
+        assert!(!eligible_target(1, 1, "minecraft:player", [0.0; 3]));
+        assert!(!eligible_target(
+            2,
+            1,
+            "minecraft:item_frame",
+            [0.0, f64::NAN, 0.0]
+        ));
+        assert!(!eligible_target(
+            2,
+            1,
+            "minecraft:painting",
+            [0.0, 0.0, f64::INFINITY]
+        ));
+    }
 }
