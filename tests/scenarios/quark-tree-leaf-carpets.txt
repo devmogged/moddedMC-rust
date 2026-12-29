@@ -22,16 +22,22 @@ cmd item replace entity tester hotbar.0 with quark:ancient_leaves 2
 wait 0.5
 bot use 132 150 132 north
 wait 0.75
+bot expect inventory-within 5 slot 37 quark:ancient_leaves 2
 bot inventory-click 37 left
 wait 0.25
+bot expect inventory-within 5 slot 37 minecraft:air 0
 bot inventory-click 1 right
 wait 0.25
+bot expect inventory-within 5 slot 1 quark:ancient_leaves 1
 bot inventory-click 2 right
 wait 0.25
+bot expect inventory-within 5 slot 2 quark:ancient_leaves 1
+bot expect inventory-within 5 slot 0 quark:ancient_leaf_carpet 3
 bot inventory-click 0 left
 wait 0.25
 bot inventory-click 37 left
 wait 0.25
+bot expect inventory-within 5 slot 37 quark:ancient_leaf_carpet 3
 bot inventory-close
 await-cmd 10 Found 3 matching item && clear tester quark:ancient_leaf_carpet 0
 await-cmd 10 ^No items were found && clear tester quark:ancient_leaves 0
@@ -51,16 +57,22 @@ cmd item replace entity tester hotbar.0 with quark:blue_blossom_leaves 2
 wait 0.5
 bot use 132 150 132 north
 wait 0.75
+bot expect inventory-within 5 slot 37 quark:blue_blossom_leaves 2
 bot inventory-click 37 left
 wait 0.25
+bot expect inventory-within 5 slot 37 minecraft:air 0
 bot inventory-click 1 right
 wait 0.25
+bot expect inventory-within 5 slot 1 quark:blue_blossom_leaves 1
 bot inventory-click 2 right
 wait 0.25
+bot expect inventory-within 5 slot 2 quark:blue_blossom_leaves 1
+bot expect inventory-within 5 slot 0 quark:blue_blossom_leaf_carpet 3
 bot inventory-click 0 left
 wait 0.25
 bot inventory-click 37 left
 wait 0.25
+bot expect inventory-within 5 slot 37 quark:blue_blossom_leaf_carpet 3
 bot inventory-close
 await-cmd 10 Found 3 matching item && clear tester quark:blue_blossom_leaf_carpet 0
 await-cmd 10 ^No items were found && clear tester quark:blue_blossom_leaves 0
@@ -80,16 +92,22 @@ cmd item replace entity tester hotbar.0 with quark:lavender_blossom_leaves 2
 wait 0.5
 bot use 132 150 132 north
 wait 0.75
+bot expect inventory-within 5 slot 37 quark:lavender_blossom_leaves 2
 bot inventory-click 37 left
 wait 0.25
+bot expect inventory-within 5 slot 37 minecraft:air 0
 bot inventory-click 1 right
 wait 0.25
+bot expect inventory-within 5 slot 1 quark:lavender_blossom_leaves 1
 bot inventory-click 2 right
 wait 0.25
+bot expect inventory-within 5 slot 2 quark:lavender_blossom_leaves 1
+bot expect inventory-within 5 slot 0 quark:lavender_blossom_leaf_carpet 3
 bot inventory-click 0 left
 wait 0.25
 bot inventory-click 37 left
 wait 0.25
+bot expect inventory-within 5 slot 37 quark:lavender_blossom_leaf_carpet 3
 bot inventory-close
 await-cmd 10 Found 3 matching item && clear tester quark:lavender_blossom_leaf_carpet 0
 await-cmd 10 ^No items were found && clear tester quark:lavender_blossom_leaves 0
@@ -109,16 +127,22 @@ cmd item replace entity tester hotbar.0 with quark:orange_blossom_leaves 2
 wait 0.5
 bot use 132 150 132 north
 wait 0.75
+bot expect inventory-within 5 slot 37 quark:orange_blossom_leaves 2
 bot inventory-click 37 left
 wait 0.25
+bot expect inventory-within 5 slot 37 minecraft:air 0
 bot inventory-click 1 right
 wait 0.25
+bot expect inventory-within 5 slot 1 quark:orange_blossom_leaves 1
 bot inventory-click 2 right
 wait 0.25
+bot expect inventory-within 5 slot 2 quark:orange_blossom_leaves 1
+bot expect inventory-within 5 slot 0 quark:orange_blossom_leaf_carpet 3
 bot inventory-click 0 left
 wait 0.25
 bot inventory-click 37 left
 wait 0.25
+bot expect inventory-within 5 slot 37 quark:orange_blossom_leaf_carpet 3
 bot inventory-close
 await-cmd 10 Found 3 matching item && clear tester quark:orange_blossom_leaf_carpet 0
 await-cmd 10 ^No items were found && clear tester quark:orange_blossom_leaves 0
@@ -138,16 +162,22 @@ cmd item replace entity tester hotbar.0 with quark:yellow_blossom_leaves 2
 wait 0.5
 bot use 132 150 132 north
 wait 0.75
+bot expect inventory-within 5 slot 37 quark:yellow_blossom_leaves 2
 bot inventory-click 37 left
 wait 0.25
+bot expect inventory-within 5 slot 37 minecraft:air 0
 bot inventory-click 1 right
 wait 0.25
+bot expect inventory-within 5 slot 1 quark:yellow_blossom_leaves 1
 bot inventory-click 2 right
 wait 0.25
+bot expect inventory-within 5 slot 2 quark:yellow_blossom_leaves 1
+bot expect inventory-within 5 slot 0 quark:yellow_blossom_leaf_carpet 3
 bot inventory-click 0 left
 wait 0.25
 bot inventory-click 37 left
 wait 0.25
+bot expect inventory-within 5 slot 37 quark:yellow_blossom_leaf_carpet 3
 bot inventory-close
 await-cmd 10 Found 3 matching item && clear tester quark:yellow_blossom_leaf_carpet 0
 await-cmd 10 ^No items were found && clear tester quark:yellow_blossom_leaves 0
@@ -167,16 +197,22 @@ cmd item replace entity tester hotbar.0 with quark:red_blossom_leaves 2
 wait 0.5
 bot use 132 150 132 north
 wait 0.75
+bot expect inventory-within 5 slot 37 quark:red_blossom_leaves 2
 bot inventory-click 37 left
 wait 0.25
+bot expect inventory-within 5 slot 37 minecraft:air 0
 bot inventory-click 1 right
 wait 0.25
+bot expect inventory-within 5 slot 1 quark:red_blossom_leaves 1
 bot inventory-click 2 right
 wait 0.25
+bot expect inventory-within 5 slot 2 quark:red_blossom_leaves 1
+bot expect inventory-within 5 slot 0 quark:red_blossom_leaf_carpet 3
 bot inventory-click 0 left
 wait 0.25
 bot inventory-click 37 left
 wait 0.25
+bot expect inventory-within 5 slot 37 quark:red_blossom_leaf_carpet 3
 bot inventory-close
 await-cmd 10 Found 3 matching item && clear tester quark:red_blossom_leaf_carpet 0
 await-cmd 10 ^No items were found && clear tester quark:red_blossom_leaves 0
