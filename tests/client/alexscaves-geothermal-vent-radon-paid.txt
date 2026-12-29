@@ -1,0 +1,266 @@
+# Same selected ordinary paid Geothermal Vent state and Radon bottle case.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 149 1024 1055 158 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1055 1039
+cmd execute if loaded 1032 149 1032 if loaded 1040 154 1032 run say VENT_LOADED
+expect \bVENT_LOADED$
+cmd fill 1028 149 1026 1044 150 1038 minecraft:bedrock
+cmd fill 1028 151 1026 1044 157 1038 minecraft:air
+cmd fill 1031 152 1028 1033 152 1029 minecraft:bedrock
+cmd setblock 1031 151 1032 minecraft:bedrock
+cmd setblock 1032 150 1032 alexscaves:acid[level=0]
+cmd setworldspawn 1032 151 1030
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 1032.5 151 1030.5 0 0
+client wait_position {"pos":[1032.5,151,1030.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1032,150,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,151,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=151,z=1030.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*151d,\s*1030\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:geothermal_vent[minecraft:custom_data={VentPaid:6109200}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:geothermal_vent_medium[minecraft:custom_data={VentPaid:6109201}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:geothermal_vent_thin[minecraft:custom_data={VentPaid:6109202}]
+cmd item replace entity TestClient hotbar.3 with alexscaves:geothermal_vent_thin[minecraft:custom_data={VentPaid:6109203}]
+cmd item replace entity TestClient hotbar.4 with minecraft:dirt[minecraft:custom_data={VentPaid:6109204}]
+cmd item replace entity TestClient hotbar.5 with minecraft:glass_bottle[minecraft:custom_data={VentPaid:6109205}] 4
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:geothermal_vent",count:1,components:{"minecraft:custom_data":{VentPaid:6109200}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:geothermal_vent_medium",count:1,components:{"minecraft:custom_data":{VentPaid:6109201}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:geothermal_vent_thin",count:1,components:{"minecraft:custom_data":{VentPaid:6109202}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:geothermal_vent_thin",count:1,components:{"minecraft:custom_data":{VentPaid:6109203}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{VentPaid:6109204}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:4,components:{"minecraft:custom_data":{VentPaid:6109205}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109200}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109205}}}}] unless data entity TestClient Inventory[{id:"alexscaves:radon_bottle"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if block 1032 150 1032 alexscaves:acid[level=0] if block 1032 151 1032 minecraft:air if block 1032 152 1032 minecraft:air if block 1032 153 1032 minecraft:air if block 1040 151 1032 minecraft:air run say VENT_EXACT_PAID_INPUTS
+expect \bVENT_EXACT_PAID_INPUTS$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1031.99,151.5,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,151,1032],"face":"east"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 2 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109200}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:geothermal_vent_medium",count:1,components:{"minecraft:custom_data":{VentPaid:6109201}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:4,components:{"minecraft:custom_data":{VentPaid:6109205}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109200}}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{id:"alexscaves:radon_bottle"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] run say VENT_FULL_PAID_ACID
+expect \bVENT_FULL_PAID_ACID$
+cmd setblock 1032 152 1032 minecraft:dirt
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 152 1032 minecraft:dirt run say VENT_FULL_ADMIN_SOLID_CAP_CLOSED
+expect \bVENT_FULL_ADMIN_SOLID_CAP_CLOSED$
+cmd setblock 1032 152 1032 alexscaves:tree_star[facing=up,waterlogged=false]
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 152 1032 alexscaves:tree_star[facing=up,waterlogged=false] run say VENT_FULL_ADMIN_DRY_TREE_STAR_CAP_OPEN
+expect \bVENT_FULL_ADMIN_DRY_TREE_STAR_CAP_OPEN$
+cmd setblock 1032 152 1032 minecraft:air
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 152 1032 minecraft:air run say VENT_FULL_ADMIN_CAP_RESTORED
+expect \bVENT_FULL_ADMIN_CAP_RESTORED$
+completed-clock
+cmd time query gametime
+expect ^The game time is 2 tick\(s\)$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1032.5,151.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,151,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=true,waterlogged=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109201}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:geothermal_vent_thin",count:1,components:{"minecraft:custom_data":{VentPaid:6109202}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:4,components:{"minecraft:custom_data":{VentPaid:6109205}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109201}}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{id:"alexscaves:radon_bottle"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] run say VENT_MEDIUM_PAID_INHERITS_AND_BLOCKS
+expect \bVENT_MEDIUM_PAID_INHERITS_AND_BLOCKS$
+cmd tp TestClient 1032.5 153 1029.5 0 0
+client wait_position {"pos":[1032.5,153,1029.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1032,152,1029],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,153,1029.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=153,z=1029.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*153d,\s*1029\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1032.5,152.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,152,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 6 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109202}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:geothermal_vent_thin",count:1,components:{"minecraft:custom_data":{VentPaid:6109203}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{VentPaid:6109204}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:4,components:{"minecraft:custom_data":{VentPaid:6109205}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109202}}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{id:"alexscaves:radon_bottle"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] run say VENT_THIN_PAID_INHERITS_AND_BLOCKS
+expect \bVENT_THIN_PAID_INHERITS_AND_BLOCKS$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1032.5,153.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,153,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 154 1032 minecraft:dirt unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109204}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:4,components:{"minecraft:custom_data":{VentPaid:6109205}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109204}}}}] unless data entity TestClient Inventory[{id:"alexscaves:radon_bottle"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_REAL_PAID_COVER_STOPS_EMISSION
+expect \bVENT_REAL_PAID_COVER_STOPS_EMISSION$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1032.5,153.45,1032.26]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,153,1032],"face":"north"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd execute if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:4,components:{"minecraft:custom_data":{VentPaid:6109205}}}] unless data entity TestClient Inventory[{id:"alexscaves:radon_bottle"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_COVERED_ACID_REFUSES_BOTTLE
+expect \bVENT_COVERED_ACID_REFUSES_BOTTLE$
+cmd setblock 1032 154 1032 minecraft:air
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 12 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:4,components:{"minecraft:custom_data":{VentPaid:6109205}}}] unless data entity TestClient Inventory[{id:"alexscaves:radon_bottle"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_OPEN_ACID_RESTORED_BY_NEIGHBOR
+expect \bVENT_OPEN_ACID_RESTORED_BY_NEIGHBOR$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1032.5,153.45,1032.26]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,153,1032],"face":"north"}}
+client-step 1 use {"phase":"tap"}
+client assert_sound {"id":"minecraft:item.bottle.fill"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 14 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:3,components:{"minecraft:custom_data":{VentPaid:6109205}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:radon_bottle",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_FIRST_REAL_RADON_PAID
+expect \bVENT_FIRST_REAL_RADON_PAID$
+cmd setblock 1032 150 1032 minecraft:water[level=0]
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=1,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=1,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=1,spawning_particles=true,waterlogged=false] if block 1032 150 1032 minecraft:water[level=0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:3,components:{"minecraft:custom_data":{VentPaid:6109205}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:radon_bottle",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_WATER_NEIGHBOR_PROPAGATES
+expect \bVENT_WATER_NEIGHBOR_PROPAGATES$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1032.5,153.45,1032.26]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,153,1032],"face":"north"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 18 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=1,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=1,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=1,spawning_particles=true,waterlogged=false] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:3,components:{"minecraft:custom_data":{VentPaid:6109205}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:radon_bottle",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_WATER_REFUSES_REAL_BOTTLE
+expect \bVENT_WATER_REFUSES_REAL_BOTTLE$
+cmd setblock 1032 150 1032 minecraft:lava[level=0]
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 20 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=2,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=2,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=2,spawning_particles=true,waterlogged=false] if block 1032 150 1032 minecraft:lava[level=0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:3,components:{"minecraft:custom_data":{VentPaid:6109205}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:radon_bottle",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_LAVA_NEIGHBOR_PROPAGATES
+expect \bVENT_LAVA_NEIGHBOR_PROPAGATES$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1032.5,153.45,1032.26]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,153,1032],"face":"north"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 22 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=2,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=2,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=2,spawning_particles=true,waterlogged=false] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:3,components:{"minecraft:custom_data":{VentPaid:6109205}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:radon_bottle",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_LAVA_REFUSES_REAL_BOTTLE
+expect \bVENT_LAVA_REFUSES_REAL_BOTTLE$
+cmd setblock 1032 150 1032 minecraft:air
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=0,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=0,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=0,spawning_particles=true,waterlogged=false] if block 1032 150 1032 minecraft:air if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:3,components:{"minecraft:custom_data":{VentPaid:6109205}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:radon_bottle",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_DRY_NEIGHBOR_PROPAGATES
+expect \bVENT_DRY_NEIGHBOR_PROPAGATES$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1032.5,153.45,1032.26]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,153,1032],"face":"north"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 26 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=0,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=0,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=0,spawning_particles=true,waterlogged=false] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:3,components:{"minecraft:custom_data":{VentPaid:6109205}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:radon_bottle",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_DRY_REFUSES_REAL_BOTTLE
+expect \bVENT_DRY_REFUSES_REAL_BOTTLE$
+cmd setblock 1032 150 1032 alexscaves:acid[level=0]
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:3,components:{"minecraft:custom_data":{VentPaid:6109205}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:radon_bottle",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_ACID_NEIGHBOR_RESTORES_ALL_THREE
+expect \bVENT_ACID_NEIGHBOR_RESTORES_ALL_THREE$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1032.5,153.45,1032.26]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,153,1032],"face":"north"}}
+client-step 1 use {"phase":"tap"}
+client assert_sound {"id":"minecraft:item.bottle.fill"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 30 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{VentPaid:6109205}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:radon_bottle",count:2}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_SECOND_REAL_RADON_PAID
+expect \bVENT_SECOND_REAL_RADON_PAID$
+cmd tp TestClient 1040.5 151 1030.5 0 0
+client wait_position {"pos":[1040.5,151,1030.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1040,150,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1040.5,151,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1040.5,y=151,z=1030.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1040\.5d,\s*151d,\s*1030\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 30 tick\(s\)$
+cmd setblock 1040 151 1032 minecraft:water[level=0]
+client hotbar_select {"slot":3}
+client look_at {"pos":[1040.5,150.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,150,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 32 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] if block 1040 151 1032 alexscaves:geothermal_vent_thin[smoke_type=0,spawning_particles=true,waterlogged=true] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109203}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109203}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{VentPaid:6109205}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:radon_bottle",count:2}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_WET_THIN_PAID_RETAINS_SOURCE
+expect \bVENT_WET_THIN_PAID_RETAINS_SOURCE$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] if block 1040 151 1032 alexscaves:geothermal_vent_thin[smoke_type=0,spawning_particles=true,waterlogged=true] if block 1032 150 1032 alexscaves:acid[level=0] if block 1032 154 1032 minecraft:air if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{VentPaid:6109205}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:radon_bottle",count:2}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109200}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109201}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109202}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109203}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109200}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109205}}}}] unless data entity TestClient Inventory[2] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_WARM_FULL_EXACT_CUSTODY
+expect \bVENT_WARM_FULL_EXACT_CUSTODY$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1039
+cmd execute if loaded 1032 149 1032 if loaded 1040 154 1032 run say VENT_COLD_LOADED
+expect \bVENT_COLD_LOADED$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+completed-clock
+cmd time query gametime
+expect ^The game time is 32 tick\(s\)$
+cmd execute if block 1032 151 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 152 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 153 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] if block 1040 151 1032 alexscaves:geothermal_vent_thin[smoke_type=0,spawning_particles=true,waterlogged=true] if block 1032 150 1032 alexscaves:acid[level=0] if block 1032 154 1032 minecraft:air if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{VentPaid:6109205}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:radon_bottle",count:2}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radon_bottle"}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109200}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109201}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109202}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109203}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VentPaid:6109204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109200}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VentPaid:6109205}}}}] unless data entity TestClient Inventory[2] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} run say VENT_COLD_FULL_EXACT_CUSTODY
+expect \bVENT_COLD_FULL_EXACT_CUSTODY$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+stop
