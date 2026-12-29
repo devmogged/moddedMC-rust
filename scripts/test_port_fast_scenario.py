@@ -320,6 +320,64 @@ class TestFastScenario(unittest.TestCase):
                 ValueError, r"scenario-steps/bad-sprint\.txt:2: actorless sprint completion report is player-only"):
             fast_scenario.read_strict_scenario(write("included", (command, "steps bad-sprint")))
 
+    def test_strict_preflight_rejects_impossible_literal_bot_login_names(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+
+        def write(name, actor):
+            path = root / (name + ".txt")
+            path.write_text(f"start frozen\nbotstart {actor}\nbotselect {actor}\nstop\n", encoding="utf-8")
+            return path
+
+        # The actual rejected actor is 17 ASCII bytes; the owner serializer's
+        # bound is bytes, not characters. Keep its accepted literal names.
+        for actor, size in (("AlwaysStashKeeper", 17), ("é" * 9, 18)):
+            with self.subTest(actor=actor), self.assertRaisesRegex(
+                    ValueError, rf"bad\.txt:2: botstart name has {size} UTF-8 bytes; Java login requires 1\.\.16"):
+                fast_scenario.read_strict_scenario(write("bad", actor))
+        for actor in ("AlwaysStashKeep", "ABCDEFGHIJKLMNOP", "é" * 8, "a-b"):
+            with self.subTest(actor=actor):
+                parsed, _ = fast_scenario.read_strict_scenario(write("valid", actor))
+                self.assertEqual(parsed, ["start frozen", f"botstart {actor}", f"botselect {actor}", "stop"])
+        for actor in ("two words", "a\x7fb", "a\x80b"):
+            with self.subTest(actor=actor), self.assertRaisesRegex(
+                    ValueError, r"bad\.txt:2: botstart name contains a space or control character"):
+                fast_scenario.read_strict_scenario(write("bad", actor))
+
+        helpers = root / "tests/fixtures/scenario-steps"
+        helpers.mkdir(parents=True)
+        (helpers / "bad-actor.txt").write_text("# explicit actor\nbotstart AlwaysStashKeeper\n", encoding="utf-8")
+        parent = root / "included.txt"
+        parent.write_text("start frozen\nsteps bad-actor\nstop\n", encoding="utf-8")
+        with patch.object(fast_scenario, "ROOT", root), self.assertRaisesRegex(
+                ValueError, r"scenario-steps/bad-actor\.txt:2: botstart name has 17 UTF-8 bytes"):
+            fast_scenario.read_strict_scenario(parent)
+
+    def test_native_capsule_uses_same_literal_name_gate_in_source_and_includes(self):
+        from native_batch import inspect_inputs, check_literal_botstart_name
+
+        cases = [{"name": "demo"}]
+        packages = {"demo.mmc"}
+        scene = "tests/scenarios/demo.txt"
+        helper = "tests/fixtures/scenario-steps/bad-actor.txt"
+
+        def check(source, extra=None):
+            bodies = {scene: source.splitlines(), **(extra or {})}
+            inspect_inputs(cases, packages, bodies.__getitem__, lambda *paths: None,
+                           profile="importer", infer_seeds=True)
+
+        header = "mods target/mods/demo.mmc\nstart\n"
+        with self.assertRaisesRegex(ValueError, r"demo\.txt:3: botstart name has 17 UTF-8 bytes"):
+            check(header + "botstart AlwaysStashKeeper\nstop\n")
+        with self.assertRaisesRegex(ValueError, r"bad-actor\.txt:2: botstart name has 17 UTF-8 bytes"):
+            check(header + "steps bad-actor\nstop\n",
+                  {helper: ["# explicit actor", "botstart AlwaysStashKeeper"]})
+        check(header + "botstart ABCDEFGHIJKLMNOP\nstop\n")
+        check(header + "botstart " + "é" * 8 + "\nstop\n")
+        # Legacy quoting is not interpreted as a literal by this shared check.
+        for line in ('botstart "AlwaysStashKeeper"', "botstart two words",
+                     "cmd say botstart AlwaysStashKeeper"):
+            check_literal_botstart_name(line, scene, 3)
+
     def test_line_stream_wakeup(self):
         stream = fast_scenario.LineStream()
         t0 = time.monotonic()
