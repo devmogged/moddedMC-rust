@@ -353,11 +353,14 @@ fn nearest(world: World<'_>, mob: Entity<'_>, range: f64) -> Option<i32> {
     let entities = crate::ENTITIES.get()?;
     let pos = mob.view()?.position;
     entities
-        .entities_in(
+        .entities_matching(
             world,
             pos.map(|x| x - range),
             pos.map(|x| x + range),
             mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter_map(|id| candidate(world, mob, id, range, true).map(|d| (id, d)))
@@ -531,11 +534,15 @@ fn shout_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             })
     };
     let shout = |aggressive| {
-        for id in entities.entities_in(
+        for id in entities.entities_matching(
             world,
             origin.map(|v| v - 8.0),
             origin.map(|v| v + 8.0),
             mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING
+                | moddedmc_api::entities::ENTITY_IS_PLAYER,
         ) {
             let _ = entities.with_entity(world, id, |other| {
                 if mobs.kind(other).is_none()
