@@ -562,10 +562,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 crate::combat::damage_observed,
             )?;
         }
-        if matches!(
-            species.name,
-            crate::ivy::SPECIES | "varasuchus" | "stegonaut"
-        ) {
+        if species.name == crate::ivy::SPECIES || crate::spawns::DRAGONS.contains(&kind.as_str()) {
             ai.on_hurt_final(registry, &kind, crate::combat::hurt_final)?;
         }
         if species.name == crate::ivy::SPECIES {

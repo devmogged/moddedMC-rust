@@ -1,4 +1,5 @@
 //! Atroxiia's 0.9.88 ground and water combat.
+use crate::codex::traits::bonuses;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{BlockUpdate, UPDATE_ALL, World},
@@ -986,7 +987,10 @@ fn slither_contact(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, t: i64
                     world,
                     mob,
                     id,
-                    crate::dragon_config::damage("atroxiia", "slither", 5.0),
+                    bonuses(world, mob).physical(
+                        target,
+                        crate::dragon_config::damage("atroxiia", "slither", 5.0),
+                    ),
                 )
             {
                 if let Some(at) = target.view() {
@@ -2030,8 +2034,11 @@ fn direct_bite(world: World<'_>, mob: Entity<'_>, target: Option<i32>) {
                 world,
                 mob,
                 id,
-                crate::dragon_config::damage("atroxiia", "underwater_bite", spec.damage)
-                    * crate::hunger::melee_multiplier(mob),
+                bonuses(world, mob).melee_hit(
+                    e,
+                    crate::dragon_config::damage("atroxiia", "underwater_bite", spec.damage),
+                    crate::hunger::melee_multiplier(mob),
+                ),
             );
             push(e, look_direction(v), spec.push, spec.lift);
         }
@@ -2047,7 +2054,14 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
         Attack::Swipe => "swipe",
         Attack::Bite => "underwater_bite",
     };
-    spec.damage = crate::dragon_config::damage("atroxiia", key, spec.damage);
+    let traits = bonuses(world, mob);
+    let ice = matches!(attack, Attack::Quake | Attack::Gungnir | Attack::Precise);
+    let base = crate::dragon_config::damage("atroxiia", key, spec.damage);
+    spec.damage = if ice {
+        traits.elemental(base)
+    } else {
+        traits.ability(base)
+    };
     let (Some(entities), Some(ai), Some(v), Some(body)) =
         (ENTITIES.get(), MOB_AI.get(), mob.view(), mob.body())
     else {
@@ -2188,17 +2202,22 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
             let damaged = if attack == Attack::Gungnir {
                 target.hurt("minecraft:magic", spec.damage)
             } else {
+                let damage = spec.damage * crate::hunger::melee_multiplier(mob);
                 ai.attack(
                     world,
                     mob,
                     id,
-                    spec.damage * crate::hunger::melee_multiplier(mob),
+                    if ice {
+                        damage
+                    } else {
+                        traits.physical_hit(target, damage)
+                    },
                 )
             };
             if attack == Attack::Quake && !damaged {
                 return;
             }
-            if matches!(attack, Attack::Quake | Attack::Gungnir | Attack::Precise) {
+            if ice {
                 frost(world, target, spec.stun, attack != Attack::Quake);
             }
             if spec.push != 0.0 || spec.lift != 0.0 {

@@ -1,4 +1,5 @@
 //! Volitans combat from Saint's Dragons 0.9.88.
+use crate::codex::traits::bonuses;
 use crate::{
     CONTENT, EFFECTS, ENTITIES, MOB_AI, MOBS, TAGS,
     abilities::enemy,
@@ -306,6 +307,7 @@ struct Shot {
     age: u32,
     display: Option<i32>,
     learning_token: u64,
+    spine_damage: f32,
     breath_stats: Option<crate::dragon_config::VolitansBreathStats>,
     breath_section: Option<breath::Section>,
 }
@@ -386,6 +388,7 @@ impl Runtime {
             age: 0,
             display: None,
             learning_token,
+            spine_damage: 0.0,
             breath_stats: Some(stats),
             breath_section: Some(section),
         });
@@ -2749,7 +2752,7 @@ fn run_action(
                         direction,
                         a.poison,
                         learning::token(mob),
-                        crate::dragon_config::volitans_breath_stats(a.poison),
+                        breath_stats(world, mob, a.poison),
                     );
                 }
             }
@@ -2766,6 +2769,7 @@ fn run_action(
             }
             if (begin..end).contains(&age) {
                 let (damage, duration, amplifier) = roar_stats(ground);
+                let damage = bonuses(world, mob).elemental(damage);
                 let poison_active = !venom_neutralized(mob);
                 for_near(
                     world,
@@ -2919,7 +2923,8 @@ fn run_action(
                         if t.is_attackable() != Some(true) {
                             return;
                         }
-                        let damage = crate::dragon_config::damage("volitans", "burrow", 30.0);
+                        let damage = bonuses(world, mob)
+                            .physical(t, crate::dragon_config::damage("volitans", "burrow", 30.0));
                         if t.hurt_by(mob.id(), "minecraft:mob_attack", damage)
                             .is_none()
                         {
@@ -2988,8 +2993,11 @@ fn apply_melee(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, kind: Attack, v
         world,
         mob,
         t,
-        crate::dragon_config::damage("volitans", kind.name(), base)
-            * crate::hunger::melee_multiplier(mob),
+        bonuses(world, mob).melee_hit(
+            t,
+            crate::dragon_config::damage("volitans", kind.name(), base),
+            crate::hunger::melee_multiplier(mob),
+        ),
     );
     if let Some(tv) = t.view() {
         match kind {
@@ -3565,7 +3573,7 @@ fn update_dash(
         let center = add(center, look_dir(v.yaw, v.pitch).map(|x| x * width * 0.75));
         for_near(world, mob, center, 8.0, false, |t| {
             if t.is_attackable() == Some(true) {
-                hit(world, mob, t, 16.0);
+                hit(world, mob, t, bonuses(world, mob).physical(t, 16.0));
             }
         });
     } else if dash.direction == 1 && age == BACK_DASH_TICKS {
@@ -3579,6 +3587,7 @@ fn update_dash(
             };
             rt.shots.push(Shot {
                 kind: ShotKind::DashSpine,
+                spine_damage: bonuses(world, mob).ability(5.0),
                 pos: position,
                 velocity: direction.map(|x| (x + jitter()) * 2.9),
                 age: 0,
@@ -3751,7 +3760,7 @@ fn run_rider_action(
                         look_dir(look.yaw, look.pitch),
                         a.poison,
                         0,
-                        crate::dragon_config::volitans_breath_stats(a.poison),
+                        breath_stats(world, mob, a.poison),
                     );
                 }
             }
@@ -3789,7 +3798,7 @@ fn run_rider_action(
                 for_near(world, mob, v.position, 20.0, true, |t| {
                     let poison_active = !venom_neutralized(mob);
                     if t.is_attackable() == Some(true) && (!poison_active || !poison_immune(t)) {
-                        hit(world, mob, t, 24.0);
+                        hit(world, mob, t, bonuses(world, mob).elemental(24.0));
                         if poison_active {
                             t.add_effect("minecraft:poison", 600, 1, false, true);
                         }
@@ -4005,6 +4014,16 @@ fn for_near(
         }
     }
 }
+fn breath_stats(
+    world: World<'_>,
+    mob: Entity<'_>,
+    poison: bool,
+) -> crate::dragon_config::VolitansBreathStats {
+    let mut stats = crate::dragon_config::volitans_breath_stats(poison);
+    stats.damage = bonuses(world, mob).elemental(stats.damage);
+    stats
+}
+
 fn roar_stats(ground: bool) -> (f32, i32, i32) {
     let (key, duration_key, level_key, damage, duration, level) = if ground {
         (
@@ -4142,6 +4161,7 @@ fn spine_ring(rt: &mut Runtime, mob: Entity<'_>, v: EntityView, ring: SpineRing)
         let speed = ring.speed + jitter() * ring.speed_jitter;
         rt.shots.push(Shot {
             kind: ShotKind::Spine,
+            spine_damage: 0.0,
             pos: add(p, horizontal.map(|x| x * r)),
             velocity: direction.map(|x| x * speed),
             age: 0,
@@ -4337,7 +4357,11 @@ fn step_spine(world: World<'_>, mob: Entity<'_>, shot: &mut Shot) -> bool {
             let consumed = entities
                 .with_entity(world, id, |target| {
                     if shot.kind == ShotKind::DashSpine {
-                        target.hurt_by(mob.id(), "minecraft:mob_attack", 5.0);
+                        target.hurt_by(
+                            mob.id(),
+                            "minecraft:mob_attack",
+                            bonuses(world, mob).physical_hit(target, shot.spine_damage),
+                        );
                         if poison_active {
                             target.add_effect("minecraft:poison", 100, 0, false, true);
                         }

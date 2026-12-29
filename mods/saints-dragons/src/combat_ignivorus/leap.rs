@@ -1,5 +1,6 @@
 //! Ignivorus's scripted leap, landing and recovery.
 use super::*;
+use crate::codex::traits::bonuses;
 use moddedmc_api::{Pos, abi::heightmap, effects::ParticleOption};
 
 const WINDUP: i32 = 20;
@@ -216,7 +217,10 @@ fn slam(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) {
             target.hurt_by(
                 mob.id(),
                 "minecraft:mob_attack",
-                crate::dragon_config::damage("ignivorus", "leap_slam", 50.0),
+                bonuses(world, mob).physical(
+                    target,
+                    crate::dragon_config::damage("ignivorus", "leap_slam", 50.0),
+                ),
             );
             let motion = target.view().map_or(view.motion, |v| v.motion);
             target.change(&EntityChange {

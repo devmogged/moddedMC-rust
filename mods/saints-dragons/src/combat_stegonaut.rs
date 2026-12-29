@@ -1,4 +1,5 @@
 //! StegonautGroundCombatBehaviour, StegonautTargetingBehaviour and the tame buff aura.
+use crate::codex::traits::bonuses;
 use moddedmc_api::{
     RegistrationError, Registry,
     content::World,
@@ -462,7 +463,7 @@ fn attack_spec(attack: i32) -> (i32, f32, f64, f64, &'static str) {
     } else {
         (
             17,
-            crate::dragon_config::damage("stegonaut", "chin_slam", 8.0) + 4.0,
+            crate::dragon_config::damage("stegonaut", "chin_slam", 8.0),
             0.3,
             0.14,
             "chin_slam",
@@ -594,7 +595,13 @@ fn hit(world: World<'_>, mob: Entity<'_>, id: i32, attack: i32, mounted: bool) {
             return;
         }
         let (_, damage, push, lift, _) = attack_spec(attack);
-        let damage = damage * hunger::melee_multiplier(mob);
+        let traits = bonuses(world, mob);
+        // Chin Slam adds flat penetration after the ability multiplier.
+        let penetration = if attack == 1 { 0.0 } else { 4.0 };
+        let damage = traits.physical_hit(
+            target,
+            (traits.ability(damage) + penetration) * hunger::melee_multiplier(mob),
+        );
         if target
             .hurt_by(mob.id(), "minecraft:mob_attack", damage)
             .is_none()
@@ -1335,7 +1342,8 @@ fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
     let min = std::array::from_fn(|i| b.min[i] - ext[i]);
     let max = std::array::from_fn(|i| b.max[i] + ext[i]);
     let rider = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
-    let damage = damage * hunger::melee_multiplier(mob);
+    let traits = bonuses(world, mob);
+    let damage = traits.ability(damage) * hunger::melee_multiplier(mob);
     let facing = look(v.yaw, v.pitch);
     for id in entities.entities_matching(
         world,
@@ -1351,7 +1359,11 @@ fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
                 && let Some(t) = target.view()
                 && distance(v.position, t.position) <= radius
             {
-                target.hurt_by(mob.id(), "minecraft:mob_attack", damage);
+                target.hurt_by(
+                    mob.id(),
+                    "minecraft:mob_attack",
+                    traits.physical_hit(target, damage),
+                );
                 let impulse =
                     slam_impulse(flight::offset(t.position, v.position), facing, push, lift);
                 target.change(&EntityChange {
@@ -1363,8 +1375,11 @@ fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
         });
     }
     if second {
-        let damage = crate::dragon_config::damage("stegonaut", "ground_slam_pillar", 10.0)
-            * hunger::melee_multiplier(mob);
+        let damage = traits.ability(crate::dragon_config::damage(
+            "stegonaut",
+            "ground_slam_pillar",
+            10.0,
+        )) * hunger::melee_multiplier(mob);
         let knockback =
             crate::dragon_config::extra("stegonaut", "ground_slam_pillar_knockback", 0.9);
         for (position, dir) in slam_pillars(v.position, v.yaw) {

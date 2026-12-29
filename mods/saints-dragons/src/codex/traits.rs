@@ -1,6 +1,9 @@
 //! DragonbloomItem, DragonTraitComponent and DragonTraitReroll (1.0.0c).
 //! Keep rolled slots independent of removable Codex entries. A binder preserves
 //! the dragon UUID, and a paid change journals the slots and flower together.
+mod effects;
+pub(crate) use effects::bonuses;
+
 use super::{SessionEntries, button, store_session};
 use crate::{ENTITIES, MOBS, ai, appearance::Appearance, taming};
 use fastnbt::Value;
@@ -315,6 +318,7 @@ impl Archive {
         ) {
             return Err(STALE);
         }
+        effects::invalidate();
         Ok(())
     }
 }
@@ -417,7 +421,9 @@ fn pay(
             item: None,
         },
     );
-    committed.then_some(()).ok_or(STALE)
+    committed.then_some(()).ok_or(STALE)?;
+    effects::invalidate();
+    Ok(())
 }
 
 pub(super) struct Session {

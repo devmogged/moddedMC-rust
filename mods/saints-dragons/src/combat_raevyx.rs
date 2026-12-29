@@ -1,6 +1,7 @@
 //! Raevyx combat from 0.9.88: ground and air attacks, chain lightning and rider dive impact.
 mod air;
 pub(crate) mod learning;
+use crate::codex::traits::bonuses;
 use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
@@ -963,7 +964,7 @@ fn lightning(world: World<'_>, mob: Entity<'_>, id: i32, amount: f32, dragon_mel
                     "saintsdragons:raevyx_lightning"
                 };
                 target
-                    .hurt_by(mob.id(), damage_type, amount)
+                    .hurt_by(mob.id(), damage_type, bonuses(world, mob).elemental(amount))
                     .unwrap_or(false)
             })
             .unwrap_or(false);
@@ -1043,7 +1044,11 @@ fn melee(world: World<'_>, mob: Entity<'_>, id: i32, amount: f32, push: [f64; 3]
                     world,
                     mob,
                     id,
-                    amount * crate::hunger::melee_multiplier(mob),
+                    bonuses(world, mob).melee_hit(
+                        target,
+                        amount,
+                        crate::hunger::melee_multiplier(mob),
+                    ),
                 )
                 && let Some(view) = target.view()
             {
@@ -1131,7 +1136,7 @@ fn armor_hit(
     world: World<'_>,
     mob: Entity<'_>,
     id: i32,
-    raw: impl FnOnce(f32, f32) -> f32,
+    raw: impl FnOnce(Entity<'_>, f32, f32) -> f32,
     motion: impl FnOnce(Entity<'_>, EntityView) -> [f64; 3],
 ) -> bool {
     if let Some(entities) = ENTITIES.get() {
@@ -1147,7 +1152,7 @@ fn armor_hit(
                 target.hurt_by(
                     mob.id(),
                     "minecraft:mob_attack",
-                    raw(armor.max(0.0), toughness),
+                    raw(target, armor.max(0.0), toughness),
                 );
                 if let Some(view) = target.view() {
                     target.change(&EntityChange {
@@ -1272,7 +1277,8 @@ fn tick_dash_hits(world: World<'_>, mob: Entity<'_>, state: &mut State, view: En
             target.hurt_by(
                 mob.id(),
                 "minecraft:mob_attack",
-                crate::dragon_config::damage("raevyx", "dash", 10.0),
+                bonuses(world, mob)
+                    .physical(target, crate::dragon_config::damage("raevyx", "dash", 10.0)),
             );
             if let Some(view) = target.view() {
                 let outward = flight::offset(view.position, center);
@@ -1739,10 +1745,11 @@ fn tick_attack(
             }
         }
         Attack::Gore if gore_active(age) => {
-            let mult = state.damage_multiplier();
-            let damage = crate::dragon_config::damage("raevyx", "horn_gore", 15.0)
-                * mult
-                * crate::hunger::melee_multiplier(mob);
+            let traits = bonuses(world, mob);
+            let damage = traits.melee(
+                crate::dragon_config::damage("raevyx", "horn_gore", 15.0),
+                state.damage_multiplier() * crate::hunger::melee_multiplier(mob),
+            );
             let (penetration, strength, lift) = gore_parameters(state.supercharge > 0);
             let look = aim(view);
             for hit in gore_targets(world, mob, view, state.rider.is_some(), age == 3) {
@@ -1753,7 +1760,14 @@ fn tick_attack(
                     world,
                     mob,
                     hit,
-                    |armor, toughness| gore_raw(damage, armor, toughness, penetration),
+                    |target, armor, toughness| {
+                        gore_raw(
+                            traits.physical_hit(target, damage),
+                            armor,
+                            toughness,
+                            penetration,
+                        )
+                    },
                     |target, view| {
                         let mut motion = knockback_motion(
                             view.motion,
@@ -1835,8 +1849,15 @@ fn tick_attack(
                         world,
                         mob,
                         hit,
-                        |armor, toughness| {
-                            rend_raw(if supercharged { 10.0 } else { 5.0 }, armor, toughness)
+                        |target, armor, toughness| {
+                            // Earth Splitter scales its two components separately,
+                            // then solves for the desired post-armor damage.
+                            let traits = bonuses(world, mob);
+                            let mut desired = traits.physical(target, 5.0);
+                            if supercharged {
+                                desired += traits.elemental(5.0);
+                            }
+                            rend_raw(desired, armor, toughness)
                         },
                         |target, view| {
                             knockback_motion(
@@ -2064,8 +2085,11 @@ fn tick_attack(
                 state.beam_firing += i32::from(age > 20);
                 let impact = clipped_beam(world, mob, from, state.direction);
                 beam_wires(world, mob, from, impact, 0.75);
-                let damage = crate::dragon_config::damage("raevyx", "lightning_beam", 20.0)
-                    * state.damage_multiplier();
+                let damage = bonuses(world, mob).elemental(crate::dragon_config::damage(
+                    "raevyx",
+                    "lightning_beam",
+                    20.0,
+                )) * state.damage_multiplier();
                 if let Some((uuid, hit, mercy)) = entities
                     .with_entity(world, id, |target| {
                         let uuid = MOBS.get()?.uuid(target)?;
@@ -2240,7 +2264,11 @@ fn impact(world: World<'_>, mob: Entity<'_>, state: &mut State, speed: f64) {
                 }
                 let d = flight::offset(v.position, at);
                 let outward = impact_outward(d);
-                target.hurt_by(mob.id(), "minecraft:mob_attack", damage);
+                target.hurt_by(
+                    mob.id(),
+                    "minecraft:mob_attack",
+                    bonuses(world, mob).physical(target, damage),
+                );
                 target.change(&EntityChange {
                     mask: SET_MOTION,
                     motion: flight::add(
@@ -3057,8 +3085,11 @@ fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State
                 from,
                 to,
                 radius,
-                crate::dragon_config::damage("raevyx", "lightning_beam", 20.0)
-                    * state.damage_multiplier(),
+                bonuses(world, mob).elemental(crate::dragon_config::damage(
+                    "raevyx",
+                    "lightning_beam",
+                    20.0,
+                )) * state.damage_multiplier(),
             );
         });
     }

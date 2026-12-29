@@ -1,4 +1,5 @@
 //! StegonautGroundChunkEntity: saved projectile with the block under the dragon.
+use crate::codex::traits::bonuses;
 use crate::{CONTENT, EFFECTS, ENTITIES, MOBS, abilities, flight};
 use moddedmc_api::{
     InterfaceUnavailable,
@@ -78,7 +79,11 @@ pub(crate) fn launch(world: World<'_>, dragon: Entity<'_>, origin: [f64; 3], aim
         0.98 * SCALE,
         super::Effect::GroundChunk(GroundChunk {
             state,
-            damage: crate::dragon_config::damage("stegonaut", "ground_eating", 10.0),
+            damage: bonuses(world, dragon).ability(crate::dragon_config::damage(
+                "stegonaut",
+                "ground_eating",
+                10.0,
+            )),
             motion: aim.map(|v| v * 2.5),
             age: 0,
         }),
@@ -276,7 +281,12 @@ impl GroundChunk {
                     return;
                 }
                 if let Some(id) = owner {
-                    target.hurt_by(id, "minecraft:mob_attack", self.damage);
+                    let damage = entities
+                        .with_entity(world, id, |dragon| {
+                            bonuses(world, dragon).physical_hit(target, self.damage)
+                        })
+                        .unwrap_or(self.damage);
+                    target.hurt_by(id, "minecraft:mob_attack", damage);
                 } else {
                     target.hurt("minecraft:generic", self.damage);
                 }

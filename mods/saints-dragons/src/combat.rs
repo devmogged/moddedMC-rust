@@ -2,6 +2,7 @@
 pub(crate) mod air;
 mod cinder_air;
 
+use crate::codex::traits::bonuses;
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -620,6 +621,19 @@ pub fn hurt_final(
     match MOBS.get().and_then(|mobs| mobs.kind(mob)) {
         Some(crate::ivy::KIND) => {
             crate::ivy::hurt_final(world, mob, damage_type, amount, lethal, absorption)
+        }
+        Some(kind) if crate::spawns::DRAGONS.contains(&kind) => {
+            let Some(health) = MOBS.get().and_then(|m| m.health(mob)) else {
+                return amount;
+            };
+            if health.0 > health.1 * 0.25 {
+                return amount;
+            }
+            bonuses(world, mob).incoming(
+                health,
+                amount,
+                damage_tag(damage_type, "minecraft:bypasses_invulnerability"),
+            )
         }
         _ => amount,
     }

@@ -1,5 +1,6 @@
 //! Nulljaw bite, shulker hunting and coordinated aerial attack runs (0.9.88).
 
+use crate::codex::traits::bonuses;
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -1260,8 +1261,11 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
         else {
             return;
         };
-        let damage =
-            crate::dragon_config::damage("nulljaw", "bite", 8.0) * hunger::melee_multiplier(mob);
+        let traits = bonuses(world, mob);
+        let damage = traits.melee(
+            crate::dragon_config::damage("nulljaw", "bite", 8.0),
+            hunger::melee_multiplier(mob),
+        );
         let Some(own_body) = mob.body() else { return };
         let width = own_body.max[0] - own_body.min[0];
         let height = own_body.max[1] - own_body.min[1];
@@ -1326,18 +1330,18 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
             .collect();
         targets.sort_by(|a, b| a.1.total_cmp(&b.1));
         for (target, _) in targets {
-            if ai.attack(world, mob, target, damage) {
-                entities.with_entity(world, target, |e| {
-                    if let Some(v) = e.view() {
-                        let push = scale(direction(view.yaw, view.pitch), 0.2);
-                        e.change(&EntityChange {
-                            mask: SET_MOTION,
-                            motion: flight::add(v.motion, [push[0], 0.05, push[2]]),
-                            ..EntityChange::default()
-                        });
-                    }
-                });
-            }
+            entities.with_entity(world, target, |e| {
+                if ai.attack(world, mob, target, traits.physical_hit(e, damage))
+                    && let Some(v) = e.view()
+                {
+                    let push = scale(direction(view.yaw, view.pitch), 0.2);
+                    e.change(&EntityChange {
+                        mask: SET_MOTION,
+                        motion: flight::add(v.motion, [push[0], 0.05, push[2]]),
+                        ..EntityChange::default()
+                    });
+                }
+            });
         }
     }
 }

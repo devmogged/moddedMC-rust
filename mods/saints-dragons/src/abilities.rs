@@ -2,6 +2,7 @@
 
 pub(crate) mod terrain;
 
+use crate::codex::traits::bonuses;
 use moddedmc_api::{
     content::World,
     entities::{
@@ -918,7 +919,7 @@ fn bite_hit(
         world,
         mob,
         id,
-        damage * crate::hunger::melee_multiplier(mob),
+        bonuses(world, mob).melee_hit(target, damage, crate::hunger::melee_multiplier(mob)),
     ) && !repeat
     {
         first_hits.push(id);
@@ -1150,7 +1151,7 @@ fn slash_primary(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
             target.hurt_by(
                 mob.id(),
                 "minecraft:mob_attack",
-                damage * crate::hunger::melee_multiplier(mob),
+                bonuses(world, mob).melee_hit(target, damage, crate::hunger::melee_multiplier(mob)),
             );
         });
     }
@@ -1269,7 +1270,7 @@ fn fire_aura(world: World<'_>, mob: Entity<'_>) {
             }
             target.hurt(
                 "minecraft:dragon_breath",
-                configured_damage("fire_body", 3.0),
+                bonuses(world, mob).elemental(configured_damage("fire_body", 3.0)),
             );
             mobs.set_on_fire(target, 80);
             if let Some(at) = target.view()
@@ -1344,6 +1345,7 @@ pub(crate) fn fire_immune(entity: Entity<'_>) -> bool {
 fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
     let damage = crate::dragon_config::extra("cindervane", "fire_body_explosion_damage", 200.0)
         .max(0.0) as f32;
+    let damage = bonuses(world, mob).elemental(damage);
     let self_damage =
         crate::dragon_config::extra("cindervane", "fire_body_self_damage_on_crash", 40.0).max(0.0)
             as f32;
@@ -1538,7 +1540,7 @@ fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
             target.hurt_by(
                 mob.id(),
                 "minecraft:mob_attack",
-                damage * crate::hunger::melee_multiplier(mob),
+                bonuses(world, mob).melee_hit(target, damage, crate::hunger::melee_multiplier(mob)),
             );
         });
     }

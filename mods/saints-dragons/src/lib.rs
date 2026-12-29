@@ -458,6 +458,7 @@ impl Mod for SaintsDragons {
             rider_flight::travel,
         )?;
         ai.on_hurt(registry, CINDERVANE, combat::hurt)?;
+        ai.on_hurt_final(registry, CINDERVANE, combat::hurt_final)?;
         ENTITIES.get().ok_or(missing)?.on_damage_accepted(
             registry,
             CINDERVANE,

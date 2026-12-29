@@ -1,4 +1,5 @@
 //! Varasuchus combat tracks and brain from Saint's Dragons 0.9.88.
+use crate::codex::traits::bonuses;
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -168,12 +169,12 @@ impl Attack {
         }
     }
     /// Bite, horn and claw abilities scale from the live attack attribute.
-    fn scaled_damage(self, phase_two: bool, hunger: f32, attribute: Option<f64>) -> f32 {
-        let mut damage = self.damage(phase_two);
+    fn scaled_damage(self, mut damage: f32, hunger: f32, attribute: Option<f64>) -> f32 {
         if let Some(value) = attribute.filter(|v| *v > 0.0) {
             match self {
-                Self::Bite | Self::Bite2 | Self::Horn => damage *= (value / 10.0) as f32,
-                Self::Claw => damage = (value * 1.2) as f32,
+                Self::Bite | Self::Bite2 | Self::Horn | Self::Claw => {
+                    damage *= (value / 10.0) as f32
+                }
                 _ => {}
             }
         }
@@ -1130,7 +1131,8 @@ fn dash_hit(world: World<'_>, mob: Entity<'_>, phase_two: bool) {
                 world,
                 mob,
                 id,
-                crate::dragon_config::damage("varasuchus", key, fallback),
+                bonuses(world, mob)
+                    .physical(e, crate::dragon_config::damage("varasuchus", key, fallback)),
             );
             if !phase_two && let Some(other) = e.view() {
                 let d = flight::offset(other.position, view.position);
@@ -1252,8 +1254,11 @@ pub fn parry(world: World<'_>, mob: Entity<'_>) -> bool {
                 world,
                 mob,
                 id,
-                crate::dragon_config::damage("varasuchus", "tailguard_parry", 10.0)
-                    * hunger::melee_multiplier(mob),
+                bonuses(world, mob).melee_hit(
+                    e,
+                    crate::dragon_config::damage("varasuchus", "tailguard_parry", 10.0),
+                    hunger::melee_multiplier(mob),
+                ),
             );
             let current = e.view().unwrap_or(other);
             e.change(&EntityChange {
@@ -2581,11 +2586,13 @@ fn hit(
                     return;
                 }
             }
-            let mut damage = attack.scaled_damage(
-                phase_two,
+            let traits = bonuses(world, mob);
+            let damage = attack.scaled_damage(
+                traits.ability(attack.damage(phase_two)),
                 hunger::melee_multiplier(mob),
                 mob.attribute_value("minecraft:attack_damage"),
             );
+            let mut damage = traits.physical_hit(e, damage);
             if matches!(attack, Attack::Horn | Attack::Tail)
                 && let (Some(armor), Some(toughness)) = (
                     e.attribute_value("minecraft:armor"),

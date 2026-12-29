@@ -181,7 +181,7 @@ fn multiplier(hunger: i32) -> f32 {
     match hunger {
         61.. => 1.0,
         ..=30 => 0.25,
-        _ => 0.25 + 0.75 * (hunger - 30) as f32 / 30.0,
+        _ => 0.25 + 0.75 * ((hunger - 30) as f32 / 30.0),
     }
 }
 

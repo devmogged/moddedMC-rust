@@ -1,4 +1,5 @@
 //! Saved nonliving combat effects. The host owns chunk load/unload and entity NBT.
+use crate::codex::traits::bonuses;
 use crate::{EFFECTS, ENTITIES, MOBS, pillars};
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -247,7 +248,7 @@ pub fn fireball(world: World<'_>, mob: Entity<'_>, at: [f64; 3], motion: [f64; 3
             owner,
             motion,
             age: 0,
-            damage: Fireball::default_damage(),
+            damage: bonuses(world, mob).elemental(Fireball::default_damage()),
         }),
     );
 }

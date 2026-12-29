@@ -1,5 +1,6 @@
 //! IgnivorusFireballEntity and VolitansPoisonOrbEntity: flight belongs to the saved actor.
 use super::{Effect, spawn_with_uuid, uuid};
+use crate::codex::traits::bonuses;
 use crate::{
     EFFECTS, ENTITIES, MOBS, abilities,
     combat_raevyx::learning,
@@ -70,7 +71,11 @@ pub(crate) fn ignivorus(
         travelled: 0.0,
         scale: 4.0 * multiplier,
         radius: 8.0 * f64::from(multiplier),
-        damage: crate::dragon_config::damage("ignivorus", "fireball", 70.0) * multiplier,
+        damage: bonuses(world, mob).elemental(crate::dragon_config::damage(
+            "ignivorus",
+            "fireball",
+            70.0,
+        )) * multiplier,
         lifetime: 200,
     };
     let size = shot.size();
@@ -108,7 +113,11 @@ pub(crate) fn volitans(world: World<'_>, mob: Entity<'_>, origin: Vec3, velocity
         travelled: 0.0,
         scale: 2.2,
         radius: 5.0,
-        damage: crate::dragon_config::damage("volitans", "poison_ball", 12.0),
+        damage: bonuses(world, mob).elemental(crate::dragon_config::damage(
+            "volitans",
+            "poison_ball",
+            12.0,
+        )),
         lifetime: 200,
     };
     let size = shot.size();

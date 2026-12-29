@@ -1,5 +1,6 @@
 //! Ignivorus ground combat and Skyfall phase transition from 0.9.88.
 
+use crate::codex::traits::bonuses;
 use crate::combat_raevyx::learning;
 use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, abilities, taming};
 use moddedmc_api::{
@@ -1569,6 +1570,7 @@ struct Hit {
     push: f64,
     lift: f64,
     melee: bool,
+    elemental: bool,
     learn: bool,
 }
 fn strike(world: World<'_>, mob: Entity<'_>, id: i32, center: [f64; 3], hit: Hit) -> bool {
@@ -1603,12 +1605,19 @@ fn strike_with_direction(
             let Some(view) = e.view() else {
                 return false;
             };
-            let amount = hit.damage
-                * if hit.melee {
-                    crate::hunger::melee_multiplier(mob)
-                } else {
-                    1.0
-                };
+            let hunger = if hit.melee {
+                crate::hunger::melee_multiplier(mob)
+            } else {
+                1.0
+            };
+            // Flaming Bite uses DragonAttack.hurt even though its source
+            // is mob_attack. Body Slam, Stomp and Wing Swipe use hurtPhysical.
+            let traits = bonuses(world, mob);
+            let amount = if hit.elemental {
+                (traits.elemental(hit.damage) + traits.elemental(5.0)) * hunger
+            } else {
+                traits.melee_hit(e, hit.damage, hunger)
+            };
             let damaged = ai.attack(world, mob, id, amount);
             if hit.learn
                 && let Some(uuid) = mobs.uuid(e)
@@ -2391,6 +2400,7 @@ fn tick_attack(
     }
     let f = forward(yaw);
     let melee = |damage, fire, push, lift| Hit {
+        elemental: a == Attack::Bite,
         damage,
         fire,
         push,
@@ -2408,7 +2418,7 @@ fn tick_attack(
             );
             let direction = look_direction(view.yaw, view.pitch);
             let hit = melee(
-                crate::dragon_config::damage("ignivorus", "flaming_bite", 50.0) + 5.0,
+                crate::dragon_config::damage("ignivorus", "flaming_bite", 50.0),
                 60,
                 push,
                 lift,
@@ -3535,7 +3545,10 @@ fn bulldoze_damage(world: World<'_>, mob: Entity<'_>, s: &mut State, f: [f64; 3]
             e.hurt_by(
                 mob.id(),
                 "minecraft:mob_attack",
-                crate::dragon_config::damage("ignivorus", "bulldoze", 10.0),
+                bonuses(world, mob).physical(
+                    e,
+                    crate::dragon_config::damage("ignivorus", "bulldoze", 10.0),
+                ),
             );
             let d = sub(target.position, view.position);
             let horizontal = [d[0], 0.0, d[2]];

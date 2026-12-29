@@ -1,5 +1,6 @@
 //! Sylvestria combat from Saint's Dragons 1.0.0c, 88e4539d52cf.
 //! The short-lived action and engagement are separate from saved cooldowns.
+use crate::codex::traits::bonuses;
 use std::{
     collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex, PoisonError},
@@ -488,8 +489,11 @@ fn claw(world: World<'_>, mob: Entity<'_>, k: Key, second: bool) {
         return;
     };
 
-    let damage = crate::dragon_config::damage("sylvestria", "claw", 10.0)
-        * crate::hunger::melee_multiplier(mob);
+    let traits = bonuses(world, mob);
+    let damage = traits.melee(
+        crate::dragon_config::damage("sylvestria", "claw", 10.0),
+        crate::hunger::melee_multiplier(mob),
+    );
     if !damage.is_finite() || damage <= 0.0 {
         return;
     }
@@ -551,6 +555,7 @@ fn claw(world: World<'_>, mob: Entity<'_>, k: Key, second: bool) {
             if second && hit_before && !mobs.reset_hurt_cooldown(t) {
                 return;
             }
+            let damage = traits.physical_hit(t, damage);
             if t.hurt_by(mob.id(), "minecraft:mob_attack", damage) == Some(true) && !second {
                 state(k, |s| {
                     if let Some(a) = s.action.as_mut()
