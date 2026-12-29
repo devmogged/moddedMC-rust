@@ -711,23 +711,93 @@ fn ordinary_saved_fields(
     Some(fields)
 }
 
-impl DepotBehaviour {
-    fn take_ordinary(&mut self, context: &UseBlock<'_>, player: Entity<'_>) -> Option<()> {
-        if self.dirty || !self.processing_output_buffer.is_empty() {
+// In the released ordinary interaction, the complete held stack is returned
+// even when its internal processor lock is set. An external reservation or
+// active fan processing still uses the original specialized path.
+fn ordinary_pickup_item(item: &TransportedItemStack) -> bool {
+    !item.locked_externally && item.fan_processing.is_none()
+}
+
+// One physical stack only; require the exact saved role and preserve every
+// unrelated field. A buffer slot is represented by its literal saved Slot.
+fn ordinary_pickup_saved_fields(
+    bytes: &[u8],
+    slot: Option<u8>,
+    item: &TransportedItemStack,
+) -> Option<HashMap<String, Value>> {
+    let mut fields: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+    if fields.contains_key("Incoming") || !ordinary_pickup_item(item) {
+        return None;
+    }
+    let Value::Compound(output) = fields.get("OutputBuffer")? else {
+        return None;
+    };
+    if output.get("Size") != Some(&Value::Int(i32::from(OUTPUT_SLOTS))) {
+        return None;
+    }
+    if let Some(slot) = slot {
+        if slot >= OUTPUT_SLOTS || fields.contains_key("HeldItem") {
             return None;
         }
-        let held = self.held_item.as_ref()?;
-        let stack = held.bytes()?;
-        let amount = count(&held.item);
-        if amount <= 0 || amount > held.max_count() {
+        let mut expected = item.item.clone();
+        let Value::Compound(data) = &mut expected else {
+            return None;
+        };
+        if data
+            .insert("Slot".into(), Value::Int(i32::from(slot)))
+            .is_some()
+            || !matches!(output.get("Items"), Some(Value::List(items)) if matches!(items.as_slice(), [saved] if *saved == expected))
+        {
+            return None;
+        }
+        let Value::Compound(output) = fields.get_mut("OutputBuffer")? else {
+            return None;
+        };
+        output.insert("Items".into(), Value::List(Vec::new()));
+    } else {
+        if !matches!(output.get("Items"), Some(Value::List(items)) if items.is_empty())
+            || fastnbt::to_value(item).ok().as_ref() != fields.get("HeldItem")
+        {
+            return None;
+        }
+        fields.remove("HeldItem")?;
+    }
+    Some(fields)
+}
+
+impl DepotBehaviour {
+    // The release takes the held stack first and then the output bank. A
+    // sole saved stack in either role can use the existing single-stack
+    // durable give without changing the multi-stack or special interaction.
+    fn ordinary_pickup(&self) -> Option<(Option<u8>, &TransportedItemStack)> {
+        match (&self.held_item, self.processing_output_buffer.len()) {
+            (Some(item), 0) if ordinary_pickup_item(item) => Some((None, item)),
+            (None, 1) => {
+                let (&slot, item) = self.processing_output_buffer.iter().next()?;
+                ordinary_pickup_item(item).then_some((Some(slot), item))
+            }
+            _ => None,
+        }
+    }
+
+    fn take_ordinary(&mut self, context: &UseBlock<'_>, player: Entity<'_>) -> Option<()> {
+        // An unsaved earlier mutation is not permission to debit a different
+        // cell image. Also refuse newly recognized dirty single outputs;
+        // never fall back to the non-durable hand give after this refusal.
+        if self.dirty {
+            return None;
+        }
+        let (slot, item) = self.ordinary_pickup()?;
+        let stack = item.bytes()?;
+        let amount = count(&item.item);
+        if amount <= 0 || amount > item.max_count() {
             return None;
         }
         let (world, pos) = (context.world, context.position);
         let expected = world
             .entity_snapshot(pos)
             .filter(|cell| cell.state == context.state)?;
-        let mut fields = ordinary_saved_fields(&expected.nbt, Some(held))?;
-        fields.remove("HeldItem")?;
+        let fields = ordinary_pickup_saved_fields(&expected.nbt, slot, item)?;
         let replacement = fastnbt::to_bytes(&fields).ok()?;
         let block = BlockEntityEdit {
             position: pos,
@@ -743,11 +813,17 @@ impl DepotBehaviour {
         {
             return None;
         }
-        if let Some(item) = self.held_item.take() {
+        let removed = match slot {
+            None => self.held_item.take(),
+            Some(slot) => self.processing_output_buffer.remove(&slot),
+        };
+        if let Some(item) = removed {
             remove_display(world, &item);
         }
         self.saved(world, pos);
-        if let Some(&effects) = EFFECTS.get() {
+        if slot.is_none()
+            && let Some(&effects) = EFFECTS.get()
+        {
             let pitch = 1.0 + next_int(1 << 24) as f32 / (1 << 24) as f32;
             effects.play_sound(
                 world,
@@ -825,17 +901,12 @@ impl DepotBehaviour {
         context: &UseBlock<'_>,
         player: Entity<'_>,
     ) -> Option<BlockUseResult> {
-        if !self.processing_output_buffer.is_empty()
-            || self
-                .held_item
-                .as_ref()
-                .is_some_and(|held| !ordinary_held(held))
-        {
-            return None;
-        }
         let raw = context.stack.read();
-        let taking = raw.is_none() && self.held_item.is_some();
-        let inserting = context.with_item && raw.is_some() && self.held_item.is_none();
+        let taking = raw.is_none() && self.ordinary_pickup().is_some();
+        let inserting = context.with_item
+            && raw.is_some()
+            && self.held_item.is_none()
+            && self.processing_output_buffer.is_empty();
         if !taking && !inserting {
             return None;
         }
@@ -894,9 +965,7 @@ pub(crate) fn use_ordinary_empty(
     let depot = depots
         .entry(context.position)
         .or_insert_with(|| DepotBehaviour::load(context.world, context.position));
-    if !depot.processing_output_buffer.is_empty()
-        || !depot.held_item.as_ref().is_some_and(ordinary_held)
-    {
+    if depot.ordinary_pickup().is_none() {
         return BlockUseResult::Pass;
     }
     match ordinary_hand_slot(context, player) {
@@ -1419,6 +1488,75 @@ mod weighted_arrival_tests {
             }),
         );
         assert!(ordinary_saved_fields(&fastnbt::to_bytes(&outputs).unwrap(), None).is_none());
+    }
+
+    #[test]
+    fn frozen_single_machine_output_pickup_keeps_complete_saved_images() {
+        let empty = fastnbt::nbt!({
+            "id": "create:depot",
+            "x": 4i32, "y": 152i32, "z": 4i32,
+            "OutputBuffer": {"Size": 8i32, "Items": [], "unknown": 91i32},
+            "future_metadata": {"owner": "test"}
+        });
+        let empty_bytes = fastnbt::to_bytes(&empty).unwrap();
+        let original: HashMap<String, Value> = fastnbt::from_bytes(&empty_bytes).unwrap();
+        let marked = fastnbt::nbt!({
+            "id": "minecraft:amethyst_shard", "count": 1i32,
+            "components": {"minecraft:custom_data": {"DepotMachinePaid": 1302i32}}
+        });
+        let mut held = TransportedItemStack::new(marked.clone());
+        held.locked = true;
+        let held_bytes = weighted_arrival_image(&empty_bytes, &held).unwrap();
+        assert!(ordinary_saved_fields(&held_bytes, Some(&held)).is_none());
+        assert_eq!(
+            ordinary_pickup_saved_fields(&held_bytes, None, &held),
+            Some(original.clone())
+        );
+        held.locked_externally = true;
+        assert!(ordinary_pickup_saved_fields(&held_bytes, None, &held).is_none());
+        held.locked_externally = false;
+        held.locked = false;
+        assert!(ordinary_pickup_saved_fields(&held_bytes, None, &held).is_none());
+
+        let mut saved = original.clone();
+        let mut tagged = marked.clone();
+        let Value::Compound(row) = &mut tagged else {
+            panic!("expected stack compound");
+        };
+        row.insert("Slot".into(), Value::Int(3));
+        let Value::Compound(buffer) = saved.get_mut("OutputBuffer").unwrap() else {
+            panic!("expected output compound");
+        };
+        buffer.insert("Items".into(), Value::List(vec![tagged.clone()]));
+        let bytes = fastnbt::to_bytes(&saved).unwrap();
+        assert_eq!(
+            ordinary_pickup_saved_fields(&bytes, Some(3), &held),
+            Some(original.clone())
+        );
+        assert!(ordinary_pickup_saved_fields(&bytes, Some(4), &held).is_none());
+        assert!(ordinary_pickup_saved_fields(&bytes, None, &held).is_none());
+        held.item = with_count(&held.item, 2);
+        assert!(ordinary_pickup_saved_fields(&bytes, Some(3), &held).is_none());
+        held.item = marked.clone();
+
+        let mut depot = DepotBehaviour::default();
+        depot.processing_output_buffer.insert(3, held);
+        assert_eq!(depot.ordinary_pickup().map(|(slot, _)| slot), Some(Some(3)));
+        depot
+            .processing_output_buffer
+            .insert(4, TransportedItemStack::new(marked.clone()));
+        assert!(depot.ordinary_pickup().is_none());
+        depot.processing_output_buffer.remove(&4);
+        depot.held_item = Some(TransportedItemStack::new(marked));
+        assert!(depot.ordinary_pickup().is_none());
+
+        let Value::Compound(buffer) = saved.get_mut("OutputBuffer").unwrap() else {
+            panic!("expected output compound");
+        };
+        buffer.insert("Items".into(), Value::List(vec![tagged.clone(), tagged]));
+        let bytes = fastnbt::to_bytes(&saved).unwrap();
+        let item = depot.processing_output_buffer.get(&3).unwrap();
+        assert!(ordinary_pickup_saved_fields(&bytes, Some(3), item).is_none());
     }
 
     #[test]

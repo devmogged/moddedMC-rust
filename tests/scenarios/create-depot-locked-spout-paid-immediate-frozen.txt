@@ -1,0 +1,91 @@
+# -Seed 20270168
+# Paid exact typed Spout, one real saved locked output. Same frozen age pickup and immediate normal cold; no arbitrary interruption claim.
+mods target/mods/create.mmc
+datapack tests/fixtures/create-typed-fluid-workshop typed-fluid-workshop
+start frozen
+cmd datapack enable "file/typed-fluid-workshop" last
+await 15 Loaded datapack 'typed-fluid-workshop'
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 45 ^Completed overworld game time 8720101: 0 tick\(s\)$ && tick query completed 8720101
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 30 \bDepotMachineLoaded$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 148 0 if loaded 15 156 15 if loaded 0 148 15 if loaded 15 156 0 unless data entity tester Inventory[0] run say DepotMachineLoaded
+cmd fill 0 148 0 15 148 15 minecraft:smooth_stone
+cmd fill 0 149 0 15 156 15 minecraft:air
+cmd setblock 4 149 4 create:depot[waterlogged=false]
+cmd setblock 4 151 4 create:spout
+cmd tp tester 4.5 149 7.5 180 20
+await 15 \[bot\] teleported to .*
+await-cmd 30 ^tester has the following entity data: \[4\.5d,\s*149d,\s*7\.5d\]$ && data get entity @a[name=tester,x=4.5,y=149,z=7.5,distance=..0.02,limit=1] Pos
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8720102: 5 tick\(s\)$ && tick query completed 8720102
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+cmd data merge block 4 151 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+await-cmd 30 \bDepotMachineEmptySaved$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 149 4 create:depot[waterlogged=false] if block 4 151 4 create:spout if data block 4 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 4 149 4 OutputBuffer{Size:8,Items:[]} unless data block 4 149 4 OutputBuffer.Items[0] unless data block 4 149 4 HeldItem unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=15] run say DepotMachineEmptySaved
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 Replaced a slot on tester with \[Recovery Compass\]$ && item replace entity tester hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={WorkshopFilling:811}] 1
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bDepotMachineOffer$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:811}}}] if block 4 149 4 create:depot[waterlogged=false] if block 4 151 4 create:spout if data block 4 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 4 149 4 OutputBuffer{Size:8,Items:[]} unless data block 4 149 4 OutputBuffer.Items[0] unless data block 4 149 4 HeldItem unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=15] run say DepotMachineOffer
+await-cmd 45 ^Completed overworld game time 8720103: 5 tick\(s\)$ && tick query completed 8720103
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+bot look-at 4.5 149.811 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.811 4\.5$
+bot use 4 149 4 up main 0.5 0.812 0.5
+await 15 ^\[bot\] did: use 4 149 4 up main 0\.5 0\.812 0\.5$
+await-cmd 30 \bDepotMachinePaidInput$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:-106b}] if block 4 149 4 create:depot[waterlogged=false] if block 4 151 4 create:spout if data block 4 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 4 149 4 OutputBuffer{Size:8,Items:[]} unless data block 4 149 4 OutputBuffer.Items[0] if data block 4 149 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:811}}} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=15] run say DepotMachinePaidInput
+await-cmd 45 ^Completed overworld game time 8720104: 5 tick\(s\)$ && tick query completed 8720104
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+cmd tick sprint 23t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8720105: 28 tick\(s\)$ && tick query completed 8720105
+await-cmd 30 ^The game time is 28 tick\(s\)$ && time query gametime
+await-cmd 30 \bDepotMachineLockedPaidOutput$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:-106b}] if block 4 149 4 create:depot[waterlogged=false] if block 4 151 4 create:spout if data block 4 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} if data block 4 149 4 OutputBuffer{Size:8,Items:[]} unless data block 4 149 4 OutputBuffer.Items[0] if data block 4 149 4 HeldItem{Locked:1b,Item:{id:"minecraft:amethyst_shard",count:1}} unless data block 4 149 4 HeldItem.LockedExternally unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=15] run say DepotMachineLockedPaidOutput
+await-cmd 30 ^4, 149, 4 has the following block data: \{.*\}$ && data get block 4 149 4 HeldItem
+await-cmd 30 ^4, 149, 4 has the following block data: 1b$ && data get block 4 149 4 HeldItem.Locked
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+bot look-at 4.5 149.811 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.811 4\.5$
+bot use 4 149 4 up main 0.5 0.812 0.5
+await 15 ^\[bot\] did: use 4 149 4 up main 0\.5 0\.812 0\.5$
+await-cmd 30 \bDepotMachineFrozenPaidPickup$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:amethyst_shard",count:1}]} unless data entity tester Inventory[{id:"minecraft:recovery_compass"}] unless data entity tester Inventory[{Slot:-106b}] if block 4 149 4 create:depot[waterlogged=false] if block 4 151 4 create:spout if data block 4 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} if data block 4 149 4 OutputBuffer{Size:8,Items:[]} unless data block 4 149 4 OutputBuffer.Items[0] unless data block 4 149 4 HeldItem unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=15] run say DepotMachineFrozenPaidPickup
+await-cmd 45 ^Completed overworld game time 8720106: 28 tick\(s\)$ && tick query completed 8720106
+await-cmd 30 ^The game time is 28 tick\(s\)$ && time query gametime
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^Found 1 matching item(?:\(s\))? on player tester$ && clear tester minecraft:amethyst_shard 0
+await-cmd 30 ^4, 149, 4 has the following block data: \[\]$ && data get block 4 149 4 OutputBuffer.Items
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd tp tester 4.5 149 7.5 180 20
+await 15 \[bot\] teleported to .*
+await-cmd 30 ^tester has the following entity data: \[4\.5d,\s*149d,\s*7\.5d\]$ && data get entity @a[name=tester,x=4.5,y=149,z=7.5,distance=..0.02,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 8720107: 28 tick\(s\)$ && tick query completed 8720107
+await-cmd 30 ^The game time is 28 tick\(s\)$ && time query gametime
+await-cmd 30 \bDepotMachineColdPaidCustody$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:amethyst_shard",count:1}]} unless data entity tester Inventory[{id:"minecraft:recovery_compass"}] unless data entity tester Inventory[{Slot:-106b}] if block 4 149 4 create:depot[waterlogged=false] if block 4 151 4 create:spout if data block 4 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} if data block 4 149 4 OutputBuffer{Size:8,Items:[]} unless data block 4 149 4 OutputBuffer.Items[0] unless data block 4 149 4 HeldItem unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=15] run say DepotMachineColdPaidCustody
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^Found 1 matching item(?:\(s\))? on player tester$ && clear tester minecraft:amethyst_shard 0
+await-cmd 30 ^4, 149, 4 has the following block data: \[\]$ && data get block 4 149 4 OutputBuffer.Items
+await-cmd 45 ^Completed overworld game time 8720108: 28 tick\(s\)$ && tick query completed 8720108
+await-cmd 30 ^The game time is 28 tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|could not save|failed to register|\[bot\] error
+bot quit
+stop
