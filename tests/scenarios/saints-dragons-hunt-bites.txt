@@ -22,7 +22,8 @@ await 10 The game is frozen
 # Raevyx.
 cmd fill 1013 100 1013 1037 110 1037 minecraft:air
 await 30 Successfully filled|No blocks were filled
-cmd fill 1013 104 1013 1037 104 1037 minecraft:stone
+# A 4.75-block Raevyx needs five clear blocks above the floor.
+cmd fill 1013 105 1013 1037 105 1037 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd saintsdragons spawn raevyx 1025 100 1025
 await 30 saintsdragons:raevyx: spawned

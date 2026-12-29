@@ -1,8 +1,6 @@
 # Stock package: assert its exact substitute cues plus the unchanged prey and food checks.
 # Generic cues do not prove a bite clip or the original asset profile. Separate from hunt-bites.
-mods target/mods/saints-dragons-roosts/saints-dragons.mmc
-# Original-assets build: each hunter must use its own release bite. A
-# generic direct hit can kill the same one-HP prey without an ability.
+mods target/mods/saints-dragons.mmc
 start
 botstart tester
 await 30 \[bot\] joined as tester
@@ -24,7 +22,8 @@ await 10 The game is frozen
 # Raevyx.
 cmd fill 1013 100 1013 1037 110 1037 minecraft:air
 await 30 Successfully filled|No blocks were filled
-cmd fill 1013 104 1013 1037 104 1037 minecraft:stone
+# A 4.75-block Raevyx needs five clear blocks above the floor.
+cmd fill 1013 105 1013 1037 105 1037 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd saintsdragons spawn raevyx 1025 100 1025
 await 30 saintsdragons:raevyx: spawned
