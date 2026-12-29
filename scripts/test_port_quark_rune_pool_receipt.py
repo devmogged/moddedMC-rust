@@ -57,6 +57,37 @@ def stage_owned_synthetic(run, arm, sha="A" * 64):
 
 
 class RunePoolReceiptTest(unittest.TestCase):
+
+    def test_registered_trapped_chest_is_not_a_runtime_trap(self):
+        normal = "12:20:46  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)"
+        failures = (
+            "runtime trapped",
+            "trapped before " + normal,
+            normal + " trapped after",
+            normal.replace("INFO", "ERROR"),
+            normal.replace("quark:", "other:"),
+            normal.replace("_chest ", "_chestplate "),
+            normal.replace("24 states", "23 states"),
+            "native code panicked",
+            "quark failed to register",
+            "[bot] error",
+            "carrier slots exhausted",
+        )
+        checker = CHECKER["FORBIDDEN"]
+        for path in (
+            "tests/scenarios/quark-rune-chest-pools-default.txt",
+            "tests/scenarios/quark-rune-chest-pools-disabled.txt",
+            "tests/scenarios/quark-rune-chest-pools-selective.txt",
+        ):
+            lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
+            guards = [line[len("reject-log (?i)"):] for line in lines
+                      if line.startswith("reject-log (?i)") and "panicked" in line]
+            self.assertEqual(guards, [checker.pattern], path)
+        self.assertIsNone(checker.search(normal))
+        for failure in failures:
+            with self.subTest(failure=failure):
+                self.assertIsNotNone(checker.search(failure))
+
     def test_exact_three_arm_outcomes(self):
         expected = {
             "default": ["DUNGEON", "NETHER", "JUNGLE", "DESERT"],

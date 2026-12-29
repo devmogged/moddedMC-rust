@@ -23,7 +23,7 @@ const DAY: u32 = 24000;
 const BIOMES: &str = "#minecraft:is_overworld&#forge:is_snowy&#forge:is_wasteland|#minecraft:is_overworld&#forge:is_snowy&#minecraft:is_taiga|minecraft:snowy_plains|minecraft:ice_spikes|minecraft:snowy_taiga|biomesoplenty:snowy_coniferous_forest|biomesoplenty:snowy_fir_clearing|minecraft:snowy_maple_woods|terralith:alpine_grove|terralith:snowy_badlands|terralith:snowy_maple_forest|terralith:snowy_shield|terralith:wintry_forest|terralith:wintry_lowlands|terralith:gravel_desert|terralith:skylands_winter|biomesoplenty:snowblossom_grove";
 type Identity = (i32, [u8; 16]);
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     antlered: bool,
@@ -69,18 +69,14 @@ impl State {
         self.tempt_cooldown = self.tempt_cooldown.saturating_sub(1);
     }
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_else(|| Self {
-                antler_ticks: antler_delay(true, random(3) as u32),
-                cooldown: 100 + random(40) as u32,
-                ..Default::default()
-            })
+        crate::load_mob_state_cached_or(mob, || Self {
+            antler_ticks: antler_delay(true, random(3) as u32),
+            cooldown: 100 + random(40) as u32,
+            ..Default::default()
+        })
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     // EntityMoose.java:206-218. Returns true only when the antler is shed.
     fn advance_antlers(&mut self, roll: u32) -> bool {

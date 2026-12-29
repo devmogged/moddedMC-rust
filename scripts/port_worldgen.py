@@ -111,7 +111,7 @@ def prepare(entries, directory, packages, requested):
     return reports, queries
 
 
-def commands(queries, _support):
+def commands(queries, _support, *, packages=()):
     dim = queries[0]["dimension"]
     setup = ["cmd gamerule minecraft:spawn_mobs false", "cmd gamerule minecraft:random_tick_speed 0"]
     for x, y, z in sorted({tuple(q["origin"]) for q in queries}):
@@ -121,8 +121,16 @@ def commands(queries, _support):
         setup.append(f"await-cmd 60 ^Test passed && execute in {dim} " + " ".join(chunks))
     markers = " && ".join(rf"^port_worldgen {i}\s" for i in range(len(queries)))
     check = [*setup, f"cmd execute in {dim} run port_check_worldgen", f"await-all 30 {markers}"]
+    ready = r"moddedmc: registered command /port_check_worldgen\s"
+    if packages:
+        loaded = port_probe.loaded_packages([*packages, *(path.stem for path in _support)])
+        cold_ready = f"await-all 30 {loaded} && {ready}"
+    else:
+        # Preserve the standalone recipe helper's existing callers. Actual
+        # verification below always provides its staged target packages.
+        cold_ready = f"await 30 {ready}"
     return [*check, "cmd save-all flush", "await 30 Saved the game", "stop", "start",
-            r"await 30 moddedmc: registered command /port_check_worldgen\s", *check,
+            cold_ready, *check,
             r"reject-log (?i)ordering cycle|skipping (?:configured|placed) feature|panicked|failed to register"]
 
 
@@ -147,6 +155,19 @@ def apply_results(log, queries):
 
 def verify(entries, args):
     requested = samples(args)
+    staged_packages = ()
+
+    def prepare_probe(e, d, p, _):
+        nonlocal staged_packages
+        reports, queries = prepare(e, d, p, requested)
+        staged_packages = tuple(report["package"] for report in reports)
+        return reports, queries
+
+    def restart_steps(queries, support):
+        if not staged_packages:
+            raise ValueError("worldgen probe lacks staged target packages")
+        return commands(queries, support, packages=staged_packages)
+
     return port_probe.run("worldgen", PROBE, entries, args,
-                          lambda e, d, p, _: prepare(e, d, p, requested), apply_results,
-                          {"persisted", "review"}, steps=commands)
+                          prepare_probe, apply_results,
+                          {"persisted", "review"}, steps=restart_steps, reject_native_stop_errors=True)

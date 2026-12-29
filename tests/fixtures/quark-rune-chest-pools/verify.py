@@ -36,7 +36,7 @@ BOOT = re.compile(r"\[scenario\] packaged-assets-only=1 boot=([12])$")
 STOP = re.compile(r"\[scenario\] normal-stop exit-code=(-?[0-9]+)$")
 DATA = re.compile(PREFIX + r"(-?[0-9]+, -?[0-9]+, -?[0-9]+) has the following block data: (.+)$")
 FORBIDDEN = re.compile(
-    r"panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error",
+    r"panicked|(?<!INFO moddedmc: registered content block quark:)trapped|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|carrier slots exhausted|\[bot\] error",
     re.IGNORECASE,
 )
 STOP_FAILURES = (

@@ -233,11 +233,15 @@ fn scare(world: World<'_>, mob: Entity<'_>, ticks: u8) {
         return;
     };
     let [x, y, z] = v.position;
-    for id in es.entities_in(
+    for id in es.entities_matching(
         world,
         [x - 16., y - 8., z - 16.],
         [x + 16., y + 8., z + 16.],
         mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
     ) {
         es.with_entity(world, id, |e| {
             if mobs::require_lifecycle()

@@ -1,0 +1,438 @@
+# packages: alexscaves.mmc
+# Alex's Caves 2.0.2 Candicorn coat and initiating-parent inheritance after paid Candy Cane breeding.
+# Ground spawn eggs only. No synthetic color, age, love, or offspring. The second parent is an explicit admin NoAI control so the real active first parent initiates courtship.
+seed 12345
+area 1044 149 1027 1055 155 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd time set noon
+cmd forceload add 1040 1024 1055 1039
+tick 20
+cmd execute if loaded 1044 150 1027 if loaded 1055 150 1039 run say CCOAT_INITIAL_PENS_LOADED
+expect \bCCOAT_INITIAL_PENS_LOADED$
+cmd fill 1044 149 1027 1055 154 1039 minecraft:smooth_stone hollow
+cmd setblock 1045 153 1028 minecraft:glowstone
+cmd setworldspawn 1048 150 1035
+cmd scoreboard objectives add ccoat dummy
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] run say CCOAT_FRESH_PAYER_READ
+expect \bCCOAT_FRESH_PAYER_READ$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\]$
+cmd item replace entity TestClient hotbar.2 with alexscaves:spawn_egg_candicorn[minecraft:custom_data={CandyCoatPaid:4407113}]
+cmd item replace entity TestClient hotbar.3 with alexscaves:spawn_egg_candicorn[minecraft:custom_data={CandyCoatPaid:4407114}]
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={CandyCoatActor:4407199}]
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407113}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407114}}}] unless entity @e[type=alexscaves:candicorn,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_TWO_EGGS_FUNDED
+expect \bCCOAT_TWO_EGGS_FUNDED$
+cmd tp TestClient 1048.5 150 1035.5 180 0
+client wait_position {"pos":[1048.5,150,1035.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1048,149,1035],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1048,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1048.5,150,1035.5],"yaw":180,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1048.5,y=150,z=1035.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1048\.5d,\s*150d,\s*1035\.5d\]$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1048.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1048,149,1032],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407113}}}] if data entity TestClient {SelectedItemSlot:2} unless entity @e[type=alexscaves:candicorn,x=1048.5,y=150,z=1032.5,distance=..0.75] if block 1048 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CA_EGG_PREIMAGE
+expect \bCCOAT_CA_EGG_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+await-state 5000
+cmd execute if entity @e[type=alexscaves:candicorn,x=1048.5,y=150,z=1032.5,distance=..0.5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407113}}}] run say CCOAT_CA_EGG_PAID_RECEIPT
+expect \bCCOAT_CA_EGG_PAID_RECEIPT$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candicorn,x=1048.5,y=150,z=1032.5,distance=..0.5]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candicorn,x=1048.5,y=150,z=1032.5,distance=..0.5,limit=1] add ccoat_ca
+cmd data merge entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_CA_BORN_READ
+expect \bCCOAT_CA_BORN_READ$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Candicorn|Horse) has the following entity data: "alexscaves:candicorn"$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Candicorn|Horse) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".Variant
+expect ^(?:Candicorn|Horse) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Candicorn|Horse) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Candicorn|Horse) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Candicorn|Horse) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Candicorn|Horse) has the following entity data: 30(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:30f,DeathTime:0s} if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b,Age:0,InLove:0} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407113}}}] unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CA_BORN_REAL_NOAI
+expect \bCCOAT_CA_BORN_REAL_NOAI$
+cmd tp TestClient 1051.5 150 1035.5 180 0
+client wait_position {"pos":[1051.5,150,1035.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1051,149,1035],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1051,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1051.5,150,1035.5],"yaw":180,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1051.5,y=150,z=1035.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1051\.5d,\s*150d,\s*1035\.5d\]$
+client hotbar_select {"slot":3}
+client look_at {"pos":[1051.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1051,149,1032],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407114}}}] if data entity TestClient {SelectedItemSlot:3} unless entity @e[type=alexscaves:candicorn,x=1051.5,y=150,z=1032.5,distance=..0.75] if block 1051 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CB_EGG_PREIMAGE
+expect \bCCOAT_CB_EGG_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+await-state 5000
+cmd execute if entity @e[type=alexscaves:candicorn,x=1051.5,y=150,z=1032.5,distance=..0.5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407114}}}] run say CCOAT_CB_EGG_PAID_RECEIPT
+expect \bCCOAT_CB_EGG_PAID_RECEIPT$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candicorn,x=1051.5,y=150,z=1032.5,distance=..0.5]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candicorn,x=1051.5,y=150,z=1032.5,distance=..0.5,limit=1] add ccoat_cb
+cmd data merge entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_CB_BORN_READ
+expect \bCCOAT_CB_BORN_READ$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Candicorn|Horse) has the following entity data: "alexscaves:candicorn"$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Candicorn|Horse) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".Variant
+expect ^(?:Candicorn|Horse) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Candicorn|Horse) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Candicorn|Horse) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Candicorn|Horse) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Candicorn|Horse) has the following entity data: 30(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:30f,DeathTime:0s} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b,Age:0,InLove:0} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407114}}}] unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CB_BORN_REAL_NOAI
+expect \bCCOAT_CB_BORN_REAL_NOAI$
+cmd execute if entity @e[type=alexscaves:candicorn,x=1044,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 2$
+cmd item replace entity TestClient hotbar.5 with alexscaves:candy_cane[minecraft:custom_data={CandyCoatPaid:4407131}] 2
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407113}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407114}}}] if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:candy_cane",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407131}}}] unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_FOODS_FULLY_FUNDED
+expect \bCCOAT_FOODS_FULLY_FUNDED$
+cmd tp TestClient 1048.5 150 1035.5 180 0
+client wait_position {"pos":[1048.5,150,1035.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1048,149,1035],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1048,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1048.5,150,1035.5],"yaw":180,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1048.5,y=150,z=1035.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1048\.5d,\s*150d,\s*1035\.5d\]$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1048.5,151.1,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:30f,DeathTime:0s} if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} if data entity TestClient {SelectedItemSlot:5} unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:candy_cane",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407131}}}] run say CCOAT_CA_CANE_PREIMAGE
+expect \bCCOAT_CA_CANE_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] unless data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {InLove:0} if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407131}}}] unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CA_CANE_PAID
+expect \bCCOAT_CA_CANE_PAID$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_CA_FED_READ
+expect \bCCOAT_CA_FED_READ$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Candicorn|Horse) has the following entity data: "alexscaves:candicorn"$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Candicorn|Horse) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".Variant
+expect ^(?:Candicorn|Horse) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Candicorn|Horse) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Candicorn|Horse) has the following entity data: [1-9]\d*$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Candicorn|Horse) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Candicorn|Horse) has the following entity data: 30(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] run say CCOAT_CA_FED_PAYER_READ
+expect \bCCOAT_CA_FED_PAYER_READ$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1051.5 150 1035.5 180 0
+client wait_position {"pos":[1051.5,150,1035.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1051,149,1035],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1051,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1051.5,150,1035.5],"yaw":180,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1051.5,y=150,z=1035.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1051\.5d,\s*150d,\s*1035\.5d\]$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1051.5,151.1,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:30f,DeathTime:0s} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} if data entity TestClient {SelectedItemSlot:5} unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407131}}}] run say CCOAT_CB_CANE_PREIMAGE
+expect \bCCOAT_CB_CANE_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] unless data entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {InLove:0} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407131}}}] unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CB_CANE_PAID
+expect \bCCOAT_CB_CANE_PAID$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_CB_FED_READ
+expect \bCCOAT_CB_FED_READ$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Candicorn|Horse) has the following entity data: "alexscaves:candicorn"$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Candicorn|Horse) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".Variant
+expect ^(?:Candicorn|Horse) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Candicorn|Horse) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Candicorn|Horse) has the following entity data: [1-9]\d*$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Candicorn|Horse) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Candicorn|Horse) has the following entity data: 30(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] run say CCOAT_CB_FED_PAYER_READ
+expect \bCCOAT_CB_FED_PAYER_READ$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] unless data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {InLove:0} unless data entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {InLove:0} if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,Age:0} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,Age:0} unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CANDICORN_BOTH_IN_LOVE
+expect \bCCOAT_CANDICORN_BOTH_IN_LOVE$
+cmd data merge entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:0b}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] unless data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] NoAI if data entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {InLove:0} unless data entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {InLove:0} unless entity @e[type=alexscaves:candicorn,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,tag=!ccoat_ca,tag=!ccoat_cb] unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CJ_ONE_REAL_INITIATOR
+expect \bCCOAT_CJ_ONE_REAL_INITIATOR$
+tick 80
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candicorn,x=1044,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 3$
+cmd execute if entity @e[type=alexscaves:candicorn,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,tag=!ccoat_ca,tag=!ccoat_cb]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candicorn,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,tag=!ccoat_ca,tag=!ccoat_cb,limit=1] add ccoat_cj
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_CA_PARENT_READ
+expect \bCCOAT_CA_PARENT_READ$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Candicorn|Horse) has the following entity data: "alexscaves:candicorn"$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Candicorn|Horse) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".Variant
+expect ^(?:Candicorn|Horse) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Candicorn|Horse) has the following entity data: [1-9]\d*$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Candicorn|Horse) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Candicorn|Horse) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Candicorn|Horse) has the following entity data: 30(?:\.0)?f$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_CB_PARENT_READ
+expect \bCCOAT_CB_PARENT_READ$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Candicorn|Horse) has the following entity data: "alexscaves:candicorn"$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Candicorn|Horse) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".Variant
+expect ^(?:Candicorn|Horse) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Candicorn|Horse) has the following entity data: [1-9]\d*$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Candicorn|Horse) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Candicorn|Horse) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Candicorn|Horse) has the following entity data: 30(?:\.0)?f$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_CJ_ACTUAL_CHILD_READ
+expect \bCCOAT_CJ_ACTUAL_CHILD_READ$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Candicorn|Horse) has the following entity data: "alexscaves:candicorn"$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Candicorn|Horse) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".Variant
+expect ^(?:Candicorn|Horse) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Candicorn|Horse) has the following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Candicorn|Horse) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Candicorn|Horse) has the following entity data: 30(?:\.0)?f$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:30f,DeathTime:0s} unless data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] NoAI if data entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Age:0} unless data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Age:1} unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CJ_ACTUAL_BORN_ONCE
+expect \bCCOAT_CJ_ACTUAL_BORN_ONCE$
+cmd scoreboard players set #cj_warm ccoat 0
+cmd execute if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:0}}} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:0}}} run scoreboard players set #cj_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:1}}} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:1}}} run scoreboard players set #cj_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:2}}} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:2}}} run scoreboard players set #cj_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:3}}} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:3}}} run scoreboard players set #cj_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:4}}} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:4}}} run scoreboard players set #cj_warm ccoat 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:30f,DeathTime:0s} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:30f,DeathTime:0s} if score #cj_warm ccoat matches 1 unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CJ_WARM_INITIATING_PARENT_VARIANT
+expect \bCCOAT_CJ_WARM_INITIATING_PARENT_VARIANT$
+cmd data merge entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b}
+cmd data merge entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407113}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407114}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407131}}}] unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CANDICORN_WARM_ALL_PAID
+expect \bCCOAT_CANDICORN_WARM_ALL_PAID$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] run say CCOAT_WARM_PAYER_READ
+expect \bCCOAT_WARM_PAYER_READ$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd scoreboard objectives remove ccoat
+client disconnect
+restart
+cmd forceload add 1040 1024 1055 1039
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 1044 150 1027 if loaded 1055 150 1039 run say CCOAT_COLD_PENS_LOADED
+expect \bCCOAT_COLD_PENS_LOADED$
+cmd scoreboard objectives add ccoat dummy
+cmd execute if entity @e[type=alexscaves:candicorn,x=1044,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 3$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_CA_COLD_READ
+expect \bCCOAT_CA_COLD_READ$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Candicorn|Horse) has the following entity data: "alexscaves:candicorn"$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Candicorn|Horse) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".Variant
+expect ^(?:Candicorn|Horse) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Candicorn|Horse) has the following entity data: [1-9]\d*$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Candicorn|Horse) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Candicorn|Horse) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Candicorn|Horse) has the following entity data: 30(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:30f,DeathTime:0s} if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b} unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CA_COLD_RETAINED
+expect \bCCOAT_CA_COLD_RETAINED$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_CB_COLD_READ
+expect \bCCOAT_CB_COLD_READ$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Candicorn|Horse) has the following entity data: "alexscaves:candicorn"$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Candicorn|Horse) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".Variant
+expect ^(?:Candicorn|Horse) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Candicorn|Horse) has the following entity data: [1-9]\d*$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Candicorn|Horse) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Candicorn|Horse) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Candicorn|Horse) has the following entity data: 30(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:30f,DeathTime:0s} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cb,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b} unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CB_COLD_RETAINED
+expect \bCCOAT_CB_COLD_RETAINED$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_CJ_COLD_READ
+expect \bCCOAT_CJ_COLD_READ$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Candicorn|Horse) has the following entity data: "alexscaves:candicorn"$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Candicorn|Horse) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".Variant
+expect ^(?:Candicorn|Horse) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Candicorn|Horse) has the following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Candicorn|Horse) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Candicorn|Horse) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Candicorn|Horse) has the following entity data: 30(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:30f,DeathTime:0s} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b} unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CJ_COLD_RETAINED
+expect \bCCOAT_CJ_COLD_RETAINED$
+cmd scoreboard players set #cj_cold ccoat 0
+cmd execute if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:0}}} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:0}}} run scoreboard players set #cj_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:1}}} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:1}}} run scoreboard players set #cj_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:2}}} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:2}}} run scoreboard players set #cj_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:3}}} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:3}}} run scoreboard players set #cj_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:4}}} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{Variant:4}}} run scoreboard players set #cj_cold ccoat 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:candicorn,tag=ccoat_ca,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:30f,DeathTime:0s} if data entity @e[type=alexscaves:candicorn,tag=ccoat_cj,x=1044,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:30f,DeathTime:0s} if score #cj_cold ccoat matches 1 unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CJ_COLD_INITIATING_PARENT_VARIANT
+expect \bCCOAT_CJ_COLD_INITIATING_PARENT_VARIANT$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407113}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407114}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407131}}}] unless entity @e[type=minecraft:item,x=1044,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_CANDICORN_COLD_ALL_PAID
+expect \bCCOAT_CANDICORN_COLD_ALL_PAID$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] run say CCOAT_COLD_PAYER_READ
+expect \bCCOAT_COLD_PAYER_READ$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+stop
