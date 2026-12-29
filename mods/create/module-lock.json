@@ -53,9 +53,9 @@
         "resources/data/create/fluid_transfer_sound/honey.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
       },
       "rules": {
-        "fluids-rules.json": "30bfd8e1f2b4dd770adbcaaca8ddf6eb2eacfb61ff8f8eeb50b8da5dc75f86ae"
+        "fluids-rules.json": "6cc97640fef0089e0b2d551333edfea5e35273ec5e1642c0aa650d8b0639433d"
       },
-      "sha256": "7a46f88ad72d4de3d305b06c4edf3db44edd763ecc267217f4a5b6216395b109"
+      "sha256": "0e33326193fe59970fb505ee5a1159725a30c0b665d9640ac7d4d68c5d274b35"
     },
     "item_stack_limits": {
       "path": "src/release_item_stack_limits.rs",
