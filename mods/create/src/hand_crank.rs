@@ -1,12 +1,12 @@
 //! Hand Crank placement, collision and player-driven rotation.
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{Block, Content, State, World},
+    content::{Block, Content, State, VanillaFacingWetSelectors, World},
     interaction::{BlockUseResult, UseBlock},
 };
 
 use crate::{
-    DIRECTIONS, HALF, StateIds, WorldLevel,
+    HALF, StateIds, WorldLevel,
     kinetics::{FACES, Kind},
     offset,
     piston::axial_box,
@@ -17,19 +17,10 @@ pub(crate) const SPEED: i32 = 32;
 pub(crate) const USE_TICKS: i32 = 10;
 const EXHAUSTION_PER_RPM: f32 = 0.01;
 
-pub(crate) fn variants() -> impl Iterator<Item = (u8, bool, String)> {
-    DIRECTIONS
+pub(crate) fn variants() -> impl Iterator<Item = (u8, bool, &'static str)> {
+    VanillaFacingWetSelectors::ROWS
         .into_iter()
-        .enumerate()
-        .flat_map(|(face, facing)| {
-            [false, true].map(|wet| {
-                (
-                    face as u8,
-                    wet,
-                    format!("facing={facing},waterlogged={wet}"),
-                )
-            })
-        })
+        .map(|row| (row.face_index as u8, row.wet, row.properties))
 }
 
 pub(crate) fn orientation(face: u8) -> ([i16; 2], [f32; 4]) {
@@ -94,7 +85,7 @@ pub(crate) fn register(
 
 pub(crate) fn add_states(content: Content, states: &mut StateIds) {
     for (face, _, properties) in variants() {
-        states.add(content, ID, &properties, Some(Kind::HandCrank(face)));
+        states.add(content, ID, properties, Some(Kind::HandCrank(face)));
     }
 }
 

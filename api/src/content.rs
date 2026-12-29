@@ -973,6 +973,77 @@ mod vanilla_slab_pillar_selector_tests {
     }
 }
 
+/// Native six-face, dry/wet property selectors, in canonical face-index order.
+/// The amethyst carrier is an exact literal option for face-attached clusters;
+/// machine consumers keep their own physical, model, shape and rotation.
+#[derive(Clone, Copy)]
+pub struct VanillaFacingWetSelectors {
+    pub face_index: usize,
+    pub wet: bool,
+    pub properties: &'static str,
+    pub amethyst_physical: &'static str,
+}
+
+impl VanillaFacingWetSelectors {
+    pub const ROWS: [Self; 12] = {
+        macro_rules! row {
+            ($face_index:literal, $facing:literal, $wet:literal) => {
+                Self {
+                    face_index: $face_index,
+                    wet: $wet,
+                    properties: concat!("facing=", $facing, ",waterlogged=", $wet),
+                    amethyst_physical: concat!(
+                        "minecraft:amethyst_cluster[facing=",
+                        $facing,
+                        ",waterlogged=",
+                        $wet,
+                        "]"
+                    ),
+                }
+            };
+        }
+        [
+            row!(0, "down", false),
+            row!(0, "down", true),
+            row!(1, "up", false),
+            row!(1, "up", true),
+            row!(2, "north", false),
+            row!(2, "north", true),
+            row!(3, "south", false),
+            row!(3, "south", true),
+            row!(4, "west", false),
+            row!(4, "west", true),
+            row!(5, "east", false),
+            row!(5, "east", true),
+        ]
+    };
+}
+
+#[cfg(test)]
+mod vanilla_facing_wet_selector_tests {
+    use super::VanillaFacingWetSelectors;
+
+    #[test]
+    fn native_six_face_wet_selectors_match_both_original_orders() {
+        let faces = ["down", "up", "north", "south", "west", "east"];
+        for order in [[0, 1, 2, 3, 4, 5], [1, 0, 2, 3, 4, 5]] {
+            for face in order {
+                for wet in [false, true] {
+                    let row = VanillaFacingWetSelectors::ROWS[face * 2 + usize::from(wet)];
+                    let previous = format!("facing={},waterlogged={wet}", faces[face]);
+                    assert_eq!(row.face_index, face);
+                    assert_eq!(row.wet, wet);
+                    assert_eq!(row.properties, previous);
+                    assert_eq!(
+                        row.amethyst_physical,
+                        format!("minecraft:amethyst_cluster[{previous}]")
+                    );
+                }
+            }
+        }
+    }
+}
+
 pub struct State<'a> {
     pub properties: &'a str,
     pub physical: &'a str,

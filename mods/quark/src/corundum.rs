@@ -5,7 +5,10 @@ use std::{collections::HashMap, sync::OnceLock};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, block_light,
     block_physics::BlockPhysics,
-    content::{Block, BlockUpdate, Content, State, UPDATE_ALL, World, WorldExtension, placement},
+    content::{
+        Block, BlockUpdate, Content, State, UPDATE_ALL, VanillaFacingWetSelectors, World,
+        WorldExtension, placement,
+    },
 };
 
 use crate::{BlockSpec, CONTENT, IDENTITY, configure_block, module_enabled, register_pane};
@@ -150,25 +153,19 @@ fn register_cluster(
     label: &str,
 ) -> Result<(), RegistrationError> {
     let model = format!("quark:block/{path}");
-    let variants: [_; 12] = std::array::from_fn(|index| {
-        let (face, x, y, _) = FACES[index / 2];
-        let water = index % 2 == 1;
-        let properties = format!("facing={face},waterlogged={water}");
-        let physical = format!("minecraft:amethyst_cluster[{properties}]");
-        (properties, physical, x, y)
-    });
-    let states = variants
-        .each_ref()
-        .map(|(properties, physical, x, y)| State {
-            properties,
-            physical,
+    let states = VanillaFacingWetSelectors::ROWS.map(|row| {
+        let (_, x, y, _) = FACES[row.face_index];
+        State {
+            properties: row.properties,
+            physical: row.amethyst_physical,
             model: &model,
             rotating_model: "",
-            x: *x,
-            y: *y,
+            x,
+            y,
             orientation: IDENTITY,
             shape: &[],
-        });
+        }
+    });
     content.add_block(
         registry,
         &Block {
