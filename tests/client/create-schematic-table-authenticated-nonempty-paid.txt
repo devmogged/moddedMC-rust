@@ -12,7 +12,7 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 freeze
 cmd time query gametime
-expect ^The time is 0$
+expect ^The game time is 0 tick\(s\)$
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 cmd time set noon
@@ -37,7 +37,9 @@ client look_at {"pos":[4.5,151.5,6.03]}
 client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
 client-step 8 use {"ticks":1}
 cmd time query gametime
-expect ^The time is 8$
+expect ^The game time is 8 tick\(s\)$
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"First position set."}
 cmd tp TestClient 6.5 151 3.5 0 12
 client wait_position {"pos":[6.5,151,3.5],"tolerance":0.05}
 client wait_chunks
@@ -45,10 +47,12 @@ client look_at {"pos":[6.5,151.5,6.03]}
 client assert_result {"pointer":"/target/block_pos","equals":[6,151,6]}
 client-step 8 use {"ticks":1}
 cmd time query gametime
-expect ^The time is 16$
+expect ^The game time is 16 tick\(s\)$
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Second position set."}
 client-step 8 use {"ticks":1}
 cmd time query gametime
-expect ^The time is 24$
+expect ^The game time is 24 tick\(s\)$
 client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Name:"}
 client screen_key {"key":"select_all"}
@@ -56,7 +60,7 @@ client type_text {"text":"Table Paid Nonempty"}
 client screen_key {"key":"key.keyboard.down"}
 client-step 10 screen_key {"key":"enter"}
 cmd time query gametime
-expect ^The time is 34$
+expect ^The game time is 34 tick\(s\)$
 client assert_chat {"text":"Saved as table_paid_nonempty.nbt"}
 client assert_result {"pointer":"/message","equals":"Saved as table_paid_nonempty.nbt"}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{LocalFileQuill:151}}}] unless data entity TestClient Inventory[{id:"create:schematic"}] run say TableOriginalQuillUnspent
@@ -74,12 +78,12 @@ client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Table"}
 cmd time query gametime
-expect ^The time is 42$
+expect ^The game time is 42 tick\(s\)$
 client-step 10 slot_click {"slot":2,"button":0}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Table"}
 cmd time query gametime
-expect ^The time is 52$
+expect ^The game time is 52 tick\(s\)$
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:empty_schematic",count:2,components:{"minecraft:custom_data":{BlankControl:161}}}] unless data block 10 151 6 SchematicTable.blank unless data block 10 151 6 SchematicTable.blueprint run say TableEmptyChooserRefused
 expect ^TableEmptyChooserRefused$
 cmd data get entity TestClient Inventory
@@ -90,7 +94,7 @@ client-step 10 slot_click {"slot":37,"button":0,"mode":"quick_move"}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":2}
 cmd time query gametime
-expect ^The time is 62$
+expect ^The game time is 62 tick\(s\)$
 cmd execute if data block 10 151 6 SchematicTable.blank{id:"create:empty_schematic",count:2,components:{"minecraft:custom_data":{BlankControl:161}}} unless data block 10 151 6 SchematicTable.blueprint unless data entity TestClient Inventory[{id:"create:empty_schematic"}] run say TableMarkedBlankInstalled
 expect ^TableMarkedBlankInstalled$
 cmd data get entity TestClient Inventory
@@ -101,7 +105,7 @@ client-step 10 slot_click {"slot":2,"button":0}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Choose a Schematic"}
 cmd time query gametime
-expect ^The time is 72$
+expect ^The game time is 72 tick\(s\)$
 client-step 25 screen_key {"key":"enter"}
 client read_action_bar
 client assert_result {"pointer":"/message","equals":"Upload Finished!"}
@@ -109,7 +113,7 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Table"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 cmd time query gametime
-expect ^The time is 97$
+expect ^The game time is 97 tick\(s\)$
 cmd execute if data block 10 151 6 SchematicTable{blueprint:{id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Bounds:[3,1,1],Deployed:0b}}}},blank:{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{BlankControl:161}}}} unless data entity TestClient Inventory[{id:"create:empty_schematic"}] unless data entity TestClient Inventory[{id:"create:schematic"}] run say TablePaidNamedBlueprint
 expect ^TablePaidNamedBlueprint$
 cmd data get entity TestClient Inventory
@@ -120,14 +124,14 @@ client-step 10 slot_click {"slot":2,"button":0}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Table"}
 cmd time query gametime
-expect ^The time is 107$
+expect ^The game time is 107 tick\(s\)$
 cmd execute if data block 10 151 6 SchematicTable{blueprint:{id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Bounds:[3,1,1],Deployed:0b}}}},blank:{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{BlankControl:161}}}} run say TableOccupiedOutputRefused
 expect ^TableOccupiedOutputRefused$
 cmd data get block 10 151 6
 expect ^10, 151, 6 has the following block data: \{.*\}$
 client-step 8 close_screen
 cmd time query gametime
-expect ^The time is 115$
+expect ^The game time is 115 tick\(s\)$
 client disconnect
 restart
 live 120000
@@ -136,7 +140,7 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 freeze
 cmd time query gametime
-expect ^The time is 115$
+expect ^The game time is 115 tick\(s\)$
 cmd execute if data block 10 151 6 SchematicTable{blueprint:{id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Bounds:[3,1,1],Deployed:0b}}}},blank:{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{BlankControl:161}}}} if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{LocalFileQuill:151}}}] run say TablePaidColdBeforeTake
 expect ^TablePaidColdBeforeTake$
 cmd data get entity TestClient Inventory
@@ -154,19 +158,19 @@ client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Table"}
 cmd time query gametime
-expect ^The time is 123$
+expect ^The game time is 123 tick\(s\)$
 client-step 10 slot_click {"slot":1,"button":0}
 cmd time query gametime
-expect ^The time is 133$
+expect ^The game time is 133 tick\(s\)$
 client-step 10 slot_click {"slot":38,"button":0}
 cmd time query gametime
-expect ^The time is 143$
+expect ^The game time is 143 tick\(s\)$
 client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 cmd time query gametime
-expect ^The time is 153$
+expect ^The game time is 153 tick\(s\)$
 client-step 8 close_screen
 cmd time query gametime
-expect ^The time is 161$
+expect ^The game time is 161 tick\(s\)$
 cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Bounds:[3,1,1],Deployed:0b}}}}] if data entity TestClient Inventory[{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{BlankControl:161}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{LocalFileQuill:151}}}] unless data block 10 151 6 SchematicTable.blank unless data block 10 151 6 SchematicTable.blueprint if block 4 151 6 minecraft:lime_concrete if block 6 151 6 minecraft:air run say TableExactPayerAndBlueprint
 expect ^TableExactPayerAndBlueprint$
 cmd data get entity TestClient Inventory
@@ -185,7 +189,7 @@ client look_at {"pos":[12.5,150.99,9.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[12,150,9]}
 client-step 8 use {"ticks":1}
 cmd time query gametime
-expect ^The time is 169$
+expect ^The game time is 169 tick\(s\)$
 cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Deployed:1b,Anchor:[11,151,9]}}}}] run say TableIssuedPlanDeployed
 expect ^TableIssuedPlanDeployed$
 cmd setblock 14 151 12 create:schematicannon
@@ -202,10 +206,10 @@ client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Schematicannon"}
 cmd time query gametime
-expect ^The time is 177$
+expect ^The game time is 177 tick\(s\)$
 client-step 8 screen_click {"label":"Load Held Schematic"}
 cmd time query gametime
-expect ^The time is 185$
+expect ^The game time is 185 tick\(s\)$
 cmd execute if data block 14 151 12 Schematicannon{Schematic:{id:"create:schematic",count:1}} unless data entity TestClient Inventory[{id:"create:schematic"}] run say TableCannonRealPaidPlan
 expect ^TableCannonRealPaidPlan$
 cmd data get entity TestClient Inventory
@@ -216,13 +220,13 @@ cmd data get block 15 151 12 Items
 expect ^15, 151, 12 has the following block data: \[.*\]$
 client-step 8 screen_click {"label":"Play"}
 cmd time query gametime
-expect ^The time is 193$
+expect ^The game time is 193 tick\(s\)$
 client-step 8 close_screen
 cmd time query gametime
-expect ^The time is 201$
+expect ^The game time is 201 tick\(s\)$
 tick 140
 cmd time query gametime
-expect ^The time is 341$
+expect ^The game time is 341 tick\(s\)$
 cmd execute if block 11 151 9 minecraft:orange_concrete if block 12 151 9 minecraft:air if block 13 151 9 minecraft:polished_andesite if data block 15 151 12 Items[{Slot:1b,id:"minecraft:orange_concrete",count:1,components:{"minecraft:custom_data":{TableMaterial:171}}}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{TableMaterial:173}}}] unless data block 15 151 12 Items[{Slot:0b}] if data block 14 151 12 Schematicannon{Running:0b,Finished:1b,EmptySchematics:1} run say TablePaidPrintComplete
 expect ^TablePaidPrintComplete$
 cmd data get entity TestClient Inventory
@@ -239,7 +243,7 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 freeze
 cmd time query gametime
-expect ^The time is 341$
+expect ^The game time is 341 tick\(s\)$
 cmd execute if block 11 151 9 minecraft:orange_concrete if block 12 151 9 minecraft:air if block 13 151 9 minecraft:polished_andesite if data block 15 151 12 Items[{Slot:1b,id:"minecraft:orange_concrete",count:1,components:{"minecraft:custom_data":{TableMaterial:171}}}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{TableMaterial:173}}}] unless data block 15 151 12 Items[{Slot:0b}] if data block 14 151 12 Schematicannon{Running:0b,Finished:1b,EmptySchematics:1} if data entity TestClient Inventory[{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{BlankControl:161}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{LocalFileQuill:151}}}] run say TablePaidPrintCold
 expect ^TablePaidPrintCold$
 cmd data get entity TestClient Inventory
@@ -259,13 +263,13 @@ client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Schematicannon"}
 cmd time query gametime
-expect ^The time is 349$
+expect ^The game time is 349 tick\(s\)$
 client-step 8 screen_click {"label":"Take Empty Schematic"}
 cmd time query gametime
-expect ^The time is 357$
+expect ^The game time is 357 tick\(s\)$
 client-step 8 close_screen
 cmd time query gametime
-expect ^The time is 365$
+expect ^The game time is 365 tick\(s\)$
 cmd execute if data entity TestClient Inventory[{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{BlankControl:161}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{LocalFileQuill:151}}}] if data entity TestClient Inventory[{id:"create:empty_schematic",count:1}] unless data entity TestClient Inventory[{id:"create:schematic"}] if data block 14 151 12 Schematicannon{EmptySchematics:0} run say TableOneReturnedAndMarkedSpare
 expect ^TableOneReturnedAndMarkedSpare$
 cmd data get entity TestClient Inventory
