@@ -597,6 +597,32 @@ fn underwater(world: World<'_>, pos: Pos) -> bool {
     })
 }
 
+/// DragonSpawnRules.blocksColdRoostResident checks the anchor itself and, for
+/// Varasuchus on stony shores, the surrounding 5 x 5 biome samples as well.
+pub(crate) fn roost_habitat(world: World<'_>, pos: Pos, avoid_cold_shore: bool) -> bool {
+    let warm = |at| {
+        world.in_seeded_biome_or_raw(at, "#saintsdragons:cold_dragon_spawn_biomes") == Some(false)
+            && climate::temperate(world, at)
+    };
+    if !warm(pos) {
+        return false;
+    }
+    if !avoid_cold_shore || world.in_seeded_biome_or_raw(pos, "minecraft:stony_shore") != Some(true)
+    {
+        return true;
+    }
+    (-2..=2).all(|x| {
+        (-2..=2).all(|z| {
+            (x == 0 && z == 0)
+                || warm(Pos {
+                    x: pos.x + 16 * x,
+                    z: pos.z + 16 * z,
+                    ..pos
+                })
+        })
+    })
+}
+
 fn ground_space(world: World<'_>, spawner: &Spawner, pos: Pos) -> bool {
     let sky = || {
         world
@@ -843,7 +869,7 @@ pub(crate) fn check_despawn(world: World<'_>, mob: Entity<'_>) -> bool {
     false
 }
 
-fn spawn_rotation(roll: u64) -> EntityChange {
+pub(crate) fn spawn_rotation(roll: u64) -> EntityChange {
     let yaw = roll as f32 / (1 << 24) as f32 * 360.0;
     EntityChange {
         mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,

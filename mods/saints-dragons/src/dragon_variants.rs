@@ -20,6 +20,8 @@ pub(crate) struct Variant {
     #[serde(default)]
     breeding_chance: f64,
     #[serde(default)]
+    structure_spawn: Option<StructureSpawn>,
+    #[serde(default)]
     allowed_biomes: Biomes,
     #[serde(default)]
     banned_biomes: Biomes,
@@ -27,11 +29,17 @@ pub(crate) struct Variant {
     altitude: Altitude,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct StructureSpawn {
+    structure: String,
+    chance: f64,
+}
+
 fn default_breedable() -> bool {
     true
 }
 
-// The port has no trusted Ivory authorization ledger.
+// Only a successful native structure roll can grant a fresh Ivory appearance.
 pub(crate) fn protected(species: &str, id: &str) -> bool {
     species == "ignivorus" && id == "saintsdragons:ivory"
 }
@@ -163,6 +171,12 @@ fn parse_variant(
     {
         return None;
     }
+    if let Some(spawn) = &mut variant.structure_spawn {
+        spawn.structure = resource_id("minecraft", &spawn.structure)?;
+        if !(0.0..=1.0).contains(&spawn.chance) {
+            return None;
+        }
+    }
     variant.id = id;
     for restriction in [&mut variant.allowed_biomes, &mut variant.banned_biomes] {
         for id in restriction.biome.iter_mut().chain(&mut restriction.tag) {
@@ -201,6 +215,7 @@ fn overlay(registry: &mut Registry, id: &str, bytes: &[u8]) -> Option<()> {
                 weight: 100,
                 breedable: true,
                 breeding_chance: 0.0,
+                structure_spawn: None,
                 allowed_biomes: Biomes::default(),
                 banned_biomes: Biomes::default(),
                 altitude: Altitude::default(),
@@ -264,6 +279,38 @@ pub(crate) fn spawn(species: &str, world: World<'_>, pos: Pos) -> String {
             crate::ai::random,
         )
         .to_owned()
+    })
+}
+
+// SaintsDragonVariantRegistry.chooseSpawnVariant spends one cumulative roll
+// on matching structure entries before falling back to ordinary biome weights.
+fn structure_variant(
+    entries: &[Variant],
+    mut roll: f64,
+    matches: impl Fn(&str) -> bool,
+) -> Option<&str> {
+    for entry in entries {
+        if let Some(spawn) = &entry.structure_spawn
+            && spawn.chance > 0.0
+            && matches(&spawn.structure)
+        {
+            roll -= spawn.chance;
+            if roll < 0.0 {
+                return Some(&entry.id);
+            }
+        }
+    }
+    None
+}
+
+pub(crate) fn roost_variant(species: &str, world: World<'_>, pos: Pos) -> Option<String> {
+    with_registry(|registry| {
+        let entries = registry.get(&format!("saintsdragons:{species}"))?;
+        let roll = crate::ai::random(1 << 53) as f64 / (1_u64 << 53) as f64;
+        structure_variant(entries, roll, |name| {
+            world.has_named_structure_piece_at(pos, name) == Some(true)
+        })
+        .map(str::to_owned)
     })
 }
 
@@ -387,6 +434,22 @@ pub(crate) fn choose<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn roost_roll_only_spends_chance_on_matching_pieces() {
+        let entries = &DEFAULTS["saintsdragons:ignivorus"];
+        let roost = |name: &str| name == "saintsdragons:ignivorus_roost";
+        assert_eq!(structure_variant(entries, 0.0, |_| false), None);
+        assert_eq!(
+            structure_variant(entries, 0.009, roost),
+            Some("saintsdragons:zero")
+        );
+        assert_eq!(
+            structure_variant(entries, 0.01, roost),
+            Some("saintsdragons:ivory")
+        );
+        assert_eq!(structure_variant(entries, 0.016, roost), None);
+    }
 
     #[test]
     fn ignivorus_breeding_boundary_and_parent_eligibility() {

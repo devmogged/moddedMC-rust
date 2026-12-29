@@ -14,6 +14,30 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 . "$PSScriptRoot/crucible-rig.ps1"
 . "$PSScriptRoot/saints-asset-notices.ps1"
 
+# DragonRoostPoolElement.place adds a resident at the template's sleep marker.
+# The native jigsaw places both entries with the same rotation and chunk clipping.
+$roosts = @{
+    'data/saintsdragons/structures/igni_roost_top_left.nbt' = 'saintsdragons:ignivorus'
+    'data/saintsdragons/structures/varasuchus_roost.nbt' = 'saintsdragons:varasuchus'
+}
+function Add-RoostResident([string] $nbt, [string] $dragon) {
+    # Match the pinned release's one marker. Copy only blockPos and pos, never its
+    # UUID, tags or saved entity data. Latin-1 keeps each NBT byte in one char.
+    $pattern = '(?s)(\x09\x00\x08entities\x0a\x00\x00\x00)\x01' +
+        '(\x0a\x00\x03nbt.{0,512}?\x08\x00\x02id\x00\x10minecraft:marker' +
+        '\x0b\x00\x04UUID\x00\x00\x00\x04.{16}\x09\x00\x04Tags\x08\x00\x00\x00\x01' +
+        '\x00\x1asaintsdragons\.sleep_anchor\x00' +
+        '(\x09\x00\x08blockPos\x03\x00\x00\x00\x03.{12}\x09\x00\x03pos\x06\x00\x00\x00\x03.{24}\x00))' +
+        '(?=\x09\x00\x06blocks)'
+    $markers = [regex]::Matches($nbt, $pattern)
+    if ($markers.Count -ne 1) { throw "Unexpected sleep marker in $dragon roost" }
+    $groups = $markers[0].Groups
+    $resident = [string][char]10 + [char]0 + [char]3 + 'nbt' +
+        [char]8 + [char]0 + [char]2 + 'id' + [char]0 + [char]$dragon.Length + $dragon +
+        [char]1 + [char]0 + [char]13 + 'RoostResident' + [char]1 + [char]0 + $groups[3].Value
+    return $nbt.Replace($markers[0].Value, ($groups[1].Value + [char]2 + $groups[2].Value + $resident))
+}
+
 # PowerShell can resolve Drawing enum constants at compile time, even on an
 # untaken branch. Keep this path in a function compiled only on Windows.
 function Write-IgnivorusFramesWindows($pack, $inputJar, $textureFrames) {
@@ -890,23 +914,27 @@ try {
                 try {
                     $writer = $pack.CreateEntry($copies[$path]).Open()
                     try {
-                        if ($path -eq 'data/saintsdragons/structures/ivy_house.nbt') {
-                            # The 1.20.1 template has two palette names renamed in 26.3.
-                            # Rewrite only complete NBT Name string tags, preserving other bytes.
+                        if ($path -eq 'data/saintsdragons/structures/ivy_house.nbt' -or $roosts.ContainsKey($path)) {
                             $memory = [IO.MemoryStream]::new()
                             $gzip = [IO.Compression.GZipStream]::new($reader, [IO.Compression.CompressionMode]::Decompress, $true)
                             try { $gzip.CopyTo($memory) } finally { $gzip.Dispose() }
                             $encoding = [Text.Encoding]::GetEncoding(28591)
                             $nbt = $encoding.GetString($memory.ToArray())
                             $memory.Dispose()
-                            $prefix = [string][char]8 + [char]0 + [char]4 + 'Name' + [char]0
-                            foreach ($pair in @(@('minecraft:grass', 'minecraft:short_grass'), @('minecraft:chain', 'minecraft:iron_chain'))) {
-                                $old = $prefix + [char]$pair[0].Length + $pair[0]
-                                $new = $prefix + [char]$pair[1].Length + $pair[1]
-                                if (!$nbt.Contains($old)) { throw "Missing legacy Ivy house palette name $($pair[0])" }
-                                $nbt = $nbt.Replace($old, $new)
+                            if ($path -eq 'data/saintsdragons/structures/ivy_house.nbt') {
+                                # The 1.20.1 template has two palette names renamed in 26.3.
+                                # Rewrite only complete NBT Name string tags, preserving other bytes.
+                                $prefix = [string][char]8 + [char]0 + [char]4 + 'Name' + [char]0
+                                foreach ($pair in @(@('minecraft:grass', 'minecraft:short_grass'), @('minecraft:chain', 'minecraft:iron_chain'))) {
+                                    $old = $prefix + [char]$pair[0].Length + $pair[0]
+                                    $new = $prefix + [char]$pair[1].Length + $pair[1]
+                                    if (!$nbt.Contains($old)) { throw "Missing legacy Ivy house palette name $($pair[0])" }
+                                    $nbt = $nbt.Replace($old, $new)
+                                }
+                                $nbt = Convert-IvyHouseDecorations $nbt
+                            } else {
+                                $nbt = Add-RoostResident $nbt $roosts[$path]
                             }
-                            $nbt = Convert-IvyHouseDecorations $nbt
                             $bytes = $encoding.GetBytes($nbt)
                             $gzip = [IO.Compression.GZipStream]::new($writer, [IO.Compression.CompressionMode]::Compress, $true)
                             try { $gzip.Write($bytes, 0, $bytes.Length) } finally { $gzip.Dispose() }

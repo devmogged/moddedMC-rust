@@ -33,26 +33,74 @@ await 12 \[bot\] did: inventory-close
 cmd gamemode creative tester
 await 15 Set tester's game mode to Creative Mode
 
+# The nearest two templates have cold anchors. DragonSpawnRules rejects
+# residents there even though ordinary jigsaw placement includes the marker.
 cmd tp tester -1840 110 -1344
-await-cmd 45 has the following entity data: 450f$ && execute positioned -1840 80 -1344 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] Health
-await-cmd 45 has the following entity data: (?=.*female: 1b)(?=.*variant: 0b) && execute positioned -1840 80 -1344 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:appearance"
-
-await-cmd 45 has the following entity data: (?=.*home: \[)(?=.*anchor: \[) && execute positioned -1840 80 -1344 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:roost"
-# The roost settling and fall-asleep transitions take game ticks, not wall time.
-await-cmd 60 has the following entity data: "animation.ignivorus.sleep" && execute positioned -1840 80 -1344 as @e[type=minecraft:item_display,distance=..90] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
-
+await-cmd 45 ^Test passed && execute positioned -1810 89 -1342 if entity @e[type=minecraft:marker,tag=saintsdragons.sleep_anchor,distance=..2] unless entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}]
 cmd tp tester 352 100 384
-await-cmd 45 has the following entity data: 200f$ && execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] Health
-await-cmd 45 has the following entity data: (?=.*female: 0b)(?=.*variant: 0b) && execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:appearance"
+await-cmd 45 ^Test passed && execute positioned 344 63 375 if entity @e[type=minecraft:marker,tag=saintsdragons.sleep_anchor,distance=..2] unless entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}}]
 
-await-cmd 45 has the following entity data: (?=.*home: \[)(?=.*anchor: \[) && execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:roost"
-await-cmd 60 has the following entity data: "animation.varasuchus.sleep" && execute positioned 352 75 384 as @e[type=minecraft:item_display,distance=..65] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+# Locate warm roosts on this same seed.
+cmd execute positioned 3000 120 0 run locate structure saintsdragons:ignivorus_roost
+await 30 The nearest saintsdragons:ignivorus_roost is at \[3296, ~, -416\]
+cmd execute positioned 1480 120 -1480 run locate structure saintsdragons:varasuchus_roost
+await 30 The nearest saintsdragons:varasuchus_roost is at \[704, ~, -1856\]
+cmd tp tester 3296 110 -416
+await-cmd 45 has the following entity data: 450f$ && execute positioned 3296 80 -416 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] Health
+# DragonEntity.finalizeSpawn rolls gender and variant. Preserve the exact result across restart.
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 3296 80 -416 if entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}]
+await-cmd 45 has the following entity data: (?=.*female: [01]b)(?!.*custom_variant)(?=.*variant: [0-3]b) && execute positioned 3296 80 -416 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:appearance"
+
+await-cmd 45 has the following entity data: (?=.*home: \[3266, 69, -418\])(?=.*anchor: \[3266, 69, -418\]) && execute positioned 3296 80 -416 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:roost"
+# The roost settling and fall-asleep transitions take game ticks, not wall time.
+await-cmd 60 has the following entity data: "animation.ignivorus.sleep" && execute positioned 3296 80 -416 as @e[type=minecraft:item_display,distance=..90] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+cmd setblock 3296 150 -416 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{roost:1b}}}]}
+await 10 Changed the block|Set the block|Successfully set
+cmd execute positioned 3296 80 -416 run data modify block 3296 150 -416 Items[0].components."minecraft:custom_data".identity set from entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] UUID
+await 10 Modified block data
+cmd execute positioned 3296 80 -416 run data modify block 3296 150 -416 Items[0].components."minecraft:custom_data".appearance set from entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:appearance"
+await 10 Modified block data
+
+cmd tp tester 704 100 -1856
+await-cmd 45 has the following entity data: 200f$ && execute positioned 704 75 -1856 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] Health
+# DragonEntity.finalizeSpawn rolls gender and variant. Preserve the exact result across restart.
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 704 75 -1856 if entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}}]
+await-cmd 45 has the following entity data: (?=.*female: [01]b)(?!.*custom_variant)(?=.*variant: 0b) && execute positioned 704 75 -1856 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:appearance"
+
+await-cmd 45 has the following entity data: (?=.*home: \[713, 63, -1864\])(?=.*anchor: \[713, 63, -1864\]) && execute positioned 704 75 -1856 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:roost"
+await-cmd 60 has the following entity data: "animation.varasuchus.sleep" && execute positioned 704 75 -1856 as @e[type=minecraft:item_display,distance=..65] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+cmd setblock 704 150 -1856 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{roost:1b}}}]}
+await 10 Changed the block|Set the block|Successfully set
+cmd execute positioned 704 75 -1856 run data modify block 704 150 -1856 Items[0].components."minecraft:custom_data".identity set from entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] UUID
+await 10 Modified block data
+cmd execute positioned 704 75 -1856 run data modify block 704 150 -1856 Items[0].components."minecraft:custom_data".appearance set from entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:appearance"
+await 10 Modified block data
 bot quit
 stop
 
 start
 botstart tester
 await 30 \[bot\] joined as tester
-await-cmd 45 has the following entity data: 1b$ && execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] PersistenceRequired
+await-cmd 45 has the following entity data: 1b$ && execute positioned 704 75 -1856 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] PersistenceRequired
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 704 75 -1856 if entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}}]
+await-cmd 45 has the following entity data: (?=.*female: [01]b)(?!.*custom_variant)(?=.*variant: 0b) && execute positioned 704 75 -1856 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:appearance"
+await-cmd 15 ^Test passed && execute positioned 704 75 -1856 if data block 704 150 -1856 Items[0].components."minecraft:custom_data".identity if data entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] UUID
+cmd execute positioned 704 75 -1856 run data modify block 704 150 -1856 Items[0].components."minecraft:custom_data".identity set from entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] UUID
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+await-cmd 15 ^Test passed && execute positioned 704 75 -1856 if data block 704 150 -1856 Items[0].components."minecraft:custom_data".appearance if data entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:appearance"
+cmd execute positioned 704 75 -1856 run data modify block 704 150 -1856 Items[0].components."minecraft:custom_data".appearance set from entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:appearance"
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd tp tester 3296 110 -416
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 3296 80 -416 if entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}]
+await-cmd 45 has the following entity data: (?=.*female: [01]b)(?!.*custom_variant)(?=.*variant: [0-3]b) && execute positioned 3296 80 -416 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:appearance"
+await-cmd 15 ^Test passed && execute positioned 3296 80 -416 if data block 3296 150 -416 Items[0].components."minecraft:custom_data".identity if data entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] UUID
+cmd execute positioned 3296 80 -416 run data modify block 3296 150 -416 Items[0].components."minecraft:custom_data".identity set from entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] UUID
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+await-cmd 15 ^Test passed && execute positioned 3296 80 -416 if data block 3296 150 -416 Items[0].components."minecraft:custom_data".appearance if data entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:appearance"
+cmd execute positioned 3296 80 -416 run data modify block 3296 150 -416 Items[0].components."minecraft:custom_data".appearance set from entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:appearance"
+await 10 ^Nothing changed\. The specified properties already have these values\.?$
+cmd save-all flush
+await 45 Saved the game
+reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop

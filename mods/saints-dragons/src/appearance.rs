@@ -11,6 +11,7 @@ use crate::{MOBS, ai::random, visuals};
 
 pub const GENDER_WAND: &str = "saintsdragons:creative_dragon_gender_wand";
 pub const VARIANT_BRUSH: &str = "saintsdragons:creative_dragon_variant_brush";
+const RESIDENT: &str = "saintsdragons:roost_resident";
 const DATA: &str = "saintsdragons:appearance";
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -71,8 +72,26 @@ pub fn ensure(world: World<'_>, mob: Entity<'_>, species: &str) {
         ..Appearance::default()
     };
     if let Some(view) = mob.view() {
-        let id = crate::dragon_variants::spawn(species, world, crate::flight::cell(view.position));
-        appearance.set_variant_id(species, &id);
+        let pos = crate::flight::cell(view.position);
+        let structure_variant =
+            if matches!(species, "ignivorus" | "varasuchus") && mob.data(RESIDENT).is_some() {
+                if !crate::spawners::roost_habitat(world, pos, species == "varasuchus") {
+                    mob.discard();
+                    return;
+                }
+                mob.set_data(RESIDENT, &[]);
+                mob.change(&crate::spawners::spawn_rotation(random(1 << 24)));
+                crate::dragon_variants::roost_variant(species, world, pos)
+            } else {
+                None
+            };
+        if let Some(id) = structure_variant {
+            // Java authorizes Ivory only when a matching structure roll selected it.
+            appearance.assign_variant(species, &id);
+        } else {
+            let id = crate::dragon_variants::spawn(species, world, pos);
+            appearance.set_variant_id(species, &id);
+        }
     }
     if appearance.save(mob) {
         visuals::invalidate_appearance(mob.id());
@@ -86,6 +105,8 @@ struct TemplateAppearance<'a> {
     female: bool,
     #[serde(rename = "TextureVariantId", default)]
     variant: Option<&'a str>,
+    #[serde(rename = "RoostResident", default)]
+    resident: bool,
     #[serde(rename = "Pos")]
     position: [f64; 3],
 }
@@ -95,6 +116,12 @@ pub fn spawned_from_template(mob: Entity<'_>, nbt: &[u8]) {
         return;
     };
     crate::roost::set_home(mob, data.position);
+    // The structure hook runs before the anchor chunk is readable. Only the
+    // converted pool entries defer their habitat and appearance to AI start.
+    if data.resident {
+        mob.set_data(RESIDENT, nbt);
+        return;
+    }
     let Some(species) = data
         .id
         .strip_prefix("saintsdragons:")
@@ -119,6 +146,10 @@ impl Appearance {
         } else {
             id
         };
+        self.assign_variant(species, id);
+    }
+
+    fn assign_variant(&mut self, species: &str, id: &str) {
         let legacy = id.strip_prefix("saintsdragons:").and_then(|name| {
             variants(species)?
                 .iter()
