@@ -135,7 +135,7 @@ jobs:
           key: pumpkin-datapack-v1-${{ env.MC_VERSION }}-${{ steps.pumpkin.outputs.sha }}
           restore-keys: |
             pumpkin-datapack-v1-${{ env.MC_VERSION }}-
-      - name: Fetch Minecraft server jar and stabilize engine mtimes
+      - name: Fetch Minecraft server jar and prepare engine data
         run: |
           jar="$GITHUB_WORKSPACE/cache/mc-$MC_VERSION/server.jar"
           if [[ ! -f "$jar" ]]; then
@@ -150,6 +150,7 @@ jobs:
           fi
           echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
           python3 .github/scripts/prep-pumpkin-datapack.py --pumpkin engine/pumpkin --server-jar "$jar" --mc-version "$MC_VERSION"
+          python3 -B .github/scripts/ci-cache-helper.py refresh-local-mtimes --target-root engine/target/pack --target-root target/pack --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
       - name: Build the server and bot
         working-directory: engine
         run: cargo build --profile pack -p pack-dev -p moddedmc-bot

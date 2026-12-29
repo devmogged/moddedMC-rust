@@ -23,7 +23,7 @@ guessed logical registry ID.
 
 Use a fresh owned, isolated Survival run on an exact source-matched native
 Backpacks package, matching host/bot/Companion/Testkit and engine
-`d06740ebd2739f98afb125ea2f076abf1cb89037` (current 26.4.1). Independently retain
+`8619917b0f2ba9c49119889b81b03e6a001c09d1` (current 26.4.1). Independently retain
 the source and build/artifact SHA-256 identities, the exact client runtime and
 the complete stopped report/console. No other port needs to be loaded. Use an
 authorized isolated source-mode stock client with Java 25, the matching Fabric
@@ -77,7 +77,9 @@ moddedmc-harness client tests/fixtures/sophisticated-backpacks-sleeping-jei/mixe
    grid/cursor empty, the first colored product unchanged, exactly one new
    plain logical upgrade without the color field, and all four paid
    ingredients absent. Finish through the existing render-error check,
-   normal disconnect and deferred full stopped-console log assertion.
+   normal disconnect and deferred full stopped-console log assertion. This
+   rejects known pinned native map/chunk/entity/region save errors even if
+   the wrapper reports a normal exit; it does not create a durability test.
 
 A later check must read the report from that exact actual stopped run:
 

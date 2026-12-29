@@ -2,6 +2,7 @@
 import copy
 import itertools
 import json
+import re
 import unittest
 
 import check_backpacks_sleeping_jei as receipt
@@ -89,6 +90,24 @@ class SleepingJeiFixture(unittest.TestCase):
         self.assertIn('unless data entity TestClient Inventory[2]', final)
         self.assertEqual(lines[-1], "stop")
         self.assertTrue(lines[-2].startswith("reject-log "))
+
+    def test_deferred_complete_console_rejects_native_terminal_failures(self):
+        rows, _ = receipt.authored_rows(self.scene)
+        guard = re.compile(rows[-2][1].removeprefix("reject-log "))
+        for marker in (
+            "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+            "Failed to join map save task:", "Failed to join map save task during shutdown:",
+            "Failed flushing chunk data:", "Failed flushing entity data:",
+            "Failed flushing due regions:", "Failed syncing idle regions:",
+            "Failed writing Chunk to disk ", "Failed writing region file:",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIsNotNone(guard.search("12:00:00 ERROR " + marker))
+                self.assertIsNotNone(guard.search("12:00:00 ERROR " + marker + " xyz"))
+        for original in ("PANICKED", "Unknown recipe:", "Failed to load resource pack", "[bot] error:"):
+            self.assertIsNotNone(guard.search(original))
+        self.assertIsNone(guard.search("Failed to connect to test client"))
+        self.assertIsNone(guard.search("Failed writing chunk to disk xyz"))
 
     def test_all_mixed_wool_permutations_are_accepted_without_guessing_order(self):
         for order in itertools.permutations(receipt.WOOL):

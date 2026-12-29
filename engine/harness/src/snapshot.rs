@@ -15,9 +15,11 @@ use crate::scenario::{Area, Position};
 mod canonical;
 mod light;
 mod portal;
+mod saved_biome_cells;
 pub use canonical::{USAGE as CANONICAL_TERRAIN_USAGE, cli as canonical_cli};
 pub use light::compare_lights;
 pub use portal::portal_materials;
+pub use saved_biome_cells::{USAGE as BIOME_CELLS_USAGE, cli as biome_cells_cli};
 
 const PLAYER_FIELDS: &[&str] = &[
     "Pos",
