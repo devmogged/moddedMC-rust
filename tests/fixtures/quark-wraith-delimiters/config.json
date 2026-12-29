@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "wraithSounds": [
+    "entity.sheep.ambient|entity.pig.hurt|entity.cow.death||",
+    "entity.cow.ambient|entity.cow.hurt|"
+  ]
+}

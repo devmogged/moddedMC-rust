@@ -1,0 +1,9 @@
+# Quark Wraith voice delimiters
+
+This optional headless scenario checks that a Wraith keeps the *selected* voice across a save and restart. The ordinary `quark-wraith.txt` fixture stays independent: its single pig voice is valid under both parsers and cannot show this bug.
+
+The first row in `config.json` ends in two extra delimiters. Dropping trailing empties leaves three fields (sheep ambient, pig hurt, cow death). The second row ends in a single empty death field; dropping it leaves only two fields, so that row must be refused. The former native parser selects only the second row instead. Both arms therefore have exactly one eligible choice. The accepted tuple also cannot come from the all-one-species defaults.
+
+Build old and candidate Quark packages in clean, separate targets. Record the source and native-library digest for each, use the same compatible host and bot, run `tests/scenarios/quark-wraith-delimiters.txt` in separate fresh worlds with offline loopback and packaged assets only, and keep the raw logs. Require the old rejection to show the actual wrong saved row or cow-hurt event, not a build/launch error or an arbitrary timeout. On the candidate, require successful scenario completion and run `python tests/fixtures/quark-wraith-delimiters/verify.py <run-directory>`. It checks the exact configuration, staged package, two normal stops, same actor UUID, and the full saved voice before and after restart. It also checks the bot's two positional pig-hurt events and final cow-death event. The original fire, damage, aggro, slowness and soul-bead gates still run.
+
+These are vanilla event identifiers seen by a headless bot, not rendered audio. Neither the chance of hearing idle ambience nor graphical, distribution-wide or whole-mod equivalence is asserted. Synthetic receipt checks are not a live run.

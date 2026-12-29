@@ -5,7 +5,10 @@ use moddedmc_api::{
     abi::{Pos, UNLOADED_STATE},
     block_light::BlockLight,
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, Content, NeighborShape, Place, Placement, State, World},
+    content::{
+        Block, BlockMaterial, Content, NeighborShape, Place, Placement, State,
+        VanillaStairSelectors, World,
+    },
     interaction::RedstoneQuery,
     items::{Item, Items},
 };
@@ -472,36 +475,18 @@ pub(crate) fn slabs(path: &str, double: &str) -> Vec<Variant> {
 }
 
 pub(crate) fn stair_variants(path: &str) -> Vec<Variant> {
-    let mut variants = Vec::with_capacity(80);
-    for (facing, yaw) in [("north", 270i16), ("east", 0), ("south", 90), ("west", 180)] {
-        for (half, x) in [("bottom", 0), ("top", 180)] {
-            for (shape, suffix, turn) in [
-                ("straight", "", 0),
-                ("inner_left", "_inner", -90),
-                ("inner_right", "_inner", 0),
-                ("outer_left", "_outer", -90),
-                ("outer_right", "_outer", 0),
-            ] {
-                let top_turn = if x == 180 && !suffix.is_empty() {
-                    90
-                } else {
-                    0
-                };
-                for wet in [false, true] {
-                    let properties =
-                        format!("facing={facing},half={half},shape={shape},waterlogged={wet}");
-                    variants.push(Variant {
-                        physical: format!("minecraft:stone_stairs[{properties}]"),
-                        properties,
-                        model: format!("alexscaves:block/{path}{suffix}"),
-                        x,
-                        y: (yaw + turn + top_turn).rem_euclid(360),
-                    });
-                }
+    (0..VanillaStairSelectors::COUNT)
+        .map(|ordinal| {
+            let row = VanillaStairSelectors::for_ordinal(ordinal);
+            Variant {
+                properties: row.properties.to_owned(),
+                physical: row.stone_physical.to_owned(),
+                model: format!("alexscaves:block/{path}{}", row.model_suffix),
+                x: row.x,
+                y: row.y,
             }
-        }
-    }
-    variants
+        })
+        .collect()
 }
 
 fn pillar_variants() -> Vec<Variant> {

@@ -1,0 +1,415 @@
+# -Seed 46
+# Genuine paid Receiver-side wireless High/Low signal admission, one far owned bank and exact cold payer.
+# Qualification only: no foreign/registered/finite root or stale-session behavior claim.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1016 1016 1039 1039
+cmd execute in minecraft:the_nether run forceload add 1016 1016 1039 1039
+await-cmd 35 \bRF_RA_LOADED_A$ && execute in minecraft:overworld if loaded 1016 99 1016 if loaded 1039 99 1016 if loaded 1016 99 1039 if loaded 1039 99 1039 in minecraft:the_nether if loaded 1016 99 1016 if loaded 1039 99 1016 if loaded 1016 99 1039 if loaded 1039 99 1039 run say RF_RA_LOADED_A
+cmd difficulty peaceful
+cmd fill 1016 99 1016 1039 99 1039 minecraft:stone
+await 15 (Successfully filled|No blocks were filled)
+cmd fill 1016 100 1016 1039 105 1039 minecraft:air
+await 15 (Successfully filled|No blocks were filled)
+cmd execute in minecraft:the_nether run fill 1016 99 1016 1039 99 1039 minecraft:stone
+await 15 (Successfully filled|No blocks were filled)
+cmd execute in minecraft:the_nether run fill 1016 100 1016 1039 105 1039 minecraft:air
+await 15 (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock 1024 100 1025 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}]}
+cmd setworldspawn 1027 100 1027
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 22001: [0-9]+ tick\(s\)$ && tick query completed 22001
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+cmd execute in minecraft:overworld run tp tester 1025.5 100 1022.5 0 20
+await-all 15 Teleported tester && \[bot\] teleported to
+await-cmd 35 tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 35 \bRF_RA_INITIAL_SAFE$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if block 1025 99 1022 minecraft:stone if block 1027 99 1027 minecraft:stone if data entity tester {Health:20.0f} unless data entity tester Inventory[0] in minecraft:the_nether if block 1025 100 1025 refinedstorage:network_receiver if block 1025 100 1026 minecraft:air if block 1026 100 1026 minecraft:air run say RF_RA_INITIAL_SAFE
+cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":60L,ReceiverRemote:8862}] 1
+cmd item replace entity tester hotbar.1 with refinedstorage:network_card[minecraft:custom_data={ReceiverCard:8863}] 1
+cmd item replace entity tester hotbar.2 with minecraft:diamond[minecraft:custom_data={ReceiverBank:8861}] 7
+cmd item replace entity tester hotbar.5 with refinedstorage:wireless_transmitter 1
+cmd item replace entity tester hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={ReceiverActor:8864}] 1
+await-cmd 35 \bRF_RA_REAL_FUNDS$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{ReceiverBank:8861}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":60L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863}}}] if data entity tester Inventory[{Slot:5b,id:"refinedstorage:wireless_transmitter",count:1}] run say RF_RA_REAL_FUNDS
+cmd execute in minecraft:overworld run tp tester 1022.5 100 1025.5 270 25
+await-all 15 Teleported tester && \[bot\] teleported to
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+await-cmd 35 \bRF_RA_SELECTED_BANK$ && execute if data entity tester {SelectedItemSlot:2} run say RF_RA_SELECTED_BANK
+bot look-at 1024.05 100.5 1025.5
+await 12 ^\[bot\] did: look-at 1024\.05 100\.5 1025\.5$
+bot use 1024 100 1025 west
+await 12 ^\[bot\] did: use 1024 100 1025 west$
+await-cmd 35 \bRF_RA_BANK_PAID$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] run say RF_RA_BANK_PAID
+cmd execute in minecraft:the_nether run tp tester 1025.5 100 1023.5 0 20
+await-all 15 Teleported tester && \[bot\] teleported to
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+await-cmd 35 \bRF_RA_SELECTED_CARD_BIND$ && execute if data entity tester {SelectedItemSlot:1} run say RF_RA_SELECTED_CARD_BIND
+bot look-at 1025.5 100.5 1025.1
+await 12 ^\[bot\] did: look-at 1025\.5 100\.5 1025\.1$
+bot use 1025 100 1025 north
+await 12 ^\[bot\] did: use 1025 100 1025 north$
+await-cmd 35 \bRF_RA_CARD_BOUND$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}}] run say RF_RA_CARD_BOUND
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1023.5 0 20
+await-all 15 Teleported tester && \[bot\] teleported to
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+await-cmd 35 \bRF_RA_SELECTED_CARD_INSTALL$ && execute if data entity tester {SelectedItemSlot:1} run say RF_RA_SELECTED_CARD_INSTALL
+bot look-at 1026.5 100.5 1025.1
+await 12 ^\[bot\] did: look-at 1026\.5 100\.5 1025\.1$
+bot use 1026 100 1025 north
+await 12 ^\[bot\] did: use 1026 100 1025 north$
+await-cmd 35 \bRF_RA_CARD_PAID$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] unless data entity tester Inventory[{id:"minecraft:diamond"}] run say RF_RA_CARD_PAID
+cmd execute in minecraft:overworld run tp tester 1025.5 100 1023.5 0 20
+await-all 15 Teleported tester && \[bot\] teleported to
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 35 \bRF_RA_SELECTED_REMOTE_BIND$ && execute if data entity tester {SelectedItemSlot:0} run say RF_RA_SELECTED_REMOTE_BIND
+bot look-at 1025.5 100.5 1025.1
+await 12 ^\[bot\] did: look-at 1025\.5 100\.5 1025\.1$
+bot use 1025 100 1025 north
+await 12 ^\[bot\] did: use 1025 100 1025 north$
+await-cmd 35 \bRF_RA_REMOTE_BOUND$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":60L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"minecraft:diamond"}] run say RF_RA_REMOTE_BOUND
+cmd execute in minecraft:the_nether run tp tester 1025.5 100 1028.5 180 25
+await-all 15 Teleported tester && \[bot\] teleported to
+bot hotbar 5
+await 12 ^\[bot\] did: hotbar 5$
+await-cmd 35 \bRF_RA_SELECTED_ANTENNA_PLACE$ && execute if data entity tester {SelectedItemSlot:5} run say RF_RA_SELECTED_ANTENNA_PLACE
+bot look-at 1025.5 100.5 1025.95
+await 12 ^\[bot\] did: look-at 1025\.5 100\.5 1025\.95$
+bot use 1025 100 1025 south
+await 12 ^\[bot\] did: use 1025 100 1025 south$
+await-cmd 35 \bRF_RA_ANTENNA_PAID$ && execute in minecraft:the_nether if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if block 1026 100 1026 minecraft:air run say RF_RA_ANTENNA_PAID
+await-cmd 45 ^Completed overworld game time 22002: [0-9]+ tick\(s\)$ && tick query completed 22002
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 40t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22003: [0-9]+ tick\(s\)$ && tick query completed 22003
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_RA_IGNORE_ADMITTED$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":60L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"minecraft:diamond"}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:air unless data block 1025 100 1026 {refinedstorage_wireless:{redstone:1b}} unless data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_IGNORE_ADMITTED
+cmd execute in minecraft:the_nether run tp tester 1025.5 100 1028.5 180 25
+await-all 15 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_RA_SELECTED_HIGH$ && execute if data entity tester {SelectedItemSlot:8} run say RF_RA_SELECTED_HIGH
+bot menu-mark closed
+await 3 ^\[bot\] did: menu-mark closed$
+bot look-at 1025.5 100.5 1026.75
+await 12 ^\[bot\] did: look-at 1025\.5 100\.5 1026\.75$
+bot use 1025 100 1026 south
+await 12 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 49 minecraft:lever 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:lever 1$
+bot menu-mark
+await 3 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 12 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 49 minecraft:redstone_torch 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:redstone_torch 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_RA_HIGH_SAVED$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":60L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"minecraft:diamond"}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_wireless:{redstone:1b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_HIGH_SAVED
+cmd execute in minecraft:the_nether run tp tester 1028.5 100 1027.5 0 20
+await-all 15 Teleported tester && \[bot\] teleported to
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 35 \bRF_RA_SELECTED_HIGH_OFF$ && execute if data entity tester {SelectedItemSlot:0} run say RF_RA_SELECTED_HIGH_OFF
+bot menu-mark closed
+await 3 ^\[bot\] did: menu-mark closed$
+bot use-item main
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 slot 48 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_RA_HIGH_OFF_REFUSED$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":55L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"minecraft:diamond"}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_wireless:{redstone:1b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_HIGH_OFF_REFUSED
+cmd execute in minecraft:the_nether run setblock 1026 100 1026 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 22004: [0-9]+ tick\(s\)$ && tick query completed 22004
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 20t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22005: [0-9]+ tick\(s\)$ && tick query completed 22005
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_RA_HIGH_SIGNAL$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":55L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"minecraft:diamond"}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_wireless:{redstone:1b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_HIGH_SIGNAL
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 35 \bRF_RA_SELECTED_HIGH_ON$ && execute if data entity tester {SelectedItemSlot:0} run say RF_RA_SELECTED_HIGH_ON
+bot menu-mark closed
+await 3 ^\[bot\] did: menu-mark closed$
+bot use-item main
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 7$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+await-cmd 35 \bRF_RA_HIGH_ON_OPEN$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":50L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"minecraft:diamond"}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_wireless:{redstone:1b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_HIGH_ON_OPEN
+bot inventory-click 0 right
+await 12 ^\[bot\] did: inventory-click 0 right$
+bot expect inventory-within 8 cursor minecraft:diamond 3
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:diamond 3$
+bot expect inventory-within 8 slot 0 minecraft:diamond 4
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 4$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 8 slot 83 minecraft:diamond 3
+await 10 ^\[bot\] did: expect inventory-within 8 slot 83 minecraft:diamond 3$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_RA_HIGH_ON_PAID$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":45L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ReceiverBank:8861}}}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_wireless:{redstone:1b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_HIGH_ON_PAID
+cmd execute in minecraft:the_nether run tp tester 1025.5 100 1028.5 180 25
+await-all 15 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_RA_SELECTED_LOW$ && execute if data entity tester {SelectedItemSlot:8} run say RF_RA_SELECTED_LOW
+bot menu-mark closed
+await 3 ^\[bot\] did: menu-mark closed$
+bot look-at 1025.5 100.5 1026.75
+await 12 ^\[bot\] did: look-at 1025\.5 100\.5 1026\.75$
+bot use 1025 100 1026 south
+await 12 ^\[bot\] did: use 1025 100 1026 south$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 49 minecraft:redstone_torch 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:redstone_torch 1$
+bot menu-mark
+await 3 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 12 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 49 minecraft:redstone 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:redstone 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_RA_LOW_SAVED$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":45L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ReceiverBank:8861}}}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_LOW_SAVED
+cmd execute in minecraft:the_nether run tp tester 1028.5 100 1027.5 0 20
+await-all 15 Teleported tester && \[bot\] teleported to
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 35 \bRF_RA_SELECTED_LOW_ON$ && execute if data entity tester {SelectedItemSlot:0} run say RF_RA_SELECTED_LOW_ON
+bot menu-mark closed
+await 3 ^\[bot\] did: menu-mark closed$
+bot use-item main
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 slot 48 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_RA_LOW_ON_REFUSED$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":40L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ReceiverBank:8861}}}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_LOW_ON_REFUSED
+cmd execute in minecraft:the_nether run setblock 1026 100 1026 minecraft:air
+await-cmd 45 ^Completed overworld game time 22006: [0-9]+ tick\(s\)$ && tick query completed 22006
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 20t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22007: [0-9]+ tick\(s\)$ && tick query completed 22007
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_RA_LOW_SIGNAL$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":40L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ReceiverBank:8861}}}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_LOW_SIGNAL
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 35 \bRF_RA_SELECTED_LOW_OFF$ && execute if data entity tester {SelectedItemSlot:0} run say RF_RA_SELECTED_LOW_OFF
+bot menu-mark closed
+await 3 ^\[bot\] did: menu-mark closed$
+bot use-item main
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 0 minecraft:diamond 4
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 4$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+await-cmd 35 \bRF_RA_LOW_OFF_OPEN$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":35L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ReceiverBank:8861}}}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_LOW_OFF_OPEN
+bot inventory-click 0 right
+await 12 ^\[bot\] did: inventory-click 0 right$
+bot expect inventory-within 8 cursor minecraft:diamond 2
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:diamond 2$
+bot expect inventory-within 8 slot 0 minecraft:diamond 2
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 2$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 8 slot 83 minecraft:diamond 5
+await 10 ^\[bot\] did: expect inventory-within 8 slot 83 minecraft:diamond 5$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_RA_LOW_OFF_PAID$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":30L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{ReceiverBank:8861}}}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_LOW_OFF_PAID
+await-cmd 35 tester has the following entity data: \[.*ReceiverActor: 8864.*\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 22008: [0-9]+ tick\(s\)$ && tick query completed 22008
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1016 1016 1039 1039
+cmd execute in minecraft:the_nether run forceload add 1016 1016 1039 1039
+await-cmd 35 \bRF_RA_LOADED_B$ && execute in minecraft:overworld if loaded 1016 99 1016 if loaded 1039 99 1016 if loaded 1016 99 1039 if loaded 1039 99 1039 in minecraft:the_nether if loaded 1016 99 1016 if loaded 1039 99 1016 if loaded 1016 99 1039 if loaded 1039 99 1039 run say RF_RA_LOADED_B
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 22009: [0-9]+ tick\(s\)$ && tick query completed 22009
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+cmd execute in minecraft:the_nether run tp tester 1028.5 100 1027.5 0 20
+await-all 15 Teleported tester && \[bot\] teleported to
+await-cmd 35 tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 22010: [0-9]+ tick\(s\)$ && tick query completed 22010
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 40t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22011: [0-9]+ tick\(s\)$ && tick query completed 22011
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_RA_COLD_LOW_SAVED$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":30L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{ReceiverBank:8861}}}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_COLD_LOW_SAVED
+cmd execute in minecraft:the_nether run setblock 1026 100 1026 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 22012: [0-9]+ tick\(s\)$ && tick query completed 22012
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 20t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22013: [0-9]+ tick\(s\)$ && tick query completed 22013
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 35 \bRF_RA_SELECTED_COLD_LOW_ON$ && execute if data entity tester {SelectedItemSlot:0} run say RF_RA_SELECTED_COLD_LOW_ON
+bot menu-mark closed
+await 3 ^\[bot\] did: menu-mark closed$
+bot use-item main
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 slot 48 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 48 minecraft:air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_RA_COLD_LOW_ON_REFUSED$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":25L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{ReceiverBank:8861}}}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:redstone_block if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_COLD_LOW_ON_REFUSED
+cmd execute in minecraft:the_nether run setblock 1026 100 1026 minecraft:air
+await-cmd 45 ^Completed overworld game time 22014: [0-9]+ tick\(s\)$ && tick query completed 22014
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 20t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22015: [0-9]+ tick\(s\)$ && tick query completed 22015
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 35 \bRF_RA_SELECTED_COLD_LOW_OFF$ && execute if data entity tester {SelectedItemSlot:0} run say RF_RA_SELECTED_COLD_LOW_OFF
+bot menu-mark closed
+await 3 ^\[bot\] did: menu-mark closed$
+bot use-item main
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 0 minecraft:diamond 2
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 2$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+await-cmd 35 \bRF_RA_COLD_LOW_OFF_OPEN$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ReceiverBank:8861}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{ReceiverBank:8861}}}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_COLD_LOW_OFF_OPEN
+bot inventory-click 0 shift-left
+await 12 ^\[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 8 slot 83 minecraft:diamond 7
+await 10 ^\[bot\] did: expect inventory-within 8 slot 83 minecraft:diamond 7$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_RA_COLD_LOW_PAID$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":15L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{ReceiverBank:8861}}}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_COLD_LOW_PAID
+await-cmd 35 tester has the following entity data: \[.*ReceiverActor: 8864.*\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 22016: [0-9]+ tick\(s\)$ && tick query completed 22016
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1016 1016 1039 1039
+cmd execute in minecraft:the_nether run forceload add 1016 1016 1039 1039
+await-cmd 35 \bRF_RA_LOADED_C$ && execute in minecraft:overworld if loaded 1016 99 1016 if loaded 1039 99 1016 if loaded 1016 99 1039 if loaded 1039 99 1039 in minecraft:the_nether if loaded 1016 99 1016 if loaded 1039 99 1016 if loaded 1016 99 1039 if loaded 1039 99 1039 run say RF_RA_LOADED_C
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 22017: [0-9]+ tick\(s\)$ && tick query completed 22017
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+cmd execute in minecraft:the_nether run tp tester 1028.5 100 1027.5 0 20
+await-all 15 Teleported tester && \[bot\] teleported to
+await-cmd 35 tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 22018: [0-9]+ tick\(s\)$ && tick query completed 22018
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 40t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22019: [0-9]+ tick\(s\)$ && tick query completed 22019
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_RA_SECOND_COLD_FINAL$ && execute in minecraft:overworld if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{ReceiverCard:8863,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity tester Inventory[{id:"refinedstorage:network_card"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if entity @a[name=tester,gamemode=survival] if data entity tester {Health:20.0f} if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ReceiverActor:8864}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":15L,ReceiverRemote:8862}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{ReceiverBank:8861}}}] unless data entity tester Inventory[{id:"refinedstorage:wireless_transmitter"}] unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1016,y=99,z=1016,dx=23,dy=10,dz=23] if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable if block 1027 100 1025 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] if block 1026 100 1026 minecraft:air if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{ReceiverDecoy:8865}}}] unless data block 1024 100 1025 Items[1] run say RF_RA_SECOND_COLD_FINAL
+await-cmd 35 tester has the following entity data: \[.*ReceiverActor: 8864.*\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 22020: [0-9]+ tick\(s\)$ && tick query completed 22020
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
