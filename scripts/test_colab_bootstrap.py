@@ -44,6 +44,54 @@ def _seed_fake_stock_home(home: Path) -> tuple[bytes, bytes, dict[str, bytes]]:
 
 
 class DriveFreeModalStockRecoveryTests(unittest.TestCase):
+    def test_bootstrap_stock_default_is_ignored_and_explicit_restore_options_preserved(self):
+        expected = Path("/content/mmc-public-pilot/cache/stock-gradle-home")
+        self.assertEqual(colab_bootstrap.DEFAULT_GRADLES_SUBPATH, expected)
+        relative = expected.relative_to(colab_bootstrap.DEFAULT_PILOT_DIR)
+        # The actual checkout-local ignore policy must admit the new default,
+        # while the previous inputs/ path is refused before any private writes.
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp).resolve()
+            git_env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+            git_env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+            with mock.patch.dict(os.environ, git_env, clear=True):
+                subprocess.run(["git", "init", "-q", "--template="], cwd=checkout, check=True)
+                ignore = Path(colab_bootstrap.__file__).resolve().parents[1] / ".gitignore"
+                shutil.copyfile(ignore, checkout / ".gitignore")
+                stock._private_directory(checkout / relative)
+                with self.assertRaisesRegex(ValueError, "ignored storage"):
+                    stock._private_directory(checkout / "inputs" / "stock-gradle-home")
+
+            # Verify argument forwarding without reading secrets, installing an
+            # SDK, contacting a provider or writing a Gradle home.
+            override = checkout / "explicit-private"
+            pin = "a" * 64
+            with (mock.patch.object(colab_bootstrap, "restore_modal_config",
+                                    return_value={"ok": True, "profiles": ["other", "approved"]}),
+                  mock.patch.object(colab_bootstrap, "ensure_modal_sdk") as sdk,
+                  mock.patch.object(stock, "auto_recover",
+                                    return_value={"status": "ready"}) as recover,
+                  mock.patch.dict(os.environ, {"MMC_STOCK_ASSETS_SHA256": pin}),
+                  mock.patch("builtins.print")):
+                self.assertEqual(colab_bootstrap.main(["--skip-pip", "--modal-profile", "approved"]), 0)
+                recover.assert_called_once_with(
+                    expected, modal_volume=stock.DEFAULT_MODAL_STOCK_VOLUME,
+                    modal_profile="approved", modal_remote_path=stock.DEFAULT_MODAL_STOCK_REMOTE_PATH,
+                    expected_sha256=pin,
+                )
+                recover.reset_mock()
+                self.assertEqual(colab_bootstrap.main([
+                    "--skip-pip", "--gradle-home", str(override),
+                    "--modal-profile", "approved", "--modal-volume", "owned-volume",
+                    "--modal-remote-path", "verified/stock.tar",
+                ]), 0)
+                recover.assert_called_once_with(
+                    override, modal_volume="owned-volume", modal_profile="approved",
+                    modal_remote_path="verified/stock.tar", expected_sha256=pin,
+                )
+                sdk.assert_not_called()
+                self.assertFalse(override.exists())
+
     def test_modal_volume_backup_and_drive_free_auto_recover_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -425,6 +473,152 @@ class DriveFreeModalStockRecoveryTests(unittest.TestCase):
         self.assertEqual(report["skipped_dirty"], ["wt-old-linked"])
         self.assertEqual((len(removals), len(statuses)), (1, 2))
 
+
+
+class StockCodeInputBootstrapTests(unittest.TestCase):
+    def test_explicit_code_inputs_are_separate_and_no_runtime_ready_claim(self):
+        code = {"identity_verified": True, "runtime_ready": False,
+                "inputs": [{"input": "jdk", "status": "restored"}]}
+        with mock.patch.object(colab_bootstrap, "restore_modal_config") as cfg, \
+                mock.patch.object(stock, "stock_code_inputs", return_value=code) as recover, \
+                mock.patch.object(colab_bootstrap, "ensure_modal_sdk") as sdk, \
+                mock.patch.object(stock, "auto_recover") as asset, \
+                mock.patch("builtins.print") as shown:
+            result = colab_bootstrap.main(["--skip-stock", "--skip-pip", "--stock-code-inputs", "jdk",
+                                           "--stock-code-input-dir", "private", "--modal-profile", "selected",
+                                           "--stock-code-modal-workspace", "expected"])
+            self.assertEqual(result, 0)
+            cfg.assert_not_called()
+            sdk.assert_not_called()
+            asset.assert_not_called()
+            recover.assert_called_once_with(Path("private"), ["jdk"], volume=stock.DEFAULT_MODAL_STOCK_VOLUME,
+                                            profile="selected", workspace="expected", backup=False)
+            self.assertFalse(json.loads(shown.call_args.args[0])["stock_code_inputs"]["runtime_ready"])
+        with mock.patch.object(colab_bootstrap, "restore_modal_config") as cfg:
+            for args in (["--stock-code-inputs", "jdk"],
+                         ["--backup-stock-code-inputs"],
+                         ["--skip-stock", "--stock-code-inputs", "jdk", "--stock-code-input-dir", "private",
+                          "--modal-profile", "selected", "--stock-code-modal-workspace", "expected"],
+                         ["--stock-code-inputs", "jdk", "--stock-code-input-dir", "private",
+                          "--modal-profile", "selected", "--stock-code-modal-workspace", "expected",
+                          "--backup-stock-code-inputs"],
+                         ["--backup-stock-code", "--skip-stock"]):
+                with self.subTest(args=args):
+                    with self.assertRaises(SystemExit) as error:
+                        colab_bootstrap.main(args)
+                    self.assertEqual(error.exception.code, 2)
+            cfg.assert_not_called()
+
+    def test_incomplete_code_inputs_do_not_claim_bootstrap_success(self):
+        code = {"identity_verified": True, "runtime_ready": False,
+                "inputs": [{"input": "jdk", "status": "not_backed_up"}]}
+        with mock.patch.object(colab_bootstrap, "restore_modal_config") as cfg, \
+                mock.patch.object(stock, "stock_code_inputs", return_value=code), \
+                mock.patch.object(colab_bootstrap, "ensure_modal_sdk") as sdk, \
+                mock.patch.object(stock, "auto_recover") as asset, \
+                mock.patch("builtins.print"):
+            result = colab_bootstrap.main(["--skip-stock", "--skip-pip", "--stock-code-inputs", "jdk",
+                                           "--stock-code-input-dir", "private", "--modal-profile", "selected",
+                                           "--stock-code-modal-workspace", "expected"])
+            self.assertEqual(result, 1)
+            cfg.assert_not_called()
+            sdk.assert_not_called()
+            asset.assert_not_called()
+
+
+    def test_runtime_code_archive_recovery_is_separate_and_pinned(self):
+        asset = {"missing": 0, "changed": 0, "client_verified": True, "index_verified": True,
+                 "objects_verified": 5404, "objects_expected": 5404}
+        restored = {"status": "restored", "offline_verified": False, "manifest_sha256": "c"*64}
+        common = ["--skip-stock", "--skip-pip", "--gradle-home", "private",
+                  "--runtime-archive-sha256", "a"*64, "--runtime-manifest-sha256", "c"*64]
+        with (mock.patch.dict(os.environ, {"MMC_STOCK_ASSETS_SHA256": "b"*64}),
+              mock.patch.object(stock, "_runtime_private_home", return_value=Path("owned")) as private,
+              mock.patch.object(stock, "_RUNTIME_PROOF_MANIFEST_SHA", "c"*64),
+              mock.patch.object(stock, "verify", return_value=asset) as verify,
+              mock.patch.object(stock, "_stock_modal_env", return_value={}) as profile_env,
+              mock.patch.object(stock, "restore_runtime_archive", return_value=restored) as recover,
+              mock.patch.object(colab_bootstrap, "restore_modal_config") as cfg,
+              mock.patch.object(colab_bootstrap, "ensure_modal_sdk") as sdk,
+              mock.patch.object(stock, "auto_recover") as game,
+              mock.patch("builtins.print") as shown):
+            self.assertEqual(colab_bootstrap.main(common + ["--runtime-archive", "runtime.tar"]), 0)
+            private.assert_called_once_with(Path("private"))
+            verify.assert_called_once_with(Path("owned"))
+            recover.assert_called_once_with(Path("owned"), expected_sha256="a"*64, expected_manifest_sha256="c"*64,
+                                            archive_path=Path("runtime.tar"))
+            result = json.loads(shown.call_args.args[0])
+            self.assertTrue(result["ok"])
+            self.assertFalse(result["runtime_recovery"]["offline_verified"])
+            self.assertFalse(result["runtime_ready"])
+            cfg.assert_not_called()
+            sdk.assert_not_called()
+            game.assert_not_called()
+            recover.reset_mock()
+            recover.return_value = {**restored, "remote_identity_verified": True,
+                                    "remote_named_pair_readback_verified": True,
+                                    "remote_ready_receipt_verified": True, "remote_ready_receipt_sha256": "d"*64}
+            self.assertEqual(colab_bootstrap.main(common + [
+                "--runtime-remote-path", "stock-26.4.1-runtime-gradle-9.9.1.tar",
+                "--runtime-archive-bytes", "20480", "--modal-profile", "selected",
+                "--runtime-modal-workspace", "expected", "--runtime-ready-receipt-bytes", "4293",
+                "--runtime-ready-receipt-sha256", "d"*64]), 0)
+            profile_env.assert_called_once_with("selected")
+            recover.assert_called_once_with(Path("owned"), expected_sha256="a"*64, expected_manifest_sha256="c"*64,
+                                            expected_bytes=20480, modal_volume=stock.DEFAULT_MODAL_STOCK_VOLUME,
+                                            modal_profile="selected", modal_remote_path="stock-26.4.1-runtime-gradle-9.9.1.tar",
+                                            modal_workspace="expected", expected_ready_bytes=4293, expected_ready_sha256="d"*64)
+            cfg.assert_not_called()
+            sdk.assert_not_called()
+            game.assert_not_called()
+
+    def test_runtime_code_archive_does_not_install_before_existing_asset_verification(self):
+        args = ["--skip-stock", "--skip-pip", "--runtime-archive", "runtime.tar",
+                "--runtime-archive-sha256", "a"*64, "--runtime-manifest-sha256", "c"*64, "--gradle-home", "private"]
+        with (mock.patch.dict(os.environ, {"MMC_STOCK_ASSETS_SHA256": "b"*64}),
+              mock.patch.object(stock, "_runtime_private_home", return_value=Path("owned")),
+              mock.patch.object(stock, "verify", side_effect=ValueError("incomplete exact game inputs")),
+              mock.patch.object(stock, "restore_runtime_archive") as recover,
+              mock.patch.object(colab_bootstrap, "restore_modal_config") as cfg,
+              mock.patch.object(colab_bootstrap, "ensure_modal_sdk") as sdk,
+              mock.patch.object(stock, "auto_recover") as game,
+              mock.patch("builtins.print") as shown):
+            self.assertEqual(colab_bootstrap.main(args), 1)
+            recover.assert_not_called()
+            cfg.assert_not_called()
+            sdk.assert_not_called()
+            game.assert_not_called()
+            result = json.loads(shown.call_args.args[0])
+            self.assertFalse(result["ok"])
+            self.assertFalse(result["runtime_recovery"]["offline_verified"])
+
+        with (mock.patch.dict(os.environ, {"MMC_STOCK_ASSETS_SHA256": ""}),
+              mock.patch.object(stock, "verify") as verify,
+              mock.patch.object(stock, "restore_runtime_archive") as recover):
+            with self.assertRaises(SystemExit) as error:
+                colab_bootstrap.main(args)
+            self.assertEqual(error.exception.code, 2)
+            verify.assert_not_called()
+            recover.assert_not_called()
+
+        remote = ["--skip-stock", "--skip-pip", "--runtime-remote-path",
+                  "stock-26.4.1-runtime-gradle-9.9.1.tar", "--runtime-archive-sha256", "a"*64,
+                  "--runtime-manifest-sha256", "c"*64, "--runtime-modal-workspace", "expected", "--modal-profile", "selected"]
+        with (mock.patch.dict(os.environ, {"MMC_STOCK_ASSETS_SHA256": "b"*64}),
+              mock.patch.object(stock, "_RUNTIME_PROOF_MANIFEST_SHA", "c"*64),
+              mock.patch.object(stock, "_stock_modal_env", return_value={}),
+              mock.patch.object(stock, "restore_runtime_archive") as recover,
+              mock.patch.object(colab_bootstrap, "restore_modal_config") as cfg):
+            for invalid in (remote, remote + ["--runtime-archive-bytes", "20480"], args[1:],
+                            args[:6] + args[8:],  # missing manifest pin
+                            args + ["--runtime-modal-workspace", "expected"],
+                            args + ["--runtime-ready-receipt-sha256", "d"*64],
+                            args + ["--stock-code-inputs", "jdk"], args + ["--prune-worktrees"]):
+                with self.subTest(invalid=invalid), self.assertRaises(SystemExit) as error:
+                    colab_bootstrap.main(invalid)
+                self.assertEqual(error.exception.code, 2)
+            recover.assert_not_called()
+            cfg.assert_not_called()
 
 
 if __name__ == "__main__":

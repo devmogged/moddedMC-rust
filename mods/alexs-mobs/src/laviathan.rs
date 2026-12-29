@@ -27,7 +27,7 @@ const TACK: &str = "alexsmobs:straddle_helmet";
 const SADDLE: &str = "alexsmobs:straddle_saddle";
 const MASS_TRANSIT: &str = "alexsmobs:laviathan_four_passengers";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     obsidian: bool,
@@ -46,14 +46,11 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
 
     fn save(&self, mob: Entity<'_>) -> bool {
-        let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) else {
-            return false;
-        };
-        m.set_state(mob, &b)
+        crate::save_mob_state_cached(mob, self)
     }
 
     fn equip(&mut self, item: &str, adult: bool) -> bool {
@@ -261,7 +258,16 @@ fn panic_herd(world: World<'_>, mob: Entity<'_>, s: &State, at: [f64; 3]) {
     let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
         return;
     };
-    for id in es.entities_in(world, at.map(|v| v - 15.), at.map(|v| v + 15.), mob.id()) {
+    for id in es.entities_matching(
+        world,
+        at.map(|v| v - 15.),
+        at.map(|v| v + 15.),
+        mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
+    ) {
         es.with_entity(world, id, |other| {
             if m.kind(other) == Some(KIND) && other.flags() & entities::ENTITY_ALIVE != 0 {
                 let mut herd = State::load(other);
@@ -296,7 +302,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         if ridden || s.tempt_cooldown > 0 {
             return false;
         }
-        let nearest = items::nearest(world, mob, 10., |player| LURE.attracts(player));
+        let nearest = items::nearest_player(world, mob, 10., |player| LURE.attracts(player));
         if phase == goal_phase::TICK
             && let Some((_, at)) = nearest
         {

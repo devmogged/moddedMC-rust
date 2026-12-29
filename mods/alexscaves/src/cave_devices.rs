@@ -11,6 +11,9 @@ use crate::{
     CONTENT,
     galena::{Material, Variant, register_block, whole_block},
     neodymium::FACES,
+    release_block_defaults::{
+        CONFECTION_OVEN_COOKSTATE, CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES,
+    },
 };
 
 const HORIZONTAL: [(&str, i16); 4] = [("north", 0), ("east", 90), ("south", 180), ("west", 270)];
@@ -534,7 +537,9 @@ impl Device {
                 for face in [2, 0, 1, 3, 4, 5] {
                     let (facing, _, _, _) = FACES[face];
                     let (x, y) = [(90, 0), (270, 0), (0, 0), (0, 180), (0, 270), (0, 90)][face];
-                    for cookstate in crate::release_block_defaults::CONFECTION_OVEN_COOKSTATE {
+                    for (cookstate, property) in
+                        CONFECTION_OVEN_COOKSTATE.zip(CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES)
+                    {
                         let model = [
                             "confection_oven",
                             "confection_oven_spawning",
@@ -543,7 +548,7 @@ impl Device {
                         for powered in [false, true] {
                             add(
                                 model,
-                                format!("cookstate={cookstate},facing={facing},powered={powered}"),
+                                format!("{property},facing={facing},powered={powered}"),
                                 x,
                                 y,
                                 false,
@@ -790,7 +795,8 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
             if matches!(device.form, Form::Barrel) {
                 format!("facing={facing},open=false")
             } else {
-                format!("cookstate=0,facing={facing},powered={powered}")
+                let property = CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES[0];
+                format!("{property},facing={facing},powered={powered}")
             }
         }
     };
@@ -800,7 +806,20 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
 pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
     let content = CONTENT.get()?;
     let state = content.describe_state(query.state)?;
-    let (id, _) = state.split_once('[')?;
+    let (id, props) = state.split_once('[')?;
+    if id == "alexscaves:forsaken_idol" {
+        // The release checks the floor only on the neighbor opposite FACING,
+        // not on the floor change itself or on an arbitrary side update.
+        // Waterlogged neighbor scheduling remains the existing host path.
+        let face = facing(props)?;
+        if usize::from(query.direction) == face ^ 1
+            && crate::release_support::FORSAKEN_IDOL.check_shape(query.world, query.position, 0)
+                == Some(false)
+        {
+            return content.state("minecraft:air");
+        }
+        return None;
+    }
     // These lamps follow a boolean redstone input. The rotating emitter and siren
     // playback use their block entity behaviors.
     if !matches!(id, "alexscaves:siren_light" | "alexscaves:nuclear_siren") {
@@ -854,6 +873,10 @@ mod released_default_tests {
             .collect();
         assert_eq!(actual, expected);
         assert_eq!(actual.len(), 36);
+        assert_eq!(
+            CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES[0],
+            "cookstate=0"
+        );
     }
 
     #[test]
