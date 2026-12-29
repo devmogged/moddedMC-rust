@@ -2323,8 +2323,8 @@ mod paired_flower_receipt_tests {
     }
 
     #[test]
-    fn paired_grass_and_fern_receipts_require_both_exact_cells_and_funds() -> Result<(), &'static str>
-    {
+    fn paired_grass_and_fern_receipts_require_both_exact_cells_and_funds()
+    -> Result<(), &'static str> {
         for block in [&Block::TALL_GRASS, &Block::LARGE_FERN] {
             check_paired_receipt(block, false)?;
             check_paired_receipt(block, true)?;

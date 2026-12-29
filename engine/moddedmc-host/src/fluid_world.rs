@@ -1664,8 +1664,14 @@ mod paired_flower_tests {
             (lower, properties.to_state_id(block))
         });
         for (lower, upper) in states {
-            assert!(matches!(paired_flower_half(lower), Some(DoubleBlockHalf::Lower)));
-            assert!(matches!(paired_flower_half(upper), Some(DoubleBlockHalf::Upper)));
+            assert!(matches!(
+                paired_flower_half(lower),
+                Some(DoubleBlockHalf::Lower)
+            ));
+            assert!(matches!(
+                paired_flower_half(upper),
+                Some(DoubleBlockHalf::Upper)
+            ));
             for source in [Block::WATER.default_state.id, Block::LAVA.default_state.id] {
                 assert!(paired_flower_matches(position, lower, source, other, upper));
                 assert!(paired_flower_matches(other, upper, source, position, lower));
