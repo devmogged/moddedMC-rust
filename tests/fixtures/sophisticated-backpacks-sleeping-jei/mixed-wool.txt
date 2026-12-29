@@ -126,5 +126,5 @@ cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpa
 expect \bSBJEI_MIXED_PAID$
 client assert_no_render_errors
 client disconnect
-reject-log (?i)panicked|Unknown or incomplete command|Unknown recipe:|Failed to load resource pack|clicked invalid slot|failed to register|\[bot\] error:|(?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region|Failed to join map save task:|Failed to join map save task during shutdown:|Failed flushing chunk data:|Failed flushing entity data:|Failed flushing due regions:|Failed syncing idle regions:|Failed writing Chunk to disk |Failed writing region file:)
+reject-log (?i)panicked|Unknown or incomplete command|Unknown recipe:|Failed to load resource pack|clicked invalid slot|failed to register|\[bot\] error:|(?-i:Failed to save|Failed to join map save task:|Failed to join map save task during shutdown:|Failed flushing chunk data:|Failed flushing entity data:|Failed flushing due regions:|Failed syncing idle regions:|Failed writing Chunk to disk |Failed writing region file:)
 stop

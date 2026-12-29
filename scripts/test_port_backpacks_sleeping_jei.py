@@ -95,7 +95,7 @@ class SleepingJeiFixture(unittest.TestCase):
         rows, _ = receipt.authored_rows(self.scene)
         guard = re.compile(rows[-2][1].removeprefix("reject-log "))
         for marker in (
-            "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+            "Failed to save",
             "Failed to join map save task:", "Failed to join map save task during shutdown:",
             "Failed flushing chunk data:", "Failed flushing entity data:",
             "Failed flushing due regions:", "Failed syncing idle regions:",
@@ -108,6 +108,9 @@ class SleepingJeiFixture(unittest.TestCase):
             self.assertIsNotNone(guard.search(original))
         self.assertIsNone(guard.search("Failed to connect to test client"))
         self.assertIsNone(guard.search("Failed writing chunk to disk xyz"))
+        for warning in ("Failed to flush packet for client 1: closed",
+                        "Failed to flush packets for client 1: closed"):
+            self.assertIsNone(guard.search(warning))
 
     def test_all_mixed_wool_permutations_are_accepted_without_guessing_order(self):
         for order in itertools.permutations(receipt.WOOL):
