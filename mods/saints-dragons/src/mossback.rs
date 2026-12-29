@@ -210,7 +210,15 @@ fn toxin(world: World<'_>, mob: Entity<'_>) {
         // An older host retains its established behavior. It cannot guarantee coverage past 256.
         let min = std::array::from_fn(|i| body.min[i] - radius[i]);
         let max = std::array::from_fn(|i| body.max[i] + radius[i]);
-        for id in entities.entities_in(world, min, max, mob.id()) {
+        for id in entities.entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
+        ) {
             entities.with_entity(world, id, |target| {
                 if target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0) {
                     target.add_effect("minecraft:poison", TOXIN_TICKS, 0, false, true);

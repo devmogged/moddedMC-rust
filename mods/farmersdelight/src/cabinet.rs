@@ -412,6 +412,9 @@ pub(super) fn use_block(args: &UseBlock<'_>) -> Option<BlockUseResult> {
         {
             return Some(BlockUseResult::Fail);
         }
+        if !cabinet {
+            basket::note_dirty(args.world, args.position);
+        }
     }
     let pos = args.position;
     let mut view = vec![MENU_PREFIX];
@@ -637,15 +640,20 @@ pub(super) fn receive(offer: Offer<'_>, transfer: Option<&HopperTransfer<'_>>) -
         })
         .or_else(|| slots.iter().position(Option::is_none))?;
     if !offer.simulate {
+        let mut set_basket_cooldown = false;
         if basket::variant(offer.state).is_some()
             && slots.iter().all(Option::is_none)
             && data.cooldown.unwrap_or_default() <= basket::TRANSFER_COOLDOWN
         {
             data.cooldown = Some(basket::TRANSFER_COOLDOWN);
+            set_basket_cooldown = true;
         }
         let count = slots[slot].as_ref().map_or(1, |stack| stack.count + 1);
         slots[slot] = Some(item.with_count(count));
         commit(offer.world, offer.position, &before, data, &slots, transfer)?;
+        if set_basket_cooldown {
+            basket::note_dirty(offer.world, offer.position);
+        }
     }
     Some(1)
 }
