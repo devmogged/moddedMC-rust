@@ -79,23 +79,78 @@ mod tests {
     }
 
     #[test]
-    fn a_public_no_sort_preset_does_not_change_the_bags_other_settings() {
+    fn public_no_sort_preset_resets_omitted_categories_not_private_preferences() {
+        use sophisticated_template_data::NoSortColor;
+
         let mut bag = super::super::Bag::new(0);
         bag.settings.another_player_can_open = false;
         bag.settings.display.slot = Some(1);
+        bag.settings.display.rotation = 90;
+        bag.settings.display.depth = 3;
+        bag.settings.display.color = 4;
         bag.settings.ignore_components = false;
+        bag.settings.memory.insert(1, vec![1]);
+        bag.settings.no_sort.insert(5);
+        bag.settings.no_sort_color = NoSortColor::Blue;
+        bag.settings.sort_mode = super::super::settings::SortMode::Name;
+        bag.settings.search = serde_json::from_value(serde_json::json!({
+            "phrase": "Trail Route", "context": "container"
+        }))
+        .unwrap();
+        let before = bag.settings.clone();
+        let cargo = bag.items.clone();
         let template = sophisticated_template_data::Template {
             memory: None,
             no_sort: Some(sophisticated_template_data::NoSort {
                 slots: vec![2, 99],
-                color: Default::default(),
+                color: NoSortColor::Pink,
             }),
             item_display: None,
         };
         let saved = pack_settings(&bag, &template).unwrap();
-        let mut expected = bag.settings.clone();
+        let mut expected = Settings::default();
+        expected.another_player_can_open = false;
+        expected.sort_mode = before.sort_mode;
+        expected.search = before.search.clone();
         expected.no_sort.insert(2);
+        expected.no_sort_color = NoSortColor::Pink;
         assert_eq!(saved, expected);
+        assert_eq!(bag.settings, before);
+        assert_eq!(bag.items, cargo);
+    }
+
+    #[test]
+    fn public_display_preset_resets_omitted_memory_and_no_sort() {
+        use sophisticated_template_data::{DisplaySide, DisplaySlot, ItemDisplay, NoSortColor};
+
+        let mut bag = super::super::Bag::new(0);
+        bag.settings.ignore_components = false;
+        bag.settings.memory.insert(1, vec![1]);
+        bag.settings.no_sort.insert(5);
+        bag.settings.no_sort_color = NoSortColor::Blue;
+        let before = bag.settings.clone();
+        let cargo = bag.items.clone();
+        let template = sophisticated_template_data::Template {
+            memory: None,
+            no_sort: None,
+            item_display: Some(ItemDisplay {
+                color: 11,
+                slots: vec![DisplaySlot {
+                    index: 2,
+                    rotation: 45,
+                    depth: 0,
+                }],
+                side: DisplaySide::Front,
+            }),
+        };
+        let saved = pack_settings(&bag, &template).unwrap();
+        let mut expected = Settings::default();
+        expected.display.slot = Some(2);
+        expected.display.rotation = 45;
+        expected.display.color = 11;
+        assert_eq!(saved, expected);
+        assert_eq!(bag.settings, before);
+        assert_eq!(bag.items, cargo);
     }
 
     #[test]
@@ -249,6 +304,14 @@ fn pack_settings(
     template: &sophisticated_template_data::Template,
 ) -> Option<Settings> {
     let mut setting = bag.settings.clone();
+    // Released public templates overwrite every category, using its default
+    // when absent. Personal snapshots use a separate path.
+    let defaults = Settings::default();
+    setting.memory = defaults.memory;
+    setting.ignore_components = defaults.ignore_components;
+    setting.no_sort = defaults.no_sort;
+    setting.no_sort_color = defaults.no_sort_color;
+    setting.display = defaults.display;
     if let Some(memory) = &template.memory {
         let stacks = super::HOST.get()?.stacks;
         setting.ignore_components = memory.ignore_components;
