@@ -172,8 +172,8 @@ mod tests {
 
         let unchanged = [Str::new(before[0].as_ref().unwrap())];
         assert!(from_paid_result(&before, &unchanged, &[0], &proofs).is_none());
-        let other = Nbt::from(ItemStack::new(1, &Item::GOLD_INGOT).to_nbt().unwrap())
-            .write_canonical();
+        let other =
+            Nbt::from(ItemStack::new(1, &Item::GOLD_INGOT).to_nbt().unwrap()).write_canonical();
         assert!(from_paid_result(&before, &[Str::new(&other)], &[0], &proofs).is_none());
 
         for id in [
