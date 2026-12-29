@@ -18,10 +18,13 @@ use pumpkin_protocol::{
     },
     ser::{NetworkReadExt as _, NetworkReadSliceExt as _, ReadingError},
 };
-use pumpkin_util::math::{
-    boundingbox::{BoundingBox, EntityDimensions},
-    position::BlockPos,
-    vector3::Vector3,
+use pumpkin_util::{
+    math::{
+        boundingbox::{BoundingBox, EntityDimensions},
+        position::BlockPos,
+        vector3::Vector3,
+    },
+    version::JavaMinecraftVersion,
 };
 use tokio::sync::Mutex;
 
@@ -83,6 +86,23 @@ pub struct Player {
     terrain_error: Option<String>,
 }
 
+fn explosion_impulse(
+    version: &JavaMinecraftVersion,
+    mut bytes: &[u8],
+) -> Result<Option<Vector3<f64>>, ReadingError> {
+    bytes.read_slice_borrowed(32)?;
+    // Since 26.4 the explosion packet carries only effects after this header.
+    // The controlling player's additive motion is a separate packet.
+    if *version >= JavaMinecraftVersion::V_26_4 || !bytes.get_bool()? {
+        return Ok(None);
+    }
+    Ok(Some(Vector3::new(
+        bytes.get_f64_be()?,
+        bytes.get_f64_be()?,
+        bytes.get_f64_be()?,
+    )))
+}
+
 impl Player {
     pub fn observe(&mut self, packet: &RawPacket) -> Result<(), String> {
         if packet.id == p::LEVEL_PARTICLES.0 {
@@ -119,15 +139,19 @@ impl Player {
             self.read_dimension(&mut bytes)?;
         } else if id == p::SET_ENTITY_MOTION.0 && bytes.get_var_int()?.0 == self.id {
             self.velocity = LpVector3d::read(&mut bytes)?.0;
+        } else if id == p::ADD_ENTITY_MOTION.0 && self.id != 0 && bytes.get_var_int()?.0 == self.id
+        {
+            // Unlike SET_ENTITY_MOTION, this field is an impulse, not the resulting velocity.
+            let impulse = LpVector3d::read(&mut bytes)?.0;
+            if !bytes.is_empty() {
+                return Err(ReadingError::Message(
+                    "trailing additive motion bytes".into(),
+                ));
+            }
+            self.velocity += impulse;
         } else if id == p::EXPLODE.0 {
-            // The remaining explosion fields only control audiovisual effects.
-            bytes.read_slice_borrowed(32)?;
-            if bytes.get_bool()? {
-                self.velocity += Vector3::new(
-                    bytes.get_f64_be()?,
-                    bytes.get_f64_be()?,
-                    bytes.get_f64_be()?,
-                );
+            if let Some(impulse) = explosion_impulse(&CURRENT_MC_VERSION, bytes)? {
+                self.velocity += impulse;
             }
         } else if id == p::RESPAWN.0 {
             self.read_dimension(&mut bytes)?;
@@ -859,7 +883,118 @@ pub async fn tick(
 
 #[cfg(test)]
 mod tests {
-    use super::{CPlayerPosition, Player, PositionFlag, VarInt, Vector3, is_transport_disconnect};
+    use super::{
+        CPlayerPosition, CURRENT_MC_VERSION, JavaMinecraftVersion, Player, PositionFlag, VarInt,
+        Vector3, explosion_impulse, is_transport_disconnect, p,
+    };
+    use pumpkin_protocol::{
+        ClientPacket, IdOr,
+        java::client::play::{CAddEntityMotion, CExplosion},
+    };
+
+    #[test]
+    fn current_explosion_effects_are_not_an_inline_impulse() {
+        let packet = CExplosion::new(
+            Vector3::new(10.0, 150.0, 13.0),
+            4.0,
+            1,
+            Some(Vector3::new(1.0, 0.0, -1.0)),
+            VarInt(0),
+            IdOr::Id(0),
+        );
+        let mut wire = Vec::new();
+        packet
+            .write_packet_data(&mut wire, &CURRENT_MC_VERSION)
+            .expect("current owner explosion encoding");
+        // This is the actual current writer, whose first effect-presence byte
+        // is true but whose remaining payload is shorter than three doubles.
+        assert_eq!(wire[32], 1);
+        assert!(wire.len() < 57);
+        let mut player = Player {
+            id: 7,
+            velocity: Vector3::new(2.0, 3.0, 4.0),
+            ..Player::default()
+        };
+        player
+            .observe_motion(p::EXPLODE.0, &wire)
+            .expect("effect-only explosion");
+        assert_eq!(player.velocity, Vector3::new(2.0, 3.0, 4.0));
+        assert!(player.observe_motion(p::EXPLODE.0, &wire[..31]).is_err());
+    }
+
+    #[test]
+    fn old_explosion_keeps_the_owner_encoded_optional_impulse() {
+        let impulse = Vector3::new(1.0, 0.5, -1.0);
+        let packet = CExplosion::new(
+            Vector3::new(10.0, 150.0, 13.0),
+            4.0,
+            1,
+            Some(impulse),
+            VarInt(0),
+            IdOr::Id(0),
+        );
+        let mut wire = Vec::new();
+        packet
+            .write_packet_data(&mut wire, &JavaMinecraftVersion::V_26_3)
+            .expect("older owner explosion encoding");
+        assert_eq!(
+            explosion_impulse(&JavaMinecraftVersion::V_26_3, &wire).expect("older inline impulse"),
+            Some(impulse)
+        );
+        assert!(explosion_impulse(&JavaMinecraftVersion::V_26_3, &wire[..40]).is_err());
+        wire.clear();
+        let without_impulse = CExplosion {
+            knockback: None,
+            ..packet
+        };
+        without_impulse
+            .write_packet_data(&mut wire, &JavaMinecraftVersion::V_26_3)
+            .expect("older owner explosion without impulse");
+        assert_eq!(
+            explosion_impulse(&JavaMinecraftVersion::V_26_3, &wire).expect("older omitted impulse"),
+            None
+        );
+    }
+
+    #[test]
+    fn current_additive_motion_applies_only_to_the_real_player() {
+        let mut player = Player {
+            id: 7,
+            velocity: Vector3::new(2.0, 3.0, 4.0),
+            ..Player::default()
+        };
+        let impulse = Vector3::new(1.0, 0.0, -1.0);
+        let mut wire = Vec::new();
+        CAddEntityMotion::new(VarInt(8), impulse)
+            .write_packet_data(&mut wire, &CURRENT_MC_VERSION)
+            .expect("foreign owner motion encoding");
+        player
+            .observe_motion(p::ADD_ENTITY_MOTION.0, &wire)
+            .expect("foreign motion");
+        assert_eq!(player.velocity, Vector3::new(2.0, 3.0, 4.0));
+        wire.clear();
+        CAddEntityMotion::new(VarInt(7), impulse)
+            .write_packet_data(&mut wire, &CURRENT_MC_VERSION)
+            .expect("player owner motion encoding");
+        player
+            .observe_motion(p::ADD_ENTITY_MOTION.0, &wire)
+            .expect("player additive motion");
+        assert_eq!(player.velocity, Vector3::new(3.0, 3.0, 3.0));
+        let mut trailing = wire.clone();
+        trailing.push(0);
+        assert!(
+            player
+                .observe_motion(p::ADD_ENTITY_MOTION.0, &trailing)
+                .is_err()
+        );
+        assert!(wire.pop().is_some());
+        assert!(
+            player
+                .observe_motion(p::ADD_ENTITY_MOTION.0, &wire)
+                .is_err()
+        );
+        assert_eq!(player.velocity, Vector3::new(3.0, 3.0, 3.0));
+    }
 
     #[test]
     fn idle_heartbeat_preserves_confirmed_feet_after_relative_teleport() {
