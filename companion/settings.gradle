@@ -151,3 +151,118 @@ org/lwjgl/lwjgl/3.4.3/lwjgl-3.4.3.pom 1107 d75f72e77bd2069c7e84d3e521998d3fd7e5f
             .collectEntries { name, pin -> [(name.substring(name.lastIndexOf('/') + 1)): pin] }
     println('[stock-runtime] native-mirror-sha256=' + expectedPin + ' files=' + actual.size())
 }
+
+// Explicit fallback for the single released compile-only PF-EMI input. This
+// does not expose a general local repository or change default resolution.
+def pfEmiMirrorPath = System.getenv('MMC_CLIENT_PF_EMI_REPO')
+def pfEmiMirrorPin = System.getenv('MMC_CLIENT_PF_EMI_SHA256')
+if (pfEmiMirrorPath != null || pfEmiMirrorPin != null) {
+    def expectedPin = '5988a0eda799d8eb1f20830c8e941572942ad5af7928ce976ec42c731fe8d0d3'
+    if (!pfEmiMirrorPath || pfEmiMirrorPin != expectedPin ||
+            System.getProperty('os.name') != 'Linux' ||
+            !(System.getProperty('os.arch') in ['amd64', 'x86_64']) ||
+            providers.gradleProperty('minecraft_version').orNull != '26.4.1') {
+        throw new GradleException('Use the exact pinned PF-EMI 26.4.1 Companion compile mirror')
+    }
+    // An explicit compile mirror is only for a clean, owned Gradle context.
+    // The caller checks this before starting Gradle; settings cannot undo an
+    // init script that has already executed.
+    def home = gradle.gradleUserHomeDir.toPath()
+    def ambient = System.getenv().keySet().any { name ->
+        name.toUpperCase(java.util.Locale.ROOT).startsWith('ORG_GRADLE_PROJECT_') ||
+            name in ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS', 'JAVA_OPTS', 'GRADLE_OPTS']
+    }
+    // Gradle 9.9.1's toolchain option converter copies the ordinary
+    // -Dorg.gradle.java.installations.auto-download=false into the
+    // StartParameter project map even when the caller passed no -P.
+    // Accept only that exact effective value and its explicit system
+    // argument, not an additional or changed project property.
+    def autoDownloadKey = 'org.gradle.java.installations.auto-download'
+    def projectArgs = gradle.startParameter.getProjectProperties()
+    def exactToolchainArgs = projectArgs.size() == 1 &&
+            projectArgs.get(autoDownloadKey) == 'false' &&
+            gradle.startParameter.getSystemPropertiesArgs().get(autoDownloadKey) == 'false'
+    if (gradle.gradleVersion != '9.9.1' || System.getProperty('java.specification.version') != '25' ||
+            !home.isAbsolute() || home != home.normalize() || home.toRealPath() != home ||
+            !java.nio.file.Files.isDirectory(home, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+            ['gradle.properties', 'init.gradle', 'init.gradle.kts', 'init.d'].any {
+                java.nio.file.Files.exists(home.resolve(it), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+            } || ambient || !gradle.startParameter.allInitScripts.isEmpty() ||
+            !exactToolchainArgs || !gradle.startParameter.includedBuilds.isEmpty() ||
+            System.getProperties().stringPropertyNames().any { it.startsWith('org.gradle.project.') }) {
+        throw new GradleException('PF-EMI mirror requires the clean pinned Gradle/JDK context without init or project/JVM overrides')
+    }
+    def rows = '''maven/modrinth/pf-emi/GMv7pih4/pf-emi-GMv7pih4.jar 1185688 9063d11443b11ac63a06640729b49090ee291973fd42f9499636827264ba99a2
+maven/modrinth/pf-emi/GMv7pih4/pf-emi-GMv7pih4.pom 482 b52499442e628b7912d607303a0646da1040509e1aee07cc02a61150b554606b
+'''
+    def sha256 = { byte[] bytes ->
+        java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString()
+    }
+    if (sha256(rows.getBytes(java.nio.charset.StandardCharsets.UTF_8)) != expectedPin) {
+        throw new GradleException('Changed reviewed PF-EMI mirror manifest')
+    }
+    def pins = [:]
+    rows.readLines().each { line ->
+        def cells = line.split(' ')
+        pins[cells[0]] = [size: cells[1].toLong(), sha256: cells[2]]
+    }
+    def mirror = java.nio.file.Path.of(pfEmiMirrorPath)
+    if (!mirror.isAbsolute() || mirror != mirror.normalize() ||
+            mirror.toString() != pfEmiMirrorPath || mirror.toRealPath() != mirror ||
+            !java.nio.file.Files.isDirectory(mirror, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        throw new GradleException('PF-EMI mirror must be a canonical local directory')
+    }
+    // Only the exact Maven directory chain and its two pinned files may
+    // exist in this repository. Bound listings before reading any bytes.
+    def directory = mirror
+    for (def part : ['maven', 'modrinth', 'pf-emi', 'GMv7pih4']) {
+        def expected = directory.resolve(part)
+        def entries = java.nio.file.Files.list(directory).withCloseable { it.limit(2).toList() }
+        if (entries.size() != 1 || entries[0] != expected ||
+                !java.nio.file.Files.isDirectory(expected, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw new GradleException('Unexpected PF-EMI mirror directory')
+        }
+        directory = expected
+    }
+    def files = java.nio.file.Files.list(directory).withCloseable { it.limit(3).toList() }
+    if (files.size() != 2 || (files.collect { mirror.relativize(it).toString() } as Set) != pins.keySet()) {
+        throw new GradleException('Incomplete or unexpected PF-EMI mirror files')
+    }
+    files.each { path ->
+        def name = mirror.relativize(path).toString()
+        def pin = pins[name]
+        if (!java.nio.file.Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                java.nio.file.Files.getAttribute(path, 'unix:nlink', java.nio.file.LinkOption.NOFOLLOW_LINKS) != 1 ||
+                java.nio.file.Files.size(path) != pin.size) {
+            throw new GradleException('Unexpected PF-EMI mirror file: ' + name)
+        }
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        long size = 0
+        java.nio.file.Files.newInputStream(path, java.nio.file.LinkOption.NOFOLLOW_LINKS).withCloseable { stream ->
+            byte[] buffer = new byte[65536]
+            int count
+            while ((count = stream.read(buffer)) != -1) {
+                size += count
+                if (size > pin.size) throw new GradleException('PF-EMI mirror size changed: ' + name)
+                digest.update(buffer, 0, count)
+            }
+        }
+        if (size != pin.size || digest.digest().encodeHex().toString() != pin.sha256) {
+            throw new GradleException('PF-EMI mirror digest changed: ' + name)
+        }
+    }
+    gradle.beforeProject { project ->
+        project.repositories {
+            exclusiveContent {
+                forRepository {
+                    maven {
+                        name = 'ModdedmcExactPfEmiCompile'
+                        url = mirror.toUri()
+                        metadataSources { mavenPom(); ignoreGradleMetadataRedirection() }
+                    }
+                }
+                filter { includeVersion('maven.modrinth', 'pf-emi', 'GMv7pih4') }
+            }
+        }
+    }
+}

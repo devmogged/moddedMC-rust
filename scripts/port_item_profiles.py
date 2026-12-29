@@ -3,7 +3,7 @@
 import struct
 from typing import NamedTuple
 
-from port_classfile import (control_edges, control_predecessors, control_reachable, dense_array_rows,
+from port_classfile import (class_members, control_edges, control_predecessors, control_reachable, dense_array_rows,
                             linear_predecessors, method_parameters as java_parameters, owner_method_items,
                             parameter_slots)
 
@@ -81,12 +81,15 @@ class Candidates:
 def reviewed(methods, hashes):
     if hashes.get(("class", CONSUMABLE + ".class")) != REVIEWED_PARENT:
         return {}
+    shadowed = class_members(hashes).numeric_shadows
+    if CONSUMABLE in shadowed:
+        return {}
     by_owner = {}
     for (owner, name, desc), body in methods.items():
         by_owner.setdefault(owner, {})[name, desc] = body
     result = {}
     for owner, rows in by_owner.items():
-        if ("class", owner + ".class") not in hashes:
+        if owner in shadowed or ("class", owner + ".class") not in hashes:
             continue
         rows = dict(rows)
         if rows.pop(("<type>", CONSUMABLE), None) != [] or rows.pop(("<fields>", "-"), None) != []:

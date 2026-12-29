@@ -10,10 +10,12 @@ from pathlib import Path
 from check_prebuilt_stock_smoke import (
     MAX_LOG, MAX_MANIFEST, HEX64, SERVER_INFO, SERVER_MODS, SERVER_PACK,
     SERVER_READY, hex_value, normalized, owned_file, parse_json, read_owned, require,
-    steps_from, verify_epochs,
+    require_clean_native_stop, require_scene_blob, steps_from, verify_epochs,
 )
 
 SCENE = Path(__file__).resolve().parents[1] / "tests/client/game-pack-one-port.txt"
+# Exact tracked one-port source; do not allow a different matching report scene.
+SCENE_BLOB = "178e048de989e961af205268934d3d2f17c7198c"
 DEAD_URL = "http://127.0.0.1:1/unreachable-pack.zip"
 # The pinned native initial configuration offer uses UUID v3(DNS, exact URL).
 DEAD_PACK_ID = str(uuid.uuid3(uuid.NAMESPACE_DNS, DEAD_URL))
@@ -35,6 +37,7 @@ COUNTER_MOD = re.compile(SERVER_INFO + r"moddedmc: loaded counter \S+ from (?:.*
 
 
 def verify_report(report, scenario, run_name):
+    require_scene_blob(scenario, SCENE_BLOB)
     require(isinstance(report, dict) and report.get("status") == "PASS"
             and report.get("error", "missing") is None, "Not a complete PASS report")
     name, directory = report.get("scenario"), report.get("directory")
@@ -103,6 +106,7 @@ def verify_report(report, scenario, run_name):
 
 
 def verify_log(server):
+    require_clean_native_stop(server)
     lines = normalized(server)
     ready = [i for i, line in enumerate(lines) if SERVER_READY.match(line)]
     offer = [(i, int(m[1]), m[2]) for i, line in enumerate(lines) if (m := SERVER_PACK.fullmatch(line))]

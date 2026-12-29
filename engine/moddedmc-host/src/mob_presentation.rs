@@ -232,49 +232,84 @@ fn quantize_part_f32(value: f32) -> f32 {
     if rounded == 0.0 { 0.0 } else { rounded }
 }
 
-fn decode_parts(parts: &[abi::MobPartTransform]) -> Option<Parts> {
-    if parts.len() > MAX_PARTS {
+fn decode_part(part: &abi::MobPartTransform) -> Option<(&str, PartSample)> {
+    if part.name.len == 0 || part.name.len > 64 || part.name.ptr.is_null() {
         return None;
     }
-    let mut result = Parts::new();
-    for part in parts {
-        if part.name.len == 0 || part.name.len > 64 || part.name.ptr.is_null() {
-            return None;
-        }
-        // SAFETY: the caller lends each bounded name with the part slice.
-        let name = unsafe { part.name.str() };
-        if name.is_empty()
-            || !valid_name(name)
-            || part
-                .translation
-                .iter()
-                .chain(&part.rotation)
-                .any(|v| !v.is_finite() || v.abs() > 4096.0)
-            || part
-                .scale
-                .iter()
-                .chain(&part.uv_scale)
-                .any(|v| !v.is_finite() || !(0.0..=16.0).contains(v))
-        {
-            return None;
-        }
-        if result
-            .insert(
-                name.to_owned(),
-                PartSample {
-                    translation: part.translation.map(quantize_part_f32),
-                    rotation: part.rotation.map(quantize_part_f32),
-                    scale: part.scale.map(quantize_part_f32),
-                    uv_scale: part.uv_scale.map(quantize_part_f32),
-                    visible: part.visible,
-                },
-            )
-            .is_some()
-        {
-            return None;
+    // SAFETY: the caller lends each bounded name with the part slice.
+    let name = unsafe { part.name.str() };
+    if name.is_empty()
+        || !valid_name(name)
+        || part
+            .translation
+            .iter()
+            .chain(&part.rotation)
+            .any(|v| !v.is_finite() || v.abs() > 4096.0)
+        || part
+            .scale
+            .iter()
+            .chain(&part.uv_scale)
+            .any(|v| !v.is_finite() || !(0.0..=16.0).contains(v))
+    {
+        return None;
+    }
+    Some((
+        name,
+        PartSample {
+            translation: part.translation.map(quantize_part_f32),
+            rotation: part.rotation.map(quantize_part_f32),
+            scale: part.scale.map(quantize_part_f32),
+            uv_scale: part.uv_scale.map(quantize_part_f32),
+            visible: part.visible,
+        },
+    ))
+}
+
+fn validate_parts(parts: &[abi::MobPartTransform]) -> bool {
+    if parts.len() > MAX_PARTS {
+        return false;
+    }
+    for (index, part) in parts.iter().enumerate() {
+        let Some((name, _)) = decode_part(part) else {
+            return false;
+        };
+        if parts[..index].iter().any(|prev| {
+            // SAFETY: prior elements were already validated by `decode_part`.
+            unsafe { prev.name.str() == name }
+        }) {
+            return false;
         }
     }
-    Some(result)
+    true
+}
+
+fn apply_validated_parts(target: &mut Parts, parts: &[abi::MobPartTransform]) -> bool {
+    let same_keys = target.len() == parts.len()
+        && parts.iter().all(|part| {
+            // SAFETY: `validate_parts` verified every part name and uniqueness.
+            target.contains_key(unsafe { part.name.str() })
+        });
+    if same_keys {
+        let mut changed = false;
+        for part in parts {
+            if let Some((name, sample)) = decode_part(part)
+                && let Some(existing) = target.get_mut(name)
+                && *existing != sample
+            {
+                *existing = sample;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+    let mut rebuilt = Parts::new();
+    for part in parts {
+        if let Some((name, sample)) = decode_part(part) {
+            rebuilt.insert(name.to_owned(), sample);
+        }
+    }
+    *target = rebuilt;
+    true
 }
 
 unsafe extern "C" fn set_parts(
@@ -300,15 +335,14 @@ unsafe extern "C" fn set_parts(
     }) else {
         return false;
     };
-    let Some(parts) = decode_parts(parts) else {
+    if !validate_parts(parts) {
         return false;
-    };
+    }
     with_presentation(world, mob, |state, id, kind| {
         if state.entity != id || state.kind != kind {
             state.update(id, kind, "", "");
         }
-        if state.parts != parts {
-            state.parts = parts;
+        if apply_validated_parts(&mut state.parts, parts) {
             state.viewers.clear();
         }
     })
@@ -652,8 +686,52 @@ pub fn tick(server: &Server, time: u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Presentation, decode_actor_style, quantize_part_f32};
+    use super::{
+        Parts, Presentation, apply_validated_parts, decode_actor_style, quantize_part_f32,
+        validate_parts,
+    };
+    use moddedmc_api::abi::{MobPartTransform, Str};
     use uuid::Uuid;
+
+    fn make_part(name: &str, rx: f32) -> MobPartTransform {
+        MobPartTransform {
+            name: Str::new(name.as_bytes()),
+            translation: [0.0, 0.0, 0.0],
+            rotation: [rx, 0.0, 0.0],
+            scale: [1.0, 1.0, 1.0],
+            uv_scale: [1.0, 1.0],
+            visible: true,
+        }
+    }
+
+    #[test]
+    fn apply_validated_parts_rejects_duplicates_and_updates_in_place() {
+        let dup = [make_part("head", 0.1), make_part("head", 0.2)];
+        assert!(!validate_parts(&dup));
+
+        let initial = [make_part("body", 0.0), make_part("head", 0.25)];
+        assert!(validate_parts(&initial));
+        let mut parts = Parts::new();
+        assert!(apply_validated_parts(&mut parts, &initial));
+        assert!(!apply_validated_parts(&mut parts, &initial));
+
+        // Sub-milliradian jitter quantizes away and does not mark parts dirty.
+        let jittered = [make_part("body", 0.0001), make_part("head", 0.2502)];
+        assert!(validate_parts(&jittered));
+        assert!(!apply_validated_parts(&mut parts, &jittered));
+
+        // Real change with same key set updates values in place and reports dirty.
+        let moved = [make_part("body", 0.0), make_part("head", 0.5)];
+        assert!(validate_parts(&moved));
+        assert!(apply_validated_parts(&mut parts, &moved));
+        assert_eq!(parts["head"].rotation[0], 0.5);
+
+        // Key set change rebuilds cleanly.
+        let reduced = [make_part("head", 0.5)];
+        assert!(validate_parts(&reduced));
+        assert!(apply_validated_parts(&mut parts, &reduced));
+        assert_eq!(parts.len(), 1);
+    }
 
     #[test]
     fn named_actor_style_is_bounded_and_does_not_restart_unchanged_pose()

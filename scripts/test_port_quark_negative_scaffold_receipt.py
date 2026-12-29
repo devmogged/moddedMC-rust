@@ -22,6 +22,7 @@ def synthetic_log():
         "[Server] SC_ROUTE_READY",
         "[Server] SC_ROUTE_PAID",
         "Saved the game",
+        "[scenario] normal-stop exit-code=0",
         f"[mods] SHA256 {sha} quark.mmc",
         "[scenario] packaged-assets-only=1 boot=2",
         "12:02:00 INFO Started server; took 2s",
@@ -29,6 +30,7 @@ def synthetic_log():
         "[Server] SC_BORDER_READY",
         "[Server] SC_BORDER_REFUSED",
         "[Server] SC_FINAL",
+        "[scenario] normal-stop exit-code=0",
     ])
 
 
@@ -41,8 +43,8 @@ class NegativeScaffoldReceipt(unittest.TestCase):
         examples = [
             log.replace("boot=2", "boot=1"),
             log.replace("Saved the game\n", ""),
-            log.replace(f"Saved the game\n[mods] SHA256 {'A' * 64}",
-                        f"Saved the game\n[mods] SHA256 {'B' * 64}"),
+            log.replace(f"[scenario] normal-stop exit-code=0\n[mods] SHA256 {'A' * 64}",
+                        f"[scenario] normal-stop exit-code=0\n[mods] SHA256 {'B' * 64}"),
             log.replace("SC_BORDER_READY", "SC_COLD_MATCH"),
             log.replace("[Server] SC_BORDER_REFUSED\n", ""),
             log.replace("[Server] SC_ROUTE_PAID\nSaved the game",
@@ -52,6 +54,24 @@ class NegativeScaffoldReceipt(unittest.TestCase):
         for bad in examples:
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 verify(bad)
+
+    def test_two_stops_bracket_their_own_paid_and_cold_evidence(self):
+        log = synthetic_log()
+        stop = "[scenario] normal-stop exit-code=0"
+        before, after = log.split(stop, 1)
+        early = before.replace("Saved the game", stop + "\nSaved the game") + after
+        late = before + after.replace("[scenario] packaged-assets-only=1 boot=2",
+                                      "[scenario] packaged-assets-only=1 boot=2\n" + stop)
+        for bad in (before + after, log.rsplit(stop, 1)[0], log + "\n" + stop,
+                    log.replace(stop, "[scenario] normal-stop exit-code=1", 1),
+                    log.replace(stop, "[scenario] normal-stop exit-code=0x", 1),
+                    early, late, log.replace("[Server] SC_FINAL\n" + stop, stop + "\n[Server] SC_FINAL")):
+            with self.subTest(log=bad), self.assertRaises(ValueError):
+                verify(bad)
+        for marker in CHECKER["NATIVE_STOP_FAILURES"]:
+            for bad in (before + marker + "\n" + stop + after, log + "\n" + marker):
+                with self.subTest(marker=marker, log=bad), self.assertRaisesRegex(ValueError, "storage"):
+                    verify(bad)
 
     def test_retained_signed_config_not_zero_or_default(self):
         expected = (FIXTURE / "config.json").read_bytes()

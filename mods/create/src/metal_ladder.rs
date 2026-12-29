@@ -87,24 +87,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             .ok_or(RegistrationError::InvalidDefinition)?
             .1;
         let model = format!("create:block/{path}");
-        let variants = std::array::from_fn::<_, 8, _>(|index| {
-            let (facing, y) =
-                [("north", 0), ("east", 90), ("south", 180), ("west", 270)][index / 2];
-            let wet = index % 2 != 0;
-            let properties = format!("facing={facing},waterlogged={wet}");
-            let physical = format!("minecraft:ladder[{properties}]");
-            (properties, physical, y)
-        });
-        let states = variants.each_ref().map(|(properties, physical, y)| State {
-            properties,
-            physical,
-            model: &model,
-            rotating_model: "",
-            x: 0,
-            y: *y,
-            orientation: [0.0, 0.0, 0.0, 1.0],
-            shape: &[],
-        });
+        let states = State::vanilla_ladder_states(&model);
         content.add_block(
             registry,
             &Block {

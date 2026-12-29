@@ -10,6 +10,11 @@ PREFIX = r"(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?"
 MARKER = re.compile(PREFIX + r"(?:\[Not Secure\]\s+)?\[Server\] (SC_[A-Z_]+)$")
 PACKAGE = re.compile(r"\[mods\] SHA256 ([0-9A-Fa-f]{64}) quark\.mmc$")
 BOOT = re.compile(r"\[scenario\] packaged-assets-only=1 boot=([12])$")
+STOP_PREFIX = "[scenario] normal-stop exit-code="
+NORMAL_STOP = STOP_PREFIX + "0"
+NATIVE_STOP_FAILURES = (
+    "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+)
 MARKERS = (
     "SC_ROUTE_READY", "SC_ROUTE_PAID", "SC_COLD_MATCH",
     "SC_BORDER_READY", "SC_BORDER_REFUSED", "SC_FINAL",
@@ -27,6 +32,12 @@ def require(condition: bool, message: str) -> None:
 def verify(log: str) -> str:
     lines = [line.strip() for line in log.lstrip("\ufeff").splitlines()]
     require(not any(FORBIDDEN.search(line) for line in lines), "server or bot failure")
+    require(not any(message in line for line in lines for message in NATIVE_STOP_FAILURES),
+            "native storage failure")
+    stop_lines = [(i, line) for i, line in enumerate(lines) if line.startswith(STOP_PREFIX)]
+    require([line for _, line in stop_lines] == [NORMAL_STOP, NORMAL_STOP],
+            "expected two exact normal native stops")
+    first_stop, last_stop = (i for i, _ in stop_lines)
     packages: list[tuple[int, str]] = []
     boots: list[tuple[int, str]] = []
     ready: list[int] = []
@@ -49,12 +60,12 @@ def verify(log: str) -> str:
     positions = {name: i for i, name in markers}
     require(
         packages[0][0] < boots[0][0] < ready[0] < positions["SC_ROUTE_READY"]
-        < positions["SC_ROUTE_PAID"] < packages[1][0] < boots[1][0] < ready[1]
-        < positions["SC_COLD_MATCH"],
+        < positions["SC_ROUTE_PAID"] < first_stop < packages[1][0] < boots[1][0] < ready[1]
+        < positions["SC_COLD_MATCH"] < positions["SC_FINAL"] < last_stop,
         "route observations were not separated by two actual package boots",
     )
     require(any("Saved the game" in line for line in
-                lines[positions["SC_ROUTE_PAID"] + 1:packages[1][0]]),
+                lines[positions["SC_ROUTE_PAID"] + 1:first_stop]),
             "missing save receipt before cold boot")
     return packages[1][1]
 

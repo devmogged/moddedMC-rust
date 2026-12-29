@@ -52,3 +52,9 @@ identity and complete log. The synthetic checker tests use invented log
 lines and do not launch the game. Adding this fixture has not proved any
 actual paid placement, refusal, restart, custody or original/client
 parity; the draft stays held for actual evidence.
+
+The verifier requires two exact normal native exit receipts, one after the warm
+save and before the second package is staged, and one after the final cold
+observation. It rejects native save, flush, chunk-write and region-write failures
+even when the process exits with code 0. This does not replace inspection of the
+actual scenario result, independent item counts or matching package provenance.
