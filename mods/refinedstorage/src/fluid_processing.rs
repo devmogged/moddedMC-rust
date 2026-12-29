@@ -101,7 +101,9 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
         patterns.len(),
         patterns.iter().map(|p| &p.layout),
         |consumer, index| Some(patterns.get(consumer)?.ingredients.get(&index)?.entries()),
-        shared_water_coproduct(task, root).is_some(),
+        shared_water_coproduct(task, root).is_some()
+            || four_stage_water_coproduct(task, root).is_some(),
+        shared_marked_item_coproduct(task, root),
     )
 }
 
@@ -180,12 +182,233 @@ fn shared_water_coproduct(task: &Task<Resource>, root: usize) -> Option<()> {
     (necessary_item(first, second) && necessary_item(second, first)).then_some(())
 }
 
+fn exact_single_input(
+    pattern: &TaskPattern<Resource>,
+    index: usize,
+    amount: u64,
+) -> Option<&Resource> {
+    let ingredient = pattern.layout.ingredients.get(index)?;
+    let [key] = ingredient.inputs.as_slice() else {
+        return None;
+    };
+    let [(selected, selected_amount)] = pattern.ingredients.get(&index)?.entries() else {
+        return None;
+    };
+    (ingredient.amount == amount && selected == key && *selected_amount == amount).then_some(key)
+}
+
+/// Admit one exact four-stage extension of the existing shared-water join.
+/// Two independently needed children still return one marked item and one
+/// plain bucket each, but one child's sole marked input has its own paid
+/// external producer. All other shared-resource graphs stay out. The normal
+/// graph guard still validates reachability/cycles and the existing saved task
+/// receipts still claim only outputs of dispatched iterations.
+fn four_stage_water_coproduct(task: &Task<Resource>, root: usize) -> Option<()> {
+    let consumer = task.patterns.get(root)?;
+    if task.patterns.len() != 4
+        || task.amount != 1
+        || !task.patterns.iter().all(|pattern| {
+            pattern.layout.external
+                && pattern.layout.byproducts.is_empty()
+                && pattern.ingredients.len() == pattern.layout.ingredients.len()
+                && matches!(&pattern.progress, crate::task::Progress::External(work)
+                    if work.original_iterations == 1)
+        })
+        || consumer.layout.ingredients.len() != 4
+        || consumer.layout.outputs.len() != 1
+        || output_amount(&consumer.layout, &task.resource) != Some(1)
+    {
+        return None;
+    }
+    let water = Resource::Fluid(crate::fluid_storage::Resource::vanilla("minecraft:water"));
+    let first_item = exact_single_input(consumer, 0, 1)?;
+    let second_item = exact_single_input(consumer, 1, 1)?;
+    if exact_single_input(consumer, 2, 1_000)? != &water
+        || exact_single_input(consumer, 3, 1_000)? != &water
+    {
+        return None;
+    }
+
+    let products = |key: &Resource| {
+        task.patterns
+            .iter()
+            .enumerate()
+            .find_map(|(index, pattern)| {
+                (index != root
+                    && pattern.layout.ingredients.len() == 1
+                    && pattern.layout.outputs.len() == 2
+                    && output_amount(&pattern.layout, key) == Some(1)
+                    && output_amount(&pattern.layout, &water) == Some(1_000))
+                .then_some(index)
+            })
+    };
+    let first_index = products(first_item)?;
+    let second_index = products(second_item)?;
+    if first_index == second_index {
+        return None;
+    }
+    let first = task.patterns.get(first_index)?;
+    let second = task.patterns.get(second_index)?;
+    let predecessor = task
+        .patterns
+        .iter()
+        .enumerate()
+        .find_map(|(index, pattern)| {
+            (![root, first_index, second_index].contains(&index)).then_some(pattern)
+        })?;
+    let first_input = exact_single_input(first, 0, 1)?;
+    let second_input = exact_single_input(second, 0, 1)?;
+    let [(intermediate, 1)] = predecessor.layout.outputs.as_slice() else {
+        return None;
+    };
+    if predecessor.layout.ingredients.len() != 1 {
+        return None;
+    }
+    let independent_input = if intermediate == first_input {
+        second_input
+    } else if intermediate == second_input {
+        first_input
+    } else {
+        return None;
+    };
+    let predecessor_input = exact_single_input(predecessor, 0, 1)?;
+    let resources = [
+        &task.resource,
+        first_item,
+        second_item,
+        intermediate,
+        independent_input,
+        predecessor_input,
+    ];
+    if !distinct_marked_items(&resources) {
+        return None;
+    }
+    if task.initial_requirements.entries().len() != 2
+        || task.initial_requirements.get(independent_input) != 1
+        || task.initial_requirements.get(predecessor_input) != 1
+    {
+        return None;
+    }
+    Some(())
+}
+
+/// Each of these resource roles is one distinct marked vanilla item.
+fn distinct_marked_items(resources: &[&Resource]) -> bool {
+    let mut ids = Vec::with_capacity(resources.len());
+    for resource in resources {
+        let Some(item) = resource.item() else {
+            return false;
+        };
+        let Some(fastnbt::Value::Compound(components)) = item.key.get("components") else {
+            return false;
+        };
+        let Some(fastnbt::Value::Compound(mark)) = components.get("minecraft:custom_data") else {
+            return false;
+        };
+        if !item.id.starts_with("minecraft:")
+            || ids.contains(&item.id.as_str())
+            || components.len() != 1
+            || item.key.len() != 2
+            || mark.is_empty()
+        {
+            return false;
+        }
+        ids.push(item.id.as_str());
+    }
+    true
+}
+
+/// Only the ordinary measured three-pattern case: two separately paid item
+/// inputs feed two independently needed children. Each emits its own unique
+/// item and one identical marked item; the ordered root consumes both unique
+/// outputs and exactly both shared outputs, returning one full plain water
+/// measure. The fluid result retains measured custody through final settlement.
+/// The released task list already attributes receipts to dispatched children
+/// by exact key.
+/// A different component, initial shared credit or any other ambiguous
+/// measured graph does not receive this admission exception.
+fn shared_marked_item_coproduct(task: &Task<Resource>, root: usize) -> Option<&Resource> {
+    let consumer = task.patterns.get(root)?;
+    let mut children = task
+        .patterns
+        .iter()
+        .enumerate()
+        .filter_map(|(index, pattern)| (index != root).then_some(pattern));
+    let mut first = children.next()?;
+    let mut second = children.next()?;
+    if children.next().is_some()
+        || task.amount != 1_000
+        || !plain_water(&task.resource)
+        || ![consumer, first, second].iter().all(|pattern| {
+            pattern.layout.external
+                && pattern.layout.byproducts.is_empty()
+                && pattern.ingredients.len() == pattern.layout.ingredients.len()
+                && matches!(&pattern.progress, crate::task::Progress::External(work)
+                    if work.original_iterations == 1)
+        })
+        || consumer.layout.ingredients.len() != 3
+        || consumer.layout.outputs.len() != 1
+        || output_amount(&consumer.layout, &task.resource) != Some(1_000)
+    {
+        return None;
+    }
+    let first_item = exact_single_input(consumer, 0, 1)?;
+    let second_item = exact_single_input(consumer, 1, 1)?;
+    let common = exact_single_input(consumer, 2, 2)?;
+    let common_item = common.item()?;
+    let fastnbt::Value::Compound(components) = common_item.key.get("components")? else {
+        return None;
+    };
+    let fastnbt::Value::Compound(mark) = components.get("minecraft:custom_data")? else {
+        return None;
+    };
+    if mark.is_empty() || components.len() != 1 || common_item.key.len() != 2 {
+        return None;
+    }
+
+    if output_amount(&first.layout, first_item) != Some(1) {
+        std::mem::swap(&mut first, &mut second);
+    }
+    if first.layout.ingredients.len() != 1
+        || second.layout.ingredients.len() != 1
+        || first.layout.outputs.len() != 2
+        || second.layout.outputs.len() != 2
+        || output_amount(&first.layout, first_item) != Some(1)
+        || output_amount(&second.layout, second_item) != Some(1)
+        || output_amount(&first.layout, common) != Some(1)
+        || output_amount(&second.layout, common) != Some(1)
+    {
+        return None;
+    }
+    let first_paid = exact_single_input(first, 0, 1)?;
+    let second_paid = exact_single_input(second, 0, 1)?;
+    let ids = [
+        &first_item.item()?.id,
+        &second_item.item()?.id,
+        &common_item.id,
+        &first_paid.item()?.id,
+        &second_paid.item()?.id,
+    ];
+    if ids
+        .iter()
+        .enumerate()
+        .any(|(index, id)| !id.starts_with("minecraft:") || ids[..index].contains(id))
+        || task.initial_requirements.entries().len() != 2
+        || task.initial_requirements.get(first_paid) != 1
+        || task.initial_requirements.get(second_paid) != 1
+    {
+        return None;
+    }
+    Some(common)
+}
+
 fn connected_intermediates<'a>(
     root: usize,
     count: usize,
     layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
     selected: impl Fn(usize, usize) -> Option<&'a [(Resource, u64)]>,
     shared_water: bool,
+    shared_marked_item: Option<&Resource>,
 ) -> bool {
     fn identity(key: &Resource) -> (bool, &str) {
         match key {
@@ -235,13 +458,15 @@ fn connected_intermediates<'a>(
                     if produced != wanted {
                         continue;
                     }
-                    // The single measured co-product exception already proves
-                    // both producers have their own unique item dependency.
-                    // It needs no new graph edge or return attribution.
+                    // The measured co-product exceptions already prove both
+                    // producers have their own unique item dependency. They
+                    // need no new graph edge or return attribution.
                     if provider == consumer
                         || provider == root
                         || (supplier.is_some_and(|known| known != provider)
-                            && !(shared_water && consumer == root && plain_water(wanted)))
+                            && !(consumer == root
+                                && ((shared_water && plain_water(wanted))
+                                    || shared_marked_item == Some(wanted))))
                     {
                         return false;
                     }
