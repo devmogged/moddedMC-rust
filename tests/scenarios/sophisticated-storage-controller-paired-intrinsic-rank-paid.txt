@@ -1,0 +1,618 @@
+# -Seed 33001
+# Ordinary loaded reciprocal paired Controller hand intrinsic rank; paid physical zero denomination, earlier stock rank, exact installed filter decoy and cold custody.
+mods target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1036 1036
+await-cmd 35 \bRF_PAIR_INTRINSIC_LOADED_1$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_PAIR_INTRINSIC_LOADED_1
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 1020 149 1020 1036 149 1036 minecraft:smooth_stone
+cmd fill 1020 150 1020 1036 155 1036 minecraft:air
+cmd setworldspawn 1028 150 1023
+await-cmd 35 \bRF_PAIR_INTRINSIC_SAFE_SPAWN$ && execute if block 1028 149 1023 minecraft:smooth_stone if block 1028 150 1023 minecraft:air if block 1028 151 1023 minecraft:air if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_PAIR_INTRINSIC_SAFE_SPAWN
+botstart Hauler
+await 30 \[bot\] joined as Hauler
+cmd gamemode survival Hauler
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 35 \bRF_PAIR_INTRINSIC_ALIVE_1$ && execute if entity @a[name=Hauler,gamemode=survival] if data entity Hauler {Health:20.0f,DeathTime:0s} unless data entity Hauler Inventory[0] run say RF_PAIR_INTRINSIC_ALIVE_1
+await-cmd 45 ^Completed overworld game time 33001: [0-9]+ tick\(s\)$ && tick query completed 33001
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd item replace entity Hauler hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={PairedIntrinsic:3300}] 1
+cmd item replace entity Hauler hotbar.1 with sophisticatedstorage:copper_chest[minecraft:custom_data={PairedIntrinsic:3302}] 2
+cmd item replace entity Hauler hotbar.2 with sophisticatedstorage:controller[minecraft:custom_data={PairedIntrinsic:3303}] 1
+cmd item replace entity Hauler hotbar.3 with sophisticatedstorage:oak_storage_connector 1
+cmd item replace entity Hauler hotbar.4 with sophisticatedstorage:copper_barrel[minecraft:custom_data={PairedIntrinsic:3304}] 1
+cmd item replace entity Hauler hotbar.5 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}] 1
+cmd item replace entity Hauler hotbar.6 with minecraft:iron_axe 1
+await-cmd 35 \bRF_PAIR_INTRINSIC_INSTALL_FUNDS$ && execute if data entity Hauler Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data entity Hauler Inventory[{Slot:1b,id:"sophisticatedstorage:copper_chest",count:2,components:{"minecraft:custom_data":{PairedIntrinsic:3302}}}] if data entity Hauler Inventory[{Slot:2b,id:"sophisticatedstorage:controller",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3303}}}] if data entity Hauler Inventory[{Slot:3b,id:"sophisticatedstorage:oak_storage_connector",count:1}] if data entity Hauler Inventory[{Slot:4b,id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3304}}}] if data entity Hauler Inventory[{Slot:5b,id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:iron_axe",count:1}] unless data entity Hauler Inventory[7] if entity @a[name=Hauler,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_INSTALL_FUNDS
+await-cmd 35 ^Hauler has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Hauler UUID
+await-cmd 35 ^Hauler has the following entity data: \[.*\]$ && data get entity Hauler Inventory
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_1_1$ && execute if data entity Hauler {SelectedItemSlot:1} run say RF_PAIR_INTRINSIC_SELECT_1_1
+cmd tp Hauler 1025.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1025.5 149.99 1028.5
+await 12 ^\[bot\] did: look-at 1025\.5 149\.99 1028\.5$
+bot place 1025 149 1028 up
+await 12 ^\[bot\] did: place 1025 149 1028 up$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33002: [0-9]+ tick\(s\)$ && tick query completed 33002
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_FIRST_CHEST$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=single,waterlogged=false] if data entity Hauler Inventory[{Slot:1b,id:"sophisticatedstorage:copper_chest",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3302}}}] unless data block 1025 150 1028 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_FIRST_CHEST
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_2_1$ && execute if data entity Hauler {SelectedItemSlot:1} run say RF_PAIR_INTRINSIC_SELECT_2_1
+cmd tp Hauler 1026.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1026.5 149.99 1028.5
+await 12 ^\[bot\] did: look-at 1026\.5 149\.99 1028\.5$
+bot place 1026 149 1028 up
+await 12 ^\[bot\] did: place 1026 149 1028 up$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33003: [0-9]+ tick\(s\)$ && tick query completed 33003
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_REAL_PAIR_PAID$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] unless data entity Hauler Inventory[{Slot:1b}] unless data block 1025 150 1028 Items[0] unless data block 1026 150 1028 Items[0] unless data block 1025 150 1028 UpgradeItems[0] unless data block 1026 150 1028 UpgradeItems[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_REAL_PAIR_PAID
+bot hotbar 3
+await 12 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_3_3$ && execute if data entity Hauler {SelectedItemSlot:3} run say RF_PAIR_INTRINSIC_SELECT_3_3
+cmd tp Hauler 1027.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1027.5 149.99 1028.5
+await 12 ^\[bot\] did: look-at 1027\.5 149\.99 1028\.5$
+bot place 1027 149 1028 up
+await 12 ^\[bot\] did: place 1027 149 1028 up$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33004: [0-9]+ tick\(s\)$ && tick query completed 33004
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 4
+await 12 ^\[bot\] did: hotbar 4$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_4_4$ && execute if data entity Hauler {SelectedItemSlot:4} run say RF_PAIR_INTRINSIC_SELECT_4_4
+cmd tp Hauler 1029.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1029.5 149.99 1028.5
+await 12 ^\[bot\] did: look-at 1029\.5 149\.99 1028\.5$
+bot place 1029 149 1028 up
+await 12 ^\[bot\] did: place 1029 149 1028 up$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33005: [0-9]+ tick\(s\)$ && tick query completed 33005
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_5_2$ && execute if data entity Hauler {SelectedItemSlot:2} run say RF_PAIR_INTRINSIC_SELECT_5_2
+cmd tp Hauler 1028.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1028.5 149.99 1028.5
+await 12 ^\[bot\] did: look-at 1028\.5 149\.99 1028\.5$
+bot place 1028 149 1028 up
+await 12 ^\[bot\] did: place 1028 149 1028 up$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33006: [0-9]+ tick\(s\)$ && tick query completed 33006
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33007: [0-9]+ tick\(s\)$ && tick query completed 33007
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_WORKSHOP_PAID$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} unless data entity Hauler Inventory[{Slot:1b}] unless data entity Hauler Inventory[{Slot:2b}] unless data entity Hauler Inventory[{Slot:3b}] unless data entity Hauler Inventory[{Slot:4b}] unless data block 1025 150 1028 Items[0] unless data block 1026 150 1028 Items[0] unless data block 1029 150 1028 Items[0] unless data block 1025 150 1028 UpgradeItems[0] unless data block 1026 150 1028 UpgradeItems[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_WORKSHOP_PAID
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_6_8$ && execute if data entity Hauler {SelectedItemSlot:8} run say RF_PAIR_INTRINSIC_SELECT_6_8
+cmd tp Hauler 1025.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1025.5 150.55 1028.04
+await 12 ^\[bot\] did: look-at 1025\.5 150\.55 1028\.04$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+bot use 1025 150 1028 north
+await 12 ^\[bot\] did: use 1025 150 1028 north$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 81 sophisticatedstorage:compression_upgrade 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 81 sophisticatedstorage:compression_upgrade 1$
+bot inventory-click 81 shift-left
+await 12 ^\[bot\] did: inventory-click 81 shift-left$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33008: [0-9]+ tick\(s\)$ && tick query completed 33008
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 10 slot 81 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 81 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_PAIR_INTRINSIC_COMPRESSION_REAL_PAID$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] unless data entity Hauler Inventory[{Slot:0b}] unless data block 1025 150 1028 Items[0] unless data block 1026 150 1028 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_COMPRESSION_REAL_PAID
+bot hotbar 5
+await 12 ^\[bot\] did: hotbar 5$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_7_5$ && execute if data entity Hauler {SelectedItemSlot:5} run say RF_PAIR_INTRINSIC_SELECT_7_5
+cmd tp Hauler 1029.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1029.5 150.55 1028.04
+await 12 ^\[bot\] did: look-at 1029\.5 150\.55 1028\.04$
+bot use 1029 150 1028 north
+await 12 ^\[bot\] did: use 1029 150 1028 north$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33009: [0-9]+ tick\(s\)$ && tick query completed 33009
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_FILTER_REAL_PAID$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data entity Hauler Inventory[{Slot:5b}] unless data block 1025 150 1028 Items[0] unless data block 1026 150 1028 Items[0] unless data block 1029 150 1028 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_FILTER_REAL_PAID
+cmd item replace entity Hauler hotbar.0 with minecraft:ice 1
+cmd item replace entity Hauler hotbar.1 with minecraft:diamond[minecraft:custom_data={PairedIntrinsic:3301}] 3
+cmd item replace entity Hauler hotbar.2 with minecraft:packed_ice 1
+cmd item replace entity Hauler hotbar.3 with minecraft:packed_ice 1
+cmd item replace entity Hauler hotbar.4 with minecraft:packed_ice 1
+cmd item replace entity Hauler hotbar.5 with minecraft:blue_ice 1
+cmd item replace entity Hauler hotbar.7 with minecraft:packed_ice[minecraft:custom_data={PairedIntrinsic:3307}] 1
+await-cmd 35 \bRF_PAIR_INTRINSIC_CARGO_REAL_FUNDS$ && execute if data entity Hauler Inventory[{Slot:0b,id:"minecraft:ice",count:1}] if data entity Hauler Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] if data entity Hauler Inventory[{Slot:2b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:3b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:iron_axe",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless data entity Hauler Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_CARGO_REAL_FUNDS
+await-cmd 35 ^Hauler has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Hauler UUID
+await-cmd 35 ^Hauler has the following entity data: \[.*\]$ && data get entity Hauler Inventory
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_8_8$ && execute if data entity Hauler {SelectedItemSlot:8} run say RF_PAIR_INTRINSIC_SELECT_8_8
+cmd tp Hauler 1025.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1025.5 150.55 1028.04
+await 12 ^\[bot\] did: look-at 1025\.5 150\.55 1028\.04$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+bot use 1025 150 1028 north
+await 12 ^\[bot\] did: use 1025 150 1028 north$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 81 minecraft:ice 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 81 minecraft:ice 1$
+bot inventory-click 81 left
+await 12 ^\[bot\] did: inventory-click 81 left$
+bot expect inventory-within 10 cursor minecraft:ice 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:ice 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33010: [0-9]+ tick\(s\)$ && tick query completed 33010
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot expect inventory-within 10 slot 2 minecraft:ice 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:ice 1$
+await-cmd 35 \bRF_PAIR_INTRINSIC_PAIR_ZERO_COARSE$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] unless data block 1025 150 1028 Items[0] unless data entity Hauler Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_PAIR_ZERO_COARSE
+bot inventory-click 53 left
+await 12 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33011: [0-9]+ tick\(s\)$ && tick query completed 33011
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 10 slot 82 minecraft:diamond 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:diamond 3$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:diamond 3
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 3$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33012: [0-9]+ tick\(s\)$ && tick query completed 33012
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 3$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_PAIR_INTRINSIC_PAIR_ANCHOR_AND_TAIL$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data entity Hauler Inventory[{Slot:0b}] unless data entity Hauler Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_PAIR_ANCHOR_AND_TAIL
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_9_8$ && execute if data entity Hauler {SelectedItemSlot:8} run say RF_PAIR_INTRINSIC_SELECT_9_8
+cmd tp Hauler 1029.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1029.5 150.55 1028.04
+await 12 ^\[bot\] did: look-at 1029\.5 150\.55 1028\.04$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+bot use 1029 150 1028 north
+await 12 ^\[bot\] did: use 1029 150 1028 north$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 83 minecraft:packed_ice 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:packed_ice 1$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:packed_ice 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:packed_ice 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_PAIR_INTRINSIC_EARLIER_EXACT_STOCK_SEEDED$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1029 150 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 1029 150 1028 Items[1] unless data entity Hauler Inventory[{Slot:2b}] if data entity Hauler Inventory[{Slot:3b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_EARLIER_EXACT_STOCK_SEEDED
+bot hotbar 3
+await 12 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_10_3$ && execute if data entity Hauler {SelectedItemSlot:3} run say RF_PAIR_INTRINSIC_SELECT_10_3
+cmd tp Hauler 1028.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1028.5 150.55 1028.04
+await 12 ^\[bot\] did: look-at 1028\.5 150\.55 1028\.04$
+bot use 1028 150 1028 north
+await 12 ^\[bot\] did: use 1028 150 1028 north$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33013: [0-9]+ tick\(s\)$ && tick query completed 33013
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_EARLIER_EXACT_STOCK_WINS$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1029 150 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:2}] unless data block 1029 150 1028 Items[1] unless data entity Hauler Inventory[{Slot:3b}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_EARLIER_EXACT_STOCK_WINS
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_11_8$ && execute if data entity Hauler {SelectedItemSlot:8} run say RF_PAIR_INTRINSIC_SELECT_11_8
+cmd tp Hauler 1029.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1029.5 150.55 1028.04
+await 12 ^\[bot\] did: look-at 1029\.5 150\.55 1028\.04$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+bot use 1029 150 1028 north
+await 12 ^\[bot\] did: use 1029 150 1028 north$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 0 minecraft:packed_ice 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:packed_ice 2$
+bot expect inventory-within 10 slot 54 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 54 minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:packed_ice 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:packed_ice 2$
+bot inventory-click 54 left
+await 12 ^\[bot\] did: inventory-click 54 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_PAIR_INTRINSIC_FILTER_DECOY_EMPTY_AGAIN$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_FILTER_DECOY_EMPTY_AGAIN
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33014: [0-9]+ tick\(s\)$ && tick query completed 33014
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 7
+await 12 ^\[bot\] did: hotbar 7$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_12_7$ && execute if data entity Hauler {SelectedItemSlot:7} run say RF_PAIR_INTRINSIC_SELECT_12_7
+cmd tp Hauler 1028.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1028.5 150.55 1028.04
+await 12 ^\[bot\] did: look-at 1028\.5 150\.55 1028\.04$
+bot use 1028 150 1028 north
+await 12 ^\[bot\] did: use 1028 150 1028 north$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33015: [0-9]+ tick\(s\)$ && tick query completed 33015
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_WRONG_COMPONENT_REFUSES$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_WRONG_COMPONENT_REFUSES
+bot hotbar 6
+await 12 ^\[bot\] did: hotbar 6$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_13_6$ && execute if data entity Hauler {SelectedItemSlot:6} run say RF_PAIR_INTRINSIC_SELECT_13_6
+cmd tp Hauler 1027.5 150 1024.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1027.5 150.55 1028.04
+await 12 ^\[bot\] did: look-at 1027\.5 150\.55 1028\.04$
+bot dig start 1027 150 1028 north
+await 12 ^\[bot\] did: dig start 1027 150 1028 north$
+cmd tick sprint 45t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33016: [0-9]+ tick\(s\)$ && tick query completed 33016
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot dig finish
+await 12 ^\[bot\] did: dig finish$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33017: [0-9]+ tick\(s\)$ && tick query completed 33017
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_CONNECTOR_CUT$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 minecraft:air unless data block 1026 150 1028 "sophisticatedstorage:adjacent_controller" unless data block 1025 150 1028 "sophisticatedstorage:adjacent_controller" if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:iron_axe",count:1,components:{"minecraft:damage":1}}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] if entity @e[type=minecraft:item,x=1024,y=149,z=1026,dx=6,dy=5,dz=4,nbt={Item:{id:"sophisticatedstorage:oak_storage_connector",count:1}}] run say RF_PAIR_INTRINSIC_CONNECTOR_CUT
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16]
+await-cmd 35 ^.* has the following entity data: .* && data get entity @e[type=minecraft:item,x=1024,y=149,z=1026,dx=6,dy=5,dz=4,nbt={Item:{id:"sophisticatedstorage:oak_storage_connector"}},limit=1] Item
+cmd tp Hauler 1027.5 150 1028.5 0 0
+await-all 12 Teleported Hauler && \[bot\] teleported to
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33018: [0-9]+ tick\(s\)$ && tick query completed 33018
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_CONNECTOR_ONE_REAL_PICKUP$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 minecraft:air unless data block 1026 150 1028 "sophisticatedstorage:adjacent_controller" unless data block 1025 150 1028 "sophisticatedstorage:adjacent_controller" if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:iron_axe",count:1,components:{"minecraft:damage":1}}] if data entity Hauler Inventory[{Slot:0b,id:"sophisticatedstorage:oak_storage_connector",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_CONNECTOR_ONE_REAL_PICKUP
+bot hotbar 5
+await 12 ^\[bot\] did: hotbar 5$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_14_5$ && execute if data entity Hauler {SelectedItemSlot:5} run say RF_PAIR_INTRINSIC_SELECT_14_5
+cmd tp Hauler 1028.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1028.5 150.55 1028.04
+await 12 ^\[bot\] did: look-at 1028\.5 150\.55 1028\.04$
+bot use 1028 150 1028 north
+await 12 ^\[bot\] did: use 1028 150 1028 north$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33019: [0-9]+ tick\(s\)$ && tick query completed 33019
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_CUT_BLUE_OFFER_UNPAID$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 minecraft:air unless data block 1026 150 1028 "sophisticatedstorage:adjacent_controller" unless data block 1025 150 1028 "sophisticatedstorage:adjacent_controller" if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:iron_axe",count:1,components:{"minecraft:damage":1}}] if data entity Hauler Inventory[{Slot:0b,id:"sophisticatedstorage:oak_storage_connector",count:1}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_CUT_BLUE_OFFER_UNPAID
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_15_0$ && execute if data entity Hauler {SelectedItemSlot:0} run say RF_PAIR_INTRINSIC_SELECT_15_0
+cmd tp Hauler 1027.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1027.5 149.99 1028.5
+await 12 ^\[bot\] did: look-at 1027\.5 149\.99 1028\.5$
+bot place 1027 149 1028 up
+await 12 ^\[bot\] did: place 1027 149 1028 up$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33020: [0-9]+ tick\(s\)$ && tick query completed 33020
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33021: [0-9]+ tick\(s\)$ && tick query completed 33021
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_REPLACED_REAL_CONNECTOR$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:iron_axe",count:1,components:{"minecraft:damage":1}}] unless data entity Hauler Inventory[{Slot:0b}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_REPLACED_REAL_CONNECTOR
+bot hotbar 4
+await 12 ^\[bot\] did: hotbar 4$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_16_4$ && execute if data entity Hauler {SelectedItemSlot:4} run say RF_PAIR_INTRINSIC_SELECT_16_4
+cmd tp Hauler 1028.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1028.5 150.55 1028.04
+await 12 ^\[bot\] did: look-at 1028\.5 150\.55 1028\.04$
+bot use 1028 150 1028 north
+await 12 ^\[bot\] did: use 1028 150 1028 north$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33022: [0-9]+ tick\(s\)$ && tick query completed 33022
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_PAIRED_INTRINSIC_WINS$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] if data block 1026 150 1028 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[2] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:iron_axe",count:1,components:{"minecraft:damage":1}}] unless data entity Hauler Inventory[{Slot:4b}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_PAIRED_INTRINSIC_WINS
+await-cmd 35 ^1026, 150, 1028 has the following block data: \{.*\}$ && data get block 1026 150 1028
+await-cmd 35 ^1025, 150, 1028 has the following block data: \{.*\}$ && data get block 1025 150 1028
+await-cmd 35 ^1029, 150, 1028 has the following block data: \{.*\}$ && data get block 1029 150 1028
+await-cmd 35 ^Hauler has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Hauler UUID
+await-cmd 35 ^Hauler has the following entity data: \[.*\]$ && data get entity Hauler Inventory
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1036 1036
+await-cmd 35 \bRF_PAIR_INTRINSIC_LOADED_2$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1028 149 1023 minecraft:smooth_stone if block 1028 150 1023 minecraft:air if block 1028 151 1023 minecraft:air run say RF_PAIR_INTRINSIC_LOADED_2
+botstart Hauler
+await 30 \[bot\] joined as Hauler
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 35 \bRF_PAIR_INTRINSIC_ALIVE_2$ && execute if entity @a[name=Hauler,gamemode=survival] if data entity Hauler {Health:20.0f,DeathTime:0s} run say RF_PAIR_INTRINSIC_ALIVE_2
+await-cmd 45 ^Completed overworld game time 33023: [0-9]+ tick\(s\)$ && tick query completed 33023
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_COLD_PAIRED_INTRINSIC$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] if data block 1026 150 1028 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[2] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:iron_axe",count:1,components:{"minecraft:damage":1}}] unless data entity Hauler Inventory[{Slot:4b}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_COLD_PAIRED_INTRINSIC
+await-cmd 35 ^1026, 150, 1028 has the following block data: \{.*\}$ && data get block 1026 150 1028
+await-cmd 35 ^1025, 150, 1028 has the following block data: \{.*\}$ && data get block 1025 150 1028
+await-cmd 35 ^1029, 150, 1028 has the following block data: \{.*\}$ && data get block 1029 150 1028
+await-cmd 35 ^Hauler has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Hauler UUID
+await-cmd 35 ^Hauler has the following entity data: \[.*\]$ && data get entity Hauler Inventory
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_17_8$ && execute if data entity Hauler {SelectedItemSlot:8} run say RF_PAIR_INTRINSIC_SELECT_17_8
+cmd tp Hauler 1025.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1025.5 150.55 1028.04
+await 12 ^\[bot\] did: look-at 1025\.5 150\.55 1028\.04$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+bot use 1025 150 1028 north
+await 12 ^\[bot\] did: use 1025 150 1028 north$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 1 minecraft:packed_ice 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 10 slot 2 minecraft:ice 10
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:ice 10$
+bot expect inventory-within 10 slot 85 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 85 minecraft:air 0$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor minecraft:packed_ice 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:packed_ice 1$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33024: [0-9]+ tick\(s\)$ && tick query completed 33024
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot expect inventory-within 10 slot 2 minecraft:ice 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:ice 1$
+# Diagnostic only: distinguish all original conditions without changing game state or the original paid aggregate.
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] run say RF_PAIR_DIAG_COARSE_01_TRUE
+cmd execute unless block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] run say RF_PAIR_DIAG_COARSE_01_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_01_(?:TRUE|FALSE)$
+cmd execute if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] run say RF_PAIR_DIAG_COARSE_02_TRUE
+cmd execute unless block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] run say RF_PAIR_DIAG_COARSE_02_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_02_(?:TRUE|FALSE)$
+cmd execute if block 1028 150 1028 sophisticatedstorage:controller run say RF_PAIR_DIAG_COARSE_03_TRUE
+cmd execute unless block 1028 150 1028 sophisticatedstorage:controller run say RF_PAIR_DIAG_COARSE_03_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_03_(?:TRUE|FALSE)$
+cmd execute if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] run say RF_PAIR_DIAG_COARSE_04_TRUE
+cmd execute unless block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] run say RF_PAIR_DIAG_COARSE_04_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_04_(?:TRUE|FALSE)$
+cmd execute if block 1027 150 1028 sophisticatedstorage:oak_storage_connector run say RF_PAIR_DIAG_COARSE_05_TRUE
+cmd execute unless block 1027 150 1028 sophisticatedstorage:oak_storage_connector run say RF_PAIR_DIAG_COARSE_05_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_05_(?:TRUE|FALSE)$
+cmd execute if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} run say RF_PAIR_DIAG_COARSE_06_TRUE
+cmd execute unless data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} run say RF_PAIR_DIAG_COARSE_06_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_06_(?:TRUE|FALSE)$
+cmd execute if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} run say RF_PAIR_DIAG_COARSE_07_TRUE
+cmd execute unless data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} run say RF_PAIR_DIAG_COARSE_07_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_07_(?:TRUE|FALSE)$
+cmd execute if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} run say RF_PAIR_DIAG_COARSE_08_TRUE
+cmd execute unless data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} run say RF_PAIR_DIAG_COARSE_08_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_08_(?:TRUE|FALSE)$
+cmd execute if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} run say RF_PAIR_DIAG_COARSE_09_TRUE
+cmd execute unless data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} run say RF_PAIR_DIAG_COARSE_09_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_09_(?:TRUE|FALSE)$
+cmd execute if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] run say RF_PAIR_DIAG_COARSE_10_TRUE
+cmd execute unless data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] run say RF_PAIR_DIAG_COARSE_10_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_10_(?:TRUE|FALSE)$
+cmd execute if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} run say RF_PAIR_DIAG_COARSE_11_TRUE
+cmd execute unless data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} run say RF_PAIR_DIAG_COARSE_11_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_11_(?:TRUE|FALSE)$
+cmd execute unless data block 1025 150 1028 UpgradeItems[0] run say RF_PAIR_DIAG_COARSE_12_TRUE
+cmd execute if data block 1025 150 1028 UpgradeItems[0] run say RF_PAIR_DIAG_COARSE_12_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_12_(?:TRUE|FALSE)$
+cmd execute if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] run say RF_PAIR_DIAG_COARSE_13_TRUE
+cmd execute unless data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] run say RF_PAIR_DIAG_COARSE_13_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_13_(?:TRUE|FALSE)$
+cmd execute unless data block 1026 150 1028 Items[{Slot:0b}] run say RF_PAIR_DIAG_COARSE_14_TRUE
+cmd execute if data block 1026 150 1028 Items[{Slot:0b}] run say RF_PAIR_DIAG_COARSE_14_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_14_(?:TRUE|FALSE)$
+cmd execute unless data block 1026 150 1028 Items[{Slot:1b}] run say RF_PAIR_DIAG_COARSE_15_TRUE
+cmd execute if data block 1026 150 1028 Items[{Slot:1b}] run say RF_PAIR_DIAG_COARSE_15_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_15_(?:TRUE|FALSE)$
+cmd execute unless data block 1026 150 1028 Items[1] run say RF_PAIR_DIAG_COARSE_16_TRUE
+cmd execute if data block 1026 150 1028 Items[1] run say RF_PAIR_DIAG_COARSE_16_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_16_(?:TRUE|FALSE)$
+cmd execute if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] run say RF_PAIR_DIAG_COARSE_17_TRUE
+cmd execute unless data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] run say RF_PAIR_DIAG_COARSE_17_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_17_(?:TRUE|FALSE)$
+cmd execute unless data block 1025 150 1028 Items[1] run say RF_PAIR_DIAG_COARSE_18_TRUE
+cmd execute if data block 1025 150 1028 Items[1] run say RF_PAIR_DIAG_COARSE_18_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_18_(?:TRUE|FALSE)$
+cmd execute if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] run say RF_PAIR_DIAG_COARSE_19_TRUE
+cmd execute unless data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] run say RF_PAIR_DIAG_COARSE_19_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_19_(?:TRUE|FALSE)$
+cmd execute unless data block 1029 150 1028 Items[0] run say RF_PAIR_DIAG_COARSE_20_TRUE
+cmd execute if data block 1029 150 1028 Items[0] run say RF_PAIR_DIAG_COARSE_20_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_20_(?:TRUE|FALSE)$
+cmd execute if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] run say RF_PAIR_DIAG_COARSE_21_TRUE
+cmd execute unless data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] run say RF_PAIR_DIAG_COARSE_21_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_21_(?:TRUE|FALSE)$
+cmd execute if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] run say RF_PAIR_DIAG_COARSE_22_TRUE
+cmd execute unless data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] run say RF_PAIR_DIAG_COARSE_22_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_22_(?:TRUE|FALSE)$
+cmd execute if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] run say RF_PAIR_DIAG_COARSE_23_TRUE
+cmd execute unless data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] run say RF_PAIR_DIAG_COARSE_23_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_23_(?:TRUE|FALSE)$
+cmd execute if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] run say RF_PAIR_DIAG_COARSE_24_TRUE
+cmd execute unless data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] run say RF_PAIR_DIAG_COARSE_24_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_24_(?:TRUE|FALSE)$
+cmd execute unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_DIAG_COARSE_25_TRUE
+cmd execute if entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_DIAG_COARSE_25_FALSE
+await 12 \bRF_PAIR_DIAG_COARSE_25_(?:TRUE|FALSE)$
+await-cmd 35 ^1025, 150, 1028 has the following block data: \{.*\}$ && data get block 1025 150 1028
+await-cmd 35 ^1026, 150, 1028 has the following block data: \{.*\}$ && data get block 1026 150 1028
+await-cmd 35 ^1027, 150, 1028 has the following block data: \{.*\}$ && data get block 1027 150 1028
+await-cmd 35 ^1029, 150, 1028 has the following block data: \{.*\}$ && data get block 1029 150 1028
+await-cmd 35 ^Hauler has the following entity data: \[.*\]$ && data get entity Hauler Inventory
+await-cmd 35 ^Hauler has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Hauler UUID
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_RETURN_ONE_COARSE$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_RETURN_ONE_COARSE
+bot expect inventory-within 10 slot 81 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 81 minecraft:air 0$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 10 cursor minecraft:ice 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:ice 1$
+bot inventory-click 81 left
+await 12 ^\[bot\] did: inventory-click 81 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33025: [0-9]+ tick\(s\)$ && tick query completed 33025
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_RETURN_ONE_FINE$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] unless data block 1026 150 1028 Items[0] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] unless data block 1025 150 1028 Items[1] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:0b,id:"minecraft:ice",count:1}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_RETURN_ONE_FINE
+bot inventory-click 53 left
+await 12 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33026: [0-9]+ tick\(s\)$ && tick query completed 33026
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 3$
+bot expect inventory-within 10 slot 82 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:diamond 3
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 3$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_PAIR_INTRINSIC_RETURN_REAL_SECONDARY_MARK$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] unless data block 1026 150 1028 Items[0] unless data block 1025 150 1028 Items[0] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:0b,id:"minecraft:ice",count:1}] if data entity Hauler Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_RETURN_REAL_SECONDARY_MARK
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_PAIR_INTRINSIC_SELECT_18_8$ && execute if data entity Hauler {SelectedItemSlot:8} run say RF_PAIR_INTRINSIC_SELECT_18_8
+cmd tp Hauler 1026.5 150 1025.5 0 25
+await-all 12 Teleported Hauler && \[bot\] teleported to
+bot look-at 1026.5 150.55 1028.04
+await 12 ^\[bot\] did: look-at 1026\.5 150\.55 1028\.04$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1028 north
+await 12 ^\[bot\] did: use 1026 150 1028 north$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 45 sophisticatedstorage:compression_upgrade 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 45 sophisticatedstorage:compression_upgrade 1$
+bot expect inventory-within 10 slot 83 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:air 0$
+bot inventory-click 45 left
+await 12 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 10 cursor sophisticatedstorage:compression_upgrade 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor sophisticatedstorage:compression_upgrade 1$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 33027: [0-9]+ tick\(s\)$ && tick query completed 33027
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_PAIR_INTRINSIC_ALL_REAL_PHYSICAL_RETURNS$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} unless data block 1026 150 1028 Items[0] unless data block 1025 150 1028 Items[0] unless data block 1026 150 1028 UpgradeItems[0] unless data block 1025 150 1028 UpgradeItems[0] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:0b,id:"minecraft:ice",count:1}] if data entity Hauler Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] if data entity Hauler Inventory[{Slot:2b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] unless data entity Hauler Inventory[{Slot:3b}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:iron_axe",count:1,components:{"minecraft:damage":1}}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless data entity Hauler Inventory[{Slot:8b}] unless data entity Hauler Inventory[8] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_ALL_REAL_PHYSICAL_RETURNS
+await-cmd 35 ^Hauler has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Hauler UUID
+await-cmd 35 ^Hauler has the following entity data: \[.*\]$ && data get entity Hauler Inventory
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1036 1036
+await-cmd 35 \bRF_PAIR_INTRINSIC_LOADED_3$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1028 149 1023 minecraft:smooth_stone if block 1028 150 1023 minecraft:air if block 1028 151 1023 minecraft:air run say RF_PAIR_INTRINSIC_LOADED_3
+botstart Hauler
+await 30 \[bot\] joined as Hauler
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 35 \bRF_PAIR_INTRINSIC_ALIVE_3$ && execute if entity @a[name=Hauler,gamemode=survival] if data entity Hauler {Health:20.0f,DeathTime:0s} run say RF_PAIR_INTRINSIC_ALIVE_3
+await-cmd 45 ^Completed overworld game time 33028: [0-9]+ tick\(s\)$ && tick query completed 33028
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_PAIR_INTRINSIC_FINAL_COLD_EXACT_NO_COPY$ && execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1028 150 1028 sophisticatedstorage:controller if block 1029 150 1028 sophisticatedstorage:copper_barrel[facing=north] if block 1027 150 1028 sophisticatedstorage:oak_storage_connector if data block 1027 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} if data block 1029 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1028,150,1028]} unless data block 1026 150 1028 Items[0] unless data block 1025 150 1028 Items[0] unless data block 1026 150 1028 UpgradeItems[0] unless data block 1025 150 1028 UpgradeItems[0] if data block 1029 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3305,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 1029 150 1028 Items[0] if data entity Hauler Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity Hauler Inventory[{Slot:0b,id:"minecraft:ice",count:1}] if data entity Hauler Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairedIntrinsic:3301}}}] if data entity Hauler Inventory[{Slot:2b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3300}}}] unless data entity Hauler Inventory[{Slot:3b}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:blue_ice",count:1}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:iron_axe",count:1,components:{"minecraft:damage":1}}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{PairedIntrinsic:3307}}}] unless data entity Hauler Inventory[{Slot:8b}] unless data entity Hauler Inventory[8] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_INTRINSIC_FINAL_COLD_EXACT_NO_COPY
+await-cmd 35 ^Hauler has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Hauler UUID
+await-cmd 35 ^Hauler has the following entity data: \[.*\]$ && data get entity Hauler Inventory
+reject-log (?i)panicked|trapped|failed to register|Invalid NBT path element|\[bot\] error
+bot quit
+stop
