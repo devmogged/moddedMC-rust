@@ -26,6 +26,16 @@ bot inventory-click 49 left
 bot expect inventory-within 10 slot 45 minecraft:arrow 1
 bot inventory-click 82 shift-left
 bot expect inventory-within 10 slot 10 minecraft:red_bed 1
+bot expect inventory-within 12 slot 30 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_dye 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 30 left
+await 15 ^\[bot\] did: inventory-click 30 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 30 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:lime_dye 1$
 bot inventory-close
 await 10 did: inventory-close
 await-cmd 10 ^Test passed$ && execute unless data entity camper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity camper Inventory[{id:"minecraft:diamond"}]
@@ -52,6 +62,16 @@ bot inventory-click 49 left
 bot expect inventory-within 12 slot 45 minecraft:arrow 1
 bot inventory-click 82 shift-left
 bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+bot expect inventory-within 12 slot 30 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_dye 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 30 left
+await 15 ^\[bot\] did: inventory-click 30 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 30 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:lime_dye 1$
 bot inventory-close
 await 10 did: inventory-close
 bot action sophisticatedbackpacks:inventory_interaction pressed

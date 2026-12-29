@@ -128,6 +128,8 @@ use moddedmc_api::{
 };
 
 pub(super) const TOGGLE: u64 = 7450;
+pub(super) const KEY_TOGGLE: u64 = 7460;
+const KEY_INTERACTION: &str = "sophisticatedbackpacks:sleeping_key_interaction";
 const DEFAULT_COLOR: i32 = 7_308_696;
 const SHAPE: &[content::ShapeBox] = &[content::ShapeBox {
     min: [0; 3],
@@ -218,6 +220,105 @@ pub(super) fn unchanged(before: &[Stack], after: &[Stack]) -> bool {
         .iter()
         .zip(after)
         .all(|(old, new)| !upgrade(old) || same_stack(old, new))
+}
+
+// The released BOOL component defaults to false; malformed values do not opt in.
+pub(super) fn key_interaction(raw: &[u8]) -> Option<bool> {
+    if single_item_id(raw).as_deref() != Some(SLEEPING_UPGRADE.0) {
+        return None;
+    }
+    match tank::field(raw, KEY_INTERACTION)? {
+        None | Some(Value::Byte(0)) => Some(false),
+        Some(Value::Byte(1)) => Some(true),
+        _ => None,
+    }
+}
+
+fn bag_key_interaction(bag: &Bag) -> Option<bool> {
+    let raw = bag.upgrades.iter().find(|s| upgrade(s))?.as_deref()?;
+    key_interaction(raw)
+}
+
+fn toggle_key_setting(raw: &mut Vec<u8>) -> Option<bool> {
+    let enabled = !key_interaction(raw)?;
+    *raw = tank::set_field(raw, KEY_INTERACTION, Value::Byte(i8::from(enabled)))?;
+    Some(enabled)
+}
+
+// One ordinary physical menu, exact visible upgrade preimage, and the existing
+// saved archive/redraw path. Do not change the actual bed action or remove the
+// installed upgrade when a camp is already deployed.
+pub(super) fn toggle_key_from_menu(event: &Action<'_>, ctx: Context, index: usize) {
+    if ctx.page != UPGRADES
+        || ctx.parent.is_some()
+        || ctx.link.is_some()
+        || ctx.guest_holder.is_some()
+        || event.quick_move
+    {
+        return;
+    }
+    let (Some(host), Some(&kind)) = (HOST.get(), KIND.get()) else {
+        return;
+    };
+    if !host
+        .cursor
+        .get(&event.player, kind, ctx.menu)
+        .is_some_and(|cursor| cursor.is_empty())
+        || !host
+            .entities
+            .with_entity(event.world, ctx.owner.entity, |actor| {
+                ctx.owner.matches(actor)
+                    && actor.may_build()
+                    && ctx
+                        .placed
+                        .is_none_or(|cell| accessible(event.world, actor, cell.pos()))
+            })
+            .unwrap_or(false)
+    {
+        return;
+    }
+    let Ok(_lock) = STORE_LOCK.lock() else {
+        return;
+    };
+    let Some(expected) = ACTIVE.lock().ok().and_then(|views| {
+        let view = views.get(&ctx.root().0)?;
+        if view.context != ctx || view.pending_upgrade_redraw {
+            return None;
+        }
+        Some(view.bag.as_ref()?.upgrades.get(index)?.clone())
+    }) else {
+        return;
+    };
+    let Some(mut store) = read(event.world) else {
+        return;
+    };
+    if !store.live_context(event.world, ctx) || store.canonical(ctx.bag) != ctx.bag {
+        return;
+    }
+    let Some(raw) = store.recipe_upgrade_mut(ctx, index) else {
+        return;
+    };
+    if !same_stack(&Some(raw.clone()), &expected) {
+        return;
+    }
+    let Some(enabled) = toggle_key_setting(raw) else {
+        return;
+    };
+    if write(event.world, &store) {
+        event.player.action_bar(if enabled {
+            "Sleeping Bag key interaction enabled"
+        } else {
+            "Sleeping Bag key interaction disabled"
+        });
+        queue(
+            event.world,
+            ctx.owner,
+            OpenRequest::From {
+                context: ctx,
+                destination: Destination::Page(UPGRADES),
+            },
+        );
+    }
 }
 
 fn color(bag: &Bag) -> Option<i32> {
@@ -926,13 +1027,20 @@ pub(super) fn key_roll(world: World<'_>, actor: Entity<'_>) -> Option<()> {
     let _lock = STORE_LOCK.try_lock().ok()?;
     let before = HOST.get()?.transfers.read(world, *KEY.get()?)??;
     let mut store = Store::decode(&before)?;
-    let id = owner(world, &store, hit.block)?;
+    let id = owner(world, &store, hit.block).or_else(|| {
+        store
+            .sleeping
+            .keys()
+            .copied()
+            .find(|&id| origin(world, &store, id) == Some(hit.block))
+    })?;
     let carrier = origin(world, &store, id)?;
     let parts = halves(world, &store, id)?;
     live(world, &store, id, &parts)?;
-    if !placed_transfer::within_reach(actor, carrier)
+    if bag_key_interaction(store.bags.get(&id)?) != Some(true)
+        || !placed_transfer::within_reach(actor, carrier)
         || !accessible(world, actor, carrier)
-        || !parts.iter().any(|(pos, _)| *pos == hit.block)
+        || (hit.block != carrier && !parts.iter().any(|(pos, _)| *pos == hit.block))
     {
         return None;
     }
@@ -980,6 +1088,7 @@ pub(super) fn key_deploy(world: World<'_>, actor: Entity<'_>) -> Option<()> {
         store.canonical(id) == id
             && store.root_lockout(id, tier).is_none()
             && !store.sleeping.contains_key(&id)
+            && store.bags.get(&id).and_then(bag_key_interaction) == Some(true)
             && store.bags.get(&id).and_then(color).is_some()
     };
     let view = read_shared(world)?;
@@ -1197,6 +1306,61 @@ mod dye_component_tests {
             data.insert("components".to_string(), Value::Compound(components));
         }
         fastnbt::to_bytes(&data).unwrap()
+    }
+
+    #[test]
+    fn sleeping_key_setting_is_released_opt_in_and_preserves_paid_stack() {
+        let mark = HashMap::from([
+            ("Paid".into(), Value::Int(901)),
+            (COLOR.into(), Value::Int(0x123456)),
+        ]);
+        let mut raw = saved(
+            SLEEPING_UPGRADE.0,
+            1,
+            HashMap::from([("minecraft:custom_data".into(), Value::Compound(mark))]),
+        );
+        let mut expected = stack_fields(&raw).unwrap();
+        assert_eq!(key_interaction(&raw), Some(false));
+        assert_eq!(toggle_key_setting(&mut raw), Some(true));
+        assert_eq!(key_interaction(&raw), Some(true));
+        let Value::Compound(components) = expected.get_mut("components").unwrap() else {
+            unreachable!()
+        };
+        let Value::Compound(data) = components.get_mut("minecraft:custom_data").unwrap() else {
+            unreachable!()
+        };
+        data.insert(KEY_INTERACTION.into(), Value::Byte(1));
+        assert_eq!(stack_fields(&raw), Some(expected.clone()));
+        assert_eq!(toggle_key_setting(&mut raw), Some(false));
+        assert_eq!(key_interaction(&raw), Some(false));
+        let Value::Compound(components) = expected.get_mut("components").unwrap() else {
+            unreachable!()
+        };
+        let Value::Compound(data) = components.get_mut("minecraft:custom_data").unwrap() else {
+            unreachable!()
+        };
+        data.insert(KEY_INTERACTION.into(), Value::Byte(0));
+        assert_eq!(stack_fields(&raw), Some(expected));
+    }
+
+    #[test]
+    fn malformed_sleeping_key_setting_and_other_stacks_are_inert() {
+        for value in [Value::Byte(2), Value::Int(1), Value::String("true".into())] {
+            let data = HashMap::from([(KEY_INTERACTION.into(), value)]);
+            let mut raw = saved(
+                SLEEPING_UPGRADE.0,
+                1,
+                HashMap::from([("minecraft:custom_data".into(), Value::Compound(data))]),
+            );
+            let old = raw.clone();
+            assert_eq!(key_interaction(&raw), None);
+            assert_eq!(toggle_key_setting(&mut raw), None);
+            assert_eq!(raw, old);
+        }
+        let wrong = saved("minecraft:stone", 1, HashMap::new());
+        let stacked = saved(SLEEPING_UPGRADE.0, 2, HashMap::new());
+        assert_eq!(key_interaction(&wrong), None);
+        assert_eq!(key_interaction(&stacked), None);
     }
 
     fn dye_result(id: &str, patch: Option<(&str, Value)>) -> Option<Finished> {
