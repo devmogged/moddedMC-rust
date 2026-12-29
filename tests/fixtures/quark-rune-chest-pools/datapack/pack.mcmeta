@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Isolated authored Quark rune pool receipt",
+    "min_format": [
+      129,
+      0
+    ],
+    "max_format": [
+      129,
+      0
+    ]
+  }
+}

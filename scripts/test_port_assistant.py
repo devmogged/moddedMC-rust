@@ -144,6 +144,124 @@ class PortAssistantTest(JavaFixture):
         self.run_cli("checks", "demo", "--draft-paired-fragments", str(scenario), error="unrecognized arguments")
         self.paired_cli(raw, "--offset", "1", error="full ordered draft")
 
+    def test_paired_fragments_exact_single_tagged_marker_context(self):
+        # Five reviewed Train predeparture marker forms. The first three
+        # share the exact same observation body; one uses a later positioned
+        # clause, and the last uses the distinct far marker. No fixture write.
+        same_dock = (
+            "execute at @e[type=minecraft:marker,tag=mmc_departure_dock,limit=1] if "
+            "entity "
+            "@e[type=minecraft:item_display,nbt={item:{components:{\"minecraft:item_model"
+            "\":\"create:moddedmc/parts/bogey/small\"}}},distance=..0.01] if block 4 152 0 "
+            "minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air "
+            "if block 5 153 0 minecraft:air if data entity @PORT_PAYER@ "
+            "Inventory[{Slot:2b,id:\"create:super_glue\",count:1,components:{\"minecraft:da"
+            "mage\":1}}] unless data entity @PORT_PAYER@ "
+            "Inventory[{Slot:2b}].components.\"minecraft:custom_data\" unless data entity "
+            "@PORT_PAYER@ Inventory[{Slot:-106b}] if data entity @PORT_PAYER@ "
+            "Inventory[{Slot:8b,id:\"minecraft:stick\",count:1,components:{\"minecraft:cust"
+            "om_data\":{DepartureWitness:7499}}}] unless entity "
+            "@e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say "
+        )
+        outside_lookahead = (
+            "execute at @e[type=minecraft:marker,tag=mmc_departure_dock,limit=1] if "
+            "entity "
+            "@e[type=minecraft:item_display,nbt={item:{components:{\"minecraft:item_model"
+            "\":\"create:moddedmc/parts/bogey/small\"}}},distance=4.6..5.2] positioned "
+            "~-4.875 ~ ~ if entity "
+            "@e[type=minecraft:item_display,nbt={item:{components:{\"minecraft:item_model"
+            "\":\"create:moddedmc/parts/bogey/small\"}}},distance=..0.35] if block 4 152 0 "
+            "minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air "
+            "if block 5 153 0 minecraft:air if data entity @PORT_PAYER@ "
+            "Inventory[{Slot:2b,id:\"create:super_glue\",count:1,components:{\"minecraft:da"
+            "mage\":1}}] unless data entity @PORT_PAYER@ "
+            "Inventory[{Slot:2b}].components.\"minecraft:custom_data\" unless data entity "
+            "@PORT_PAYER@ Inventory[{Slot:-106b}] if data entity @PORT_PAYER@ "
+            "Inventory[{Slot:8b,id:\"minecraft:stick\",count:1,components:{\"minecraft:cust"
+            "om_data\":{DepartureWitness:7499}}}] unless entity "
+            "@e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say "
+            "DepartureOutsideLookaheadDepartedAndStopped"
+        )
+        far_dock = (
+            "execute at @e[type=minecraft:marker,tag=mmc_departure_far,limit=1] if "
+            "entity "
+            "@e[type=minecraft:item_display,nbt={item:{components:{\"minecraft:item_model"
+            "\":\"create:moddedmc/parts/bogey/small\"}}},distance=..0.01] if data entity "
+            "@PORT_PAYER@ "
+            "Inventory[{Slot:2b,id:\"create:super_glue\",count:1,components:{\"minecraft:da"
+            "mage\":1}}] unless data entity @PORT_PAYER@ "
+            "Inventory[{Slot:2b}].components.\"minecraft:custom_data\" unless data entity "
+            "@PORT_PAYER@ Inventory[{Slot:-106b}] if data entity @PORT_PAYER@ "
+            "Inventory[{Slot:8b,id:\"minecraft:stick\",count:1,components:{\"minecraft:cust"
+            "om_data\":{DepartureWitness:7499}}}] unless entity "
+            "@e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say "
+            "DepartureFarStillRedNoMotion"
+        )
+        commands = [
+            ("DepartureNearRedWarmNoMotion", same_dock + "DepartureNearRedWarmNoMotion"),
+            ("DepartureNearRedColdSameDock", same_dock + "DepartureNearRedColdSameDock"),
+            ("DepartureNearRedStillHeldNoFuelProofSetup", same_dock + "DepartureNearRedStillHeldNoFuelProofSetup"),
+            ("DepartureOutsideLookaheadDepartedAndStopped", outside_lookahead),
+            ("DepartureFarStillRedNoMotion", far_dock),
+        ]
+        candidate = {
+            "format": 1,
+            "actors": {"PAYER": {"native": "tester", "stock": "TestClient"}},
+            "rows": [
+                {"kind": "marker", "marker": marker, "command": command, "native_timeout": 30}
+                for marker, command in commands
+            ],
+        }
+        with (patch.object(port_context, "port_info", side_effect=AssertionError("source lookup")),
+              patch.object(subprocess, "run", side_effect=AssertionError("execution"))):
+            report = self.paired_cli(json.dumps(candidate).encode())
+        self.assertTrue(report["draft"])
+        self.assertFalse(report["admission"])
+        self.assertFalse(report["syntax_checked"])
+        self.assertEqual(report["gameplay"], "not_run")
+        self.assertEqual(len(report["fragments"]), len(commands))
+        for (marker, command), row in zip(commands, report["fragments"]):
+            self.assertEqual(row["native"], [
+                rf"await-cmd 30 \b{marker}$ && " + command.replace("@PORT_PAYER@", "tester"),
+            ])
+            self.assertEqual(row["stock"], [
+                "cmd " + command.replace("@PORT_PAYER@", "TestClient"), rf"expect \b{marker}$",
+            ])
+
+    def test_paired_fragments_refuse_other_context_prefixes_and_actions(self):
+        from port_check_steps import paired_fragments
+
+        valid = "execute at @e[type=minecraft:marker,tag=mmc_dock,limit=1] "
+        suffix = "unless entity @PORT_KEEPER@ run say COLNAME_REAL_FUNDED"
+        candidate = self.paired_draft()
+        candidate["rows"][2]["command"] = valid + suffix
+        self.assertIn("execute at @e[type=minecraft:marker,tag=mmc_dock,limit=1] unless",
+                      paired_fragments(candidate)[2]["native"][0])
+        for prefix in (
+            "execute at @e[type=minecraft:marker,tag=mmc_dock] ",
+            "execute at @e[type=minecraft:marker,tag=mmc_dock,limit=2] ",
+            "execute at @e[type=minecraft:marker,tag=*,limit=1] ",
+            "execute at @e[type=minecraft:item_display,tag=mmc_dock,limit=1] ",
+            "execute at @e[type=minecraft:marker,tag=mmc_dock,sort=nearest,limit=1] ",
+            "execute at @a[tag=mmc_dock,limit=1] ",
+            "execute as @e[type=minecraft:marker,tag=mmc_dock,limit=1] at @s ",
+            "execute in minecraft:overworld at @e[type=minecraft:marker,tag=mmc_dock,limit=1] ",
+            "execute positioned ~ ~ ~ ",
+        ):
+            candidate = self.paired_draft()
+            candidate["rows"][2]["command"] = prefix + suffix
+            with self.subTest(prefix=prefix), self.assertRaises(ValueError):
+                paired_fragments(candidate)
+        for bad in (
+            "run say COLNAME_REAL_FUNDED",
+            "positioned ~ ~ ~ unless entity @PORT_KEEPER@ run say COLNAME_REAL_FUNDED",
+            "if entity @PORT_KEEPER@ run kill @e run say COLNAME_REAL_FUNDED",
+        ):
+            candidate = self.paired_draft()
+            candidate["rows"][2]["command"] = valid + bad
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                paired_fragments(candidate)
+
     def test_paired_fragments_reject_ambiguous_or_unpinned_candidates(self):
         from port_check_steps import paired_fragments
 

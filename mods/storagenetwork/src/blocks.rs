@@ -4,6 +4,7 @@
 use crate::topology::{Node, Role};
 use moddedmc_api::{
     RegistrationError, Registry,
+    block_physics::BlockPhysics,
     content::{Block, BlockMaterial, Content, Placement, State},
 };
 use std::sync::OnceLock;
@@ -154,7 +155,35 @@ fn non_cable_hardness(role: Role) -> f32 {
     }
 }
 
-pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+/// Exact released ordinary machine strength, selected by block identity rather
+/// than shared topology roles (the Drawer and Exchange both use Cable).
+fn released_machine_strength(id: &str) -> Option<(f32, f32)> {
+    use crate::release_block_strengths as release;
+    match id {
+        "storagenetwork:master" => Some((release::ROOT_HARDNESS, release::ROOT_RESISTANCE)),
+        "storagenetwork:request" => Some((release::REQUEST_HARDNESS, release::REQUEST_RESISTANCE)),
+        // Both released Identifier constructors forward unchanged to
+        // EntityBlockConnectable(Identifier), which builds strength(0.5F)
+        // and forwards the same Properties through its own overload. Keep
+        // this independently reviewed inherited value explicit until the
+        // literal-strength reader supports same-class forwarding.
+        "storagenetwork:inventory" | "storagenetwork:request_expanded" => Some((0.5, 0.5)),
+        "storagenetwork:collector" => {
+            Some((release::COLLECTOR_HARDNESS, release::COLLECTOR_RESISTANCE))
+        }
+        "storagenetwork:exchange" => {
+            Some((release::EXCHANGE_HARDNESS, release::EXCHANGE_RESISTANCE))
+        }
+        "storagenetwork:drawer" => Some((release::DRAWER_HARDNESS, release::DRAWER_RESISTANCE)),
+        _ => None,
+    }
+}
+
+pub fn register(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
     for block in BLOCKS {
         if crate::cable::texture_kind(block.id).is_some() {
             crate::cable::register(content, registry, *block)?;
@@ -206,6 +235,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             Some(placed),
         )?;
         let stone = matches!(block.role, Role::Cradle | Role::Receiver);
+        let strength = released_machine_strength(block.id);
         content.set_block_material(
             registry,
             block.id,
@@ -215,10 +245,25 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                 } else {
                     "minecraft:barrel"
                 },
-                hardness: Some(non_cable_hardness(block.role)),
+                hardness: Some(
+                    strength.map_or(non_cable_hardness(block.role), |(hardness, _)| hardness),
+                ),
                 map_color: None,
             },
         )?;
+        if let Some((hardness, resistance)) = strength {
+            // Fresh released Properties use stone sound but never request a
+            // correct tool for drops. Retain the existing carrier, loot,
+            // material map color and every other registration policy.
+            physics.set(
+                registry,
+                block.id,
+                hardness,
+                resistance,
+                false,
+                "minecraft:stone",
+            )?;
+        }
     }
     Ok(())
 }
@@ -292,6 +337,30 @@ fn released_cradle_and_receiver_strength_arguments_preserve_native_values() {
         };
         assert_eq!(non_cable_hardness(block.role).to_bits(), previous.to_bits());
     }
+}
+
+#[test]
+fn released_ordinary_strengths_select_exact_machine_ids() {
+    let ordinary = (0.5_f32.to_bits(), 0.5_f32.to_bits());
+    let drawer = (5.0_f32.to_bits(), 1200.0_f32.to_bits());
+    let mut selected = 0;
+    for block in BLOCKS {
+        let expected = match block.id {
+            "storagenetwork:master"
+            | "storagenetwork:request"
+            | "storagenetwork:inventory"
+            | "storagenetwork:request_expanded"
+            | "storagenetwork:collector"
+            | "storagenetwork:exchange" => Some(ordinary),
+            "storagenetwork:drawer" => Some(drawer),
+            _ => None,
+        };
+        let actual = released_machine_strength(block.id)
+            .map(|(hardness, resistance)| (hardness.to_bits(), resistance.to_bits()));
+        assert_eq!(actual, expected);
+        selected += usize::from(actual.is_some());
+    }
+    assert_eq!(selected, 7);
 }
 
 #[test]

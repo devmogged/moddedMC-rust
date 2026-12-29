@@ -234,7 +234,7 @@ pub fn targets_door(
 
 /// Released SuperGlueItem cancels the clicked block's use, not the item use,
 /// unless the selected face is glueable Chassis. Restrict the native ordinary
-/// route to a real selected singleton and empty offhand; other modes and
+/// route to a real selected singleton with no offhand Glue; other modes and
 /// unavailable or immovable cells retain the existing dispatch.
 pub(crate) fn pre_use(context: &UseOnBlock<'_>) -> Option<UseResult> {
     let player = context.player?;
@@ -248,7 +248,7 @@ pub(crate) fn pre_use(context: &UseOnBlock<'_>) -> Option<UseResult> {
     }
     let selected = player.player_selected_slot().filter(|&slot| slot < 9)?;
     let borrowed = context.stack.read()?;
-    if player.player_inventory_item(40).is_some()
+    if player.player_inventory_item(40).as_deref() == Some(ID)
         || player.player_inventory_stack(selected)? != borrowed
     {
         return None;

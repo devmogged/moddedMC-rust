@@ -110,7 +110,7 @@ pub(crate) fn register(
 pub(crate) fn add_states(content: Content, states: &mut StateIds) {
     for (id, _) in BLOCKS {
         for (face, _, properties) in hand_crank::variants() {
-            states.add(content, id, &properties, Some(Kind::ValveHandle(face)));
+            states.add(content, id, properties, Some(Kind::ValveHandle(face)));
         }
     }
 }
