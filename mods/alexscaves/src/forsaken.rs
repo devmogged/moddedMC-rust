@@ -549,11 +549,12 @@ impl StatefulGoal for MobQuarry {
             return false;
         }
         let mut quarry = es
-            .entities_in(
+            .entities_matching(
                 world,
                 own.position.map(|value| value - range),
                 own.position.map(|value| value + range),
                 mob.id(),
+                moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
             )
             .into_iter()
             .filter_map(|id| {
@@ -825,7 +826,13 @@ fn blast(world: World<'_>, mob: Entity<'_>, at: [f64; 3], amount: f32) {
     };
     let min = [at[0] - 16., at[1] - 8., at[2] - 16.];
     let max = [at[0] + 16., at[1] + 8., at[2] + 16.];
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::abi::ENTITY_NON_LIVING,
+    ) {
         let _ = entities.with_entity(world, id, |victim| {
             if !can_hit(mob, victim)
                 || !victim
@@ -879,7 +886,13 @@ fn smash(world: World<'_>, ai: mob_ai::MobAi, mob: Entity<'_>, at: [f64; 3], hea
     let max = [front[0] + 4., front[1] + 3., front[2] + 4.];
     let own_width = crate::deep_one_combat::width(mob).unwrap_or(3.0);
     let mut struck = false;
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::abi::ENTITY_NON_LIVING,
+    ) {
         let _ = entities.with_entity(world, id, |victim| {
             let Some(view) = victim.view() else { return };
             if !can_hit(mob, victim)

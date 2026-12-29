@@ -511,7 +511,13 @@ fn strike(world: World<'_>, mob: Entity<'_>, prey: Entity<'_>, frame: &Formation
     ];
     let lo = [center[0] - 5., center[1] - 1., center[2] - 5.];
     let hi = [center[0] + 5., center[1] + 2., center[2] + 5.];
-    for id in es.entities_in(world, lo, hi, mob.id()) {
+    for id in es.entities_matching(
+        world,
+        lo,
+        hi,
+        mob.id(),
+        moddedmc_api::abi::ENTITY_NON_LIVING,
+    ) {
         es.with_entity(world, id, |target| {
             if target.flags() & ENTITY_ALIVE != 0
                 && target
