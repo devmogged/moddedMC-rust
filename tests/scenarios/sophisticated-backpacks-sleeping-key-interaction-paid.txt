@@ -1,0 +1,554 @@
+# -Seed 2175
+# Paid ordinary sleeping key flag: absent off, real opt in, actual direct carrier/head roll cold and disabled GUI actions; no linked/accessory/private claim.
+mods target/mods/sophisticated-backpacks.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6960001: 0 tick\(s\)$ && tick query completed 6960001
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6960002: 5 tick\(s\)$ && tick query completed 6960002
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 5 150 5
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 5 150 7
+botstart SleepKeeper
+await 30 \[bot\] joined as SleepKeeper
+bot physics manual
+await-cmd 30 ^SleepKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SleepKeeper UUID
+cmd gamemode survival SleepKeeper
+cmd tp SleepKeeper 5.5 150 7.5 180 30
+await 20 \[bot\] teleported to .*
+bot expect pos 5.5 150 7.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^SleepKeeper has the following entity data: \[5\.5d,\s*150(?:\.0+)?d,\s*7\.5d\]$ && data get entity SleepKeeper Pos
+cmd item replace entity SleepKeeper hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={SleepKeyPaid:6961}] 1
+cmd item replace entity SleepKeeper hotbar.1 with sophisticatedbackpacks:sleeping_upgrade[minecraft:custom_data={SleepKeyPaid:6962}] 1
+cmd item replace entity SleepKeeper hotbar.3 with minecraft:diamond[minecraft:custom_data={SleepKeyPaid:6963}] 7
+await-cmd 30 \bSKEY_REAL_FUNDS$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if data entity SleepKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] if data entity SleepKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6962}}}] if data entity SleepKeeper Inventory[{Slot:3b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{SleepKeyPaid:6963}}}] unless data entity SleepKeeper Inventory[3] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_REAL_FUNDS
+await-cmd 30 ^SleepKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity SleepKeeper Inventory
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity SleepKeeper {SelectedItemSlot:0}
+bot look-at 5.5 156 7.5
+await 15 ^\[bot\] did: look-at 5\.5 156 7\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960003: 21 tick\(s\)$ && tick query completed 6960003
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 84 minecraft:diamond 7
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:diamond 7$
+bot inventory-click 84 shift-left
+await 15 ^\[bot\] did: inventory-click 84 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960004: 37 tick\(s\)$ && tick query completed 6960004
+bot expect inventory-within 12 slot 0 minecraft:diamond 7
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 7$
+await-cmd 30 \bSKEY_CARGO_PAID$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if data entity SleepKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] if data entity SleepKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6962}}}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_CARGO_PAID
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960005: 53 tick\(s\)$ && tick query completed 6960005
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 82 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 sophisticatedbackpacks:sleeping_upgrade 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 82 shift-left
+await 15 ^\[bot\] did: inventory-click 82 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960006: 69 tick\(s\)$ && tick query completed 6960006
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:red_bed 1$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 30 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_dye 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bSKEY_INSTALLED_DEFAULT_OFF$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if data entity SleepKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_INSTALLED_DEFAULT_OFF
+await-cmd 30 ^SleepKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity SleepKeeper Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot look-at 5.5 149.98 5.5
+await 15 ^\[bot\] did: look-at 5\.5 149\.98 5\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await 15 ^\[bot\] did: action sophisticatedbackpacks:inventory_interaction pressed$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960007: 85 tick\(s\)$ && tick query completed 6960007
+await-cmd 30 \bSKEY_DEFAULT_OFF_REFUSED$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if data entity SleepKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_DEFAULT_OFF_REFUSED
+await-cmd 30 ^SleepKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity SleepKeeper Inventory
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity SleepKeeper {SelectedItemSlot:0}
+bot look-at 5.5 156 7.5
+await 15 ^\[bot\] did: look-at 5\.5 156 7\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960008: 101 tick\(s\)$ && tick query completed 6960008
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:diamond 7
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 7$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960009: 117 tick\(s\)$ && tick query completed 6960009
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 30 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_dye 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 30 left
+await 15 ^\[bot\] did: inventory-click 30 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960010: 133 tick\(s\)$ && tick query completed 6960010
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 30 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:red_bed 1$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bSKEY_ACTUAL_OPT_IN$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if data entity SleepKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_ACTUAL_OPT_IN
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot look-at 5.5 149.98 5.5
+await 15 ^\[bot\] did: look-at 5\.5 149\.98 5\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await 15 ^\[bot\] did: action sophisticatedbackpacks:inventory_interaction pressed$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960011: 149 tick\(s\)$ && tick query completed 6960011
+await-cmd 30 \bSKEY_ENABLED_CARRIED_PAID$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 4 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_ENABLED_CARRIED_PAID
+await-cmd 30 ^5, 150, 5 has the following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 ^SleepKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity SleepKeeper Inventory
+bot look-at 5.5 150.23 5.97
+await 15 ^\[bot\] did: look-at 5\.5 150\.23 5\.97$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await 15 ^\[bot\] did: action sophisticatedbackpacks:inventory_interaction pressed$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960012: 165 tick\(s\)$ && tick query completed 6960012
+await-cmd 30 \bSKEY_DIRECT_CARRIER_ROLLED$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_DIRECT_CARRIER_ROLLED
+await-cmd 30 ^5, 150, 5 has the following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 ^SleepKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity SleepKeeper Inventory
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity SleepKeeper {SelectedItemSlot:0}
+bot look-at 5.5 150.23 5.97
+await 15 ^\[bot\] did: look-at 5\.5 150\.23 5\.97$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 5 150 5 south
+await 15 ^\[bot\] did: use 5 150 5 south$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960013: 185 tick\(s\)$ && tick query completed 6960013
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:diamond 7
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 7$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960014: 201 tick\(s\)$ && tick query completed 6960014
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 30 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:red_bed 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960015: 225 tick\(s\)$ && tick query completed 6960015
+await-cmd 30 \bSKEY_GUI_REDEPLOY_ON$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 4 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_GUI_REDEPLOY_ON
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 ^5, 150, 5 has the following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 ^SleepKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SleepKeeper UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6960016: 225 tick\(s\)$ && tick query completed 6960016
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6960017: 230 tick\(s\)$ && tick query completed 6960017
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 5 150 5
+botstart SleepKeeper
+await 30 \[bot\] joined as SleepKeeper
+bot physics manual
+await-cmd 30 ^SleepKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SleepKeeper UUID
+cmd tp SleepKeeper 5.5 150 7.5 180 30
+await 20 \[bot\] teleported to .*
+bot expect pos 5.5 150 7.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^SleepKeeper has the following entity data: \[5\.5d,\s*150(?:\.0+)?d,\s*7\.5d\]$ && data get entity SleepKeeper Pos
+await-cmd 30 \bSKEY_COLD_DEPLOYED$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 4 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_COLD_DEPLOYED
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity SleepKeeper {SelectedItemSlot:0}
+bot look-at 5.5 150.23 5.97
+await 15 ^\[bot\] did: look-at 5\.5 150\.23 5\.97$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 5 150 5 south
+await 15 ^\[bot\] did: use 5 150 5 south$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960018: 250 tick\(s\)$ && tick query completed 6960018
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:diamond 7
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 7$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960019: 266 tick\(s\)$ && tick query completed 6960019
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 30 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:red_bed 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tp SleepKeeper 3.5 150 4.5 -90 55
+await 20 \[bot\] teleported to .*
+bot expect pos 3.5 150 4.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^SleepKeeper has the following entity data: \[3\.5d,\s*150(?:\.0+)?d,\s*4\.5d\]$ && data get entity SleepKeeper Pos
+bot look-at 5.02 150.08 4.5
+await 15 ^\[bot\] did: look-at 5\.02 150\.08 4\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await 15 ^\[bot\] did: action sophisticatedbackpacks:inventory_interaction pressed$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960020: 282 tick\(s\)$ && tick query completed 6960020
+await-cmd 30 \bSKEY_COLD_DIRECT_HEAD_ROLLED$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_COLD_DIRECT_HEAD_ROLLED
+await-cmd 30 ^5, 150, 5 has the following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 ^SleepKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity SleepKeeper Inventory
+cmd tp SleepKeeper 5.5 150 7.5 180 30
+await 20 \[bot\] teleported to .*
+bot expect pos 5.5 150 7.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^SleepKeeper has the following entity data: \[5\.5d,\s*150(?:\.0+)?d,\s*7\.5d\]$ && data get entity SleepKeeper Pos
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity SleepKeeper {SelectedItemSlot:0}
+bot look-at 5.5 150.23 5.97
+await 15 ^\[bot\] did: look-at 5\.5 150\.23 5\.97$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 5 150 5 south
+await 15 ^\[bot\] did: use 5 150 5 south$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960021: 302 tick\(s\)$ && tick query completed 6960021
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:diamond 7
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 7$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960022: 318 tick\(s\)$ && tick query completed 6960022
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 30 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:lime_dye 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 30 left
+await 15 ^\[bot\] did: inventory-click 30 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960023: 334 tick\(s\)$ && tick query completed 6960023
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 30 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:red_bed 1$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:red_bed 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960024: 358 tick\(s\)$ && tick query completed 6960024
+await-cmd 30 \bSKEY_GUI_DEPLOY_OFF$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 4 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_GUI_DEPLOY_OFF
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tp SleepKeeper 5.5 150 2.25 0 58
+await 20 \[bot\] teleported to .*
+bot expect pos 5.5 150 2.25 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^SleepKeeper has the following entity data: \[5\.5d,\s*150(?:\.0+)?d,\s*2\.25d\]$ && data get entity SleepKeeper Pos
+bot look-at 5.5 150.08 3.25
+await 15 ^\[bot\] did: look-at 5\.5 150\.08 3\.25$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await 15 ^\[bot\] did: action sophisticatedbackpacks:inventory_interaction pressed$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960025: 374 tick\(s\)$ && tick query completed 6960025
+await-cmd 30 \bSKEY_DISABLED_DIRECT_FOOT_REFUSED$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 4 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_DISABLED_DIRECT_FOOT_REFUSED
+await-cmd 30 ^5, 150, 5 has the following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 ^SleepKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity SleepKeeper Inventory
+cmd tp SleepKeeper 5.5 150 7.5 180 30
+await 20 \[bot\] teleported to .*
+bot expect pos 5.5 150 7.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^SleepKeeper has the following entity data: \[5\.5d,\s*150(?:\.0+)?d,\s*7\.5d\]$ && data get entity SleepKeeper Pos
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity SleepKeeper {SelectedItemSlot:0}
+bot look-at 5.5 150.23 5.97
+await 15 ^\[bot\] did: look-at 5\.5 150\.23 5\.97$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 5 150 5 south
+await 15 ^\[bot\] did: use 5 150 5 south$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960026: 394 tick\(s\)$ && tick query completed 6960026
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:diamond 7
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 7$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960027: 410 tick\(s\)$ && tick query completed 6960027
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 30 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_dye 1$
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:red_bed 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960028: 434 tick\(s\)$ && tick query completed 6960028
+await-cmd 30 \bSKEY_GUI_PACK_OFF$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_GUI_PACK_OFF
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity SleepKeeper {SelectedItemSlot:0}
+bot look-at 5.5 150.23 5.97
+await 15 ^\[bot\] did: look-at 5\.5 150\.23 5\.97$
+bot input sneak
+await 15 ^\[bot\] did: input sneak$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960029: 442 tick\(s\)$ && tick query completed 6960029
+bot use 5 150 5 south
+await 15 ^\[bot\] did: use 5 150 5 south$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960030: 466 tick\(s\)$ && tick query completed 6960030
+bot input none
+await 15 ^\[bot\] did: input none$
+cmd tick sprint 6t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960031: 472 tick\(s\)$ && tick query completed 6960031
+await-cmd 30 \bSKEY_ORIGINAL_SHELL_RETURNED$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if data entity SleepKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity SleepKeeper Inventory[{id:"minecraft:diamond"}] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_ORIGINAL_SHELL_RETURNED
+await-cmd 30 ^SleepKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity SleepKeeper Inventory
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity SleepKeeper {SelectedItemSlot:0}
+bot look-at 5.5 156 7.5
+await 15 ^\[bot\] did: look-at 5\.5 156 7\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960032: 488 tick\(s\)$ && tick query completed 6960032
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:diamond 7
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 7$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960033: 504 tick\(s\)$ && tick query completed 6960033
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+await-cmd 30 \bSKEY_CARGO_EXACT_RETURN$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if data entity SleepKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] if data entity SleepKeeper Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{SleepKeyPaid:6963}}}] unless data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_CARGO_EXACT_RETURN
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960034: 520 tick\(s\)$ && tick query completed 6960034
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 30 minecraft:gray_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_dye 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6960035: 536 tick\(s\)$ && tick query completed 6960035
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bSKEY_EXACT_UPGRADE_RETURN_OFF$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if data entity SleepKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] if data entity SleepKeeper Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{SleepKeyPaid:6963}}}] if data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6962,"sophisticatedbackpacks:sleeping_key_interaction":0b}}}] unless data entity SleepKeeper Inventory[3] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_EXACT_UPGRADE_RETURN_OFF
+await-cmd 30 ^SleepKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity SleepKeeper Inventory
+await-cmd 30 ^SleepKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SleepKeeper UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6960036: 536 tick\(s\)$ && tick query completed 6960036
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6960037: 541 tick\(s\)$ && tick query completed 6960037
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 5 150 5
+botstart SleepKeeper
+await 30 \[bot\] joined as SleepKeeper
+bot physics manual
+await-cmd 30 ^SleepKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SleepKeeper UUID
+cmd tp SleepKeeper 5.5 150 7.5 180 30
+await 20 \[bot\] teleported to .*
+bot expect pos 5.5 150 7.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^SleepKeeper has the following entity data: \[5\.5d,\s*150(?:\.0+)?d,\s*7\.5d\]$ && data get entity SleepKeeper Pos
+await-cmd 30 \bSKEY_FINAL_COLD_NO_COPY$ && execute if entity @a[name=SleepKeeper,gamemode=survival,limit=1] if data entity SleepKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] if data entity SleepKeeper Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{SleepKeyPaid:6963}}}] if data entity SleepKeeper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6962,"sophisticatedbackpacks:sleeping_key_interaction":0b}}}] unless data entity SleepKeeper Inventory[3] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_FINAL_COLD_NO_COPY
+await-cmd 30 ^SleepKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity SleepKeeper Inventory
+await-cmd 30 ^SleepKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SleepKeeper UUID
+bot quit
+stop

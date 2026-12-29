@@ -1126,6 +1126,18 @@ pub(super) fn open(
                     },
                 )
             }
+            tag if (sleeping::KEY_TOGGLE..sleeping::KEY_TOGGLE + u64::from(MAX_UPGRADES))
+                .contains(&tag) =>
+            {
+                linked::control_icon(
+                    icon,
+                    if icon == "minecraft:lime_dye" {
+                        "Sleeping Bag key interaction enabled - click to disable"
+                    } else {
+                        "Sleeping Bag key interaction disabled - click to enable"
+                    },
+                )
+            }
             _ => marker(icon),
         };
     };
@@ -1407,6 +1419,20 @@ pub(super) fn open(
                         sleeping::TOGGLE,
                         "minecraft:red_bed",
                     );
+                    if link.is_none()
+                        && guest_holder.is_none()
+                        && let Some(enabled) = raw.as_deref().and_then(sleeping::key_interaction)
+                    {
+                        control(
+                            MAX_UPGRADES * 3 + slot as u8,
+                            sleeping::KEY_TOGGLE + slot as u64,
+                            if enabled {
+                                "minecraft:lime_dye"
+                            } else {
+                                "minecraft:gray_dye"
+                            },
+                        );
+                    }
                 } else if canonical == bag_id && mob_catcher::installed(std::slice::from_ref(raw)) {
                     control(
                         MAX_UPGRADES + slot as u8,
