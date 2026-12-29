@@ -126,6 +126,127 @@ pub enum CloneItemResult {
 
 pub type CloneItem = fn(World<'_>, Pos, u32, bool) -> CloneItemResult;
 
+/// Static selectors for the vanilla horizontal trapdoor state domain.
+#[derive(Clone, Copy)]
+pub struct VanillaTrapdoorSelectors {
+    pub properties: &'static str,
+    pub iron_physical: &'static str,
+    pub oak_physical: &'static str,
+}
+
+impl VanillaTrapdoorSelectors {
+    /// Facing is the native north/east/south/west registration quadrant (0..4).
+    /// The caller retains its own variant order, model pose and material.
+    pub const fn for_state(facing: usize, top: bool, open: bool, powered: bool, wet: bool) -> Self {
+        macro_rules! props {
+            ($facing:literal, $half:literal, $open:literal, $powered:literal, $wet:literal) => {
+                concat!(
+                    "facing=",
+                    $facing,
+                    ",half=",
+                    $half,
+                    ",open=",
+                    $open,
+                    ",powered=",
+                    $powered,
+                    ",waterlogged=",
+                    $wet
+                )
+            };
+        }
+        macro_rules! row {
+            ($facing:literal, $half:literal, $open:literal, $powered:literal, $wet:literal) => {
+                VanillaTrapdoorSelectors {
+                    properties: props!($facing, $half, $open, $powered, $wet),
+                    iron_physical: concat!(
+                        "minecraft:iron_trapdoor[",
+                        props!($facing, $half, $open, $powered, $wet),
+                        "]"
+                    ),
+                    oak_physical: concat!(
+                        "minecraft:oak_trapdoor[",
+                        props!($facing, $half, $open, $powered, $wet),
+                        "]"
+                    ),
+                }
+            };
+        }
+        macro_rules! wet_rows {
+            ($facing:literal, $half:literal, $open:literal, $powered:literal) => {
+                [
+                    row!($facing, $half, $open, $powered, false),
+                    row!($facing, $half, $open, $powered, true),
+                ]
+            };
+        }
+        macro_rules! power_rows {
+            ($facing:literal, $half:literal, $open:literal) => {
+                [
+                    wet_rows!($facing, $half, $open, false),
+                    wet_rows!($facing, $half, $open, true),
+                ]
+            };
+        }
+        macro_rules! open_rows {
+            ($facing:literal, $half:literal) => {
+                [
+                    power_rows!($facing, $half, false),
+                    power_rows!($facing, $half, true),
+                ]
+            };
+        }
+        macro_rules! halves {
+            ($facing:literal) => {
+                [open_rows!($facing, "bottom"), open_rows!($facing, "top")]
+            };
+        }
+        const ROWS: [[[[[VanillaTrapdoorSelectors; 2]; 2]; 2]; 2]; 4] =
+            [halves!("north"), halves!("east"), halves!("south"), halves!("west")];
+        ROWS[facing][top as usize][open as usize][powered as usize][wet as usize]
+    }
+}
+
+#[cfg(test)]
+mod trapdoor_selector_tests {
+    use super::VanillaTrapdoorSelectors;
+
+    #[test]
+    fn every_native_trapdoor_registration_permutation_keeps_exact_selectors() {
+        // Each consumer enumerates the same 64 vanilla states in its own
+        // established order; Railways repeats each for its extra window bit.
+        for [top_bit, open_bit, powered_bit, wet_bit, facing_stride] in [
+            [4, 2, 8, 1, 16],
+            [16, 8, 4, 2, 32],
+            [4, 2, 1, 8, 16],
+            [8, 4, 2, 1, 16],
+        ] {
+            for index in 0..facing_stride * 4 {
+                let direction = index / facing_stride;
+                let facing = ["north", "east", "south", "west"][direction];
+                let top = index & top_bit != 0;
+                let half = if top { "top" } else { "bottom" };
+                let open = index & open_bit != 0;
+                let powered = index & powered_bit != 0;
+                let wet = index & wet_bit != 0;
+                let previous = format!(
+                    "facing={facing},half={half},open={open},powered={powered},waterlogged={wet}"
+                );
+                let row =
+                    VanillaTrapdoorSelectors::for_state(direction, top, open, powered, wet);
+                assert_eq!(row.properties, previous);
+                assert_eq!(
+                    row.iron_physical,
+                    format!("minecraft:iron_trapdoor[{previous}]")
+                );
+                assert_eq!(
+                    row.oak_physical,
+                    format!("minecraft:oak_trapdoor[{previous}]")
+                );
+            }
+        }
+    }
+}
+
 pub struct State<'a> {
     pub properties: &'a str,
     pub physical: &'a str,
