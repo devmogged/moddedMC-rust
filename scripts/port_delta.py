@@ -16,6 +16,7 @@ import io
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import stat
 import subprocess
@@ -24,13 +25,12 @@ import tempfile
 import tomllib
 from typing import Any
 
-import port_queue
-
 DEFAULT_MAX_DELTA_BYTES = 16 << 20   # 16 MiB uncompressed source delta cap
 DEFAULT_MAX_FILE_BYTES = 4 << 20     # 4 MiB per untracked file cap
 DEFAULT_MAX_PLAN_BYTES = 2 << 20     # 2 MiB per staged reviewed cohort/manifest JSON
 DEFAULT_MAX_RECEIPT_BYTES = 8 << 20  # 8 MiB total receipts returned
 DEFAULT_MAX_LOG_TAIL_BYTES = 256 << 10
+_RECEIPT_WINDOWS = os.name == "nt"
 
 _EXCLUDED_DIR_PREFIXES = (
     "target/", "engine/target/", "cache/", "run/", ".wt/", ".git/", "node_modules/",
@@ -84,8 +84,957 @@ def _git(root: Path, *args: str, input_bytes: bytes | None = None, timeout: floa
     )
 
 
+def _public_git(root: Path, *args: str, input_bytes: bytes | None = None,
+                timeout: float = 60.0) -> subprocess.CompletedProcess[bytes]:
+    # Only original public tree membership authorizes these blob bytes. A
+    # replacement tree can retain the public OID while changing its entries.
+    # Keep the ordinary private delta reader unchanged.
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+    env.update(LC_ALL="C", LANG="C", GIT_CONFIG_NOSYSTEM="1",
+               GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1",
+               GIT_NO_LAZY_FETCH="1", GIT_OPTIONAL_LOCKS="0",
+               GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="")
+    return subprocess.run(
+        ["git", "--no-optional-locks", "--no-replace-objects", *args],
+        cwd=str(root),
+        input=input_bytes,
+        env=env,
+        capture_output=True,
+        check=False,
+        timeout=timeout,
+    )
+
+
+def _public_checkout_root(checkout_root: Path) -> Path:
+    root = Path(checkout_root).resolve(strict=True)
+    top = _public_git(root, "rev-parse", "--show-toplevel")
+    if (top.returncode or not top.stdout.strip()
+            or Path(top.stdout.decode("utf-8").rstrip("\r\n")).resolve(strict=True) != root):
+        raise ValueError("public Git checkout does not match the selected root")
+    return root
+
+
 def _public_rows_sha(rows: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+
+
+def cofit_git_row_digests(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Encode explicit mod Git-row pins in named legacy cofit digest domains.
+
+    These are row encodings only: neither selection, Git membership nor any
+    actual blob body is verified here. Callers compare expected rows to a
+    separate inventory of independently verified actual content OIDs/sizes.
+    """
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 8192:
+        raise ValueError("cofit inventory requires 1..8192 explicit mod Git rows")
+    if not isinstance(rows[0], dict):
+        raise ValueError("invalid cofit Git row")
+    common = {"path", "mode", "bytes"}
+    # The normal public source rows use git_blob; older crate inventories use
+    # blob. Accept either one complete schema, never mixed or duplicate aliases.
+    oid_key = "git_blob" if set(rows[0]) == common | {"git_blob"} else "blob"
+    seen, pins, canonical, total = set(), {}, [], 0
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != common | {oid_key}:
+            raise ValueError("invalid or mixed cofit Git row schema")
+        path, mode, oid, size = (row[key] for key in ("path", "mode", oid_key, "bytes"))
+        if (not isinstance(path, str) or len(path) > 512
+                or not re.fullmatch(r"mods/[a-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", path)
+                or any(part.startswith(".") for part in path.split("/"))
+                or path.lower() in seen or mode != "100644"
+                or not isinstance(oid, str) or not re.fullmatch(r"[0-9a-f]{40}", oid)
+                or type(size) is not int or not 0 <= size <= DEFAULT_MAX_FILE_BYTES):
+            raise ValueError("unsafe, duplicate or oversized cofit Git row")
+        if pins.setdefault(oid, size) != size:
+            raise ValueError("conflicting cofit Git blob size")
+        seen.add(path.lower())
+        total += size
+        if total > DEFAULT_MAX_DELTA_BYTES:
+            raise ValueError("cofit inventory exceeds bounded selected blob bytes")
+        canonical.append(dict(path=path, mode=mode, blob=oid, bytes=size))
+    canonical.sort(key=lambda row: row["path"])
+
+    return dict(rows=len(canonical), blob_bytes=total, input_oid_field=oid_key,
+                git_membership_verified=False, content_verified=False, digests=_cofit_git_domains(canonical))
+
+
+def _cofit_pin(raw: bytes) -> dict[str, Any]:
+    return dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+
+
+def _cofit_git_domains(canonical: list[dict[str, Any]]) -> dict[str, Any]:
+    # Keep historical formats explicit; the order, literal "blob", size,
+    # tabs/LF and JSON field names/order are intentionally different.
+    metadata_tsv = "".join(
+        f'{r["mode"]}\tblob\t{r["blob"]}\t{r["bytes"]}\t{r["path"]}\n'
+        for r in canonical).encode("ascii")
+    content_tsv = "".join(
+        f'{r["path"]}\t{r["mode"]}\t{r["blob"]}\t{r["bytes"]}\n'
+        for r in canonical).encode("ascii")
+    thin = [{k: r[k] for k in ("path", "mode", "blob")} for r in canonical]
+    return {
+        "git_tree_metadata_tsv": _cofit_pin(metadata_tsv),
+        "git_content_oid_size_tsv": _cofit_pin(content_tsv),
+        "crate_path_mode_blob_json": _cofit_pin(json.dumps(thin, separators=(",", ":"), ensure_ascii=True).encode("ascii")),
+        "crate_path_mode_blob_size_json": _cofit_pin(json.dumps(canonical, separators=(",", ":"), ensure_ascii=True).encode("ascii")),
+    }
+
+_PUBLIC_ROOT_FILES = frozenset(("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml", "LICENSE"))
+_PUBLIC_MEMBER = re.compile(r"(?:api|host|agent|packer|recompiler/fabric-host|(?:mods|shared)/[a-z0-9_.-]+)")
+_PUBLIC_INCLUDE = re.compile(r"\b(include|include_str|include_bytes)\b")
+_PUBLIC_SHARED_SOURCE = re.compile(r"shared/[a-z0-9_.-]+\.rs")
+_PUBLIC_INCLUDE_ALIAS = re.compile(r"as\b")
+_PUBLIC_CFG_ATTRIBUTE = re.compile(r"cfg_attr\b")
+_PUBLIC_PATH_NAME = re.compile(r"path\b")
+_PUBLIC_RAW_PREFIX = re.compile(r'(?:br|r)(\#{0,32})"')
+_PUBLIC_LONG_RAW_PREFIX = re.compile(r'(?:br|r)\#{33,}"')
+_PUBLIC_ATTR_RAW_PREFIX = re.compile(r'(?:br|r)#+?"')
+_PUBLIC_CHAR = re.compile(r"'(?:[^'\\\n]|\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|.))'")
+_PUBLIC_LITERAL = r'"[A-Za-z0-9_./-]+"'
+_PUBLIC_LITERAL_INCLUDE = re.compile(rf"\s*\(\s*({_PUBLIC_LITERAL})\s*,?\s*\)")
+_PUBLIC_CONCAT_INCLUDE = re.compile(
+    rf'\s*\(\s*concat\s*!\s*\(\s*(?:(env\s*!\s*\(\s*"CARGO_MANIFEST_DIR"\s*\))\s*,\s*)?'
+    rf'({_PUBLIC_LITERAL}(?:\s*,\s*{_PUBLIC_LITERAL})*)\s*,?\s*\)\s*,?\s*\)'
+)
+_PUBLIC_MODULE_PATH = re.compile(
+    rf"\s*=\s*({_PUBLIC_LITERAL})\s*\]\s*(?:pub(?:\((?:crate|super|self)\))?\s+)?mod\s+[A-Za-z_]\w*\s*;"
+)
+
+
+def _public_compile_data_path(path: str, package: str) -> bool:
+    if (not isinstance(path, str)
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", path)
+            or any(part.startswith(".") for part in path.split("/"))):
+        return False
+    return (path.endswith(".json") and path.startswith((
+        f"mods/{package}/src/", f"mods/{package}/resources/data/",
+        f"mods/{package}/resources/assets/", "tests/fixtures/"))
+        or path.endswith(".nbt") and path.startswith(f"mods/{package}/src/"))
+
+
+def public_check_git_tree(checkout_root: Path, head: str) -> str:
+    if not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head):
+        raise ValueError("public manifest requires an exact Git commit")
+    root = _public_checkout_root(checkout_root)
+    actual = _public_git(root, "rev-parse", "--verify", f"{head}^{{commit}}")
+    tree = _public_git(root, "rev-parse", "--verify", f"{head}^{{tree}}")
+    value = tree.stdout.strip().decode("ascii")
+    if (actual.returncode or actual.stdout.strip().decode("ascii") != head
+            or tree.returncode or not re.fullmatch(r"[0-9a-f]{40}", value)):
+        raise ValueError("public manifest Git commit/tree unavailable")
+    return value
+
+
+def _public_tree_entries(root: Path, treeish: str, paths: list[str] | None = None,
+                         *, subtree: str = "", recursive: bool = False,
+                         include_sizes: bool = True) -> dict[str, tuple]:
+    args = ["--literal-pathspecs", "ls-tree", "-z"]
+    if include_sizes:
+        args.append("-l")
+    if recursive:
+        args.append("-r")
+    args.append(treeish)
+    if paths is not None:
+        if not paths:
+            return {}
+        args.extend(["--", *paths])
+    result = _public_git(root, *args)
+    if result.returncode or len(result.stdout) > 4 << 20:
+        raise ValueError("public manifest Git tree metadata unavailable or oversized")
+    entries = {}
+    for line in result.stdout.split(b"\0"):
+        if not line:
+            continue
+        meta, path = line.split(b"\t", 1)
+        fields = meta.decode("ascii").split()
+        if include_sizes:
+            mode, kind, oid, size = fields
+            size = int(size) if size != "-" else None
+        else:
+            mode, kind, oid = fields
+            size = None
+        name = subtree + path.decode("ascii")
+        if name in entries:
+            raise ValueError("duplicate public Git tree path")
+        entries[name] = (mode, kind, oid, size)
+    if len(entries) > 8192:
+        raise ValueError("public manifest Git tree metadata exceeds entry limit")
+    return entries
+
+
+def _public_manifest_row(entries: dict[str, tuple], path: str) -> dict[str, Any]:
+    if path not in entries:
+        raise ValueError(f"missing public manifest input: {path}")
+    mode, kind, oid, size = entries[path]
+    if (mode != "100644" or kind != "blob" or type(size) is not int
+            or not 0 <= size <= DEFAULT_MAX_FILE_BYTES
+            or not re.fullmatch(r"[0-9a-f]{40}", oid)
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", path)
+            or any(p.startswith(".") for p in path.split("/")) and path != ".cargo/config.toml"):
+        raise ValueError(f"unsafe public manifest Git blob: {path}")
+    return {"path": path, "mode": mode, "git_blob": oid, "bytes": size}
+
+
+def _public_blob_bodies(root: Path, rows: list[dict[str, Any]]):
+    source = _public_git(root, "cat-file", "--batch", input_bytes="".join(
+        r["git_blob"] + "\n" for r in rows).encode("ascii"))
+    if source.returncode:
+        raise ValueError("cannot read exact public Git blobs")
+    offset = 0
+    for r in rows:
+        header_end = source.stdout.find(b"\n", offset)
+        header = f'{r["git_blob"]} blob {r["bytes"]}'.encode("ascii")
+        if header_end < 0 or source.stdout[offset:header_end] != header:
+            raise ValueError("public Git blob header mismatch")
+        start = header_end + 1
+        body = source.stdout[start:start + r["bytes"]]
+        offset = start + r["bytes"] + 1
+        if (len(body) != r["bytes"] or source.stdout[offset - 1:offset] != b"\n"
+                or hashlib.sha1(f'blob {len(body)}\0'.encode() + body).hexdigest() != r["git_blob"]):
+            raise ValueError("public Git blob bytes mismatch")
+        yield r, body
+    if offset != len(source.stdout):
+        raise ValueError("unexpected public Git blob output")
+
+
+def _public_relative(base: str, value: str) -> str:
+    if (not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", value)
+            or any(piece in {"", "."} for piece in value.split("/"))):
+        raise ValueError("unsupported relative public source path")
+    path = posixpath.normpath(posixpath.join(base, value))
+    if path in {"", ".", ".."} or path.startswith("../") or path.startswith("/"):
+        raise ValueError("public source path escapes repository")
+    return path
+
+
+def _public_members(root: Path, head: str, cargo: dict[str, Any]) -> list[str]:
+    workspace = cargo.get("workspace", {})
+    members = workspace.get("members")
+    if ("package" in cargo or "patch" in cargo or "replace" in cargo
+            or not isinstance(members, list) or not members or len(members) > 64):
+        raise ValueError("unsupported public Cargo workspace")
+    excluded = workspace.get("exclude", [])
+    if not isinstance(excluded, list) or any(
+            not isinstance(x, str) or re.fullmatch(r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*", x) is None
+            for x in excluded):
+        raise ValueError("unsupported public workspace exclusion")
+    roots = []
+    for member in members:
+        if member == "mods/*":
+            children = _public_tree_entries(root, f"{head}:mods", subtree="mods/")
+            if any(kind != "tree" for _, kind, _, _ in children.values()):
+                raise ValueError("unsupported entry in public mods workspace")
+            roots.extend(children)
+        elif isinstance(member, str) and _PUBLIC_MEMBER.fullmatch(member):
+            roots.append(member)
+        else:
+            raise ValueError("unsupported public workspace member")
+    roots = [member for member in roots if member not in excluded]
+    if (not roots or len(roots) > 128 or len(set(roots)) != len(roots)
+            or any(not _PUBLIC_MEMBER.fullmatch(member) for member in roots)):
+        raise ValueError("ambiguous or oversized public workspace members")
+    return sorted(roots)
+
+
+def _public_dependency_roots(manifests: dict[str, dict[str, Any]], workspace: dict[str, Any],
+                             selected: str) -> set[str]:
+    roots = set()
+    pending = [selected]
+    shared = workspace.get("dependencies", {})
+    while pending:
+        member = pending.pop()
+        if member in roots:
+            continue
+        roots.add(member)
+        manifest = manifests[member]
+        tables = [(manifest, False)]
+        tables.extend((target, True) for target in manifest.get("target", {}).values())
+        for table, conditional in tables:
+            if any(kind in table for kind in ("build_dependencies", "dev_dependencies")):
+                raise ValueError("review deprecated public Cargo dependency table spelling")
+            for kind in ("dependencies", "build-dependencies", "dev-dependencies"):
+                if kind == "dev-dependencies" and member != selected:
+                    continue
+                for name, spec in table.get(kind, {}).items():
+                    if isinstance(spec, str):
+                        continue
+                    if not isinstance(spec, dict):
+                        raise ValueError("unsupported public Cargo dependency")
+                    base = member
+                    optional = spec.get("optional", False)
+                    if spec.get("workspace") is True:
+                        if "path" in spec or name not in shared:
+                            raise ValueError("unresolved inherited public Cargo dependency")
+                        spec, base = shared[name], ""
+                        if isinstance(spec, str):
+                            continue
+                    if not isinstance(spec, dict) or any(key in spec for key in ("git", "registry", "registry-index")):
+                        raise ValueError("unsupported non-registry public Cargo dependency")
+                    if "path" not in spec:
+                        continue
+                    if optional or spec.get("optional") or conditional:
+                        raise ValueError("review conditional local Cargo dependency")
+                    dependency = _public_relative(base, spec["path"])
+                    if (dependency not in manifests
+                            or manifests[dependency]["package"]["name"] != spec.get("package", name)):
+                        raise ValueError("unresolved local public Cargo dependency")
+                    pending.append(dependency)
+    return roots
+
+
+def _public_declared_license(member: str, manifest: dict[str, Any],
+                             workspace: dict[str, Any]) -> str | None:
+    package = manifest["package"]
+    if "license_file" in package:
+        raise ValueError("review deprecated public Cargo license file spelling")
+    value = package.get("license-file")
+    base = member
+    if value is None:
+        return None
+    if value == {"workspace": True}:
+        value = workspace.get("package", {}).get("license-file")
+        base = ""
+    if not isinstance(value, str):
+        raise ValueError("unresolved public Cargo license-file")
+    path = _public_relative(base, value)
+    if path != "LICENSE" and path not in {f"{member}/{name}" for name in ("LICENSE", "LICENSE.md", "NOTICE.md")}:
+        raise ValueError("review unsupported public Cargo license-file")
+    return path
+
+
+def _public_explicit_targets(member: str, manifest: dict[str, Any]) -> set[str]:
+    result = set()
+    lib = manifest.get("lib")
+    if lib is not None:
+        result.add(_public_relative(member, lib.get("path", "src/lib.rs")))
+    for kind in ("bin", "example", "test", "bench"):
+        for entry in manifest.get(kind, []):
+            if "path" not in entry:
+                raise ValueError("review implicit custom public Cargo target")
+            result.add(_public_relative(member, entry["path"]))
+    if any(not path.startswith(member + "/") or not path.endswith(".rs") for path in result):
+        raise ValueError("public Cargo target outside its Rust member")
+    return result
+
+
+def _public_rust_trivia(source: str, at: int) -> tuple[int, bool]:
+    """Only whitespace/comment trivia between known source tokens; not a Rust parser."""
+    comment = False
+    while at < len(source):
+        if source[at].isspace():
+            at += 1
+        elif source.startswith("//", at):
+            comment = True
+            end = source.find("\n", at + 2)
+            at = len(source) if end < 0 else end + 1
+        elif source.startswith("/*", at):
+            comment = True
+            at, depth = at + 2, 1
+            while at < len(source) and depth:
+                if source.startswith("/*", at):
+                    at, depth = at + 2, depth + 1
+                elif source.startswith("*/", at):
+                    at, depth = at + 2, depth - 1
+                else:
+                    at += 1
+                if depth > 32:
+                    raise ValueError("review oversized public Rust comment trivia")
+            if depth:
+                raise ValueError("review incomplete public Rust comment trivia")
+        else:
+            break
+    return at, comment
+
+
+def _public_top_level(source: str, end: int) -> bool:
+    """Conservative brace balance before a direct module attribute."""
+    at, depth = 0, 0
+    while at < end:
+        if source.startswith(("//", "/*"), at):
+            at, _ = _public_rust_trivia(source, at)
+            continue
+        if source[at] in {"r", "b"}:
+            raw = _PUBLIC_RAW_PREFIX.match(source, at, end)
+            if raw:
+                closing = '"' + raw[1]
+                position = source.find(closing, raw.end(), end)
+                if position < 0:
+                    return False
+                at = position + len(closing)
+                continue
+            if _PUBLIC_LONG_RAW_PREFIX.match(source, at, end):
+                return False
+        if source[at] == '"':
+            at += 1
+            while at < end and source[at] != '"':
+                at += 2 if source[at] == "\\" else 1
+            if at >= end:
+                return False
+        elif source[at] == "'":
+            char = _PUBLIC_CHAR.match(source, at, end)
+            if char:
+                at = char.end()
+                continue
+        elif source[at] == "{":
+            depth += 1
+        elif source[at] == "}":
+            depth -= 1
+            if depth < 0:
+                return False
+        at += 1
+    return depth == 0 and at == end
+
+
+def _public_attribute_end(source: str, start: int) -> int:
+    """Bound the existing conditional attribute only to refuse alternate paths."""
+    at, depth, stop = start, 1, min(len(source), start + 8192)
+    while at < stop:
+        if source.startswith(("//", "/*"), at):
+            at, _ = _public_rust_trivia(source, at)
+            continue
+        if _PUBLIC_ATTR_RAW_PREFIX.match(source, at, stop):
+            raise ValueError("review raw-string public attribute syntax")
+        if source[at] == '"':
+            at += 1
+            while at < stop and source[at] != '"':
+                at += 2 if source[at] == "\\" else 1
+            if at >= stop:
+                break
+        elif source[at] == "[":
+            depth += 1
+        elif source[at] == "]":
+            depth -= 1
+            if depth == 0:
+                return at
+        if depth > 32:
+            break
+        at += 1
+    raise ValueError("review incomplete or oversized public attribute")
+
+
+def _public_source_references(path: str, member: str, body: bytes) -> tuple[set[str], set[str]]:
+    source = body.decode("utf-8")
+    includes = set()
+    for macro in _PUBLIC_INCLUDE.finditer(source):
+        bang, comment = _public_rust_trivia(source, macro.end())
+        if _PUBLIC_INCLUDE_ALIAS.match(source, bang):
+            raise ValueError(f"review unsupported public compile include alias in {path}")
+        if source[bang:bang + 1] != "!":
+            continue
+        if comment:
+            raise ValueError(f"review unsupported public compile include trivia in {path}")
+        if literal := _PUBLIC_LITERAL_INCLUDE.match(source, bang + 1):
+            base, value = posixpath.dirname(path), literal[1][1:-1]
+        elif concat := _PUBLIC_CONCAT_INCLUDE.match(source, bang + 1):
+            base = member if concat[1] else posixpath.dirname(path)
+            value = "".join(part[1:-1] for part in re.findall(_PUBLIC_LITERAL, concat[2]))
+            if concat[1]:
+                if not value.startswith("/") or value.startswith("//"):
+                    raise ValueError(f"review public manifest include path in {path}")
+                value = value[1:]
+        else:
+            raise ValueError(f"review unsupported public compile include in {path}")
+        includes.add(_public_relative(base, value))
+    return includes, _public_module_paths(path, source)
+
+
+def _public_module_paths(path: str, source: str) -> set[str]:
+    modules = set()
+    for mark in re.finditer("#", source):
+        bracket, first_comment = _public_rust_trivia(source, mark.end())
+        if source[bracket:bracket + 1] != "[":
+            continue
+        name, second_comment = _public_rust_trivia(source, bracket + 1)
+        if _PUBLIC_CFG_ATTRIBUTE.match(source, name):
+            # Do not infer conditional alternate module paths.
+            end = _public_attribute_end(source, name)
+            if re.search(r"\bpath\b", source[name:end]):
+                raise ValueError(f"review unsupported conditional public module path in {path}")
+        if not _PUBLIC_PATH_NAME.match(source, name):
+            continue
+        literal_path = _PUBLIC_MODULE_PATH.match(source, name + 4)
+        if (first_comment or second_comment or literal_path is None
+                or mark.start() != source.rfind("\n", 0, mark.start()) + 1
+                or len(modules) >= 64 or not _public_top_level(source, mark.start())):
+            raise ValueError(f"review unsupported public module path in {path}")
+        referenced = _public_relative(posixpath.dirname(path), literal_path[1][1:-1])
+        if not referenced.endswith(".rs"):
+            raise ValueError(f"review non-Rust public module path in {path}")
+        modules.add(referenced)
+    return modules
+
+
+def _public_standalone_module_declarations(text: str, declared: set[str]) -> None:
+    explicit_count = len(list(re.finditer(
+        r'(?m)^\#\[\s*path\b', text)))
+    implicit_count = 0
+    identifier = re.compile(r"[A-Za-z_]\w*")
+    for token in re.finditer(r"\bmod\b", text):
+        start, _ = _public_rust_trivia(text, token.end())
+        if name := identifier.match(text, start):
+            end, _ = _public_rust_trivia(text, name.end())
+            implicit_count += text[end:end + 1] == ";"
+    if implicit_count > explicit_count or explicit_count != len(declared):
+        raise ValueError("review implicit or ambiguous shared public module declaration")
+
+
+# Receipt domains for the current portable public product source cofits.
+# Ordinary strict source authorization, whole-content and package admission
+# are separate; no new public payload path allowlist is created.
+_COFIT_PRODUCT_LEDGER = "docs/MECHANICS.md"
+_COFIT_CONTROL_ROOTS = frozenset((
+    ".agents/skills/moddedmc-port-importer/SKILL.md", ".cargo/config.toml",
+    ".gitattributes", ".gitignore", ".gitmodules", "AGENTS.md", "Cargo.lock",
+    "Cargo.toml", "README.md", "docs/CLIENT-HARNESS.md", "docs/MECHANICS.md",
+    "docs/PORT-IMPORT.md", "rust-toolchain.toml",
+))
+_COFIT_PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
+_COFIT_SCRIPT = re.compile(r"scripts/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.[A-Za-z0-9]+")
+_COFIT_SCRIPT_SUFFIXES = {".py", ".ps1", ".sh", ".json", ".toml", ".md", ".yml", ".yaml", ".txt"}
+
+
+def _cofit_selected_script(path):
+    if not _COFIT_SCRIPT.fullmatch(path):
+        return False
+    name = posixpath.basename(path)
+    suffix = posixpath.splitext(name)[1].lower()
+    # The existing bounded production control custody excludes test modules.
+    return suffix in _COFIT_SCRIPT_SUFFIXES and not (suffix == ".py" and name.startswith("test_"))
+
+
+def _cofit_union_rows(raw: list[dict[str, Any]]) -> list[dict[str, str]]:
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 8192:
+        raise ValueError("cofit selected union requires 1..8192 explicit rows")
+    rows, seen = [], set()
+    for row in raw:
+        if not isinstance(row, dict) or set(row) != {"path", "mode", "oid"}:
+            raise ValueError("invalid cofit selected union path/mode/OID row")
+        path, mode, oid = (row[key] for key in ("path", "mode", "oid"))
+        if (not isinstance(path, str) or len(path) > 512 or not _COFIT_PATH.fullmatch(path)
+                or any(part in (".", "..") for part in path.split("/"))
+                or any(part.startswith(".") for part in path.split("/")) and path not in _COFIT_CONTROL_ROOTS
+                or path.lower() in seen or mode not in ("100644", "100755")
+                or not isinstance(oid, str) or not re.fullmatch(r"[0-9a-f]{40}", oid)):
+            raise ValueError("unsafe, duplicate or case-aliased cofit selected union row")
+        seen.add(path.lower())
+        rows.append(dict(path=path, mode=mode, oid=oid))
+    return sorted(rows, key=lambda row: row["path"])
+
+
+def _cofit_union_domain(rows: list[dict[str, str]]) -> dict[str, Any]:
+    # This is deliberately not the older crate JSON with a "blob" field.
+    raw = json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    return dict(rows=len(rows), path_mode_oid_json=_cofit_pin(raw))
+
+
+def _cofit_control_domains(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    scripts = [row for row in rows if row["path"].startswith("scripts/")]
+    non_scripts = [row for row in rows if not row["path"].startswith("scripts/")]
+    if not scripts or {row["path"] for row in non_scripts} != _COFIT_CONTROL_ROOTS:
+        raise ValueError("cofit control custody must contain its exact nonscript and script domains")
+
+    def describe(selected):
+        return dict(rows=len(selected), blob_bytes=sum(row["bytes"] for row in selected),
+                    **{"digests": _cofit_git_domains(selected)})
+
+    return dict(control_full=describe(rows), control_scripts=describe(scripts),
+                control_non_scripts=describe(non_scripts))
+
+
+def _cofit_control_metadata(root, custody, union, *, ledger=None):
+    if (not isinstance(custody, dict) or set(custody) != {"head", "tree", "rows"}
+            or not all(isinstance(custody[key], str) and re.fullmatch(r"[0-9a-f]{40}", custody[key])
+                       for key in ("head", "tree"))
+            or not isinstance(custody["rows"], list) or not 1 <= len(custody["rows"]) <= 1024):
+        raise ValueError("cofit scope requires exact separate control custody")
+    if public_check_git_tree(root, custody["head"]) != custody["tree"]:
+        raise ValueError("cofit control custody Git tree changed")
+    pins, total, previous, rows = {}, 0, "", []
+    for raw in custody["rows"]:
+        if not isinstance(raw, list) or len(raw) != 4:
+            raise ValueError("invalid cofit control custody row")
+        path, oid, size, digest = raw
+        if (not isinstance(path, str) or path <= previous
+                or path not in _COFIT_CONTROL_ROOTS and not _cofit_selected_script(path)
+                or path not in _COFIT_CONTROL_ROOTS and any(part.startswith(".") for part in path.split("/"))
+                or path not in union or not isinstance(oid, str)
+                or (ledger is None or path != _COFIT_PRODUCT_LEDGER) and union[path]["oid"] != oid
+                or not re.fullmatch(r"[0-9a-f]{40}", oid)
+                or type(size) is not int or not 0 <= size <= DEFAULT_MAX_FILE_BYTES
+                or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+            raise ValueError("unsafe or changed selected cofit control custody row")
+        if pins.setdefault(oid, (size, digest)) != (size, digest):
+            raise ValueError("conflicting cofit control blob custody")
+        total += size
+        if total > DEFAULT_MAX_DELTA_BYTES:
+            raise ValueError("cofit control custody exceeds bounded bytes")
+        previous = path
+        # A separately reviewed changed product ledger stays a regular
+        # non-executable file; its new OID is not part of old C custody.
+        mode = "100644" if ledger is not None and path == _COFIT_PRODUCT_LEDGER else union[path]["mode"]
+        rows.append(dict(path=path, mode=mode, blob=oid, bytes=size))
+    # The already-verified custody provides the body SHA. Bind its metadata
+    # to the exact current control tree's ordinary script selection and the
+    # explicitly reviewed nonscript roots, without reading any new bodies.
+    # ls-tree -l requests blob sizes even for excluded test code. A
+    # partial checkout need not have those objects. Survey tree paths
+    # without sizes, then size only the exact selected custody rows.
+    script_tree = _public_tree_entries(root, custody["head"], ["scripts"], recursive=True, include_sizes=False)
+    required = {path for path in script_tree if _cofit_selected_script(path)} | _COFIT_CONTROL_ROOTS
+    actual = {row["path"]: (row["mode"], "blob", row["blob"], row["bytes"]) for row in rows}
+    _cofit_paths_match("control custody", required, actual)
+    selected = {path for path in union if path.startswith("scripts/") or path in _COFIT_CONTROL_ROOTS}
+    _cofit_paths_match("selected control", actual, selected)
+    if _cofit_sized_entries(root, custody["head"], sorted(required)) != actual:
+        raise ValueError("cofit control custody metadata does not match its exact local tree")
+    return rows
+
+
+def _cofit_paths_match(label, required, selected):
+    missing, extra = sorted(set(required) - set(selected)), sorted(set(selected) - set(required))
+    if missing or extra:
+        raise ValueError(f"cofit {label} paths disagree: missing={missing[:6]} ({len(missing)}), "
+                         f"unexpected={extra[:6]} ({len(extra)})")
+
+
+def _cofit_sized_entries(root, head, selected):
+    entries = {}
+    try:
+        for first in range(0, len(selected), 64):
+            entries.update(_public_tree_entries(root, head, selected[first:first + 64]))
+    except ValueError as exc:
+        raise ValueError("cofit selected local Git object metadata unavailable") from exc
+    return entries
+
+
+def _cofit_selected_product_ledger(root, head, union, raw):
+    if (not isinstance(raw, dict) or set(raw) != {"path", "mode", "oid", "bytes", "sha256"}
+            or raw["path"] != _COFIT_PRODUCT_LEDGER or raw["mode"] != "100644"
+            or not isinstance(raw["oid"], str) or not re.fullmatch(r"[0-9a-f]{40}", raw["oid"])
+            or type(raw["bytes"]) is not int or not 0 <= raw["bytes"] <= DEFAULT_MAX_FILE_BYTES
+            or not isinstance(raw["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", raw["sha256"])):
+        raise ValueError("cofit selected product ledger requires the exact reviewed regular mechanics path")
+    path = _COFIT_PRODUCT_LEDGER
+    if union.get(path) != dict(path=path, mode=raw["mode"], oid=raw["oid"]):
+        raise ValueError("cofit selected product ledger disagrees with selected union")
+    row = _public_manifest_row(_cofit_sized_entries(root, head, [path]), path)
+    if (row["mode"], row["git_blob"], row["bytes"]) != (raw["mode"], raw["oid"], raw["bytes"]):
+        raise ValueError("cofit selected product ledger disagrees with exact donor Git metadata")
+    # One explicitly selected ordinary public text body already approved by
+    # the caller's source plan. Never substitute the old C body's digest.
+    (_, body), = _public_blob_bodies(root, [row])
+    if hashlib.sha256(body).hexdigest() != raw["sha256"] or b"\0" in body:
+        raise ValueError("cofit selected product ledger exact body SHA-256 disagrees")
+    try:
+        body.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError("cofit selected product ledger is not UTF-8 text") from exc
+    return dict(raw)
+
+
+def _cofit_product_modules(root, head, product_roots, union):
+    if (not isinstance(product_roots, list) or not 1 <= len(product_roots) <= 8
+            or any(not isinstance(member, str) or not re.fullmatch(r"mods/[a-z0-9_-]+", member)
+                   for member in product_roots)
+            or len(set(product_roots)) != len(product_roots)):
+        raise ValueError("cofit scope requires explicit unique product crate roots")
+    product_roots = sorted(product_roots)
+    # Scope the actual read-only source survey to ordinary Rust targets and
+    # exact Cargo manifests. Resource rows are already independently selected;
+    # do not enumerate an entire media/resource tree just to find Rust paths.
+    code_roots = ("src", "tests", "examples", "benches", "build.rs", "Cargo.toml")
+    entries = _public_tree_entries(root, head, [f"{member}/{leaf}" for member in product_roots
+                                               for leaf in code_roots], recursive=True, include_sizes=False)
+    manifest_paths = [f"{member}/Cargo.toml" for member in product_roots]
+    owner = {path: member for member in product_roots for path in entries
+             if path.startswith(member + "/") and path.endswith(".rs")}
+    if set(owner.values()) != set(product_roots):
+        raise ValueError("cofit scope missing a selected product Rust source root")
+    selected = {path for path in union if path.endswith(".rs")
+                and any(path.startswith(member + "/") for member in product_roots)}
+    _cofit_paths_match("selected product Rust", owner, selected)
+    sized = _cofit_sized_entries(root, head, sorted(set(manifest_paths) | set(owner)))
+    manifests = [_public_manifest_row(sized, path) for path in manifest_paths]
+    if sum(row["bytes"] for row in manifests) > DEFAULT_MAX_PLAN_BYTES:
+        raise ValueError("cofit product Cargo manifest bytes exceed bound")
+    for row, raw in _public_blob_bodies(root, manifests):
+        if union.get(row["path"]) != dict(path=row["path"], mode=row["mode"], oid=row["git_blob"]):
+            raise ValueError("cofit product Cargo manifest identity disagrees: " + row["path"])
+        member = posixpath.dirname(row["path"])
+        manifest = tomllib.loads(raw.decode("utf-8"))
+        try:
+            if not isinstance(manifest["package"]["name"], str):
+                raise ValueError("invalid selected cofit package name")
+            explicit = _public_explicit_targets(member, manifest)
+            build = manifest["package"].get("build")
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise ValueError("invalid cofit product Cargo manifest shape") from exc
+        if isinstance(build, str):
+            explicit.add(_public_relative(member, build))
+        elif build is not None and type(build) is not bool:
+            raise ValueError("review cofit product Cargo build target")
+        if any(path not in entries or not path.endswith(".rs") for path in explicit):
+            raise ValueError("cofit product explicit Cargo target outside selected ordinary Rust roots")
+    rust = [_public_manifest_row(sized, path) for path in sorted(owner)]
+    total = sum(row["bytes"] for row in rust)
+    if total > DEFAULT_MAX_DELTA_BYTES:
+        raise ValueError("cofit selected product Rust bytes exceed bound")
+    for row in rust:
+        if union[row["path"]] != dict(path=row["path"], mode=row["mode"], oid=row["git_blob"]):
+            raise ValueError("cofit selected Rust Git identity disagrees: " + row["path"])
+    pending, shared = set(), {}
+
+    def references(path, member, body):
+        declared = _public_module_paths(path, body.decode("utf-8"))
+        if member is None:
+            _public_standalone_module_declarations(body.decode("utf-8"), declared)
+        for target in declared:
+            if member is not None and target.startswith(member + "/") and owner.get(target) == member:
+                continue
+            if not _PUBLIC_SHARED_SOURCE.fullmatch(target):
+                raise ValueError("cofit module path outside selected product or standalone shared source: " + target)
+            if target not in shared:
+                pending.add(target)
+        if len(pending) + len(shared) > 64:
+            raise ValueError("cofit standalone shared module paths exceed bound")
+
+    # Exact selected whole-crate Rust metadata, not a previous lane's extras
+    # or working-tree source. Existing literal path parser is shared with the
+    # normal public check closure, without selecting compile data here.
+    for row, body in _public_blob_bodies(root, rust):
+        references(row["path"], owner[row["path"]], body)
+    while pending:
+        path = min(pending)
+        pending.remove(path)
+        if path in shared:
+            continue
+        row = _public_manifest_row(_public_tree_entries(root, head, [path]), path)
+        total += row["bytes"]
+        if total > DEFAULT_MAX_DELTA_BYTES:
+            raise ValueError("cofit selected product and shared Rust bytes exceed bound")
+        shared[path] = dict(path=path, mode=row["mode"], oid=row["git_blob"])
+        (_, body), = _public_blob_bodies(root, [row])
+        references(path, None, body)
+    # In this scoped product cofit, standalone shared/*.rs rows belong only
+    # to the explicitly derived product module paths. Nested shared Cargo
+    # member inputs are distinct, and no caller can relabel old lane extras.
+    selected_shared = {path for path in union if _PUBLIC_SHARED_SOURCE.fullmatch(path)}
+    _cofit_paths_match("standalone shared Rust", shared, selected_shared)
+    if any(union[path] != row for path, row in shared.items()):
+        raise ValueError("cofit standalone shared Git identity disagrees")
+    return [shared[path] for path in sorted(shared)]
+
+
+def cofit_scope_receipt(checkout_root: Path, scope: dict, *,
+                        inventory: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Named receipt domains for explicitly selected current public source, not admission.
+
+    Uses only already available exact Git metadata, selected Rust source and
+    an optional explicitly pinned product ledger. The caller retains complete
+    independent source/content, common, fixture and package checks. Never
+    provision, apply source or qualify a runtime.
+    """
+    required = {"version", "repo", "head", "rootTree", "control_custody", "product_roots", "selected_rows"}
+    if (not isinstance(scope, dict) or not required <= scope.keys()
+            or scope.keys() - required - {"selected_product_ledger"}
+            or type(scope["version"]) is not int or scope["version"] != 1
+            or scope["repo"] != "devmogged/moddedMC-rust"):
+        raise ValueError("invalid explicit cofit scope receipt input")
+    root = _public_checkout_root(checkout_root)
+    head = scope["head"]
+    if public_check_git_tree(root, head) != scope["rootTree"]:
+        raise ValueError("cofit scope root tree changed")
+    rows = _cofit_union_rows(scope["selected_rows"])
+    union = {row["path"]: row for row in rows}
+    ledger = None
+    if "selected_product_ledger" in scope:
+        ledger = _cofit_selected_product_ledger(root, head, union, scope["selected_product_ledger"])
+    controls = _cofit_control_metadata(root, scope["control_custody"], union, ledger=ledger)
+    domains = _cofit_control_domains(controls)
+    if ledger is not None:
+        old = next(row for row in scope["control_custody"]["rows"] if row[0] == _COFIT_PRODUCT_LEDGER)
+        if old[1] == ledger["oid"] or old[3] == ledger["sha256"]:
+            raise ValueError("cofit selected product ledger must differ from old control custody")
+        domains["selected_product_ledger"] = dict(
+            path=_COFIT_PRODUCT_LEDGER,
+            control=dict(mode="100644", oid=old[1], bytes=old[2], sha256=old[3]),
+            selected={key: ledger[key] for key in ("mode", "oid", "bytes", "sha256")},
+        )
+    shared_rows = _cofit_product_modules(root, head, scope["product_roots"], union)
+    domains["selected_union"] = _cofit_union_domain(rows)
+    domains["product_standalone_shared"] = dict(paths=[row["path"] for row in shared_rows],
+                                                  **_cofit_union_domain(shared_rows))
+    if inventory is not None:
+        observed = cofit_git_row_digests(inventory)
+        oid_key = observed["input_oid_field"]
+        for row in inventory:
+            path, mode, oid = (row[key] for key in ("path", "mode", oid_key))
+            if (union.get(path) != dict(path=path, mode=mode, oid=oid)
+                    or not any(path.startswith(member + "/") for member in scope["product_roots"])):
+                raise ValueError("cofit explicit mod inventory disagrees with selected product rows: " + path)
+        domains["mod_inventory"] = observed
+    return dict(version=1, repo=scope["repo"], head=head, rootTree=scope["rootTree"],
+                control_head=scope["control_custody"]["head"], control_tree=scope["control_custody"]["tree"],
+                product_roots=sorted(scope["product_roots"]), domains=domains, admission=False,
+                git_membership_verified=False, content_verified=False, provisioned=False)
+
+
+
+def prepare_public_check_manifest(checkout_root: Path, head: str, package: str, *,
+                                  compile_data: list[str]) -> dict[str, Any]:
+    """Draft exact source rows for one fixed check; no provider invocation or approval."""
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", package):
+        raise ValueError("invalid public Cargo package")
+    if (len(compile_data) > 64 or len(set(compile_data)) != len(compile_data)
+            or any(not _public_compile_data_path(path, package) for path in compile_data)):
+        raise ValueError("unsafe, duplicate or excessive explicit public compile inputs")
+    root = Path(checkout_root).resolve(strict=True)
+    tree = public_check_git_tree(root, head)
+    top = _public_tree_entries(root, head, sorted(_PUBLIC_ROOT_FILES))
+    cargo_row = _public_manifest_row(top, "Cargo.toml")
+    (_, cargo_body), = _public_blob_bodies(root, [cargo_row])
+    cargo = tomllib.loads(cargo_body.decode("utf-8"))
+    members = _public_members(root, head, cargo)
+    manifest_entries = _public_tree_entries(root, head, [member + "/Cargo.toml" for member in members])
+    manifest_rows = [_public_manifest_row(manifest_entries, member + "/Cargo.toml") for member in members]
+    if sum(row["bytes"] for row in manifest_rows) > DEFAULT_MAX_PLAN_BYTES:
+        raise ValueError("public Cargo workspace manifests exceed metadata size limit")
+    manifests = {
+        posixpath.dirname(row["path"]): tomllib.loads(body.decode("utf-8"))
+        for row, body in _public_blob_bodies(root, manifest_rows)
+    }
+    names = {}
+    for member, manifest in manifests.items():
+        name = manifest.get("package", {}).get("name")
+        if (not isinstance(name, str) or name in names or "workspace" in manifest
+                or "workspace" in manifest.get("package", {})):
+            raise ValueError("ambiguous public Cargo workspace package")
+        names[name] = member
+    if package not in names:
+        raise ValueError("selected public package is not a workspace member")
+    selected = names[package]
+    roots = _public_dependency_roots(manifests, cargo["workspace"], selected)
+    explicit = {member: _public_explicit_targets(member, manifest) for member, manifest in manifests.items()}
+    auto_dirs = ("src/bin", "tests", "examples", "benches")
+    paths = set(compile_data)
+    for member in members:
+        paths.update(explicit[member])
+        paths.update(f"{member}/{name}" for name in ("src/lib.rs", "src/main.rs", "build.rs", *auto_dirs))
+        build = manifests[member]["package"].get("build")
+        if isinstance(build, str):
+            paths.add(_public_relative(member, build))
+        elif build is not None and type(build) is not bool:
+            raise ValueError("review public Cargo build target")
+        if member in roots:
+            paths.update(f"{member}/{name}" for name in ("src", "LICENSE", "LICENSE.md", "NOTICE.md"))
+    entries = _public_tree_entries(root, head, sorted(paths), recursive=True)
+    targets, source_paths = set(), set()
+    for member, manifest in manifests.items():
+        pkg = manifest["package"]
+        prefix = member + "/"
+        found = set(explicit[member])
+        build = pkg.get("build")
+        if build is not False:
+            build_path = _public_relative(member, build) if isinstance(build, str) else prefix + "build.rs"
+            if build_path in entries:
+                if member in roots or not build_path.startswith(prefix):
+                    raise ValueError("review selected public Cargo build script")
+                found.add(build_path)
+            elif build is not None:
+                raise ValueError("missing explicit public Cargo build script")
+        auto = {"src/lib.rs": "autolib", "src/main.rs": "autobins"}
+        auto.update({directory: flag for directory, flag in zip(
+            auto_dirs, ("autobins", "autotests", "autoexamples", "autobenches"), strict=True)})
+        for flag in auto.values():
+            if flag in pkg and type(pkg[flag]) is not bool:
+                raise ValueError("invalid public Cargo auto-target setting")
+        for path in entries:
+            if not path.startswith(prefix):
+                continue
+            rel = path[len(prefix):]
+            if rel in {"src/lib.rs", "src/main.rs"} and pkg.get(auto[rel], True):
+                found.add(path)
+            for directory in auto_dirs:
+                if (pkg.get(auto[directory], True) and re.fullmatch(
+                        re.escape(directory) + r"/[^/]+(?:\.rs|/main\.rs)", rel)):
+                    found.add(path)
+            if member in roots and (rel in {"LICENSE", "LICENSE.md", "NOTICE.md"}
+                    or rel.endswith(".rs") and rel.startswith(("src/", "tests/", "examples/", "benches/"))):
+                source_paths.add(path)
+        if not any(path.endswith(".rs") and not path.endswith("/build.rs") for path in found):
+            raise ValueError(f"missing real public Cargo target for {member}")
+        targets.update(found)
+        if member in roots:
+            source_paths.update(found)
+    for member in roots:
+        license_path = _public_declared_license(member, manifests[member], cargo["workspace"])
+        if license_path not in {None, "LICENSE"} and license_path not in source_paths:
+            raise ValueError("missing exact declared public Cargo license-file")
+    source_rows = [_public_manifest_row(entries, path) for path in sorted(source_paths | targets)]
+    selected_code = [row for row in source_rows if row["path"] in source_paths and row["path"].endswith(".rs")]
+    selected_bytes = sum(row["bytes"] for row in selected_code)
+    if selected_bytes > DEFAULT_MAX_DELTA_BYTES:
+        raise ValueError("public source draft exceeds size limit")
+    included, pending_shared, shared_owners = set(), [], {}
+
+    def references(member: str, raw: set[str], modules: set[str]) -> None:
+        included.update((path, member) for path in raw)
+        for referenced in sorted(modules):
+            if referenced in shared_owners:
+                if shared_owners[referenced] != member:
+                    raise ValueError("ambiguous public shared module owner")
+                continue
+            if referenced in source_paths:
+                if not referenced.startswith(member + "/"):
+                    raise ValueError("public module path outside its owning Rust closure")
+                continue
+            if not _PUBLIC_SHARED_SOURCE.fullmatch(referenced):
+                raise ValueError("public module path outside selected Rust closure")
+            if len(shared_owners) >= 64:
+                raise ValueError("too many public shared module paths")
+            shared_owners[referenced] = member
+            pending_shared.append(referenced)
+
+    for row, body in _public_blob_bodies(root, selected_code):
+        path = row["path"]
+        member = next(member for member in roots if path.startswith(member + "/"))
+        references(member, *_public_source_references(path, member, body))
+    while pending_shared:
+        path = pending_shared.pop()
+        row = _public_manifest_row(_public_tree_entries(root, head, [path]), path)
+        selected_bytes += row["bytes"]
+        if selected_bytes > DEFAULT_MAX_DELTA_BYTES:
+            raise ValueError("public source draft exceeds size limit")
+        (_, body), = _public_blob_bodies(root, [row])
+        # Standalone shared modules have no implicit external submodules.
+        # Require any external module to have the explicit admitted literal path.
+        raw, declared = _public_source_references(path, shared_owners[path], body)
+        _public_standalone_module_declarations(body.decode("utf-8"), declared)
+        source_paths.add(path)
+        source_rows.append(row)
+        references(shared_owners[path], raw, declared)
+    observed_data = set()
+    for path, member in included:
+        if path.endswith(".rs"):
+            if (path not in source_paths
+                    or not (path.startswith(member + "/") or shared_owners.get(path) == member)):
+                raise ValueError("public Rust include outside its owning source closure")
+        else:
+            observed_data.add(path)
+    if observed_data != set(compile_data):
+        raise ValueError("explicit public compile input paths do not match reviewed literal includes")
+    data_rows = [_public_manifest_row(entries, path) for path in sorted(compile_data)]
+    rows = sorted([*(_public_manifest_row(top, path) for path in sorted(_PUBLIC_ROOT_FILES)),
+                   *manifest_rows, *source_rows, *data_rows], key=lambda row: row["path"])
+    plan = {"repo": "devmogged/moddedMC-rust", "public": True, "head": head, "rootTree": tree,
+            "command": f"cargo check --locked --tests -p {package} --message-format=json",
+            "toolchain": "1.100.0", "rows": rows, "rowsSHA": _public_rows_sha(rows),
+            "compileDataSHA": _public_rows_sha(data_rows) if data_rows else None,
+            "selected": sorted(roots), "blobBytes": sum(row["bytes"] for row in rows)}
+    # Reuse the exact existing bounds, source/data allowlist and lock/toolchain
+    # verification; the draft itself is neither a reviewed authorization nor a job.
+    pack_public_check(root, plan, compile_data_sha=plan["compileDataSHA"])
+    return plan
 
 
 def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
@@ -108,7 +1057,7 @@ def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
     rows, data = [], []
     total, previous = 0, ""
     allowed_roots = ("api/", "mods/", "shared/", "host/", "agent/", "packer/", "recompiler/fabric-host/")
-    root_files = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml", "LICENSE"}
+    root_files = _PUBLIC_ROOT_FILES
     for item in raw_rows:
         if not isinstance(item, dict) or set(item) != {"path", "mode", "git_blob", "bytes"}:
             raise ValueError("invalid public source row")
@@ -128,11 +1077,7 @@ def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
         if path not in root_files and not ordinary_source:
             # No arbitrary media, archives, game assets or additional binary types. These
             # two compile data types need an independently reviewed exact row digest.
-            json_input = path.endswith(".json") and path.startswith((
-                f"mods/{package}/src/", f"mods/{package}/resources/data/",
-                f"mods/{package}/resources/assets/", "tests/fixtures/"))
-            nbt_input = path.endswith(".nbt") and path.startswith(f"mods/{package}/src/")
-            if not (json_input or nbt_input):
+            if not _public_compile_data_path(path, package):
                 raise ValueError(f"not a public Rust source or reviewed compile data path: {path}")
             data.append(row)
         total += size
@@ -145,16 +1090,16 @@ def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
         raise ValueError("public check source row digest mismatch")
     if (data and _public_rows_sha(data) != compile_data_sha) or (not data and compile_data_sha is not None):
         raise ValueError("public compile data requires its own exact approved row digest")
-    root = Path(checkout_root).resolve(strict=True)
-    actual_commit = _git(root, "rev-parse", "--verify", f"{head}^{{commit}}")
-    actual_tree = _git(root, "rev-parse", "--verify", f"{head}^{{tree}}")
+    root = _public_checkout_root(checkout_root)
+    actual_commit = _public_git(root, "rev-parse", "--verify", f"{head}^{{commit}}")
+    actual_tree = _public_git(root, "rev-parse", "--verify", f"{head}^{{tree}}")
     if (actual_commit.returncode or actual_commit.stdout.strip().decode("ascii") != head
             or actual_tree.returncode or actual_tree.stdout.strip().decode("ascii") != tree):
         raise ValueError("public Git commit/tree not available exactly")
     # Read only the chosen paths in the pinned commit, not working files or submodule contents.
     for first in range(0, len(rows), 32):
         chunk = rows[first:first + 32]
-        found = _git(root, "--literal-pathspecs", "ls-tree", "-z", "-l", head,
+        found = _public_git(root, "--literal-pathspecs", "ls-tree", "-z", "-l", head,
                      "--", *(r["path"] for r in chunk))
         if found.returncode:
             raise ValueError("cannot inspect exact public Git source paths")
@@ -169,24 +1114,9 @@ def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
             reported[path.decode("ascii")] = (found_mode, oid, int(size))
         if reported != {r["path"]: (r["mode"], r["git_blob"], r["bytes"]) for r in chunk}:
             raise ValueError("public source rows disagree with the pinned Git tree")
-    source = _git(root, "cat-file", "--batch", input_bytes="".join(
-        r["git_blob"] + "\n" for r in rows).encode("ascii"))
-    if source.returncode:
-        raise ValueError("cannot read exact public Git blobs")
     archive, checksums, root_data, package_manifests = io.BytesIO(), [], {}, []
-    offset = 0
     with tarfile.open(fileobj=archive, mode="w", format=tarfile.USTAR_FORMAT) as tar:
-        for r in rows:
-            header_end = source.stdout.find(b"\n", offset)
-            header = f'{r["git_blob"]} blob {r["bytes"]}'.encode("ascii")
-            if header_end < 0 or source.stdout[offset:header_end] != header:
-                raise ValueError("public Git blob header mismatch")
-            start = header_end + 1
-            body = source.stdout[start:start + r["bytes"]]
-            offset = start + r["bytes"] + 1
-            if (len(body) != r["bytes"] or source.stdout[offset - 1:offset] != b"\n"
-                    or hashlib.sha1(f'blob {len(body)}\0'.encode() + body).hexdigest() != r["git_blob"]):
-                raise ValueError("public Git blob bytes mismatch")
+        for r, body in _public_blob_bodies(root, rows):
             if r["path"].endswith(".json"):
                 json.loads(body.decode("utf-8"))
             if r["path"] in root_files:
@@ -199,8 +1129,6 @@ def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
             member.size, member.mode = len(body), 0o644
             tar.addfile(member, io.BytesIO(body))
             checksums.append(f'{hashlib.sha256(body).hexdigest()}  {r["path"]}\n')
-    if offset != len(source.stdout):
-        raise ValueError("unexpected public Git blob output")
     if len(package_manifests) != 1:
         raise ValueError("public check needs one exact selected Cargo workspace manifest")
     lock = tomllib.loads(root_data["Cargo.lock"].decode("utf-8"))
@@ -236,6 +1164,32 @@ def _is_safe_staged_plan(rel_posix: str) -> bool:
     return True
 
 
+def _delta_source(root: Path, rel: str, *, explicit: bool = False):
+    # Stable custody for bytes selected for the delta payload, not the
+    # earlier Git identity or tracked diff. Do not follow a linked parent.
+    relative = _validate_rel_path(rel)
+    candidate = root
+    for index, part in enumerate(relative.parts):
+        candidate = candidate / part
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            return None
+        leaf = index == len(relative.parts) - 1
+        if leaf and not explicit and stat.S_ISLNK(info.st_mode):
+            # Keep the untracked link-leaf skip policy in pack_delta.
+            return candidate, info
+        reparse = getattr(info, "st_file_attributes", 0) & getattr(
+            stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        if (reparse or stat.S_ISLNK(info.st_mode)
+                or (not leaf and not stat.S_ISDIR(info.st_mode))
+                or (leaf and stat.S_ISREG(info.st_mode) and info.st_nlink != 1)):
+            raise ValueError(f"ambiguous delta source custody: {rel}")
+        if leaf:
+            return candidate, info
+    return None
+
+
 def pack_delta(
     checkout_root: Path | str,
     *,
@@ -245,6 +1199,10 @@ def pack_delta(
     extra_stage_paths: list[str] | tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Capture base commit, tracked git diff, untracked non-ignored files, dirty submodule diffs, and reviewed plans."""
+    # Public read-only source and cofit receipts do not need the queue
+    # dependency graph. Keep the ordinary delta identity call unchanged.
+    import port_queue
+
     root = Path(checkout_root).resolve(strict=True)
     head, input_sig = port_queue._worktree_identity(root, plan_sha256=plan_sha256)
     if head == "no-git" or head.startswith("unborn:"):
@@ -270,11 +1228,10 @@ def pack_delta(
         if _is_excluded_untracked(rel):
             skipped_untracked.append(rel)
             continue
-        target = root / _validate_rel_path(rel)
-        try:
-            st = target.lstat()
-        except FileNotFoundError:
+        source = _delta_source(root, rel)
+        if source is None:
             continue
+        target, st = source
         if not stat.S_ISREG(st.st_mode):
             skipped_untracked.append(rel)
             continue
@@ -301,11 +1258,10 @@ def pack_delta(
             norm = norm[2:]
         if norm in seen_staged or not _is_safe_staged_plan(norm):
             continue
-        target = root / _validate_rel_path(norm)
-        try:
-            st = target.lstat()
-        except FileNotFoundError:
+        source = _delta_source(root, norm, explicit=True)
+        if source is None:
             continue
+        target, st = source
         if not stat.S_ISREG(st.st_mode) or st.st_size > DEFAULT_MAX_PLAN_BYTES:
             continue
         data = target.read_bytes()
@@ -368,6 +1324,15 @@ def pack_delta(
     return payload
 
 
+def _bounded_delta_payload(encoded, limit: int, label: str) -> bytes:
+    """Materialize at most the expanded default delta budget plus one byte."""
+    with gzip.GzipFile(fileobj=io.BytesIO(base64.b64decode(encoded)), mode="rb") as archive:
+        data = archive.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"expanded delta exceeds byte limit: {label}")
+    return data
+
+
 def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, Any]:
     """Apply a packed delta onto an ephemeral worktree checked out at `base_commit`."""
     if not isinstance(delta, dict) or delta.get("schema") != 1:
@@ -380,8 +1345,13 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
     if actual_head != delta["base_commit"]:
         raise ValueError(f"worktree HEAD {actual_head} does not match delta base_commit {delta['base_commit']}")
 
+    # The production sender uses the default root/submodule, per-file and
+    # staged-plan budget. Check actual expanded bytes at the receiver too.
+    # This does not bound encoded input or the effects of a Git patch.
     diff_gz_b64 = delta.get("diff_gz_b64") or ""
-    diff_bytes = gzip.decompress(base64.b64decode(diff_gz_b64)) if diff_gz_b64 else b""
+    diff_bytes = (_bounded_delta_payload(diff_gz_b64, DEFAULT_MAX_DELTA_BYTES, "root diff")
+                  if diff_gz_b64 else b"")
+    total = len(diff_bytes)
     if hashlib.sha256(diff_bytes).hexdigest() != delta.get("diff_sha256"):
         raise ValueError("delta diff SHA-256 mismatch")
 
@@ -398,20 +1368,16 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
         rel = entry["path"]
         if _is_excluded_untracked(rel):
             raise ValueError(f"refusing excluded untracked file in delta: {rel}")
-        dest = wt / _validate_rel_path(rel)
-        # Ensure no symlink along destination ancestry.
-        for parent in (dest, *dest.parents):
-            if parent == wt:
-                break
-            if parent.is_symlink():
-                raise ValueError(f"symlink in delta destination path: {rel}")
-        data = gzip.decompress(base64.b64decode(entry["data_b64"]))
+        dest = _write_destination(wt, rel, context="delta", single_link=True)
+        limit = min(DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_DELTA_BYTES - total)
+        data = _bounded_delta_payload(entry["data_b64"], limit, f"untracked file {rel}")
         if hashlib.sha256(data).hexdigest() != entry["sha256"]:
             raise ValueError(f"untracked file SHA-256 mismatch: {rel}")
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
         if entry.get("executable") and os.name != "nt":
             dest.chmod(0o755)
+        total += len(data)
         written += 1
 
     staged_written = 0
@@ -419,17 +1385,14 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
         rel = entry["path"]
         if not _is_safe_staged_plan(rel):
             raise ValueError(f"refusing unsafe staged plan path in delta: {rel}")
-        dest = wt / _validate_rel_path(rel)
-        for parent in (dest, *dest.parents):
-            if parent == wt:
-                break
-            if parent.is_symlink():
-                raise ValueError(f"symlink in staged plan path: {rel}")
-        data = gzip.decompress(base64.b64decode(entry["data_b64"]))
+        dest = _write_destination(wt, rel, context="staged plan", single_link=True)
+        limit = min(DEFAULT_MAX_PLAN_BYTES, DEFAULT_MAX_DELTA_BYTES - total)
+        data = _bounded_delta_payload(entry["data_b64"], limit, f"staged plan {rel}")
         if hashlib.sha256(data).hexdigest() != entry["sha256"]:
             raise ValueError(f"staged plan SHA-256 mismatch: {rel}")
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
+        total += len(data)
         staged_written += 1
 
     sub_applied = 0
@@ -438,7 +1401,8 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
         if not (sub_dir / ".git").exists():
             continue
         s_gz = sdiff.get("diff_gz_b64") or ""
-        s_bytes = gzip.decompress(base64.b64decode(s_gz)) if s_gz else b""
+        s_bytes = (_bounded_delta_payload(s_gz, DEFAULT_MAX_DELTA_BYTES - total, f"submodule diff {sub_rel}")
+                   if s_gz else b"")
         if hashlib.sha256(s_bytes).hexdigest() != sdiff.get("diff_sha256"):
             raise ValueError(f"submodule diff SHA-256 mismatch: {sub_rel}")
         if s_bytes:
@@ -448,6 +1412,7 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
                     f"git apply failed on submodule {sub_rel}: {res.stderr.decode(errors='replace')[:400]}"
                 )
             sub_applied += 1
+        total += len(s_bytes)
 
     return {
         "base_commit": actual_head,
@@ -458,19 +1423,335 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
     }
 
 
+_SCOPED_PHASE_PREFIX = "MMC_SCOPED_PHASE_V1 "
+_SCOPED_PHASE_MAX_LINE = 1024
+_SCOPED_PHASE_MAX_STREAM = 256 << 10
+
+
+class _ScopedPhaseFrames:
+    """Bounded incremental projection of explicitly emitted metadata frames."""
+
+    def __init__(self, job, sandbox, process, intent_sha256, phases):
+        name = self._NAME
+        matches = self._matches
+        if (
+            not matches(job, r"[a-z0-9][a-z0-9-]{0,127}")
+            or not matches(sandbox, r"sb-[A-Za-z0-9]{1,64}")
+            or not matches(process, r"ex-[A-Za-z0-9]{1,64}")
+            or not matches(intent_sha256, r"[0-9a-f]{64}")
+            or not isinstance(phases, (tuple, list)) or not 1 <= len(phases) <= 128
+            or any(not matches(phase, name) for phase in phases)
+            or len(set(phases)) != len(phases)
+        ):
+            raise ValueError("invalid scoped phase authority")
+        self.order = {phase: index for index, phase in enumerate(phases, 1)}
+        self.identity = dict(job=job, sandbox=sandbox, process=process, intent_sha256=intent_sha256)
+        self.pending = ""
+        self.discard = False
+        self.last = 0
+        self.active = None
+        self.stream_bytes = 0
+
+    _NAME = r"[a-z0-9][a-z0-9-]{0,95}"
+
+    @staticmethod
+    def _matches(value, pattern):
+        return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+    @staticmethod
+    def _unique_object(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError("duplicate scoped phase key")
+            obj[key] = value
+        return obj
+
+    @staticmethod
+    def _reject_constant(_value):
+        raise ValueError("invalid scoped phase number")
+
+    @classmethod
+    def _log_pin(cls, value):
+        return (
+            isinstance(value, dict) and set(value) == {"bytes", "sha256"}
+            and type(value["bytes"]) is int and 0 <= value["bytes"] < 1 << 63
+            and cls._matches(value["sha256"], r"[0-9a-f]{64}")
+            and (value["bytes"] != 0 or value["sha256"] == hashlib.sha256(b"").hexdigest())
+        )
+
+    def feed(self, chunk):
+        if not isinstance(chunk, str):
+            raise ValueError("scoped phase stream is not text")
+        # Bound by UTF-8 bytes, including unrelated output. Do not retain whole
+        # stdout or interpret an incomplete line on EOF/timeout.
+        if len(chunk) > _SCOPED_PHASE_MAX_STREAM - self.stream_bytes:
+            raise OverflowError("scoped phase stream exceeds bound")
+        self.stream_bytes += len(chunk.encode("utf-8"))
+        if self.stream_bytes > _SCOPED_PHASE_MAX_STREAM:
+            raise OverflowError("scoped phase stream exceeds bound")
+        while chunk:
+            part, newline, chunk = chunk.partition("\n")
+            if self.discard:
+                self.discard = not newline
+                continue
+            if len(self.pending) + len(part) > _SCOPED_PHASE_MAX_LINE:
+                if (self.pending + part[:len(_SCOPED_PHASE_PREFIX)]).startswith(_SCOPED_PHASE_PREFIX):
+                    raise ValueError("scoped phase frame exceeds bound")
+                self.pending = ""
+                self.discard = not newline
+                continue
+            self.pending += part
+            if not newline:
+                continue
+            line, self.pending = self.pending, ""
+            if line.startswith(_SCOPED_PHASE_PREFIX):
+                yield self._frame(line)
+
+    def _frame(self, line):
+        try:
+            if not line.isascii():
+                raise ValueError("non-ASCII frame")
+            row = json.loads(
+                line[len(_SCOPED_PHASE_PREFIX):],
+                object_pairs_hook=self._unique_object, parse_constant=self._reject_constant,
+            )
+        except (ValueError, RecursionError):
+            raise ValueError("invalid scoped phase JSON") from None
+        if not isinstance(row, dict):
+            raise ValueError("invalid scoped phase frame")
+        name, event = row.get("name"), row.get("event")
+        if not self._matches(name, self._NAME) or name not in self.order:
+            raise ValueError("scoped phase not in reviewed plan")
+        index = self.order[name]
+        receipt = {
+            "schema": "mmc-scoped-phase-progress-v1", **self.identity,
+            "phase": name, "phase_index": index, "event": event,
+            "diagnostic_only": True, "raw_logs_durably_verified": False,
+            "terminal_verified": False, "qualification": False,
+        }
+        if event == "start":
+            if set(row) != {"name", "event"} or self.active is not None or index <= self.last:
+                raise ValueError("invalid scoped phase start order")
+            self.active = index
+        elif event == "completed":
+            if (
+                set(row) != {"name", "event", "rc", "seconds", "stdout", "stderr"}
+                or self.active != index or type(row["rc"]) is not int or not -255 <= row["rc"] <= 255
+                or type(row["seconds"]) not in (int, float) or not 0 <= row["seconds"] <= 86400
+                or not self._log_pin(row["stdout"]) or not self._log_pin(row["stderr"])
+            ):
+                raise ValueError("invalid scoped phase completion")
+            receipt.update(rc=row["rc"], seconds=row["seconds"],
+                           stdout=row["stdout"], stderr=row["stderr"])
+            self.last, self.active = index, None
+        else:
+            raise ValueError("invalid scoped phase event")
+        return f"phase-progress-{index:03d}-{event}.json", receipt
+
+
+async def read_scoped_phase_progress(
+    stream, *, job: str, sandbox: str, process: str, intent_sha256: str,
+    phases: tuple[str, ...] | list[str], timeout_seconds: float,
+) -> dict[str, Any]:
+    """Best-effort snapshot of an already authenticated named process stdout.
+
+    Use only in an existing bounded status invocation, outside the admission
+    lock, with the independently reviewed intent/ordered phases and original
+    recovered process's text stream. Only an increasing observed subset of
+    the reviewed phases is emitted; skipped/unseen steps are not inferred.
+    No exec, wait, poll, filesystem read,
+    publication or assertion of job completion occurs here. The caller must
+    publish only these fixed diagnostic names (compare exact prior receipts
+    on replay, create missing exclusively) and retain the ordinary terminal
+    and raw-log readback/admission gates separately.
+    """
+    import asyncio
+
+    if type(timeout_seconds) not in (int, float) or not 0 < timeout_seconds <= 3:
+        raise ValueError("invalid scoped phase status timeout")
+    frames = _ScopedPhaseFrames(job, sandbox, process, intent_sha256, phases)
+    receipts = []
+    observation = "eof"
+    chunks_seen = 0
+    try:
+        async with asyncio.timeout(timeout_seconds):
+            async for chunk in stream:
+                chunks_seen += 1
+                if chunks_seen > 4096:
+                    observation = "chunk-limit"
+                    break
+                receipts.extend(frames.feed(chunk))
+    except TimeoutError:
+        observation = "read-timeout"
+    except OverflowError:
+        observation = "byte-limit"
+    except ValueError:
+        observation = "invalid-frame"
+    except Exception:
+        # SDK failures are diagnostic-only; never expose arbitrary transport
+        # exception text or conclude anything about the original job.
+        observation = "stream-error"
+    finally:
+        try:
+            async with asyncio.timeout(1):
+                await stream.aclose()
+            closed = True
+        except Exception:
+            closed = False
+    return {
+        "observation": observation, "reader_closed": closed,
+        "receipts": receipts, "diagnostic_only": True,
+        "raw_logs_durably_verified": False, "terminal_verified": False, "qualification": False,
+    }
+
+
+def _receipt_lstat(path: Path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
+        return None
+    return info
+
+
+def read_exact_receipt(
+    root: Path | str, relative: str, *, expected_bytes: int,
+    expected_sha256: str, max_bytes: int,
+) -> bytes:
+    """Read a caller-pinned complete local receipt, never a tail or an inferred pin.
+
+    The caller must independently establish the trusted root, relative receipt
+    path and expected metadata. The explicit byte budget may permit a pinned
+    empty stderr or a larger exact source receipt; neither is implicitly
+    selected or authorized by this reader. The existing receipt collector and
+    remote metadata comparison are separate contracts.
+    """
+    if (
+        type(expected_bytes) is not int or type(max_bytes) is not int
+        or not 0 <= expected_bytes <= max_bytes <= DEFAULT_MAX_RECEIPT_BYTES
+        or not isinstance(expected_sha256, str)
+        or re.fullmatch(r"[0-9a-f]{64}", expected_sha256) is None
+    ):
+        raise ValueError("invalid exact receipt byte/hash pin")
+    if (
+        not isinstance(relative, str) or "\\" in relative
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in relative)
+    ):
+        raise ValueError("invalid exact receipt relative path")
+    rel = _validate_rel_path(relative)
+    if any(part.endswith((" ", ".")) for part in rel.parts):
+        raise ValueError("aliased exact receipt relative path")
+
+    root = Path(root)
+    path = root / rel
+    directories = [root, *root.parents]
+    directories.extend(p for p in path.parents if p != root and root in p.parents)
+
+    def directory_identity(directory: Path):
+        info = _receipt_lstat(directory)
+        if info is None or not stat.S_ISDIR(info.st_mode) or not info.st_ino:
+            raise ValueError("exact receipt directory is not canonical and ordinary")
+        return info.st_dev, info.st_ino, info.st_mode
+
+    def file_identity(info):
+        if (
+            info is None or not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1 or not info.st_ino
+            or info.st_size != expected_bytes
+        ):
+            raise ValueError("exact receipt is not an ordinary pinned-size file")
+        return (
+            info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+            getattr(info, "st_birthtime_ns", None) if _RECEIPT_WINDOWS else None,
+        )
+
+    def same_opened_file(by_path, by_fd):
+        if by_path == by_fd:
+            return True
+        # CPython on Windows can report birth time through lstat and change
+        # time through fstat (python/cpython#157671). Only permit this exact
+        # cross-API distinction when both expose matching nonzero birth time.
+        # Each API must still retain its complete identity during the read.
+        birth = by_path[7]
+        return (
+            _RECEIPT_WINDOWS and type(birth) is int and birth != 0
+            and by_path[6] == birth and by_fd[7] == birth
+            and by_path[:6] == by_fd[:6]
+        )
+
+    try:
+        if not root.is_absolute() or str(root.resolve(strict=True)) != str(root):
+            raise ValueError("exact receipt root is not canonical")
+        directory_pins = [directory_identity(p) for p in directories]
+        identity = file_identity(_receipt_lstat(path))
+        if str(path.resolve(strict=True)) != str(path):
+            raise ValueError("exact receipt path is not canonical")
+
+        # Bind the read to one descriptor and reject stable aliases, size and
+        # identity changes. This is not a general concurrent filesystem sandbox.
+        flags = (
+            os.O_RDONLY | getattr(os, "O_BINARY", 0)
+            | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        )
+        fd = os.open(path, flags)
+        try:
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                opened_identity = file_identity(os.fstat(fd))
+                if not same_opened_file(identity, opened_identity):
+                    raise ValueError("exact receipt identity changed before read")
+                raw = stream.read(expected_bytes + 1)
+                if file_identity(os.fstat(fd)) != opened_identity:
+                    raise ValueError("exact receipt identity changed during read")
+        finally:
+            os.close(fd)
+
+        if (
+            file_identity(_receipt_lstat(path)) != identity
+            or [directory_identity(p) for p in directories] != directory_pins
+            or str(path.resolve(strict=True)) != str(path)
+        ):
+            raise ValueError("exact receipt path identity changed during read")
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("exact receipt could not be read from its pinned path") from exc
+
+    if len(raw) != expected_bytes or hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("exact receipt content pin mismatch")
+    return raw
+
+
+def _receipt_files(root: Path, prefix: str):
+    # The resolved worktree is the custody boundary. Never enumerate a
+    # linked/reparse ancestor or child directory or read an aliased leaf.
+    # These are stable-path checks, not concurrent replacement protection.
+    base = root
+    for part in Path(prefix).parts:
+        base = base / part
+        info = _receipt_lstat(base)
+        if info is None or not stat.S_ISDIR(info.st_mode):
+            return
+    pending = [base]
+    while pending:
+        for path in pending.pop().iterdir():
+            info = _receipt_lstat(path)
+            if info is None:
+                continue
+            if stat.S_ISDIR(info.st_mode):
+                pending.append(path)
+            elif stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+                yield path, info
+
+
 def snapshot_receipt_mtimes(worktree_dir: Path | str) -> dict[str, tuple[int, int]]:
-    """Record existing receipt file (size, mtime_ns) before running a remote command."""
+    """Record existing ordinary receipt file (size, mtime_ns) before running a remote command."""
     wt = Path(worktree_dir).resolve()
     snap: dict[str, tuple[int, int]] = {}
     for prefix in _ALLOWED_RECEIPT_PREFIXES:
-        base = wt / prefix
-        if not base.is_dir():
-            continue
-        for path in base.rglob("*"):
-            if path.is_file() and not path.is_symlink():
-                rel = path.relative_to(wt).as_posix()
-                st = path.stat()
-                snap[rel] = (st.st_size, st.st_mtime_ns)
+        for path, st in _receipt_files(wt, prefix):
+            rel = path.relative_to(wt).as_posix()
+            snap[rel] = (st.st_size, st.st_mtime_ns)
     return snap
 
 
@@ -485,6 +1766,23 @@ def _is_collectible_receipt(rel_posix: str) -> bool:
     return False
 
 
+def _read_receipt(path: Path, *, log: bool, remaining: int, tail: int):
+    # Read the chosen bytes from one descriptor. Size and offsets are for
+    # this stable file, and the read itself never exceeds the given budget
+    # (one extra byte for a non-log overflow check). This is not a promise
+    # about concurrent replacement, growth, or all process memory.
+    with path.open("rb") as stream:
+        size = stream.seek(0, os.SEEK_END)
+        wanted = min(size, tail) if log else size
+        if wanted > remaining:
+            return None
+        stream.seek(size - wanted, os.SEEK_SET)
+        raw = stream.read(wanted if log else remaining + 1)
+    if len(raw) > remaining:
+        return None
+    return raw, log and wanted < size
+
+
 def collect_receipts_with_stats(
     worktree_dir: Path | str,
     before_snapshot: dict[str, tuple[int, int]] | None = None,
@@ -493,6 +1791,8 @@ def collect_receipts_with_stats(
     max_log_tail_bytes: int = DEFAULT_MAX_LOG_TAIL_BYTES,
 ) -> tuple[list[dict[str, Any]], int]:
     """Collect new/updated receipt JSON and bounded log tails, returning (receipts, dropped_count)."""
+    if any(type(limit) is not int or limit < 0 for limit in (max_total_bytes, max_log_tail_bytes)):
+        raise ValueError("receipt byte limits must be nonnegative integers")
     wt = Path(worktree_dir).resolve()
     before = before_snapshot or {}
     receipts: list[dict[str, Any]] = []
@@ -500,26 +1800,18 @@ def collect_receipts_with_stats(
     total = 0
 
     for prefix in _ALLOWED_RECEIPT_PREFIXES:
-        base = wt / prefix
-        if not base.is_dir():
-            continue
-        for path in sorted(base.rglob("*")):
-            if not path.is_file() or path.is_symlink():
-                continue
+        for path, st in sorted(_receipt_files(wt, prefix), key=lambda row: row[0]):
             rel = path.relative_to(wt).as_posix()
             if not _is_collectible_receipt(rel):
                 continue
-            st = path.stat()
             if before.get(rel) == (st.st_size, st.st_mtime_ns):
                 continue
-            raw = path.read_bytes()
-            truncated = False
-            if rel.endswith(".log") and len(raw) > max_log_tail_bytes:
-                raw = raw[-max_log_tail_bytes:]
-                truncated = True
-            if total + len(raw) > max_total_bytes:
+            result = _read_receipt(path, log=rel.endswith(".log"),
+                                   remaining=max_total_bytes - total, tail=max_log_tail_bytes)
+            if result is None:
                 dropped += 1
                 continue
+            raw, truncated = result
             total += len(raw)
             receipts.append({
                 "path": rel,
@@ -545,21 +1837,54 @@ def collect_receipts(
     return receipts
 
 
+def _write_destination(root: Path, rel: str, *, context: str, single_link: bool) -> Path:
+    relative = _validate_rel_path(rel)
+    # Walk outward from the selected root before any decoding or mutation.
+    # In particular, Windows directory junctions need not be symbolic links.
+    # Missing children of a verified directory may be created normally.
+    # This checks stable paths, not concurrent replacement.
+    candidate = root
+    for index, part in enumerate(relative.parts):
+        candidate = candidate / part
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            break
+        reparse = getattr(info, "st_file_attributes", 0) & getattr(
+            stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        if reparse or stat.S_ISLNK(info.st_mode):
+            raise ValueError(f"symlink or reparse in {context} path: {rel}")
+        leaf = index == len(relative.parts) - 1
+        if not leaf and not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f"non-directory in {context} path: {rel}")
+        if leaf and not stat.S_ISREG(info.st_mode):
+            raise ValueError(f"nonregular {context} destination: {rel}")
+        if leaf and single_link and info.st_nlink != 1:
+            # Direct write_bytes would modify every alias. The atomic
+            # receipt name replacement below does not write that inode.
+            raise ValueError(f"multiply-linked {context} destination: {rel}")
+    return root / relative
+
+
 def writeback_receipts(local_checkout_root: Path | str, receipts: list[dict[str, Any]]) -> list[str]:
     """Atomically write validated remote receipt files into the caller's local `run/` tree."""
     root = Path(local_checkout_root).resolve(strict=True)
     written: list[str] = []
+    total = 0
     for entry in receipts or ():
         rel = str(entry.get("path", "")).replace("\\", "/")
         if not _is_collectible_receipt(rel):
             raise ValueError(f"refusing remote writeback outside allowed receipt paths: {rel}")
-        dest = root / _validate_rel_path(rel)
-        for parent in (dest, *dest.parents):
-            if parent == root:
-                break
-            if parent.is_symlink():
-                raise ValueError(f"symlink in local receipt writeback path: {rel}")
-        data = gzip.decompress(base64.b64decode(entry["data_b64"]))
+        dest = _write_destination(root, rel, context="local receipt writeback", single_link=False)
+        # Match the worker's default expanded-byte contract locally: a
+        # returned entry is not yet trusted just because it has a digest.
+        # Bound the materialized bytes, not the encoded response itself.
+        remaining = DEFAULT_MAX_RECEIPT_BYTES - total
+        limit = min(remaining, DEFAULT_MAX_LOG_TAIL_BYTES) if rel.endswith(".log") else remaining
+        with gzip.GzipFile(fileobj=io.BytesIO(base64.b64decode(entry["data_b64"])), mode="rb") as archive:
+            data = archive.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError(f"expanded receipt exceeds writeback byte limit: {rel}")
         if hashlib.sha256(data).hexdigest() != entry.get("sha256"):
             raise ValueError(f"receipt SHA-256 mismatch on writeback: {rel}")
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -571,5 +1896,6 @@ def writeback_receipts(local_checkout_root: Path | str, receipts: list[dict[str,
             os.replace(tmp_path, dest)
         finally:
             tmp_path.unlink(missing_ok=True)
+        total += len(data)
         written.append(rel)
     return written

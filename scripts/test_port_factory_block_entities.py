@@ -718,6 +718,35 @@ class DeferredMachineOwners(JavaFixture):
         new_rows = entities.machine_owners(jar, updated, expected=digest)
         self.assertEqual(old_rows, {"FIRST": {"blocks": ["trial:first"], "factory": "trial/First"}})
         self.assertEqual(new_rows, {**old_rows, "SECOND": {"blocks": ["trial:second"], "factory": "trial/Second"}})
+
+        # Model the same boundary using only owned Java fixture bytes: the
+        # exact pinned owner class evidence cannot borrow another mod ID.
+        import hashlib
+
+        substituted = self.root / "substituted-owner.jar"
+        with zipfile.ZipFile(jar) as source, zipfile.ZipFile(substituted, "w") as archive:
+            for info in source.infolist():
+                raw = (b'{"id":"other","version":"1"}' if info.filename == "fabric.mod.json"
+                       else source.read(info))
+                archive.writestr(info, raw)
+        stale_digest = hashlib.sha256(substituted.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "release or namespace changed"):
+            entities.machine_owners(substituted, updated, expected=stale_digest)
+        verified = []
+        read_members = Release.members
+
+        def substitute_after_members(source, *args, **kwargs):
+            self.assertEqual(source, substituted)
+            receipt = read_members(source, *args, **kwargs)
+            verified.append(receipt.sha256)
+            source.write_bytes(jar.read_bytes())
+            return receipt
+
+        with patch.object(Release, "members", side_effect=substitute_after_members):
+            with self.assertRaisesRegex(ValueError, "metadata bytes changed since release analysis"):
+                entities.machine_owners(substituted, updated, expected=stale_digest)
+        self.assertEqual(verified, [stale_digest])
+        self.assertEqual(substituted.read_bytes(), jar.read_bytes())
         root = self.root / "repo"
         port = root / "mods" / "trial"
         (port / "src").mkdir(parents=True)

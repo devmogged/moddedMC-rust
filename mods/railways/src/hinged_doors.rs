@@ -2,7 +2,7 @@
 use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
-    content::{self, Block, BlockMaterial, BlockUpdate, Content, State},
+    content::{self, Block, BlockMaterial, BlockUpdate, Content, State, VanillaDoorSelectors},
     interaction::{BlockUseResult, UseBlock},
 };
 use serde::Deserialize;
@@ -20,17 +20,14 @@ pub(super) fn register(
         };
         let id = format!("railways:{path}");
         let variants = std::array::from_fn::<_, 128, _>(|i| {
-            let (facing, rotation) =
-                [("north", 270), ("east", 0), ("south", 90), ("west", 180)][i / 32];
+            let facing = i / 32;
+            let rotation = [270, 0, 90, 180][facing];
             let windowed = i & 1 != 0;
             let powered = i & 2 != 0;
             let open = i & 4 != 0;
             let upper = i & 8 != 0;
             let right = i & 16 != 0;
-            let half = if upper { "upper" } else { "lower" };
-            let hinge = if right { "right" } else { "left" };
-            let physical =
-                format!("facing={facing},half={half},hinge={hinge},open={open},powered={powered}");
+            let selectors = VanillaDoorSelectors::for_state(facing, upper, right, open, powered);
             let model_half = if upper { "top" } else { "bottom" };
             let model_hinge = if right ^ open { "right" } else { "left" };
             let suffix = if windowed { "_windowed" } else { "" };
@@ -42,8 +39,8 @@ pub(super) fn register(
                 90
             };
             (
-                format!("{physical},windowed={windowed}"),
-                format!("minecraft:iron_door[{physical}]"),
+                format!("{},windowed={windowed}", selectors.properties),
+                selectors.iron_physical,
                 format!(
                     "railways:block/palettes/{color}/hinged_door/block_{model_half}_{model_hinge}{suffix}"
                 ),

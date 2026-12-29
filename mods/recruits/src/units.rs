@@ -145,23 +145,23 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
             {
                 return None;
             }
+            // Keep invalid selection/authority distinct from a valid request
+            // whose limit or journal guard refused the ownership exchange.
             let changed = entities.with_entity(world, id, |mob| {
-                let Some((image, mut state)) = read_state_image(mob) else {
-                    return false;
-                };
+                let (image, mut state) = read_state_image(mob)?;
                 let previous = state.clone();
-                if mob.flags() & ENTITY_ALIVE == 0
-                    || !state.transfer(owner, recipient_uuid)
-                    || !crate::unit_counts::commit_state_transition(
-                        world, mob, &image, &previous, &state,
-                    )
-                {
-                    return false;
+                if mob.flags() & ENTITY_ALIVE == 0 || !state.transfer(owner, recipient_uuid) {
+                    return None;
+                }
+                if !crate::unit_counts::commit_state_transition(
+                    world, mob, &image, &previous, &state,
+                ) {
+                    return Some(false);
                 }
                 clear_movement_target(world, mob);
                 ai.stop(mob);
-                true
-            })?;
+                Some(true)
+            })??;
             if changed {
                 let _ = entities.with_entity(world, recipient_id, |recipient| {
                     notify(Some(recipient), "A recruit has been transferred to you");
@@ -169,16 +169,23 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
             }
             Some(changed)
         })
-        .flatten()
-        .unwrap_or(false);
-    if transferred {
-        command.reply("Recruit transferred");
-        1
-    } else {
-        command.reply(
+        .flatten();
+    let (message, status) = transfer_feedback(transferred);
+    command.reply(message);
+    status
+}
+
+fn transfer_feedback(transferred: Option<bool>) -> (&'static str, i32) {
+    match transferred {
+        Some(true) => ("Recruit transferred", 1),
+        Some(false) => (
+            "Recruit transfer failed. Check the recipient's recruit limit or try again.",
+            0,
+        ),
+        None => (
             "Select your own loaded recruit within 64 blocks and another player in this dimension",
-        );
-        0
+            0,
+        ),
     }
 }
 
@@ -1215,7 +1222,16 @@ pub(crate) fn eligible_villager(
         pos[2] + radius,
     ];
     let candidates: Vec<_> = entities
-        .entities_in(world, min, max, exclude)
+        .entities_matching(
+            world,
+            min,
+            max,
+            exclude,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING
+                | moddedmc_api::entities::ENTITY_IS_PLAYER,
+        )
         .into_iter()
         .filter_map(|id| {
             entities
@@ -2975,4 +2991,28 @@ pub(crate) fn formation_command(
         ));
     }
     1
+}
+
+#[cfg(test)]
+mod transfer_feedback_tests {
+    use super::transfer_feedback;
+
+    #[test]
+    fn valid_refused_transfer_is_distinct_from_invalid_selection() {
+        assert_eq!(transfer_feedback(Some(true)), ("Recruit transferred", 1));
+        assert_eq!(
+            transfer_feedback(Some(false)),
+            (
+                "Recruit transfer failed. Check the recipient's recruit limit or try again.",
+                0,
+            )
+        );
+        assert_eq!(
+            transfer_feedback(None),
+            (
+                "Select your own loaded recruit within 64 blocks and another player in this dimension",
+                0,
+            )
+        );
+    }
 }
