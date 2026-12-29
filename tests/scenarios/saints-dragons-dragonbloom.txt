@@ -1,0 +1,77 @@
+# 1.0.0c DragonbloomSproutBlockEntity. Fresh frozen game time, no NBT edits.
+mods target/mods/saints-dragons.mmc
+start frozen
+await 30 moddedmc: loaded saints-dragons
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1032 1032
+await-cmd 45 ^Test passed && execute if loaded 1032 244 1032
+cmd fill 1028 243 1028 1036 243 1036 minecraft:stone
+cmd fill 1028 244 1028 1036 249 1036 minecraft:air
+cmd fill 1030 247 1032 1034 247 1032 minecraft:stone
+cmd setblock 1034 246 1032 minecraft:water
+botstart grower
+await 30 \[bot\] joined as grower
+bot physics manual
+cmd gamemode survival grower
+cmd tp grower 1032.5 244 1030.5 0 -30
+await 15 Teleported grower
+cmd item replace entity grower hotbar.0 with saintsdragons:dragonbloom
+cmd item replace entity grower hotbar.1 with saintsdragons:dragonbloom_seed 3
+bot hotbar 0
+bot expect inventory-within 15 slot 36 saintsdragons:dragonbloom 1
+bot expect inventory-within 15 slot 37 saintsdragons:dragonbloom_seed 3
+# The processed ingredient cannot plant itself. A seed needs a dry, supported cell.
+bot use 1033 247 1032 down
+bot hotbar 1
+bot use 1032 243 1032 up
+bot use 1034 247 1032 down
+bot use 1030 247 1032 down
+await-cmd 15 ^Test passed && execute if block 1030 246 1032 saintsdragons:dragonbloom_unbloomed if block 1033 246 1032 minecraft:air if block 1032 244 1032 minecraft:air if block 1034 246 1032 minecraft:water
+await-cmd 10 ^Found 1 matching item && clear grower saintsdragons:dragonbloom 0
+await-cmd 10 ^Found 2 matching item && clear grower saintsdragons:dragonbloom_seed 0
+cmd setblock 1034 246 1032 minecraft:air
+bot use 1031 247 1032 down
+bot use 1032 247 1032 down
+await-cmd 15 ^Test passed && execute if block 1031 246 1032 saintsdragons:dragonbloom_unbloomed if block 1032 246 1032 saintsdragons:dragonbloom_unbloomed
+await-cmd 10 ^No items were found && clear grower saintsdragons:dragonbloom_seed 0
+cmd tick step 1
+await-cmd 20 ^Completed overworld game time 15101: 1 tick\(s\)$ && tick query completed 15101
+await-cmd 10 ^Test passed && execute if block 1032 246 1032 saintsdragons:dragonbloom_unbloomed{BloomsAt:24001L}
+# Both early harvest and losing ceiling support must return exactly one seed.
+bot dig start 1030 246 1032 north
+await-cmd 10 ^Test passed && execute if block 1030 246 1032 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"saintsdragons:dragonbloom_seed",count:1}}]
+cmd setblock 1031 247 1032 minecraft:air
+await-cmd 10 ^Test passed && execute if block 1031 246 1032 minecraft:air
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"saintsdragons:dragonbloom_seed",count:1}}]
+cmd kill @e[type=minecraft:item]
+bot quit
+await 20 grower left the game
+cmd save-all flush
+await 90 Saved the game
+stop
+
+start frozen
+await 30 moddedmc: loaded saints-dragons
+cmd forceload add 1032 1032
+await-cmd 45 ^Test passed && execute if loaded 1032 244 1032 if block 1032 246 1032 saintsdragons:dragonbloom_unbloomed{BloomsAt:24001L}
+await-cmd 15 ^Completed overworld game time 15102: 1 tick\(s\)$ && tick query completed 15102
+cmd tick sprint 23999t
+await-cmd 240 ^Completed overworld game time 15103: 24000 tick\(s\)$ && tick query completed 15103
+await-cmd 15 ^Test passed && execute if block 1032 246 1032 saintsdragons:dragonbloom_unbloomed{BloomsAt:24001L}
+cmd tick step 1
+await-cmd 15 ^Completed overworld game time 15104: 24001 tick\(s\)$ && tick query completed 15104
+await-cmd 15 ^Test passed && execute if block 1032 246 1032 saintsdragons:dragonbloom unless entity @e[type=minecraft:item]
+botstart grower
+await 30 \[bot\] joined as grower
+bot physics manual
+cmd tp grower 1032.5 244 1030.5 0 -30
+await 15 Teleported grower
+await-cmd 10 ^Test passed && execute if entity @a[name=grower,gamemode=survival]
+bot dig start 1032 246 1032 north
+await-cmd 10 ^Test passed && execute if block 1032 246 1032 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"saintsdragons:raw_dragonbloom",count:1}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

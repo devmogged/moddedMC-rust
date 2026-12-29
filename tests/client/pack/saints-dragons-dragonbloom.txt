@@ -1,0 +1,36 @@
+# Plant the release seed by clicking the underside of a ceiling, then compare
+# the resulting sprout to an adjacent mature control in the same light.
+seed 3783
+area -8 145 -8 8 158 8
+gamerules deterministic
+properties gamemode=survival
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 150 -7 7 156 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -2 153 0 2 153 0 minecraft:stone
+cmd setblock -1 152 0 saintsdragons:dragonbloom
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,0.5],"yaw":180,"pitch":-90}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with saintsdragons:dragonbloom_seed
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/dragonbloom_seed"]}
+client-step 6 use {"ticks":1}
+cmd execute if block 1 152 0 saintsdragons:dragonbloom_unbloomed unless data entity TestClient Inventory[{id:"saintsdragons:dragonbloom_seed"}] run say BloomPlanted
+expect \bBloomPlanted$
+client camera {"pos":[0.5,150,4.25],"yaw":180,"pitch":-14}
+client wait_chunks
+client assert_model {"pos":[1,152,0],"expected":"saintsdragons:block/unblossomed_dragonbloom"}
+client assert_result {"pointer":"/quad_sprites","equals":["saintsdragons:block/dragonbloom_unblossom"]}
+client assert_model {"pos":[-1,152,0],"expected":"saintsdragons:block/dragonbloom"}
+client assert_result {"pointer":"/quad_sprites","equals":["saintsdragons:block/dragonbloom_blossom"]}
+client screenshot {"name":"dragonbloom-stages","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

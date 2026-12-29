@@ -503,6 +503,10 @@ if ($AllDragons) {
     }
     foreach ($relative in @(
         'models/block/dragon_feeding_bowl.json',
+        'models/block/dragonbloom.json',
+        'models/block/unblossomed_dragonbloom.json',
+        'textures/block/dragonbloom_blossom.png',
+        'textures/block/dragonbloom_unblossom.png',
         'models/block/draconian_nucleus.json',
         'models/item/draconian_nucleus.json',
         'models/item/draconian_controller.json',
@@ -621,6 +625,7 @@ if ($AllDragons) {
         dragon_armor_template = 'dragon_armor_template'
         dragon_feeding_bowl = 'dragon_feeding_bowl'
         raw_dragonbloom = 'raw_dragonbloom'
+        dragonbloom_seed = 'dragonbloom_seed'
         dragonbloom = 'dragonbloom'
         hakuguma_binder = 'hakuguma/hakuguma_binder'
         hakuguma_scale = 'hakuguma/hakuguma_scale'

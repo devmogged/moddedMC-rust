@@ -1134,6 +1134,9 @@ fn spawn_swarm(at: [f64; 3], mut spawn: impl FnMut(&str, [f64; 3]) -> bool) -> b
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == crate::dragonbloom::SEED {
+        return crate::dragonbloom::plant(context);
+    }
     if let Some(result) = crate::nucleus::use_on_block(context) {
         return result;
     }

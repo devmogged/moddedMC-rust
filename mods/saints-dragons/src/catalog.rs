@@ -247,6 +247,12 @@ const GOODS: &[Item<'static>] = &[
         model: "minecraft:item/amethyst_shard",
     },
     Item {
+        id: crate::dragonbloom::SEED,
+        display_name: "Dragonbloom Seed",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/wheat_seeds",
+    },
+    Item {
         id: "saintsdragons:raw_dragonbloom",
         display_name: "Raw Dragonbloom",
         carrier: "minecraft:paper",
@@ -373,7 +379,9 @@ pub fn register(
                 ("components", Value::Compound(components)),
             ]))
             .map_err(|_| RegistrationError::InvalidDefinition)?;
-            if matches!(item.id, MOOP_BUCKET | crate::barbed_pagif::BUCKET) {
+            if item.id == crate::dragonbloom::BLOOM {
+                crate::dragonbloom::register(registry, &item, &stack)?;
+            } else if matches!(item.id, MOOP_BUCKET | crate::barbed_pagif::BUCKET) {
                 moddedmc_api::items::require_defaults_with_removals()
                     .map_err(|_| RegistrationError::InvalidDefinition)?
                     .add_item(registry, &item, &stack)?;

@@ -36,6 +36,7 @@ mod discs;
 mod dragon_config;
 mod dragon_loot;
 mod dragon_variants;
+mod dragonbloom;
 mod eggs;
 mod family;
 mod feeding_bowl;
@@ -206,6 +207,7 @@ impl Mod for SaintsDragons {
         commands.require_selectors()?;
         let _ = COMMANDS.set(commands);
         let entities = entities::require()?;
+        dragonbloom::require(content, entities)?;
         combat_raevyx::require(content, entities)?;
         raevyx_weather::require()?;
         effect_actors::require()?;

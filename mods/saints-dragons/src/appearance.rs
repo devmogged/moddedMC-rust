@@ -128,7 +128,7 @@ impl Appearance {
         self.custom_variant = legacy.is_none().then(|| id.to_owned());
     }
 
-    fn variant_id(&self, species: &str) -> String {
+    pub(crate) fn variant_id(&self, species: &str) -> String {
         self.custom_variant.clone().unwrap_or_else(|| {
             let legacy = variants(species)
                 .and_then(|entries| entries.get(usize::from(self.variant)))

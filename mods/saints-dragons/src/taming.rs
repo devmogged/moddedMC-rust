@@ -900,6 +900,13 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         return apply_creative_meal(click);
     }
     let item = item.as_str();
+    if item == crate::codex::traits::FLOWER
+        && mobs
+            .kind(mob)
+            .is_some_and(|kind| crate::spawns::DRAGONS.contains(&kind))
+    {
+        return crate::codex::traits::use_on_mob(click.world, player, mob);
+    }
     if item == crate::codex::ID {
         if mobs.kind(mob).and_then(mount_profile).is_none() {
             return UseResult::Pass;
@@ -1449,6 +1456,11 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     }
     crate::audio::death(world, mob);
     crate::nucleus::defeated(world, mob);
+    if is_tamed(mob)
+        && let Some(id) = MOBS.get().and_then(|m| m.uuid(mob))
+    {
+        crate::codex::traits::forget(world, id);
+    }
     crate::codex::remove(world, mob);
     crate::flight::forget(mob.id());
     crate::rider_flight::forget(mob.id());

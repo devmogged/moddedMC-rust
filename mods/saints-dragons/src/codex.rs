@@ -1,4 +1,6 @@
 //! Persistent owner records for the Draconic Codex and the stock-client reader.
+pub(crate) mod traits;
+
 use std::{
     collections::HashMap,
     sync::{
@@ -39,6 +41,7 @@ struct Session {
 enum SessionEntries {
     Dragons(Vec<[u8; 16]>),
     Allies(Vec<AllyAction>),
+    Traits(traits::Session),
 }
 #[derive(Clone)]
 enum AllyAction {
@@ -94,6 +97,7 @@ fn full_hunger() -> i32 {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    traits::require()?;
     let _ = SAVES.set(saved_data::require()?);
     let _ = WORLDS.set(loaded_worlds::require()?);
     Ok(())
@@ -111,6 +115,7 @@ pub fn loaded_worlds(mut visit: impl for<'world> FnMut(World<'world>)) {
 
 pub fn register(items: ItemDefaults, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let saves = SAVES.get().ok_or(RegistrationError::InvalidDefinition)?;
+    traits::register(*saves, reg)?;
     let _ = KEY.set(saves.register(reg, "draconic_codex")?);
     let defaults = fastnbt::to_bytes(&HashMap::from([
         ("id", Value::String("minecraft:book".into())),
@@ -787,6 +792,7 @@ fn detail(world: World<'_>, viewer: Entity<'_>, owner: [u8; 16], dragon: [u8; 16
                 if ecology { "select" } else { "ecology" },
                 0,
             ),
+            button("Dragon Traits".into(), nonce, "traits", 0),
             button("Remove entry".into(), nonce, "confirm", 0),
             button("Back".into(), nonce, "back", 0),
         ],
@@ -848,6 +854,10 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
                 };
                 dragon
             }
+            SessionEntries::Traits(session) => {
+                traits::click(world, viewer, session, operation, index);
+                return;
+            }
             SessionEntries::Allies(entries) => {
                 if operation == "ally_action"
                     && let Some(action) = entries.get(index).cloned()
@@ -888,6 +898,7 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
             }
             "ally" if dragon == owner => show_allies(world, viewer, owner, 0, ""),
             "select" | "ecology" => detail(world, viewer, owner, dragon, operation == "ecology"),
+            "traits" => traits::open(world, viewer, dragon),
             "confirm" => {
                 let nonce = session(owner, vec![dragon]);
                 player.show_menu(&Menu {
