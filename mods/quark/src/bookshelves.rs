@@ -195,6 +195,13 @@ mod overlap_tests {
     use serde_json::json;
 
     #[test]
+    fn packaged_english_names_the_oak_bookshelf_translation() {
+        const EN_US: &str = include_str!("../resources/assets/quark/lang/en_us.json");
+        let language: serde_json::Value = serde_json::from_str(EN_US).unwrap();
+        assert_eq!(language["block.quark.oak_bookshelf"], "Oak Bookshelf");
+    }
+
+    #[test]
     fn the_release_override_defaults_false_and_keeps_individual_name_setting() {
         for input in [
             serde_json::Value::Null,
