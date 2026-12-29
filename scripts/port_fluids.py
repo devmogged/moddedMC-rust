@@ -728,7 +728,7 @@ def native_module(rows, abi, buckets=None, *, registration_glue=False):
         # Opt-in native lifecycle glue, not another source of fluid properties.
         # Preserve existing bucket-first registration and ABI-specific backend.
         require = "require_placement" if v2 else "require_native"
-        lines += ["", "pub(crate) fn register_native_fluids(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {",
+        lines += ["pub(crate) fn register_native_fluids(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {",
                   f"    let fluids = moddedmc_api::fluid_world::{require}()",
                   "        .map_err(|_| RegistrationError::InvalidDefinition)?;",
                   "    register_bucket_items(registry)?;",
