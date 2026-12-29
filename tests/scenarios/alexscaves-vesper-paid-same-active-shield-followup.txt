@@ -1,0 +1,167 @@
+# Alex's Caves 2.0.2 ordinary Vesper paid marked egg and same-active-hand shield follow-up.
+# Admin Vesper positioning and damage are explicit setup stimuli, not paid actions.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:universal_anger false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 \bVESPER_GUARD_LOADED$ && execute if loaded 1028 150 1030 if loaded 1033 150 1034 run say VESPER_GUARD_LOADED
+cmd fill 1024 149 1024 1055 149 1055 minecraft:bedrock
+cmd fill 1024 150 1024 1055 157 1055 minecraft:air
+cmd fill 1031 150 1030 1031 153 1039 minecraft:smooth_stone
+cmd fill 1034 150 1030 1034 153 1039 minecraft:smooth_stone
+cmd fill 1032 152 1030 1033 153 1039 minecraft:smooth_stone
+cmd fill 1032 150 1030 1033 151 1030 minecraft:smooth_stone
+cmd fill 1032 150 1039 1033 151 1039 minecraft:smooth_stone
+await-cmd 45 \bVESPER_GUARD_SPAWN_SUPPORTED$ && execute if block 1028 149 1030 minecraft:bedrock if block 1028 150 1030 minecraft:air if block 1028 151 1030 minecraft:air unless entity @e[x=1028.5,y=150,z=1030.5,distance=..2] run say VESPER_GUARD_SPAWN_SUPPORTED
+await-cmd 45 ^Game rule respawn_radius is now set to 0$ && gamerule minecraft:respawn_radius 0
+await-cmd 45 ^Set the world spawn point to 1028, 150, 1030 .* in minecraft:overworld$ && setworldspawn 1028 150 1030
+botstart vesper_guard
+await 30 \[bot\] joined as vesper_guard
+bot physics manual
+await-cmd 45 ^vesper_guard has the following entity data: 20f$ && data get entity vesper_guard Health
+await-cmd 45 ^vesper_guard has the following entity data: \[1028\.5d,\s*150d,\s*1030\.5d\]$ && data get entity vesper_guard Pos
+cmd gamemode survival vesper_guard
+cmd tp vesper_guard 1028.5 150 1030.5 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1028 149 1030 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1028 149 1030 bedrock$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+await-cmd 45 ^vesper_guard has the following entity data: \[1028\.5d,\s*150d,\s*1030\.5d\]$ && data get entity vesper_guard Pos
+await-cmd 45 ^Completed overworld game time 67431001: 0 tick\(s\)$ && tick query completed 67431001
+await-cmd 45 ^The game time is 0 tick\(s\)$ && time query gametime
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity vesper_guard UUID
+await-cmd 45 ^vesper_guard has the following entity data: \[\]$ && data get entity vesper_guard Inventory
+cmd item replace entity vesper_guard hotbar.0 with alexscaves:spawn_egg_vesper[minecraft:custom_data={VesperPaid:6743100}]
+cmd item replace entity vesper_guard hotbar.1 with minecraft:shield[minecraft:damage=100,minecraft:custom_data={VesperGuard:6743101}]
+cmd item replace entity vesper_guard weapon.offhand with minecraft:shield[minecraft:damage=200,minecraft:custom_data={VesperGuard:6743102}]
+cmd item replace entity vesper_guard hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={VesperGuard:6743199}]
+await-cmd 45 \bVESPER_GUARD_FUNDED$ && execute if entity @a[name=vesper_guard,gamemode=survival,limit=1] if data entity vesper_guard {Health:20f,DeathTime:0s} if data entity vesper_guard Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":100}}] if data entity vesper_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity vesper_guard Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] if data entity vesper_guard Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vesper",count:1,components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=alexscaves:vesper] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if block 1028 149 1033 minecraft:bedrock if block 1028 150 1033 minecraft:air run say VESPER_GUARD_FUNDED
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+bot look-at 1028.5 149.99 1033.5
+await 20 ^\[bot\] did: look-at 1028\.5 149\.99 1033\.5$
+bot use 1028 149 1033 up
+await 20 ^\[bot\] did: use 1028 149 1033 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 67431002: 2 tick\(s\)$ && tick query completed 67431002
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67431003: 2 tick\(s\)$ && tick query completed 67431003
+await-cmd 45 ^The game time is 2 tick\(s\)$ && time query gametime
+await-cmd 45 \bVESPER_EGG_PAID$ && execute if entity @a[name=vesper_guard,gamemode=survival,limit=1] if data entity vesper_guard {Health:20f,DeathTime:0s} if data entity vesper_guard Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":100}}] if data entity vesper_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity vesper_guard Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity vesper_guard Inventory[3] unless data entity vesper_guard Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if entity @e[type=alexscaves:vesper,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] run say VESPER_EGG_PAID
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vesper]
+cmd tag @e[type=alexscaves:vesper,limit=1] add vesper_paid_guard
+cmd data merge entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] 1033.0 150 1034.4 180 0
+cmd attribute @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] minecraft:attack_damage modifier add moddedmc:bite_control 2 add_value
+await-cmd 45 value of attribute .* is 5(?:\.0)?$ && attribute @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] minecraft:attack_damage get
+await-cmd 45 (?i)base value of attribute .* is 3(?:\.0)?$ && attribute @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] minecraft:attack_damage base get
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] UUID
+await-cmd 45 \bVESPER_PAID_ACTOR_READY$ && execute if entity @a[name=vesper_guard,gamemode=survival,limit=1] if data entity vesper_guard {Health:20f,DeathTime:0s} if data entity vesper_guard Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":100}}] if data entity vesper_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity vesper_guard Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity vesper_guard Inventory[3] unless data entity vesper_guard Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {Health:16f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} run say VESPER_PAID_ACTOR_READY
+cmd tp vesper_guard 1033.0 150 1032.5 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1033 149 1032 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1033 149 1032 bedrock$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+await-cmd 45 ^vesper_guard has the following entity data: \[1033d,\s*150d,\s*1032\.5d\]$ && data get entity vesper_guard Pos
+bot hotbar 1
+await 20 ^\[bot\] did: hotbar 1$
+bot look 0 0
+await 20 ^\[bot\] did: look 0 0$
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 67431004: 22 tick\(s\)$ && tick query completed 67431004
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67431005: 22 tick\(s\)$ && tick query completed 67431005
+await-cmd 45 ^The game time is 22 tick\(s\)$ && time query gametime
+await-cmd 45 \bVESPER_GUARD_BEFORE_CONTROL$ && execute if entity @a[name=vesper_guard,gamemode=survival,limit=1] if data entity vesper_guard {Health:20f,DeathTime:0s} if data entity vesper_guard Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":100}}] if data entity vesper_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity vesper_guard Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity vesper_guard Inventory[3] unless data entity vesper_guard Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {NoAI:1b} run say VESPER_GUARD_BEFORE_CONTROL
+cmd damage vesper_guard 4 minecraft:mob_attack at 1033.0 150 1037.0
+await-cmd 45 ^vesper_guard has the following entity data: 105$ && data get entity vesper_guard Inventory[{Slot:1b}].components."minecraft:damage"
+await-cmd 45 ^vesper_guard has the following entity data: 20f$ && data get entity vesper_guard Health
+await-cmd 45 \bVESPER_ORDINARY_FRONTAL_CONTROL$ && execute if entity @a[name=vesper_guard,gamemode=survival,limit=1] if data entity vesper_guard {Health:20f,DeathTime:0s} if data entity vesper_guard Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":105}}] if data entity vesper_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity vesper_guard Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity vesper_guard Inventory[3] unless data entity vesper_guard Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {NoAI:1b} run say VESPER_ORDINARY_FRONTAL_CONTROL
+# Do not release or re-raise the physical shield between contacts.
+cmd data merge entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {NoAI:0b}
+cmd damage @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] 1 minecraft:player_attack by vesper_guard
+await-cmd 45 ^.+ has the following entity data: 15f$ && data get entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] Health
+await-cmd 45 \bVESPER_EXPLICIT_RETALIATION_STIMULUS$ && execute if entity @a[name=vesper_guard,gamemode=survival,limit=1] if data entity vesper_guard {Health:20f,DeathTime:0s} if data entity vesper_guard Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":105}}] if data entity vesper_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity vesper_guard Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity vesper_guard Inventory[3] unless data entity vesper_guard Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {Health:15f,DeathTime:0s} unless entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,nbt={NoAI:1b}] run say VESPER_EXPLICIT_RETALIATION_STIMULUS
+cmd tick sprint 6t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 67431021: 28 tick\(s\)$ && tick query completed 67431021
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67431022: 28 tick\(s\)$ && tick query completed 67431022
+await-cmd 45 ^The game time is 28 tick\(s\)$ && time query gametime
+await-cmd 45 \bVESPER_FLYING_BEFORE_BITE$ && execute if entity @a[name=vesper_guard,gamemode=survival,limit=1] if data entity vesper_guard {Health:20f,DeathTime:0s} if data entity vesper_guard Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":105}}] if data entity vesper_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity vesper_guard Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity vesper_guard Inventory[3] unless data entity vesper_guard Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {Health:15f,DeathTime:0s} unless entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,nbt={NoAI:1b}] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {NoGravity:1b} run say VESPER_FLYING_BEFORE_BITE
+cmd tick sprint 12t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 67431006: 40 tick\(s\)$ && tick query completed 67431006
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67431007: 40 tick\(s\)$ && tick query completed 67431007
+await-cmd 45 ^The game time is 40 tick\(s\)$ && time query gametime
+await-cmd 45 ^vesper_guard has the following entity data: \d+$ && data get entity vesper_guard Inventory[{Slot:1b}].components."minecraft:damage"
+await-cmd 45 ^vesper_guard has the following entity data: (?:\d+)(?:\.\d+)?f$ && data get entity vesper_guard Health
+await-cmd 45 ^.+ has the following entity data: \[.+\]$ && data get entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] Pos
+await-cmd 45 \bVESPER_ONE_BLOCKED_BITE$ && execute if entity @a[name=vesper_guard,gamemode=survival,limit=1] if data entity vesper_guard {Health:20f,DeathTime:0s} if data entity vesper_guard Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":115}}] if data entity vesper_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity vesper_guard Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity vesper_guard Inventory[3] unless data entity vesper_guard Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] unless entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,nbt={NoGravity:1b}] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,nbt={NoAI:1b}] run say VESPER_ONE_BLOCKED_BITE
+# Immediate ordinary frontal block, with no player release, re-raise or world tick since the Vesper wear.
+cmd damage vesper_guard 4 minecraft:mob_attack at 1033.0 150 1037.0
+await-cmd 45 ^vesper_guard has the following entity data: \d+$ && data get entity vesper_guard Inventory[{Slot:1b}].components."minecraft:damage"
+await-cmd 45 ^vesper_guard has the following entity data: (?:\d+)(?:\.\d+)?f$ && data get entity vesper_guard Health
+await-cmd 45 ^vesper_guard has the following entity data: \[.+\]$ && data get entity vesper_guard Inventory
+await-cmd 45 \bVESPER_SAME_ACTIVE_FRONTAL_FOLLOWUP$ && execute if entity @a[name=vesper_guard,gamemode=survival,limit=1] if data entity vesper_guard {Health:20f,DeathTime:0s} if data entity vesper_guard Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":120}}] if data entity vesper_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity vesper_guard Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity vesper_guard Inventory[3] unless data entity vesper_guard Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,nbt={NoAI:1b}] run say VESPER_SAME_ACTIVE_FRONTAL_FOLLOWUP
+cmd data merge entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {NoAI:1b}
+bot release-item
+await 20 ^\[bot\] did: release-item$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 67431008: 41 tick\(s\)$ && tick query completed 67431008
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67431009: 41 tick\(s\)$ && tick query completed 67431009
+await-cmd 45 ^The game time is 41 tick\(s\)$ && time query gametime
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] UUID
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity vesper_guard UUID
+await-cmd 45 ^vesper_guard has the following entity data: \[.+\]$ && data get entity vesper_guard Inventory
+cmd tp vesper_guard 1028.5 150 1030.5 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1028 149 1030 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1028 149 1030 bedrock$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+await-cmd 45 ^vesper_guard has the following entity data: \[1028\.5d,\s*150d,\s*1030\.5d\]$ && data get entity vesper_guard Pos
+await-cmd 45 \bVESPER_CUSTODY_WARM$ && execute if entity @a[name=vesper_guard,gamemode=survival,limit=1] if data entity vesper_guard {Health:20f,DeathTime:0s} if data entity vesper_guard Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":120}}] if data entity vesper_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity vesper_guard Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity vesper_guard Inventory[3] unless data entity vesper_guard Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} run say VESPER_CUSTODY_WARM
+bot quit
+stop
+start frozen
+botstart vesper_guard
+await 30 \[bot\] joined as vesper_guard
+bot physics manual
+await-cmd 45 ^vesper_guard has the following entity data: 20f$ && data get entity vesper_guard Health
+await-cmd 45 ^vesper_guard has the following entity data: \[1028\.5d,\s*150d,\s*1030\.5d\]$ && data get entity vesper_guard Pos
+await-cmd 45 ^Completed overworld game time 67431010: 41 tick\(s\)$ && tick query completed 67431010
+await-cmd 45 ^The game time is 41 tick\(s\)$ && time query gametime
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] UUID
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity vesper_guard UUID
+await-cmd 45 ^vesper_guard has the following entity data: \[.+\]$ && data get entity vesper_guard Inventory
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vesper]
+await-cmd 45 \bVESPER_CUSTODY_COLD$ && execute if entity @a[name=vesper_guard,gamemode=survival,limit=1] if data entity vesper_guard {Health:20f,DeathTime:0s} if data entity vesper_guard Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":120}}] if data entity vesper_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity vesper_guard Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity vesper_guard Inventory[3] unless data entity vesper_guard Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} run say VESPER_CUSTODY_COLD
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

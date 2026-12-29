@@ -423,6 +423,15 @@ impl StatefulGoal for Cook {
         self.windup = None;
         if let Ok(ai) = mob_ai::require() {
             ai.stop(witch);
+            // The released idle exit, not goal start or the later bowl reach
+            // check, chooses a native land point when no target is retained.
+            if witch.flags() & ENTITY_ALIVE != 0
+                && ai.target(witch).is_none()
+                && !body::bowl_jump_pending(world, witch)
+                && let Some(at) = relocation::idle_cook_landing(world, witch, ai)
+            {
+                body::start_bowl_jump(world, witch, at);
+            }
         }
     }
 }

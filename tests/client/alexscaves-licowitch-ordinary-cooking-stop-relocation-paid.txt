@@ -1,0 +1,249 @@
+# packages: alexscaves.mmc
+# Alex's Caves 2.0.2 ordinary empty idle cooking-goal STOP relocation (not start).
+seed 12345
+area 1024 142 1024 1119 167 1191
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1055 1055
+cmd forceload add 1088 1024 1119 1055
+cmd forceload add 1056 1176 1087 1191
+cmd execute if loaded 1039 150 1039 if loaded 1103 150 1039 if loaded 1064 150 1184 run say LICO_STOP_ALL_LOADED
+expect \bLICO_STOP_ALL_LOADED$
+cmd fill 1024 142 1024 1055 149 1055 minecraft:bedrock
+cmd fill 1024 150 1024 1055 167 1055 minecraft:air
+cmd fill 1088 142 1024 1119 149 1055 minecraft:bedrock
+cmd fill 1088 150 1024 1119 167 1055 minecraft:air
+cmd fill 1056 149 1176 1087 149 1191 minecraft:bedrock
+cmd fill 1056 150 1176 1087 156 1191 minecraft:air
+cmd execute if block 1064 149 1184 minecraft:bedrock if block 1064 150 1184 minecraft:air if block 1064 151 1184 minecraft:air unless entity @e[x=1064.5,y=150,z=1184.5,distance=..2] run say LICO_STOP_INITIAL_SPAWN_SUPPORTED
+expect \bLICO_STOP_INITIAL_SPAWN_SUPPORTED$
+cmd setworldspawn 1064 150 1184
+expect ^Set the world spawn point to 1064, 150, 1184 .* in minecraft:overworld$
+client join
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1064.5,150,1184.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1064\.5d,\s*150d,\s*1184\.5d\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 1064.5 150 1184.5 0 0
+client wait_position {"pos":[1064.5,150,1184.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1064,149,1184],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1064.5,150,1184.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1064\.5d,\s*150d,\s*1184\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:conversion_crucible[minecraft:custom_data={LicoPaid:6742800}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:conversion_crucible[minecraft:custom_data={LicoPaid:6742801}]
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={LicoKeeper:6742899}]
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LicoKeeper:6742899}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{LicoPaid:6742800}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{LicoPaid:6742801}}}] unless data entity TestClient Inventory[3] unless entity @e[tag=lico_stop_a] unless entity @e[tag=lico_stop_b] unless entity @e[type=minecraft:husk] unless entity @e[type=alexscaves:licowitch] run say LICO_STOP_FUNDED
+expect \bLICO_STOP_FUNDED$
+cmd tp TestClient 1039.5 150 1036.5 0 0
+client wait_position {"pos":[1039.5,150,1036.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1039,149,1036],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1039.5,150,1036.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1039\.5d,\s*150d,\s*1036\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LicoKeeper:6742899}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{LicoPaid:6742800}}}] if block 1039 149 1039 minecraft:bedrock if block 1039 150 1039 minecraft:air run say LICO_STOP_A_PAID_PRE
+expect \bLICO_STOP_A_PAID_PRE$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1039.5,149.99,1039.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1039,149,1039],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 2 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LicoKeeper:6742899}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742800}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{LicoPaid:6742801}}}] if block 1039 150 1039 alexscaves:conversion_crucible unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] unless entity @e[type=minecraft:item,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] run say LICO_STOP_A_BOWL_PAID
+expect \bLICO_STOP_A_BOWL_PAID$
+cmd tp TestClient 1103.5 150 1036.5 0 0
+client wait_position {"pos":[1103.5,150,1036.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1103,149,1036],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1103.5,150,1036.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1103\.5d,\s*150d,\s*1036\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LicoKeeper:6742899}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{LicoPaid:6742801}}}] if block 1103 149 1039 minecraft:bedrock if block 1103 150 1039 minecraft:air run say LICO_STOP_B_PAID_PRE
+expect \bLICO_STOP_B_PAID_PRE$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1103.5,149.99,1039.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1103,149,1039],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LicoKeeper:6742899}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742800}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742800}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742801}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742801}}}}] if block 1103 150 1039 alexscaves:conversion_crucible unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] unless entity @e[type=minecraft:item,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] run say LICO_STOP_B_BOWL_PAID
+expect \bLICO_STOP_B_BOWL_PAID$
+cmd tp TestClient 1064.5 150 1184.5 0 0
+client wait_position {"pos":[1064.5,150,1184.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1064,149,1184],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1064.5,150,1184.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1064\.5d,\s*150d,\s*1184\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LicoKeeper:6742899}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742800}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742800}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742801}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742801}}}}] if block 1039 150 1039 alexscaves:conversion_crucible if block 1103 150 1039 alexscaves:conversion_crucible unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] unless entity @e[type=minecraft:item,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] run say LICO_STOP_BOTH_PAID_BOWLS
+expect \bLICO_STOP_BOTH_PAID_BOWLS$
+cmd summon alexscaves:licowitch 1040.5 150 1039.5 {PersistenceRequired:1b,Tags:["lico_stop_a"],data:{"alexscaves:licowitch_crucible":[B;15b,4b,0b,0b,-106b,0b,0b,0b,15b,4b,0b,0b]}}
+cmd summon alexscaves:licowitch 1104.5 150 1039.5 {PersistenceRequired:1b,Tags:["lico_stop_b"],data:{"alexscaves:licowitch_crucible":[B;79b,4b,0b,0b,-106b,0b,0b,0b,15b,4b,0b,0b]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LicoKeeper:6742899}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742800}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742800}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742801}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742801}}}}] if entity @e[tag=lico_stop_a,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] if data entity @e[tag=lico_stop_a,limit=1] {DeathTime:0s,data:{moddedmc:{mob:"alexscaves:licowitch"}}} unless data entity @e[tag=lico_stop_a,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @e[tag=lico_stop_b,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] if data entity @e[tag=lico_stop_b,limit=1] {DeathTime:0s,data:{moddedmc:{mob:"alexscaves:licowitch"}}} unless data entity @e[tag=lico_stop_b,limit=1] data."alexscaves:licowitch_teleport_cooldown" run say LICO_STOP_ORDINARY_ADMIN_CASTERS
+expect \bLICO_STOP_ORDINARY_ADMIN_CASTERS$
+cmd data get entity @e[tag=lico_stop_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lico_stop_a,limit=1] Pos
+expect ^.+ has the following entity data: \[-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[tag=lico_stop_a,limit=1] data.moddedmc.mob
+expect ^.+ has the following entity data: "alexscaves:licowitch"$
+cmd data get entity @e[tag=lico_stop_a,limit=1] data."alexscaves:licowitch_crucible"
+expect ^.+ has the following entity data: \[B;\s*15b,\s*4b,\s*0b,\s*0b,\s*-106b,\s*0b,\s*0b,\s*0b,\s*15b,\s*4b,\s*0b,\s*0b\]$
+cmd data get entity @e[tag=lico_stop_b,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lico_stop_b,limit=1] Pos
+expect ^.+ has the following entity data: \[-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[tag=lico_stop_b,limit=1] data.moddedmc.mob
+expect ^.+ has the following entity data: "alexscaves:licowitch"$
+cmd data get entity @e[tag=lico_stop_b,limit=1] data."alexscaves:licowitch_crucible"
+expect ^.+ has the following entity data: \[B;\s*79b,\s*4b,\s*0b,\s*0b,\s*-106b,\s*0b,\s*0b,\s*0b,\s*15b,\s*4b,\s*0b,\s*0b\]$
+tick 220
+completed-clock
+cmd time query gametime
+expect ^The game time is 224 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LicoKeeper:6742899}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742800}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742800}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742801}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742801}}}}] if entity @e[tag=lico_stop_a,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] if data entity @e[tag=lico_stop_a,limit=1] {DeathTime:0s,data:{moddedmc:{mob:"alexscaves:licowitch"}}} if block 1039 150 1039 alexscaves:conversion_crucible if data block 1039 150 1039 WitchModeDuration unless data entity @e[tag=lico_stop_a,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @e[tag=lico_stop_b,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] if data entity @e[tag=lico_stop_b,limit=1] {DeathTime:0s,data:{moddedmc:{mob:"alexscaves:licowitch"}}} if block 1103 150 1039 alexscaves:conversion_crucible if data block 1103 150 1039 WitchModeDuration unless data entity @e[tag=lico_stop_b,limit=1] data."alexscaves:licowitch_teleport_cooldown" unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] unless entity @e[type=minecraft:item,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] unless entity @e[type=minecraft:husk] run say LICO_STOP_REAL_BOTH_COOKING_PRE
+expect \bLICO_STOP_REAL_BOTH_COOKING_PRE$
+cmd data get block 1039 150 1039 WitchModeDuration
+expect ^.+ block data: (?:9|10)$
+cmd data get block 1103 150 1039 WitchModeDuration
+expect ^.+ block data: (?:9|10)$
+cmd data get block 1039 150 1039 FilledLevel
+expect ^.+ block data: [1-6]$
+cmd data get entity @e[tag=lico_stop_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lico_stop_a,limit=1] Pos
+expect ^.+ has the following entity data: \[-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[tag=lico_stop_a,limit=1] data.moddedmc.mob
+expect ^.+ has the following entity data: "alexscaves:licowitch"$
+cmd data get block 1103 150 1039 FilledLevel
+expect ^.+ block data: [1-6]$
+cmd data get entity @e[tag=lico_stop_b,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lico_stop_b,limit=1] Pos
+expect ^.+ has the following entity data: \[-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[tag=lico_stop_b,limit=1] data.moddedmc.mob
+expect ^.+ has the following entity data: "alexscaves:licowitch"$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd setblock 1039 150 1039 minecraft:air
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LicoKeeper:6742899}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742800}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742800}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742801}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742801}}}}] if block 1039 150 1039 minecraft:air if entity @e[tag=lico_stop_a,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] if data entity @e[tag=lico_stop_a,limit=1] {DeathTime:0s,data:{moddedmc:{mob:"alexscaves:licowitch"}}} unless data entity @e[tag=lico_stop_a,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @e[tag=lico_stop_b,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] if data entity @e[tag=lico_stop_b,limit=1] {DeathTime:0s,data:{moddedmc:{mob:"alexscaves:licowitch"}}} if block 1103 150 1039 alexscaves:conversion_crucible if data block 1103 150 1039 WitchModeDuration unless data entity @e[tag=lico_stop_b,limit=1] data."alexscaves:licowitch_teleport_cooldown" unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] unless entity @e[type=minecraft:item,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] run say LICO_STOP_ADMIN_BOWL_REMOVAL
+expect \bLICO_STOP_ADMIN_BOWL_REMOVAL$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 244 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LicoKeeper:6742899}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742800}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742800}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742801}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742801}}}}] if block 1039 150 1039 minecraft:air if entity @e[tag=lico_stop_a,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] if data entity @e[tag=lico_stop_a,limit=1] {DeathTime:0s,data:{moddedmc:{mob:"alexscaves:licowitch"}}} unless data entity @e[tag=lico_stop_a,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @e[tag=lico_stop_b,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] if data entity @e[tag=lico_stop_b,limit=1] {DeathTime:0s,data:{moddedmc:{mob:"alexscaves:licowitch"}}} if block 1103 150 1039 alexscaves:conversion_crucible if data block 1103 150 1039 WitchModeDuration unless data entity @e[tag=lico_stop_b,limit=1] data."alexscaves:licowitch_teleport_cooldown" run say LICO_STOP_BODY_WINDUP_NOT_COMPLETE
+expect \bLICO_STOP_BODY_WINDUP_NOT_COMPLETE$
+cmd data get entity @e[tag=lico_stop_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lico_stop_a,limit=1] Pos
+expect ^.+ has the following entity data: \[-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[tag=lico_stop_a,limit=1] data.moddedmc.mob
+expect ^.+ has the following entity data: "alexscaves:licowitch"$
+tick 36
+completed-clock
+cmd time query gametime
+expect ^The game time is 280 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LicoKeeper:6742899}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742800}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742800}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742801}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742801}}}}] if block 1039 150 1039 minecraft:air if entity @e[tag=lico_stop_a,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] if data entity @e[tag=lico_stop_a,limit=1] {DeathTime:0s,data:{moddedmc:{mob:"alexscaves:licowitch"}}} if data entity @e[tag=lico_stop_a,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @e[tag=lico_stop_b,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] if data entity @e[tag=lico_stop_b,limit=1] {DeathTime:0s,data:{moddedmc:{mob:"alexscaves:licowitch"}}} if block 1103 150 1039 alexscaves:conversion_crucible if data block 1103 150 1039 WitchModeDuration unless data entity @e[tag=lico_stop_b,limit=1] data."alexscaves:licowitch_teleport_cooldown" unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] unless entity @e[type=minecraft:item,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] run say LICO_STOP_ORDINARY_LANDING_COMPLETE
+expect \bLICO_STOP_ORDINARY_LANDING_COMPLETE$
+cmd data get entity @e[tag=lico_stop_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lico_stop_a,limit=1] Pos
+expect ^.+ has the following entity data: \[-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[tag=lico_stop_a,limit=1] data.moddedmc.mob
+expect ^.+ has the following entity data: "alexscaves:licowitch"$
+cmd data get entity @e[tag=lico_stop_a,limit=1] data."alexscaves:licowitch_teleport_cooldown"
+expect ^.+ has the following entity data: \[B;\s*-?\d+b,\s*-?\d+b,\s*-?\d+b,\s*-?\d+b\]$
+cmd data get entity @e[tag=lico_stop_b,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lico_stop_b,limit=1] Pos
+expect ^.+ has the following entity data: \[-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[tag=lico_stop_b,limit=1] data.moddedmc.mob
+expect ^.+ has the following entity data: "alexscaves:licowitch"$
+cmd data get block 1103 150 1039 FilledLevel
+expect ^.+ block data: [1-6]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+cmd forceload add 1088 1024 1119 1055
+cmd forceload add 1056 1176 1087 1191
+cmd execute if loaded 1039 150 1039 if loaded 1103 150 1039 if loaded 1064 150 1184 run say LICO_STOP_COLD_ALL_LOADED
+expect \bLICO_STOP_COLD_ALL_LOADED$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 280 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LicoKeeper:6742899}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742800}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742800}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicoPaid:6742801}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicoPaid:6742801}}}}] if block 1039 150 1039 minecraft:air if entity @e[tag=lico_stop_a,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] if data entity @e[tag=lico_stop_a,limit=1] {DeathTime:0s,data:{moddedmc:{mob:"alexscaves:licowitch"}}} if data entity @e[tag=lico_stop_a,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @e[tag=lico_stop_b,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] if data entity @e[tag=lico_stop_b,limit=1] {DeathTime:0s,data:{moddedmc:{mob:"alexscaves:licowitch"}}} if block 1103 150 1039 alexscaves:conversion_crucible unless data entity @e[tag=lico_stop_b,limit=1] data."alexscaves:licowitch_teleport_cooldown" unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] unless entity @e[type=minecraft:item,x=1088,y=149,z=1024,dx=31,dy=17,dz=31,nbt={Item:{id:"alexscaves:conversion_crucible"}}] run say LICO_STOP_FINAL_COLD_CUSTODY
+expect \bLICO_STOP_FINAL_COLD_CUSTODY$
+cmd data get entity @e[tag=lico_stop_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lico_stop_a,limit=1] Pos
+expect ^.+ has the following entity data: \[-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[tag=lico_stop_a,limit=1] data.moddedmc.mob
+expect ^.+ has the following entity data: "alexscaves:licowitch"$
+cmd data get entity @e[tag=lico_stop_a,limit=1] data."alexscaves:licowitch_teleport_cooldown"
+expect ^.+ has the following entity data: \[B;\s*-?\d+b,\s*-?\d+b,\s*-?\d+b,\s*-?\d+b\]$
+cmd data get entity @e[tag=lico_stop_b,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lico_stop_b,limit=1] Pos
+expect ^.+ has the following entity data: \[-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[tag=lico_stop_b,limit=1] data.moddedmc.mob
+expect ^.+ has the following entity data: "alexscaves:licowitch"$
+cmd data get block 1103 150 1039 FilledLevel
+expect ^.+ block data: [1-6]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
+client assert_no_render_errors
+stop
