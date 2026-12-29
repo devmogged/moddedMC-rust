@@ -1,0 +1,206 @@
+# packages: alexscaves.mmc
+# Alex's Caves 2.0.2 ordinary Vesper paid marked egg and same-active-hand shield follow-up.
+# Admin Vesper positioning and damage are explicit setup stimuli, not paid actions.
+seed 12345
+area 1024 149 1024 1055 158 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:universal_anger false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+cmd execute if loaded 1028 150 1030 if loaded 1033 150 1034 run say VESPER_GUARD_LOADED
+expect \bVESPER_GUARD_LOADED$
+cmd fill 1024 149 1024 1055 149 1055 minecraft:bedrock
+cmd fill 1024 150 1024 1055 157 1055 minecraft:air
+cmd fill 1031 150 1030 1031 153 1039 minecraft:smooth_stone
+cmd fill 1034 150 1030 1034 153 1039 minecraft:smooth_stone
+cmd fill 1032 152 1030 1033 153 1039 minecraft:smooth_stone
+cmd fill 1032 150 1030 1032 151 1030 minecraft:smooth_stone
+cmd fill 1033 150 1029 1033 151 1029 minecraft:smooth_stone
+cmd fill 1032 150 1039 1033 151 1039 minecraft:smooth_stone
+cmd execute if block 1028 149 1030 minecraft:bedrock if block 1028 150 1030 minecraft:air if block 1028 151 1030 minecraft:air unless entity @e[x=1028.5,y=150,z=1030.5,distance=..2] if block 1033 149 1030 minecraft:bedrock if block 1033 150 1030 minecraft:air if block 1033 151 1030 minecraft:air if block 1033 150 1029 minecraft:smooth_stone if block 1033 151 1029 minecraft:smooth_stone if block 1032 150 1030 minecraft:smooth_stone if block 1032 151 1030 minecraft:smooth_stone if block 1034 150 1030 minecraft:smooth_stone if block 1034 151 1030 minecraft:smooth_stone if block 1033 152 1030 minecraft:smooth_stone run say VESPER_GUARD_SPAWN_SUPPORTED
+expect \bVESPER_GUARD_SPAWN_SUPPORTED$
+cmd setworldspawn 1028 150 1030
+expect ^Set the world spawn point to 1028, 150, 1030 .* in minecraft:overworld$
+client join
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1028.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1028\.5d,\s*150d,\s*1030\.5d\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 150 1030.5 0 0
+client wait_position {"pos":[1028.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1028,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1028.5,150,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1028\.5d,\s*150d,\s*1030\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_vesper[minecraft:custom_data={VesperPaid:6743100}]
+cmd item replace entity TestClient hotbar.1 with minecraft:shield[minecraft:damage=100,minecraft:custom_data={VesperGuard:6743101}]
+cmd item replace entity TestClient weapon.offhand with minecraft:shield[minecraft:damage=200,minecraft:custom_data={VesperGuard:6743102}]
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={VesperGuard:6743199}]
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":100}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vesper",count:1,components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=alexscaves:vesper] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if block 1028 149 1033 minecraft:bedrock if block 1028 150 1033 minecraft:air run say VESPER_GUARD_FUNDED
+expect \bVESPER_GUARD_FUNDED$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,149.99,1033.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1028,149,1033],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 2 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":100}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if entity @e[type=alexscaves:vesper,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] run say VESPER_EGG_PAID
+expect \bVESPER_EGG_PAID$
+cmd execute if entity @e[type=alexscaves:vesper]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:vesper,limit=1] add vesper_paid_guard
+cmd data merge entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] 1033.35 150 1032.4 180 0
+cmd attribute @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] minecraft:attack_damage modifier add moddedmc:bite_control 2 add_value
+cmd attribute @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] minecraft:attack_damage get
+expect value of attribute .* is 5(?:\.0)?$
+cmd attribute @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] minecraft:attack_damage base get
+expect (?i)base value of attribute .* is 3(?:\.0)?$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":100}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {Health:16f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} run say VESPER_PAID_ACTOR_READY
+expect \bVESPER_PAID_ACTOR_READY$
+cmd tp TestClient 1033.35 150 1030.5 0 0
+client wait_position {"pos":[1033.35,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1033,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1033.35,150,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1033\.35d,\s*150d,\s*1030\.5d\]$
+client hotbar_select {"slot":1}
+client-step 20 use {"phase":"hold","ticks":15}
+completed-clock
+cmd time query gametime
+expect ^The game time is 22 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":100}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {NoAI:1b} run say VESPER_GUARD_BEFORE_CONTROL
+expect \bVESPER_GUARD_BEFORE_CONTROL$
+cmd damage TestClient 4 minecraft:mob_attack at 1033.35 150 1035.0
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:damage"
+expect ^TestClient has the following entity data: 105$
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":105}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {NoAI:1b} run say VESPER_ORDINARY_FRONTAL_CONTROL
+expect \bVESPER_ORDINARY_FRONTAL_CONTROL$
+# Do not release or re-raise the physical shield between contacts.
+cmd data merge entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {NoAI:0b}
+cmd damage @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] 1 minecraft:player_attack by TestClient
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] Health
+expect ^.+ has the following entity data: 15f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":105}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {Health:15f,DeathTime:0s} unless entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,nbt={NoAI:1b}] run say VESPER_EXPLICIT_RETALIATION_STIMULUS
+expect \bVESPER_EXPLICIT_RETALIATION_STIMULUS$
+tick 6
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":105}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {Health:15f,DeathTime:0s} unless entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,nbt={NoAI:1b}] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {NoGravity:1b} run say VESPER_FLYING_BEFORE_BITE
+expect \bVESPER_FLYING_BEFORE_BITE$
+cmd data get entity TestClient Pos
+expect ^.+ has the following entity data: \[.+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] Pos
+expect ^.+ has the following entity data: \[.+\]$
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:damage"
+expect ^TestClient has the following entity data: \d+$
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: (?:\d+)(?:\.\d+)?f$
+cmd data get entity TestClient Pos
+expect ^.+ has the following entity data: \[.+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] Pos
+expect ^.+ has the following entity data: \[.+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":115}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] unless entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,nbt={NoGravity:1b}] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,nbt={NoAI:1b}] run say VESPER_ONE_BLOCKED_BITE
+expect \bVESPER_ONE_BLOCKED_BITE$
+# Immediate ordinary frontal block, with no player release, re-raise or world tick since the Vesper wear.
+cmd damage TestClient 4 minecraft:mob_attack at 1033.35 150 1035.0
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:damage"
+expect ^TestClient has the following entity data: \d+$
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: (?:\d+)(?:\.\d+)?f$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":120}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,nbt={NoAI:1b}] run say VESPER_SAME_ACTIVE_FRONTAL_FOLLOWUP
+expect \bVESPER_SAME_ACTIVE_FRONTAL_FOLLOWUP$
+cmd data merge entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {NoAI:1b}
+client-step 1 use {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 41 tick\(s\)$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.+\]$
+cmd tp TestClient 1028.5 150 1030.5 0 0
+client wait_position {"pos":[1028.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1028,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1028.5,150,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1028\.5d,\s*150d,\s*1030\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":120}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} run say VESPER_CUSTODY_WARM
+expect \bVESPER_CUSTODY_WARM$
+client assert_no_render_errors
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1028.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1028\.5d,\s*150d,\s*1030\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 41 tick\(s\)$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.+\]$
+cmd execute if entity @e[type=alexscaves:vesper]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743101},"minecraft:damage":120}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGuard:6743102},"minecraft:damage":200}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{VesperGuard:6743199}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperPaid:6743100}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{VesperPaid:6743100}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=9,dz=31] if data entity @e[type=alexscaves:vesper,tag=vesper_paid_guard,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} run say VESPER_CUSTODY_COLD
+expect \bVESPER_CUSTODY_COLD$
+client assert_no_render_errors
+stop

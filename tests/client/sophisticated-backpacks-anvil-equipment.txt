@@ -1,85 +1,569 @@
-# Real registered Create equipment, shown by the normal client and paid by the native Anvil.
+# packages: sophisticated-backpacks.mmc create.mmc
+# Current ordinary Backpack native Anvil, same paid gear and exact warm/cold controls.
 seed 12345
-area -6 147 -6 6 156 6
-gamerules deterministic
+area -8 145 -8 8 158 8
 properties save-player-data=true
+gamerules deterministic
 start
+cmd forceload add -6 -6 6 6
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+cmd execute if loaded -5 150 -5 if loaded 5 150 5 run say BP_ANVIL_AREA
+expect \bBP_ANVIL_AREA$
 cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
 cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
-cmd fill -6 150 -6 6 156 6 minecraft:air
-client join
-client wait_resource_pack
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 3
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd gamemode survival TestClient
-cmd experience set TestClient 0 levels
+cmd tp TestClient 0.5 150 3.5 180 25
+client wait_position {"pos":[0.5,150,3.5],"tolerance":0.35}
+client wait_chunks
 cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
-cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:anvil_upgrade
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:anvil_upgrade[minecraft:custom_data={AnvilPort:6911}]
 cmd item replace entity TestClient hotbar.2 with create:copper_diving_boots[minecraft:damage=70,minecraft:custom_name="Deep Survey",minecraft:custom_data={"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}]
-cmd item replace entity TestClient hotbar.3 with minecraft:copper_ingot[minecraft:custom_data={MarkedRepair:17}]
-cmd item replace entity TestClient hotbar.4 with minecraft:stick
+cmd item replace entity TestClient hotbar.3 with minecraft:stick
+cmd item replace entity TestClient hotbar.4 with minecraft:copper_ingot[minecraft:custom_data={MarkedRepair:17}]
+cmd experience set TestClient 0 levels
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 52 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":70,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{MarkedRepair:17}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{AnvilPort:6911}}}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_FUNDS
+expect \bBP_ANVIL_FUNDS$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+cmd experience query TestClient levels
+expect ^TestClient has 0 experience levels$
+# Install the real marked Anvil upgrade, then wrong material has no quote and the exact stick is returned.
 client hotbar_select {"slot":0}
 client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
-client-step 12 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 64 tick\(s\)$
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 76 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/count","equals":1}
 client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
-client-step 12 slot_click {"slot":10,"button":0}
-client-step 12 slot_click {"slot":83,"button":0}
-client-step 12 slot_click {"slot":0,"button":0}
-client-step 12 slot_click {"slot":85,"button":0}
-client-step 12 slot_click {"slot":1,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 88 tick\(s\)$
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/0/properties/name","equals":"Deep Survey"}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stick"}
-client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
-client-step 12 slot_click {"slot":1,"button":0}
-client-step 12 slot_click {"slot":85,"button":0}
-client-step 12 slot_click {"slot":84,"button":0}
-client-step 12 slot_click {"slot":1,"button":0}
-client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/2/properties/name","equals":"Deep Survey"}
-client-step 12 slot_click {"slot":2,"button":0}
-client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/1/count","equals":1}
-cmd experience set TestClient 5 levels
-client-step 8 wait_ticks {"ticks":8}
-client screenshot {"name":"diving-boots-native-anvil"}
-client-step 16 slot_click {"slot":2,"button":0}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:anvil"}
+client-step 12 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 100 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Anvil"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 112 tick\(s\)$
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
-client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
-client-step 12 slot_click {"slot":83,"button":0}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Deep Survey"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 124 tick\(s\)$
 client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Deep Survey"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 136 tick\(s\)$
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 148 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stick"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 160 tick\(s\)$
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 172 tick\(s\)$
+# Zero XP refuses the actual eligible repair; restore both real inputs and prove exact unchanged payer custody.
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 184 tick\(s\)$
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 196 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:copper_ingot"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"Deep Survey"}
+client-step 12 slot_click {"slot":2,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Deep Survey"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:copper_ingot"}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 220 tick\(s\)$
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 232 tick\(s\)$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 244 tick\(s\)$
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 256 tick\(s\)$
+client close_screen
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 260 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":70,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{MarkedRepair:17}}}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_NO_XP_UNSPENT
+expect \bBP_ANVIL_NO_XP_UNSPENT$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+cmd experience query TestClient levels
+expect ^TestClient has 0 experience levels$
+# Pay the identical marked equipment and real copper material. Owner quarter repair floor 91/4=22; native prior work cost becomes 1.
+cmd experience set TestClient 5 levels
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 268 tick\(s\)$
+client hotbar_select {"slot":0}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 280 tick\(s\)$
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 292 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:anvil"}
+client-step 12 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 304 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Anvil"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 316 tick\(s\)$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 328 tick\(s\)$
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 340 tick\(s\)$
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 352 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"Deep Survey"}
+client screenshot {"name":"diving-boots-native-anvil"}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 368 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Deep Survey"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 380 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/count","equals":1}
 client assert_result {"pointer":"/slots/83/properties/name","equals":"Deep Survey"}
 client close_screen
-cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{id:"minecraft:copper_ingot"}]
-expect ^Test passed$
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 384 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":1}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_COPPER_PAID
+expect \bBP_ANVIL_COPPER_PAID$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
 cmd experience query TestClient levels
-expect TestClient has 4 experience levels
+expect ^TestClient has 4 experience levels$
 client disconnect
 restart
-client reconnect {"timeout_ms":60000}
-client wait_resource_pack
-cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b}}}}] unless data entity TestClient Inventory[{id:"minecraft:copper_ingot"}]
-expect ^Test passed$
-# The same registered tool takes a native enchantment after reconnect, not a replacement.
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
 client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 384 tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 3.5 180 25
+client wait_position {"pos":[0.5,150,3.5],"tolerance":0.35}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":1}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_COPPER_COLD
+expect \bBP_ANVIL_COPPER_COLD$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+cmd experience query TestClient levels
+expect ^TestClient has 4 experience levels$
+# Pay native Unbreaking I book on the same repaired registered item; prior work1 plus half anvil fee1 costs2, new prior work3.
+cmd item replace entity TestClient hotbar.4 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:unbreaking":1}]
 cmd experience set TestClient 10 levels
-cmd item replace entity TestClient hotbar.3 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:unbreaking":1}]
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 396 tick\(s\)$
 client hotbar_select {"slot":0}
 client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
-client-step 12 slot_click {"slot":49,"button":0}
-client-step 12 slot_click {"slot":10,"button":0}
-client-step 12 slot_click {"slot":83,"button":0}
-client-step 12 slot_click {"slot":0,"button":0}
-client-step 12 slot_click {"slot":84,"button":0}
-client-step 12 slot_click {"slot":1,"button":0}
-client-step 16 slot_click {"slot":2,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 408 tick\(s\)$
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 420 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:anvil"}
+client-step 12 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 432 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Anvil"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 444 tick\(s\)$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 456 tick\(s\)$
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 468 tick\(s\)$
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 480 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"Deep Survey"}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 496 tick\(s\)$
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
-client-step 12 slot_click {"slot":83,"button":0}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Deep Survey"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 508 tick\(s\)$
 client close_screen
-cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}}}] unless data entity TestClient Inventory[{id:"minecraft:enchanted_book"}]
-expect ^Test passed$
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 512 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":3,"minecraft:enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_BOOK_PAID
+expect \bBP_ANVIL_BOOK_PAID$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+cmd experience query TestClient levels
+expect ^TestClient has 8 experience levels$
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 512 tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 3.5 180 25
+client wait_position {"pos":[0.5,150,3.5],"tolerance":0.35}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":3,"minecraft:enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_BOOK_COLD
+expect \bBP_ANVIL_BOOK_COLD$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+cmd experience query TestClient levels
+expect ^TestClient has 8 experience levels$
+# Keep original Native overstack forged donor negative and extend same physical refusal to Stock; exact unspent two marked tools.
+cmd item replace entity TestClient hotbar.6 with create:copper_diving_boots[!minecraft:max_damage,!minecraft:damage,minecraft:max_stack_size=4,minecraft:custom_data={DonorStack:2}] 2
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 524 tick\(s\)$
+client hotbar_select {"slot":0}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 536 tick\(s\)$
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 548 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:anvil"}
+client-step 12 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 560 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Anvil"}
+client-step 12 slot_click {"slot":87,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 572 tick\(s\)$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 584 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 596 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client-step 12 slot_click {"slot":87,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 608 tick\(s\)$
+client close_screen
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 612 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":3,"minecraft:enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:6b,id:"create:copper_diving_boots",count:2,components:{"minecraft:custom_data":{DonorStack:2}}}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_OVERSTACK_RETURNED
+expect \bBP_ANVIL_OVERSTACK_RETURNED$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+cmd experience query TestClient levels
+expect ^TestClient has 8 experience levels$
+cmd item replace entity TestClient hotbar.6 with minecraft:air
+cmd item replace entity TestClient hotbar.6 with create:copper_diving_boots[minecraft:damage=80,minecraft:custom_data={"create:dive_fit":{Serial:430,calibrated:1b}}]
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 624 tick\(s\)$
+client hotbar_select {"slot":0}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 636 tick\(s\)$
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 648 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:anvil"}
+client-step 12 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 660 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Anvil"}
+# The sealed donor carries independent owning-mod state. Refuse consuming it, not the base owning-state.
+client-step 12 slot_click {"slot":87,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 672 tick\(s\)$
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 684 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client-step 12 slot_click {"slot":87,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 696 tick\(s\)$
+client close_screen
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 700 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":3,"minecraft:enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:6b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":80,"minecraft:custom_data":{"create:dive_fit":{Serial:430,calibrated:1b}}}}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_PRIVATE_DONOR_UNSPENT
+expect \bBP_ANVIL_PRIVATE_DONOR_UNSPENT$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+cmd experience query TestClient levels
+expect ^TestClient has 8 experience levels$
+cmd item replace entity TestClient hotbar.6 with minecraft:air
+# Actual plain same registered item is a valid native donor. Remaining11 + native 12% bonus10 reduces damage48→27; donor consumed; prior3 plus combination2 costs5.
+cmd item replace entity TestClient hotbar.4 with create:copper_diving_boots[minecraft:damage=80]
+cmd experience set TestClient 20 levels
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 712 tick\(s\)$
+client hotbar_select {"slot":0}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 724 tick\(s\)$
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 736 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:anvil"}
+client-step 12 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 748 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Anvil"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 760 tick\(s\)$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 772 tick\(s\)$
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 784 tick\(s\)$
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 796 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"Deep Survey"}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 812 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Deep Survey"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 824 tick\(s\)$
+client close_screen
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 828 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":27,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":7,"minecraft:enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_GEAR_COMBINED
+expect \bBP_ANVIL_GEAR_COMBINED$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+cmd experience query TestClient levels
+expect ^TestClient has 15 experience levels$
+cmd clear TestClient create:copper_diving_boots 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 828 tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 3.5 180 25
+client wait_position {"pos":[0.5,150,3.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 840 tick\(s\)$
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 852 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:anvil"}
+client-step 12 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 864 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Anvil"}
+client close_screen
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 868 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":27,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":7,"minecraft:enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_FINAL_COLD
+expect \bBP_ANVIL_FINAL_COLD$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+cmd experience query TestClient levels
+expect ^TestClient has 15 experience levels$
+cmd clear TestClient create:copper_diving_boots 0
+expect ^Found 1 matching item\(s\) on player TestClient$
 client assert_no_render_errors
 client disconnect
 stop

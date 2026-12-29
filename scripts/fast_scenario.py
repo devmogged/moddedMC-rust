@@ -329,6 +329,18 @@ def strict_datapack_fixture(arg: str) -> tuple[Path, str, tuple[Path, ...]]:
     return source, parts[1], members
 
 
+def bot_name_issue(name: str) -> str | None:
+    """Mirror the owner's literal Java login name transport and name checks."""
+    # SLoginStart writes a 16-byte bounded UTF-8 string (Rust str::len).
+    # The owner login validator also refuses ASCII space and Unicode Cc.
+    size = len(name.encode("utf-8"))
+    if not 1 <= size <= 16:
+        return f"botstart name has {size} UTF-8 bytes; Java login requires 1..16"
+    if re.search(r"[ \x00-\x1f\x7f-\x9f]", name):
+        return "botstart name contains a space or control character"
+    return None
+
+
 def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
     """Admit the same closed-world normal gameplay and bounded fixtures as the frozen importer."""
     expanded = []
@@ -428,6 +440,8 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
         elif verb in {"cmd", "bot", "botstart", "botselect"} and not arg:
             raise ValueError(f"{source}:{n}: {verb} needs an argument")
         elif verb == "botstart":
+            if issue := bot_name_issue(arg):
+                raise ValueError(f"{source}:{n}: {issue}")
             bots.add(arg)
             bot_started_this_boot = True
         elif (verb == "botselect" and arg not in bots) or (verb == "bot" and not bots):

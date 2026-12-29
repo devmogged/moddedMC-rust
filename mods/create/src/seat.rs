@@ -16,6 +16,7 @@ use crate::{CONTENT, ENTITIES, StateIds, TAGS};
 const KEY: &str = "create:seat";
 const TRAIN_KEY: &str = "create:train_seat";
 const STATIONARY_KEY: &str = "moddedmc:stationary_seat";
+const TRANSLATING_KEY: &str = "create:translating_seat";
 
 const MAX_RIDER_BIAS: f64 = 0.125;
 
@@ -128,12 +129,44 @@ fn fixed_rider_bias(rider: Entity<'_>) -> f64 {
     }
 }
 
+#[derive(serde::Deserialize, serde::Serialize)]
+struct TranslatingSeat {
+    rider_bias: f64,
+}
+
+fn translating_bias(bytes: &[u8]) -> Option<f64> {
+    let rule = fastnbt::from_bytes::<TranslatingSeat>(bytes).ok()?;
+    (-MAX_RIDER_BIAS..=0.0)
+        .contains(&rule.rider_bias)
+        .then_some(rule.rider_bias)
+}
+
 fn carrier_bias(entity: Entity<'_>) -> f64 {
     entity
         .data(STATIONARY_KEY)
         .and_then(|bytes| fastnbt::from_bytes::<FixedSeat>(&bytes).ok())
         .filter(|rule| (0.0..=MAX_RIDER_BIAS).contains(&rule.rider_bias))
-        .map_or(0.0, |rule| rule.rider_bias)
+        .map(|rule| rule.rider_bias)
+        .or_else(|| {
+            entity
+                .data(TRANSLATING_KEY)
+                .and_then(|bytes| translating_bias(&bytes))
+        })
+        .unwrap_or(0.0)
+}
+
+/// Swap the two mutually exclusive support records in this same live callback.
+/// Restore the exact old first record if clearing the prior mode is refused.
+fn set_lifetime(entity: Entity<'_>, key: &str, value: &[u8], clear: &str) -> bool {
+    let old = entity.data(key);
+    if !entity.set_data(key, value) {
+        return false;
+    }
+    if entity.data(clear).is_some() && !entity.set_data(clear, &[]) {
+        entity.set_data(key, old.as_deref().unwrap_or_default());
+        return false;
+    }
+    true
 }
 
 fn fixed_position(mut base: [f64; 3], bias: f64) -> [f64; 3] {
@@ -142,23 +175,33 @@ fn fixed_position(mut base: [f64; 3], bias: f64) -> [f64; 3] {
 }
 
 fn set_fixed(entity: Entity<'_>, base: [f64; 3], bias: f64) -> bool {
+    let translating = entity
+        .data(TRANSLATING_KEY)
+        .and_then(|bytes| translating_bias(&bytes))
+        .is_some();
     let rule = FixedSeat {
         support_tag: "create:seats".into(),
         rider_bias: bias,
         allow_actor_pickup: true,
     };
-    if !fastnbt::to_bytes(&rule).is_ok_and(|tag| entity.set_data(STATIONARY_KEY, &tag)) {
+    if !fastnbt::to_bytes(&rule)
+        .is_ok_and(|tag| set_lifetime(entity, STATIONARY_KEY, &tag, TRANSLATING_KEY))
+    {
         return false;
     }
-    // The native Item Display supplies the regular passenger attachment rules
-    // to both the server and a stock client. Move its invisible anchor instead
-    // of applying a server-only correction to the rider's rendered position.
-    entity.set_position(fixed_position(base, bias));
+    // A translating carrier finishes with the same restored fixed support and
+    // passenger. Snap its tracked position and rider together instead of leaving
+    // a relative movement baseline from the former moving carrier. Other seats
+    // and an empty/unavailable snap retain the ordinary positioning path.
+    let position = fixed_position(base, bias);
+    if !translating || !entity.teleport_with_passengers(position, 0, |_| {}) {
+        entity.set_position(position);
+    }
     true
 }
 
 fn set_moving(entity: Entity<'_>, base: [f64; 3]) -> bool {
-    if !entity.set_data(STATIONARY_KEY, &[]) {
+    if !set_lifetime(entity, STATIONARY_KEY, &[], TRANSLATING_KEY) {
         return false;
     }
     entity.set_position(base);
@@ -367,7 +410,7 @@ pub fn carrier_at(world: World<'_>, position: [f64; 3], range: f64) -> Option<i3
     entities
         .entities_matching(
             world,
-            position.map(|n| n - range),
+            fixed_position(position.map(|n| n - range), -MAX_RIDER_BIAS),
             fixed_position(position.map(|n| n + range), MAX_RIDER_BIAS),
             -1,
             ENTITY_PASSENGER,
@@ -391,7 +434,46 @@ pub fn move_carrier(world: World<'_>, before: [f64; 3], after: [f64; 3]) {
         && let Some(entities) = ENTITIES.get()
     {
         entities.with_entity(world, id, |entity| {
-            entity.set_position(fixed_position(after, carrier_bias(entity)));
+            let mut bias = carrier_bias(entity);
+            if entity
+                .data(TRANSLATING_KEY)
+                .and_then(|bytes| translating_bias(&bytes))
+                .is_some()
+            {
+                let current = -current_rider_bias(world, entity);
+                if current != bias
+                    && fastnbt::to_bytes(&TranslatingSeat {
+                        rider_bias: current,
+                    })
+                    .is_ok_and(|tag| entity.set_data(TRANSLATING_KEY, &tag))
+                {
+                    bias = current;
+                }
+            }
+            entity.set_position(fixed_position(after, bias));
+        });
+    }
+}
+
+/// Translate a captured ordinary seat with the released mounted contribution:
+/// AbstractContraptionEntity subtracts SeatEntity's species offset in its local
+/// seat vector, which is world Y for a piston without rotation. Keep this
+/// separate from the stationary support rule and the ordinary rotating/train
+/// routes; the existing carrier keeps its passenger and native attachment.
+pub(crate) fn detach_translating_seat(world: World<'_>, base: [f64; 3]) {
+    if let Some(id) = carrier_at(world, base, 0.1)
+        && let Some(entities) = ENTITIES.get()
+    {
+        entities.with_entity(world, id, |entity| {
+            if is_train_carrier(entity) {
+                return;
+            }
+            let rider_bias = -current_rider_bias(world, entity);
+            if fastnbt::to_bytes(&TranslatingSeat { rider_bias })
+                .is_ok_and(|tag| set_lifetime(entity, TRANSLATING_KEY, &tag, STATIONARY_KEY))
+            {
+                entity.set_position(fixed_position(base, rider_bias));
+            }
         });
     }
 }
@@ -801,7 +883,20 @@ pub fn event(world: World<'_>, ids: &StateIds, event: &ContentEvent) {
 
 #[cfg(test)]
 mod tests {
-    use super::configured_hostile_seating;
+    use super::{TranslatingSeat, configured_hostile_seating, translating_bias};
+
+    #[test]
+    fn translating_seat_retains_only_a_valid_signed_species_contribution() {
+        for bias in [0.0, -0.0625, -0.09375, -0.125, -f64::from(1.0f32 / 12.0)] {
+            let raw = fastnbt::to_bytes(&TranslatingSeat { rider_bias: bias }).unwrap();
+            assert_eq!(translating_bias(&raw), Some(bias));
+        }
+        for bias in [0.0625, -0.12501, f64::NAN, f64::INFINITY] {
+            let raw = fastnbt::to_bytes(&TranslatingSeat { rider_bias: bias }).unwrap();
+            assert_eq!(translating_bias(&raw), None);
+        }
+        assert_eq!(translating_bias(&[]), None);
+    }
 
     #[test]
     fn hostile_seat_setting_uses_the_release_section_and_default() {
