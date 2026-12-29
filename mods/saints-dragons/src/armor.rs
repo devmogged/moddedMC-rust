@@ -121,13 +121,27 @@ fn configured_number(root: Option<&toml::Value>, key: &str, default: f64, max: f
         .unwrap_or(default)
 }
 
+// Startup item modifiers follow the released bounded double fields.
+// Do not reuse this policy for the separate worn-damage route.
+fn registered_number(root: Option<&toml::Value>, key: &str, default: f64, max: f64) -> f64 {
+    root.and_then(|value| value.get(key))
+        .and_then(|value| {
+            value
+                .as_float()
+                .or_else(|| value.as_integer().map(|n| n as f64))
+        })
+        .filter(|value| value.is_finite())
+        .map(|value| if value <= 0.0 { 0.0 } else { value.min(max) })
+        .unwrap_or(default)
+}
+
 fn configured_set(mut set: Set, root: Option<&toml::Value>) -> Set {
     let prefix = match set.repair {
         "dragonheart_chunk" => "bloodTempest",
         "dragonheart_alloy" => "dragonlord",
         _ => return set,
     };
-    set.toughness = configured_number(
+    set.toughness = registered_number(
         root,
         &format!("{prefix}ArmorToughness"),
         set.toughness,
@@ -137,7 +151,7 @@ fn configured_set(mut set: Set, root: Option<&toml::Value>) -> Set {
         .into_iter()
         .enumerate()
     {
-        set.defense[index] = configured_number(
+        set.defense[index] = registered_number(
             root,
             &format!("{prefix}{piece}Armor"),
             set.defense[index],
@@ -149,9 +163,9 @@ fn configured_set(mut set: Set, root: Option<&toml::Value>) -> Set {
             format!("{prefix}KnockbackResistance")
         };
         set.resistance[index] =
-            configured_number(root, &resistance_key, set.resistance[index], 1.0);
+            registered_number(root, &resistance_key, set.resistance[index], 1.0);
         if prefix == "dragonlord" {
-            set.health[index] = configured_number(
+            set.health[index] = registered_number(
                 root,
                 &format!("{prefix}{piece}MaxHealthBonusPercent"),
                 set.health[index] * 100.0,
