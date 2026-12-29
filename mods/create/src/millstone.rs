@@ -11,7 +11,11 @@ use moddedmc_api::{
     item_input::{HopperTransfer, Offer, Take},
     items::Item,
 };
-use moddedmc_processing_results::banks::{FixedSavedItemBank, SavedItemBank};
+use moddedmc_processing_results::{
+    BankFillPolicy,
+    banks::{FixedSavedItemBank, SavedItemBank},
+    fill_ordered_bank, set_compound_count,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -225,23 +229,16 @@ impl Millstone {
     }
 
     fn insert_output(&mut self, product: &Value, capacity: i32) -> Option<Value> {
-        let mut remaining = count(product);
-        for slot in self.output.iter_mut().flatten() {
-            if with_count(slot, 1) == with_count(product, 1) {
-                let held = count(slot);
-                let moved = remaining.min((capacity - held).max(0));
-                remaining -= moved;
-                *slot = with_count(slot, held + moved);
-            }
-        }
-        for slot in self.output.iter_mut().filter(|slot| slot.is_none()) {
-            if remaining <= 0 || capacity <= 0 {
-                break;
-            }
-            let moved = capacity.min(remaining);
-            *slot = Some(with_count(product, moved));
-            remaining -= moved;
-        }
+        let remaining = fill_ordered_bank(
+            &mut self.output,
+            product,
+            capacity,
+            count,
+            |a, b| with_count(a, 1) == with_count(b, 1),
+            set_compound_count,
+            BankFillPolicy::CompleteScanPositiveLimit,
+        )
+        .remaining;
         (remaining > 0).then(|| with_count(product, remaining))
     }
 
