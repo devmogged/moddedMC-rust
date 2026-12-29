@@ -102,7 +102,7 @@ fn from_paid_result(
         }
         // SAFETY: the caller lends these identifier bytes with the proof slice.
         let id = std::str::from_utf8(unsafe { key.bytes() }).ok()?;
-        if !crate::valid_id(id) {
+        if !crate::valid_resource_id(id) {
             return None;
         }
         recipes.insert(id.to_owned());
@@ -136,5 +136,62 @@ pub fn publish(player: &Player, award: &Award) {
             recipe_id: recipe_id.clone(),
         });
         player.trigger_recipe_crafted_id_only(recipe_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pumpkin_data::{item::Item, item_stack::ItemStack};
+    use pumpkin_nbt::Nbt;
+
+    #[test]
+    fn actual_paid_result_accepts_vanilla_and_modded_recipe_ids() {
+        let image = |count| {
+            Nbt::from(ItemStack::new(count, &Item::IRON_INGOT).to_nbt().unwrap())
+                .write_canonical()
+                .to_vec()
+        };
+        let before = [Some(bytes::Bytes::from(image(2)))];
+        let remaining = image(1);
+        let after = [Str::new(&remaining)];
+        let proofs = [
+            Str::from("minecraft:iron_ingot_from_smelting_raw_iron"),
+            Str::from("fixture:paid_recipe"),
+            Str::from("fixture:paid_recipe"),
+        ];
+        let award = from_paid_result(&before, &after, &[0], &proofs).unwrap();
+        assert_eq!(award.items, [(i32::from(Item::IRON_INGOT.id), 1)]);
+        assert_eq!(
+            award.recipes,
+            BTreeSet::from([
+                "fixture:paid_recipe".to_owned(),
+                "minecraft:iron_ingot_from_smelting_raw_iron".to_owned(),
+            ])
+        );
+
+        let unchanged = [Str::new(before[0].as_ref().unwrap())];
+        assert!(from_paid_result(&before, &unchanged, &[0], &proofs).is_none());
+        let other = Nbt::from(ItemStack::new(1, &Item::GOLD_INGOT).to_nbt().unwrap())
+            .write_canonical();
+        assert!(from_paid_result(&before, &[Str::new(&other)], &[0], &proofs).is_none());
+
+        for id in [
+            "",
+            "missing_namespace",
+            "minecraft:",
+            ":recipe",
+            "Minecraft:recipe",
+            "minecraft:bad:id",
+        ] {
+            assert!(from_paid_result(&before, &after, &[0], &[Str::from(id)]).is_none());
+        }
+        let oversized = format!("fixture:{}", "a".repeat(249));
+        assert!(
+            from_paid_result(&before, &after, &[0], &[Str::from(oversized.as_str())]).is_none()
+        );
+        let item_only = from_paid_result(&before, &after, &[0], &[]).unwrap();
+        assert_eq!(item_only.items, [(i32::from(Item::IRON_INGOT.id), 1)]);
+        assert!(item_only.recipes.is_empty());
     }
 }
