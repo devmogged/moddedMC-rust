@@ -4,7 +4,7 @@ use moddedmc_api::{
     abi::CollisionBox,
     block_fire,
     block_physics::BlockPhysics,
-    content::{Block, Content, State},
+    content::{Block, Content, State, VanillaFenceGateSelectors},
 };
 
 use crate::{BlockSpec, IDENTITY, configure_block, module_enabled, vertical_planks};
@@ -90,18 +90,23 @@ pub(crate) fn register(
         let spec = &gate.spec;
         let id = format!("quark:{}", spec.path);
         let mut variants = Vec::with_capacity(32);
-        for (facing, y) in FACINGS {
+        for (facing, (_, y)) in FACINGS.into_iter().enumerate() {
             for in_wall in [false, true] {
                 for open in [false, true] {
                     let wall_suffix = if in_wall { "_wall" } else { "" };
                     let open_suffix = if open { "_open" } else { "" };
                     let model = format!("quark:block/{}{wall_suffix}{open_suffix}", spec.path);
                     for powered in [false, true] {
-                        let props = format!(
-                            "facing={facing},in_wall={in_wall},open={open},powered={powered}"
-                        );
-                        let physical = format!("{}[{props}]", spec.physical);
-                        variants.push((props, physical, model.clone(), y, open, in_wall));
+                        let row =
+                            VanillaFenceGateSelectors::for_state(facing, in_wall, open, powered);
+                        variants.push((
+                            row.properties,
+                            row.physical(spec.physical),
+                            model.clone(),
+                            y,
+                            open,
+                            in_wall,
+                        ));
                     }
                 }
             }
@@ -110,7 +115,7 @@ pub(crate) fn register(
             .iter()
             .map(|(props, physical, model, y, _, _)| State {
                 properties: props,
-                physical,
+                physical: physical.as_ref(),
                 model,
                 rotating_model: "",
                 x: 0,
