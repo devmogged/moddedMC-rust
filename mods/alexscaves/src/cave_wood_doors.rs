@@ -1,4 +1,8 @@
-use moddedmc_api::{RegistrationError, Registry, block_physics::BlockPhysics, content::Content};
+use moddedmc_api::{
+    RegistrationError, Registry,
+    block_physics::BlockPhysics,
+    content::{Content, VanillaDoorSelectors},
+};
 
 use crate::galena::{Material, register_block, whole_block};
 
@@ -12,7 +16,7 @@ pub(crate) fn register(
         ("thornwood_door", "Thornwood Door", "minecraft:oak_door"),
     ] {
         let mut variants = Vec::with_capacity(64);
-        for (facing, rotation) in [("north", 270), ("east", 0), ("south", 90), ("west", 180)] {
+        for (facing, rotation) in [270, 0, 90, 180].into_iter().enumerate() {
             for (half, height) in [("lower", "bottom"), ("upper", "top")] {
                 for hinge in ["left", "right"] {
                     for open in [false, true] {
@@ -26,11 +30,20 @@ pub(crate) fn register(
                             })
                             % 360;
                         for powered in [false, true] {
-                            let props = format!(
-                                "facing={facing},half={half},hinge={hinge},open={open},powered={powered}"
+                            let selectors = VanillaDoorSelectors::for_state(
+                                facing,
+                                half == "upper",
+                                hinge == "right",
+                                open,
+                                powered,
                             );
-                            let mut variant = whole_block(&model, &format!("{template}[{props}]"))
-                                .with_properties(props);
+                            let physical = match template {
+                                "minecraft:cherry_door" => selectors.cherry_physical,
+                                "minecraft:oak_door" => selectors.oak_physical,
+                                _ => return Err(RegistrationError::InvalidDefinition),
+                            };
+                            let mut variant = whole_block(&model, physical)
+                                .with_properties(selectors.properties.to_owned());
                             variant.y = rotation;
                             variants.push(variant);
                         }

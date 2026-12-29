@@ -13,7 +13,7 @@ use moddedmc_api::{
     crafting::{self, Crafting},
     effects::{self, Effects, SOUND_BLOCKS},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock, UseOnBlock, UseResult},
-    resources::{self, Resources},
+    resources::{self, RecipeCache, Resources},
     services::create_fluid_tanks::{self, Tanks},
     services::create_heat::{self, HeatSources},
     stacks::{self, ItemStacks, StacksExtension},
@@ -58,7 +58,7 @@ struct Live {
 type RecipeBook = HashMap<String, Recipe>;
 static LIVE: Mutex<Option<HashMap<usize, Live>>> = Mutex::new(None);
 static HAS_LIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static RECIPES: Mutex<Option<(u64, RecipeBook)>> = Mutex::new(None);
+static RECIPES: RecipeCache<RecipeBook> = RecipeCache::new();
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Heat {
@@ -376,12 +376,7 @@ impl Burner {
 fn recipe(id: &str) -> Option<Recipe> {
     let resources = *RESOURCES.get()?;
     let tags = *TAGS.get()?;
-    let generation = resources.generation();
-    if generation == 0 {
-        return None;
-    }
-    let mut cache = RECIPES.lock().unwrap_or_else(PoisonError::into_inner);
-    if cache.as_ref().is_none_or(|(g, _)| *g != generation) {
+    let (_, book) = RECIPES.current(resources, |resources| {
         let mut book = HashMap::new();
         for (_, bytes) in resources.recipe_files(|_| true)? {
             let Ok(raw) = serde_json::from_slice::<Json>(&bytes) else {
@@ -426,9 +421,9 @@ fn recipe(id: &str) -> Option<Recipe> {
                 });
             }
         }
-        *cache = Some((generation, book));
-    }
-    cache.as_ref()?.1.get(id).copied()
+        Some(book)
+    })?;
+    book.get(id).copied()
 }
 
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
