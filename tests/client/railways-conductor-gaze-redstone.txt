@@ -1,0 +1,570 @@
+# packages: create.mmc railways.mmc
+# Paid default Railways conductor gaze-operated ordinary vanilla lever and stone button.
+seed 20270118
+area 0 145 0 31 160 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 31 15
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 16 149 0
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd fill 0 149 0 31 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 31 159 15 minecraft:air
+cmd setblock 11 151 8 minecraft:smooth_stone
+cmd setblock 27 151 8 minecraft:smooth_stone
+cmd setblock 10 151 9 minecraft:redstone_lamp[lit=false]
+cmd setblock 26 151 9 minecraft:redstone_lamp[lit=false]
+cmd tp TestClient 8.5 150.0 5.5 0 0
+client wait_position {"pos":[8.5,150,5.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[8\.5d,\s*150(?:\.0)?d,\s*5\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[0] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if block 10 151 8 minecraft:air if block 26 151 8 minecraft:air if block 11 151 8 minecraft:smooth_stone if block 27 151 8 minecraft:smooth_stone unless entity @e[x=0,y=148,z=0,dx=31,dy=11,dz=15,nbt={data:{moddedmc:{mob:"railways:conductor"}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeArenaClean
+expect \bGazeArenaClean$
+cmd item replace entity TestClient hotbar.0 with create:andesite_casing[minecraft:custom_data={GazePaid:9710}] 2
+expect Replaced a slot on TestClient with \[Andesite Casing\]$
+cmd item replace entity TestClient hotbar.1 with railways:blue_conductor_cap[minecraft:custom_data={GazePaid:9711}] 1
+expect Replaced a slot on TestClient with \[Blue Conductor's Cap\]$
+cmd item replace entity TestClient hotbar.2 with railways:red_conductor_cap[minecraft:custom_data={GazePaid:9712}] 1
+expect Replaced a slot on TestClient with \[Red Conductor's Cap\]$
+cmd item replace entity TestClient hotbar.3 with minecraft:lever[minecraft:custom_data={GazePaid:9713}] 1
+expect Replaced a slot on TestClient with \[Lever\]$
+cmd item replace entity TestClient hotbar.4 with minecraft:stone_button[minecraft:custom_data={GazePaid:9714}] 1
+expect Replaced a slot on TestClient with \[Stone Button\]$
+cmd item replace entity TestClient hotbar.8 with minecraft:stick[minecraft:custom_data={GazePaid:9799}] 1
+expect Replaced a slot on TestClient with \[Stick\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{GazePaid:9710}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lever",count:1,components:{"minecraft:custom_data":{GazePaid:9713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stone_button",count:1,components:{"minecraft:custom_data":{GazePaid:9714}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[6] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeAllRealPaidOffers
+expect \bGazeAllRealPaidOffers$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+# Place each ordinary control and casing using its real paid stack, then convert the casing with the marked cap.
+cmd tp TestClient 8.5 150.0 8.5 0 0
+client wait_position {"pos":[8.5,150,8.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[8\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+client look_at {"pos":[11.001,151.5,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[11,151,8],"face":"west"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=false] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:0b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{GazePaid:9710}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeLeverPaid
+expect \bGazeLeverPaid$
+cmd tp TestClient 8.5 150.0 5.5 0 0
+client wait_position {"pos":[8.5,150,5.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[8\.5d,\s*150(?:\.0)?d,\s*5\.5d\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[8.5,149.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,149,8],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 8 150 8 create:andesite_casing if data entity TestClient Inventory[{Slot:0b,id:"create:andesite_casing",count:1,components:{"minecraft:custom_data":{GazePaid:9710}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeFirstCasingPaid
+expect \bGazeFirstCasingPaid$
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+client look_at {"pos":[8.5,150.7,8.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,150,8],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+cmd tag @e[x=8.5,y=150,z=8.5,distance=..0.4,nbt={data:{moddedmc:{mob:"railways:conductor"}}},limit=1,sort=nearest] add GazeOperatorA
+cmd execute if entity @e[tag=GazeOperatorA]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:0b,id:"create:andesite_casing",count:1,components:{"minecraft:custom_data":{GazePaid:9710}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeFirstConductorPaid
+expect \bGazeFirstConductorPaid$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] Pos
+expect following entity data: \[8\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+cmd tp TestClient 24.5 150.0 8.5 0 0
+client wait_position {"pos":[24.5,150,8.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[24\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+client look_at {"pos":[27.001,151.5,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[27,151,8],"face":"west"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:0b,id:"create:andesite_casing",count:1,components:{"minecraft:custom_data":{GazePaid:9710}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeButtonPaid
+expect \bGazeButtonPaid$
+cmd tp TestClient 24.5 150.0 5.5 0 0
+client wait_position {"pos":[24.5,150,5.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[24\.5d,\s*150(?:\.0)?d,\s*5\.5d\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[24.5,149.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[24,149,8],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 24 150 8 create:andesite_casing unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:2b,id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeSecondCasingPaid
+expect \bGazeSecondCasingPaid$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+client look_at {"pos":[24.5,150.7,8.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[24,150,8],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+cmd tag @e[x=24.5,y=150,z=8.5,distance=..0.4,nbt={data:{moddedmc:{mob:"railways:conductor"}}},limit=1,sort=nearest] add GazeOperatorB
+cmd execute if entity @e[tag=GazeOperatorA]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[tag=GazeOperatorB]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[x=0,y=148,z=0,dx=31,dy=11,dz=15,nbt={data:{moddedmc:{mob:"railways:conductor"}}}]
+expect ^Test passed\. Count: 2$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=false] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=false] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeTwoConductorsPaidNoCopy
+expect \bGazeTwoConductorsPaidNoCopy$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] Pos
+expect following entity data: \[24\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+# Select each actual control while the payer faces away. Gaze alone, never a player use, operates it.
+cmd tp TestClient 8.5 150.0 5.5 0 0
+client wait_position {"pos":[8.5,150,5.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[8\.5d,\s*150(?:\.0)?d,\s*5\.5d\]$
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5}
+expect ^Test passed$
+client look_at {"pos":[12.5,151.14,5.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,y_rotation=-95..-85,x_rotation=3..12,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] run say GazeAimAwayA1
+expect \bGazeAimAwayA1$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=false] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=false] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeTargetsSelectedWithoutUse
+expect \bGazeTargetsSelectedWithoutUse$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] Pos
+expect following entity data: \[8\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] Pos
+expect following entity data: \[24\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] data."railways:conductor_target"
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] data."railways:conductor_target"
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client look_at {"pos":[8.5,151.14,8.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,y_rotation=-3..3,x_rotation=5..13,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] run say GazeAimTowardA1
+expect \bGazeAimTowardA1$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeFirstLeverAndLampOn
+expect \bGazeFirstLeverAndLampOn$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 17 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldLeverDoesNotRepeatSample1
+expect \bGazeHeldLeverDoesNotRepeatSample1$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 18 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldLeverDoesNotRepeatSample2
+expect \bGazeHeldLeverDoesNotRepeatSample2$
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 20 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldLeverDoesNotRepeatSample3
+expect \bGazeHeldLeverDoesNotRepeatSample3$
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is 23 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldLeverDoesNotRepeatSample4
+expect \bGazeHeldLeverDoesNotRepeatSample4$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldLeverDoesNotRepeatSample5
+expect \bGazeHeldLeverDoesNotRepeatSample5$
+tick 7
+completed-clock
+cmd time query gametime
+expect ^The game time is 35 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldLeverDoesNotRepeatSample6
+expect \bGazeHeldLeverDoesNotRepeatSample6$
+tick 13
+completed-clock
+cmd time query gametime
+expect ^The game time is 48 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldLeverDoesNotRepeat
+expect \bGazeHeldLeverDoesNotRepeat$
+client look_at {"pos":[12.5,151.14,5.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,y_rotation=-95..-85,x_rotation=3..12,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] run say GazeAimAwayA2
+expect \bGazeAimAwayA2$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 56 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeLookingAwayLeavesLeverOn
+expect \bGazeLookingAwayLeavesLeverOn$
+# An actual solid collider blocks the payer's eyes but does not replace the selected lever or its support.
+cmd setblock 8 151 7 minecraft:smooth_stone
+client look_at {"pos":[8.5,151.14,8.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,y_rotation=-3..3,x_rotation=5..13,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] run say GazeAimTowardBlockedA
+expect \bGazeAimTowardBlockedA$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 64 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] if block 8 151 7 minecraft:smooth_stone run say GazeBlockedSightDoesNotToggle
+expect \bGazeBlockedSightDoesNotToggle$
+cmd setblock 8 151 7 minecraft:air
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 72 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=false] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=false] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] if block 8 151 7 minecraft:air run say GazeRestoredSightTogglesOff
+expect \bGazeRestoredSightTogglesOff$
+client look_at {"pos":[12.5,151.14,5.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,y_rotation=-95..-85,x_rotation=3..12,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] run say GazeAimAwayA3
+expect \bGazeAimAwayA3$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 80 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=false] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=false] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeBeforeColdSamePaidTargets
+expect \bGazeBeforeColdSamePaidTargets$
+cmd execute if entity @e[tag=GazeOperatorA]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[tag=GazeOperatorB]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[x=0,y=148,z=0,dx=31,dy=11,dz=15,nbt={data:{moddedmc:{mob:"railways:conductor"}}}]
+expect ^Test passed\. Count: 2$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] Pos
+expect following entity data: \[8\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] Pos
+expect following entity data: \[24\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] data."railways:conductor_target"
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] data."railways:conductor_target"
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 80 tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 31 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 80 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 16 149 0
+expect ^Test passed$
+cmd execute if entity @e[tag=GazeOperatorA]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[tag=GazeOperatorB]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[x=0,y=148,z=0,dx=31,dy=11,dz=15,nbt={data:{moddedmc:{mob:"railways:conductor"}}}]
+expect ^Test passed\. Count: 2$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=false] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=false] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeImmediateColdSamePaidTargets
+expect \bGazeImmediateColdSamePaidTargets$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] Pos
+expect following entity data: \[8\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] Pos
+expect following entity data: \[24\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] data."railways:conductor_target"
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] data."railways:conductor_target"
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[8\.5d,\s*150(?:\.0)?d,\s*5\.5d\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 80 tick\(s\)$
+client look_at {"pos":[8.5,151.14,8.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,y_rotation=-3..3,x_rotation=5..13,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] run say GazeAimTowardColdA
+expect \bGazeAimTowardColdA$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 88 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeColdLeverOperatesAgain
+expect \bGazeColdLeverOperatesAgain$
+# The second paid conductor owns the stone button. It pulses once at gaze start and releases normally while gaze is held.
+cmd tp TestClient 24.5 150.0 5.5 0 0
+client wait_position {"pos":[24.5,150,5.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[24\.5d,\s*150(?:\.0)?d,\s*5\.5d\]$
+client look_at {"pos":[28.5,151.14,5.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,y_rotation=-95..-85,x_rotation=3..12,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] run say GazeAimAwayB1
+expect \bGazeAimAwayB1$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 96 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeSecondConductorUntriggered
+expect \bGazeSecondConductorUntriggered$
+client look_at {"pos":[24.5,151.14,8.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,y_rotation=-3..3,x_rotation=5..13,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] run say GazeAimTowardB1
+expect \bGazeAimTowardB1$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 104 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=true] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=true] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeButtonAndLampOn
+expect \bGazeButtonAndLampOn$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 112 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=true] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=true] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldButtonReleasesNoRepeatSample1
+expect \bGazeHeldButtonReleasesNoRepeatSample1$
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is 128 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldButtonReleasesNoRepeatSample2
+expect \bGazeHeldButtonReleasesNoRepeatSample2$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 129 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldButtonReleasesNoRepeatSample3
+expect \bGazeHeldButtonReleasesNoRepeatSample3$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 130 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldButtonReleasesNoRepeatSample4
+expect \bGazeHeldButtonReleasesNoRepeatSample4$
+tick 7
+completed-clock
+cmd time query gametime
+expect ^The game time is 137 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldButtonReleasesNoRepeatSample5
+expect \bGazeHeldButtonReleasesNoRepeatSample5$
+tick 7
+completed-clock
+cmd time query gametime
+expect ^The game time is 144 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeHeldButtonReleasesNoRepeat
+expect \bGazeHeldButtonReleasesNoRepeat$
+client look_at {"pos":[28.5,151.14,5.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,y_rotation=-95..-85,x_rotation=3..12,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] run say GazeAimAwayB2
+expect \bGazeAimAwayB2$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 152 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeButtonStaysOffAway
+expect \bGazeButtonStaysOffAway$
+client look_at {"pos":[24.5,151.14,8.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,y_rotation=-3..3,x_rotation=5..13,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] run say GazeAimTowardB2
+expect \bGazeAimTowardB2$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 160 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=true] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=true] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeSecondButtonStartOn
+expect \bGazeSecondButtonStartOn$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 168 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=true] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=true] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeSecondHeldButtonReleasesSample1
+expect \bGazeSecondHeldButtonReleasesSample1$
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is 184 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeSecondHeldButtonReleasesSample2
+expect \bGazeSecondHeldButtonReleasesSample2$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 192 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeSecondHeldButtonReleasesSample3
+expect \bGazeSecondHeldButtonReleasesSample3$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 200 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeSecondHeldButtonReleases
+expect \bGazeSecondHeldButtonReleases$
+client look_at {"pos":[28.5,151.14,5.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,y_rotation=-95..-85,x_rotation=3..12,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] run say GazeAimAwayB3
+expect \bGazeAimAwayB3$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeBeforeFinalColdNoCopy
+expect \bGazeBeforeFinalColdNoCopy$
+cmd execute if entity @e[tag=GazeOperatorA]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[tag=GazeOperatorB]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[x=0,y=148,z=0,dx=31,dy=11,dz=15,nbt={data:{moddedmc:{mob:"railways:conductor"}}}]
+expect ^Test passed\. Count: 2$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] Pos
+expect following entity data: \[8\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] Pos
+expect following entity data: \[24\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] data."railways:conductor_target"
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] data."railways:conductor_target"
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 31 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 16 149 0
+expect ^Test passed$
+cmd execute if entity @e[tag=GazeOperatorA]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[tag=GazeOperatorB]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[x=0,y=148,z=0,dx=31,dy=11,dz=15,nbt={data:{moddedmc:{mob:"railways:conductor"}}}]
+expect ^Test passed\. Count: 2$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[tag=GazeOperatorA,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9711}}}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{moddedmc:{mob:"railways:conductor"}},equipment:{head:{id:"railways:red_conductor_cap",count:1,components:{"minecraft:custom_data":{GazePaid:9712}}}}} if entity @e[tag=GazeOperatorA,x=8.5,y=150,z=8.5,distance=..0.25] if entity @e[tag=GazeOperatorB,x=24.5,y=150,z=8.5,distance=..0.25] if block 8 150 8 minecraft:air if block 24 150 8 minecraft:air if data entity @e[tag=GazeOperatorA,limit=1] {data:{"railways:conductor_target":{X:10,Y:151,Z:8}}} if data entity @e[tag=GazeOperatorB,limit=1] {data:{"railways:conductor_target":{X:26,Y:151,Z:8}}} if block 10 151 8 minecraft:lever[face=wall,facing=west,powered=true] if block 26 151 8 minecraft:stone_button[face=wall,facing=west,powered=false] if block 10 151 9 minecraft:redstone_lamp[lit=true] if block 26 151 9 minecraft:redstone_lamp[lit=false] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeFinalImmediateColdNoCopy
+expect \bGazeFinalImmediateColdNoCopy$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] Pos
+expect following entity data: \[8\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] Pos
+expect following entity data: \[24\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$
+cmd data get entity @e[tag=GazeOperatorA,limit=1] data."railways:conductor_target"
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=GazeOperatorB,limit=1] data."railways:conductor_target"
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[24\.5d,\s*150(?:\.0)?d,\s*5\.5d\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?f\]$
+cmd clear TestClient create:andesite_casing 0
+expect ^No items were found on player TestClient$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeFinalNoCopyFencecreateandesitecasing
+expect \bGazeFinalNoCopyFencecreateandesitecasing$
+cmd clear TestClient railways:blue_conductor_cap 0
+expect ^No items were found on player TestClient$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeFinalNoCopyFencerailwaysblueconductorcap
+expect \bGazeFinalNoCopyFencerailwaysblueconductorcap$
+cmd clear TestClient railways:red_conductor_cap 0
+expect ^No items were found on player TestClient$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeFinalNoCopyFencerailwaysredconductorcap
+expect \bGazeFinalNoCopyFencerailwaysredconductorcap$
+cmd clear TestClient minecraft:lever 0
+expect ^No items were found on player TestClient$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeFinalNoCopyFenceminecraftlever
+expect \bGazeFinalNoCopyFenceminecraftlever$
+cmd clear TestClient minecraft:stone_button 0
+expect ^No items were found on player TestClient$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GazePaid:9799}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=11,dz=15] run say GazeFinalNoCopyFenceminecraftstonebutton
+expect \bGazeFinalNoCopyFenceminecraftstonebutton$
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+client assert_no_render_errors
+stop
