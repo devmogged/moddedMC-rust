@@ -452,11 +452,21 @@ impl ActorOutput {
     }
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct CachedGeometry {
+    pub(crate) colliders: Vec<Collider>,
+    pub(crate) bounds: Option<Collider>,
+    pub(crate) harvesters: Vec<(usize, u8)>,
+    pub(crate) seats: Vec<Pos>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Blocks {
     pub palette: Vec<PaletteEntry>,
     pub block_list: Vec<StructureBlockInfo>,
+    #[serde(skip)]
+    geometry: std::sync::OnceLock<std::sync::Arc<CachedGeometry>>,
     #[serde(skip)]
     pub(crate) dock_actors: Option<Vec<usize>>,
     #[serde(skip)]
@@ -809,12 +819,56 @@ impl Blocks {
         changed
     }
 
-    pub fn harvest(&mut self, world: World<'_>, before: Frame, after: Frame) {
+    pub(crate) fn invalidate_geometry(&mut self) {
+        self.geometry.take();
+    }
+
+    pub(crate) fn cached_geometry(&self) -> &CachedGeometry {
+        self.geometry.get_or_init(|| {
+            let mut colliders = Vec::with_capacity(self.block_list.len());
+            let mut bounds: Option<Collider> = None;
+            let mut harvesters = Vec::new();
+            let mut seats = Vec::new();
+            for (index, block) in self.block_list.iter().enumerate() {
+                let local_i = block.local_pos();
+                let local = local_i.map(f64::from);
+                for shape in block.shapes.as_deref().unwrap_or(&[Collider::BLOCK]) {
+                    let translated = shape.translate(local);
+                    bounds = Some(match bounds {
+                        Some(acc) => acc.union(translated),
+                        None => translated,
+                    });
+                    colliders.push(translated);
+                }
+                if let Some(entry) = self.palette.get(block.palette_index()) {
+                    if let Some(face) = harvester::facing(entry) {
+                        harvesters.push((index, face));
+                    }
+                    if seat::is_seat(&entry.name) {
+                        let [x, y, z] = local_i;
+                        seats.push(Pos { x, y, z });
+                    }
+                }
+            }
+            std::sync::Arc::new(CachedGeometry {
+                colliders,
+                bounds,
+                harvesters,
+                seats,
+            })
+        })
+    }
+
+    pub fn harvest(&mut self, world: World<'_>, before: Frame, after: Frame) -> bool {
+        let harvesters = &self.cached_geometry().harvesters;
+        if harvesters.is_empty() {
+            return false;
+        }
         let mut harvests = Vec::new();
-        for block in &self.block_list {
+        for &(index, face) in harvesters {
+            let block = &self.block_list[index];
             let entry = &self.palette[block.palette_index()];
             if !self.disabled_actors.disables(&entry.name)
-                && let Some(face) = harvester::facing(entry)
                 && let Some((pos, motion)) =
                     harvester::newly_visited(block.local_pos(), face, before, after)
                 && let Some(drops) = harvester::visit_new_position(world, pos)
@@ -822,9 +876,11 @@ impl Blocks {
                 harvests.push(ActorOutput::moving(motion, drops));
             }
         }
+        let mut changed = false;
         for output in harvests {
-            self.collect_or_drop_items(world, output);
+            changed |= self.collect_or_drop_items(world, output);
         }
+        changed
     }
 
     pub(crate) fn clear_break_progress(&mut self, world: World<'_>) {
@@ -1252,13 +1308,11 @@ impl Blocks {
     }
 
     pub fn seats(&self) -> impl Iterator<Item = Pos> + '_ {
-        self.block_list.iter().filter_map(|block| {
-            let [x, y, z] = block.local_pos();
-            seat::is_seat(&self.palette.get(block.palette_index())?.name).then_some(Pos { x, y, z })
-        })
+        self.cached_geometry().seats.iter().copied()
     }
 
     pub fn append_at(&mut self, anchor: Pos, other_anchor: Pos, other: &Self) {
+        self.invalidate_geometry();
         self.dock_actors = None;
         self.docks.clear();
         let origin = Pos {
@@ -1337,6 +1391,7 @@ impl Blocks {
     }
 
     fn set_palette_and_collider(&mut self, index: usize, entry: PaletteEntry, shape: Collider) {
+        self.invalidate_geometry();
         let block = &mut self.block_list[index];
         let state_index = self
             .palette
@@ -1493,6 +1548,7 @@ impl Blocks {
         anchor: Pos,
         kinetics: &Kinetics,
     ) -> Option<()> {
+        self.invalidate_geometry();
         let mut moving_doors = Vec::new();
         self.disabled_actors = Default::default();
         self.dispensing_actors.clear();
@@ -1659,6 +1715,7 @@ impl Blocks {
         entry: PaletteEntry,
         palette: &mut HashMap<PaletteEntry, i32>,
     ) -> &mut StructureBlockInfo {
+        self.invalidate_geometry();
         let state = *palette.entry(entry.clone()).or_insert_with(|| {
             let state = self.palette.len() as i32;
             self.palette.push(entry);

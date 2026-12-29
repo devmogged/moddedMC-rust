@@ -7,7 +7,9 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     effects::SOUND_BLOCKS,
-    entities::{ENTITY_ALIVE, ENTITY_ITEM, Entity},
+    entities::{
+        ENTITY_ALIVE, ENTITY_HANGING, ENTITY_IS_PLAYER, ENTITY_ITEM, ENTITY_PUSH_IGNORED, Entity,
+    },
     interaction::{BlockUseResult, UseBlock},
 };
 use serde::{Deserialize, Serialize};
@@ -781,7 +783,13 @@ fn activate_extractor(
     let [x, y, z] = [pos.x, pos.y, pos.z].map(f64::from);
     let low = if state.facing == UP { y } else { y - 1.0 };
     if entities
-        .entities_in(world, [x, low, z], [x + 1., y + 1., z + 1.], 0)
+        .entities_matching(
+            world,
+            [x, low, z],
+            [x + 1., y + 1., z + 1.],
+            0,
+            ENTITY_HANGING | ENTITY_PUSH_IGNORED | ENTITY_IS_PLAYER,
+        )
         .into_iter()
         .any(|id| {
             entities

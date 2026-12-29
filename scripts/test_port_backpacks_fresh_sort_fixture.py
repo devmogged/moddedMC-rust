@@ -1,8 +1,11 @@
 """Static authored scope for the opt-in Backpacks fresh sorting scene."""
 
+import copy
 import json
 from pathlib import Path
 import unittest
+
+from verify_backpacks_fresh_sort_receipt import COMMAND, verify
 
 SCENE = Path(__file__).resolve().parents[1] / "tests/fixtures/sophisticated-backpacks-fresh-sort-default/scene.txt"
 
@@ -138,9 +141,48 @@ class FreshBackpackSortFixtureTests(unittest.TestCase):
         self.assertEqual(self.lines[-5:], [
             "client assert_no_render_errors", "client disconnect",
             r"reject-log (?i)panicked|trapped|failed to register|content is disabled|\[bot\] error",
-            "reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)",
+            "reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))",
             "stop",
         ])
+
+
+    def test_raw_identity_must_match_every_fenced_command_not_the_following_expect(self):
+        scene = SCENE.read_text(encoding="utf-8")
+        observed = [(i, s.strip()) for i, s in enumerate(scene.splitlines(), 1)
+                    if s.strip() and not s.strip().startswith(("#", "area ", "seed ", "properties ", "gamerules "))]
+        values = (1, -128, 127, 0, 4, -2, 3, 5)
+        def line(xs):
+            return "TestClient has the following entity data: [B; " + ", ".join(f"{v}b" for v in xs) + "]"
+        steps = [{"line": i, "step": s, "status": "PASS",
+                  "result": {"output": [line(values)]} if s == COMMAND else
+                            {"line": line(values)} if s.startswith("expect following entity data") else None}
+                 for i, s in observed]
+        report = {"status": "PASS", "error": None, "steps": steps}
+        self.assertEqual(verify(report, scene), values)
+        queries = [i for i, s in enumerate(steps) if s["step"] == COMMAND]
+        self.assertEqual(len(queries), 3)
+        changed = line(values[:-1] + (6,))
+        for pos in queries:
+            for payload in ([changed], [], [line(values), line(values)],
+                            [line(values), line(values).replace("TestClient", "Peer")],
+                            [line(values).replace("TestClient", "Peer")], [line((0,) * 8)],
+                            [line((128,) + values[1:])], [line((-129,) + values[1:])],
+                            [line(values[:-1])], [line(values + (0,))], [line(values) + " trailing"]):
+                bad = copy.deepcopy(report)
+                bad["steps"][pos]["result"]["output"] = payload
+                with self.subTest(pos=pos, payload=payload), self.assertRaises(ValueError):
+                    verify(bad, scene)
+        for mutate in (
+                lambda r: r.update(status="BLOCKED"),
+                lambda r: r.update(error="cleanup failed"),
+                lambda r: r["steps"].pop(),
+                lambda r: r["steps"][queries[1]].update(status="MANUAL_REVIEW"),
+                lambda r: r["steps"][queries[2]].update(line=steps[queries[0]]["line"]),
+                lambda r: r["steps"][queries[2]].update(step="cmd data get storage other:key")):
+            bad = copy.deepcopy(report)
+            mutate(bad)
+            with self.assertRaises(ValueError):
+                verify(bad, scene)
 
 
 if __name__ == "__main__":

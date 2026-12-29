@@ -8,7 +8,7 @@ on ordinary cargo. It does not depend on the independent Unicode Name/
 Mod comparison candidate #5774 or claim its acceptance.
 
 Use one matching independently verified 26.4.1 host, bot, harness,
-Companion and Testkit (engine d06740ebd2739f98afb125ea2f076abf1cb89037),
+Companion and Testkit (engine 8619917b0f2ba9c49119889b81b03e6a001c09d1),
 one exact package of this draft, verified artifact hashes and resource
 delivery, existing isolated graphical slot, fresh owned run root and
 unused loopback port. No personal profile, existing world or public
@@ -50,11 +50,14 @@ original actor slots with the bag rows and cursor empty. Completed-clock
 conditional markers check exact selected slot, actor, logical IDs,
 marks, quantities, fresh identity absence and subsequent identity
 presence and no extra actor entries. Three raw data-get observations
-require an eight-value ByteArray using d067 data.rs65a12036 L113–132
-and the actual existing data path. Preserve and manually compare
-these three full raw identity values across warm/cold/final when the
-matching runtime reaches this fixture; these are not whole-NBT equality
-or a general custody guarantee.
+require an eight-value ByteArray using current data.rs65a12036 L113–132
+and the actual existing data path. After the actual run, check the generated stock harness report:
+
+```text
+python3 -B scripts/verify_backpacks_fresh_sort_receipt.py <run-directory>/report.json
+```
+
+The verifier compares all three full eight-byte, nonzero identities in the actual TestClient command responses, not later historical console matches. Wrong actors, extra or incomplete replies, differing identities and incomplete reports fail. A pass says the same physical carrier identity was observed across the three checked phases; it is not whole-NBT or general custody proof. Keep the raw report and both console logs with exact artifacts.
 
 Require all actual acknowledged UI observations, four conditional
 markers, exact ordinary actor cargo receipts, terminal deferred log
