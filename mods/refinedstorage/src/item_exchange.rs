@@ -482,7 +482,8 @@ impl<'w> ExternalSlots<'w> {
             }
             let split_machine = require_stored
                 && *quantity <= 16
-                && self.size == 27
+                // The live sided handle adds one synthetic input slot.
+                && self.size == 28
                 && before.state == self.state
                 && api.content.describe_state(self.state).is_some_and(|state| {
                     state.split('[').next() == Some("sophisticatedstorage:barrel")
