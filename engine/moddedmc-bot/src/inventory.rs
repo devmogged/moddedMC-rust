@@ -60,6 +60,8 @@ pub struct Inventory {
     worn_window: Option<i32>,
     closed_worn: Option<i32>,
     cursor: Option<Stack>,
+    cursor_authoritative: bool,
+    catalogue_frame_authoritative: bool,
     selected: i16,
 }
 
@@ -91,6 +93,10 @@ impl Inventory {
                     return Err(ReadingError::Message("invalid inventory slot count".into()));
                 }
                 if id == 0 || id == window {
+                    if id == window {
+                        self.cursor_authoritative = false;
+                        self.catalogue_frame_authoritative = false;
+                    }
                     if self.worn_window == Some(id) {
                         if count != 73 {
                             return Err(ReadingError::Message(
@@ -114,6 +120,7 @@ impl Inventory {
                             self.insert(id, slot, item);
                         }
                         self.cursor = Some(cursor);
+                        self.cursor_authoritative = true;
                         return Ok(false);
                     }
                     self.slots(id).clear();
@@ -126,7 +133,9 @@ impl Inventory {
                     let cursor = stack(&mut bytes)?;
                     if id == window {
                         self.cursor = Some(cursor);
-                        complete_menu = id != 0 && bytes.is_empty();
+                        self.cursor_authoritative = bytes.is_empty();
+                        complete_menu = id != 0 && self.cursor_authoritative;
+                        self.catalogue_frame_authoritative = complete_menu;
                     }
                 }
             }
@@ -145,6 +154,10 @@ impl Inventory {
                         // Preserve older outer-stack checks, but a malformed
                         // slot packet cannot certify the new wire observation.
                         observed.container_wire = None;
+                        if id == window {
+                            self.cursor_authoritative = false;
+                            self.catalogue_frame_authoritative = false;
+                        }
                     }
                     self.insert(id, slot, observed);
                 }
@@ -164,7 +177,11 @@ impl Inventory {
                     self.menu.insert(slot as i16, stack);
                 }
             }
-            p::SET_CURSOR_ITEM => self.cursor = Some(stack(&mut bytes)?),
+            p::SET_CURSOR_ITEM => {
+                self.cursor_authoritative = false;
+                self.cursor = Some(stack(&mut bytes)?);
+                self.cursor_authoritative = bytes.is_empty();
+            }
             p::SET_HELD_SLOT => {
                 let selected = bytes.get_var_int()?.0;
                 if (0..=8).contains(&selected) {
@@ -227,6 +244,8 @@ impl Inventory {
         self.menu_slots = 0;
         self.worn_window = Some(window);
         self.closed_worn = None;
+        self.cursor_authoritative = false;
+        self.catalogue_frame_authoritative = false;
         // No fake empty cursor: the real base cursor is carried until
         // the actual accepted 73-slot frame replaces it.
     }
@@ -247,6 +266,8 @@ impl Inventory {
         self.menu_slots = 0;
         self.worn_window = None;
         self.closed_worn = Some(window);
+        self.cursor_authoritative = false;
+        self.catalogue_frame_authoritative = false;
         // Actual owner-exit / native close retains the cursor until the
         // authoritative base frame; never infer payment from local close.
         true
@@ -258,6 +279,8 @@ impl Inventory {
         self.worn_window = None;
         self.closed_worn = None;
         self.cursor = None;
+        self.cursor_authoritative = false;
+        self.catalogue_frame_authoritative = false;
     }
 
     pub fn stonecutter_input(&self) -> Result<u16, String> {
@@ -269,7 +292,23 @@ impl Inventory {
             .ok_or_else(|| "no stonecutter input received".into())
     }
 
+    /// The catalogue insertion route must not use a locally predicted cursor.
+    pub fn catalogue_cursor_ready(&self, expected_slots: i16) -> bool {
+        self.menu_slots == expected_slots
+            && self.catalogue_frame_authoritative
+            && self.cursor_authoritative
+            && self
+                .cursor
+                .as_ref()
+                .is_some_and(|stack| stack.count > 0 && stack.item != Item::AIR.registry_key)
+    }
+
+    pub const fn require_new_cursor_observation(&mut self) {
+        self.cursor_authoritative = false;
+    }
+
     pub fn predict_empty_cursor(&mut self) {
+        self.cursor_authoritative = false;
         self.cursor = Some(Stack {
             item: Item::AIR.registry_key,
             model: None,
