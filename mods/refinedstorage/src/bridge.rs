@@ -42,6 +42,7 @@ pub(crate) use crate::release_models::State as Status;
 /// re-read from the authoritative world on every graph query, never cached.
 type ObservedDimensions = Vec<(String, HashSet<Pos>)>;
 static SITES: LazyLock<Mutex<ObservedDimensions>> = LazyLock::new(|| Mutex::new(Vec::new()));
+static HAS_TRANSMITTERS: AtomicBool = AtomicBool::new(false);
 
 /// An index into dimensions actually observed by the host, never a name
 /// supplied by a stack. Entries stay stable while wireless menus are live.
@@ -93,9 +94,16 @@ pub fn index(api: Runtime, dimension: &str, events: &[ContentEvent]) {
             sites.insert(event.position);
         }
     }
+    HAS_TRANSMITTERS.store(
+        all.iter().any(|(_, positions)| !positions.is_empty()),
+        Ordering::Release,
+    );
 }
 
 pub fn links(api: Runtime, world: World<'_>) -> Vec<(Pos, Pos)> {
+    if !HAS_TRANSMITTERS.load(Ordering::Acquire) {
+        return Vec::new();
+    }
     let Some(dimension) = world.dimension_id() else {
         return Vec::new();
     };
@@ -204,6 +212,9 @@ fn receiver_leaf(
 }
 
 fn find_sender(api: Runtime, target: &Location) -> Option<(WorldKey, Pos)> {
+    if !HAS_TRANSMITTERS.load(Ordering::Acquire) {
+        return None;
+    }
     let worlds = moddedmc_api::content::loaded_worlds::require().ok()?;
     let sources = SITES.lock().ok()?.clone();
     let mut found = None;
@@ -226,6 +237,9 @@ fn find_sender(api: Runtime, target: &Location) -> Option<(WorldKey, Pos)> {
 }
 
 fn only_sender(api: Runtime, source: &Location, target: &Location) -> bool {
+    if !HAS_TRANSMITTERS.load(Ordering::Acquire) {
+        return true;
+    }
     let Some(worlds) = moddedmc_api::content::loaded_worlds::require().ok() else {
         return false;
     };
