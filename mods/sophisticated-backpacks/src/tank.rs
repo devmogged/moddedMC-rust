@@ -813,6 +813,39 @@ pub(super) fn process_bag_except(bag: &mut Bag, now: u64, excluded: Option<usize
     changed
 }
 
+// The narrowly admitted guest's linked-child Tank must still be the exact
+// wrapper displayed by the live menu, with the ordinary worn parent's
+// current consent. A physical alias never supplies another mutable view.
+pub(super) fn linked_guest_visible(store: &Store, ctx: Context, slot: usize) -> bool {
+    !guest_linked_child(ctx)
+        || (guest_linked_child_consent(store, ctx)
+            && store
+                .bags
+                .get(&store.canonical(ctx.bag))
+                .and_then(|bag| bag.upgrades.get(slot))
+                .is_some_and(|raw| displayed_cooking_wrapper(ctx, slot, raw)))
+}
+
+// Keep the new route to the same ordinary native container family. A
+// registered provider or a different private carrier needs its own proof.
+pub(super) fn linked_guest_container(ctx: Context, raw: &[u8]) -> bool {
+    !guest_linked_child(ctx) || container_stack(raw).is_some()
+}
+
+// Refresh the saved wrapper projection only after the actual slot or view
+// transaction commits. This matches existing managed cooking-view custody.
+pub(super) fn refresh_linked_guest_view(ctx: Context, bag: Bag, slots: &[Stack]) {
+    if guest_linked_child(ctx)
+        && let Ok(mut views) = ACTIVE.lock()
+        && let Some(view) = views.get_mut(&ctx.root().0)
+        && view.context == ctx
+        && slots.len() <= view.projection.len()
+    {
+        view.bag = Some(bag);
+        view.projection[..slots.len()].clone_from_slice(slots);
+    }
+}
+
 /// Run outside the menu click callback so the host can checkpoint both the
 /// real player cursor and the saved backpack in a single transaction.
 pub(super) fn exchange_cursor(
@@ -838,6 +871,7 @@ pub(super) fn exchange_cursor(
         || !active(ctx)
         || !authorized_context(world, entity, ctx)
         || host.cursor.get(&player, kind, ctx.menu).as_deref() != Some(expected)
+        || !linked_guest_container(ctx, expected)
     {
         return false;
     }
@@ -845,7 +879,10 @@ pub(super) fn exchange_cursor(
         let _lock = STORE_LOCK.lock().ok()?;
         let before = host.transfers.read(world, key)??;
         let mut store = Store::decode(&before)?;
-        if !active(ctx) || !store.live_context(world, ctx) {
+        if !active(ctx)
+            || !store.live_context(world, ctx)
+            || !linked_guest_visible(&store, ctx, slot)
+        {
             return None;
         }
         let snapshot = host.transfers.snapshot(entity)?;
@@ -872,7 +909,7 @@ pub(super) fn exchange_cursor(
             let held = ctx.guest_holder.map_or_else(
                 || worn::unique(world, entity, &snapshot.slots, root, tier),
                 |holder| {
-                    guest_resources(ctx)
+                    (guest_resources(ctx) || guest_linked_child(ctx))
                         && guest_write_allowed(world, entity, ctx, holder)
                         && !snapshot
                             .slots
@@ -986,16 +1023,24 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         let Some((before, mut state, cap)) = (|| {
             let _lock = STORE_LOCK.lock().ok()?;
             let store = read_shared(world)?;
-            if !active(ctx) || !store.live_context(world, ctx) {
+            if !active(ctx)
+                || !store.live_context(world, ctx)
+                || !linked_guest_visible(&store, ctx, slot)
+            {
                 return None;
             }
             let bag = store.bags.get(&store.canonical(ctx.bag))?;
             let raw = bag.upgrades.get(slot)?.as_ref()?;
-            Some((
-                raw.clone(),
-                Tank::decode(raw)?,
-                capacity(bag, &bag.upgrades),
-            ))
+            let state = Tank::decode(raw)?;
+            if state
+                .slots
+                .iter()
+                .flatten()
+                .any(|raw| !linked_guest_container(ctx, raw))
+            {
+                return None;
+            }
+            Some((raw.clone(), state, capacity(bag, &bag.upgrades)))
         })() else {
             continue;
         };
@@ -1007,12 +1052,13 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         };
         // Lock order is menu view -> store, matching managed clicks. Compare the
         // complete upgrade and capacity again under the persistence lock.
+        let projection = screen(&state, cap);
         host.menus.mutate(
             world,
             kind,
             ctx.menu,
             &access(),
-            &screen(&state, cap),
+            &projection,
             || {
                 let Ok(_lock) = STORE_LOCK.lock() else {
                     return false;
@@ -1020,7 +1066,10 @@ pub(super) fn tick(world: World<'_>, now: u64) {
                 let Some(mut store) = read(world) else {
                     return false;
                 };
-                if !active(ctx) || !store.live_context(world, ctx) {
+                if !active(ctx)
+                    || !store.live_context(world, ctx)
+                    || !linked_guest_visible(&store, ctx, slot)
+                {
                     return false;
                 }
                 let Some(bag) = store.recipe_bag_mut(ctx) else {
@@ -1032,7 +1081,12 @@ pub(super) fn tick(world: World<'_>, now: u64) {
                     return false;
                 }
                 bag.upgrades[slot] = Some(after);
-                write(world, &store)
+                let snapshot = guest_linked_child(ctx).then(|| bag.clone());
+                let committed = write(world, &store);
+                if committed && let Some(snapshot) = snapshot {
+                    refresh_linked_guest_view(ctx, snapshot, &projection);
+                }
+                committed
             },
         );
     }

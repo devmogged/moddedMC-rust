@@ -1,5 +1,5 @@
 # Ordinary worn parent, paid linked child alias, exact guest XP and filter controls only.
-# No linked-child Tank/Battery/manual resource expansion or new automatic-work authority.
+# Linked-child ordinary native-container Tank control is now available; Battery and new automatic-work authority remain held.
 # -Seed 2094
 mods target/mods/sophisticated-backpacks.mmc
 config-file ../fixtures/sophisticated-backpacks-worn-medicine.json sophisticated-backpacks/alchemy.json
@@ -295,8 +295,8 @@ await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
 bot expect inventory-within 12 slot 4 minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 slot 4 minecraft:paper 1$
 await-cmd 12 \bGUEST_LINK_GUEST_WRAPPERS_PAID$ && execute unless data entity Guest Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:xp_pump_upgrade"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:advanced_alchemy_upgrade"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade"}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] run say GUEST_LINK_GUEST_WRAPPERS_PAID
-bot expect inventory-within 12 slot 10 minecraft:air 0
-await 14 \[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 14 \[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
 bot expect inventory-within 12 slot 11 minecraft:experience_bottle 1
 await 14 \[bot\] did: expect inventory-within 12 slot 11 minecraft:experience_bottle 1$
 bot expect inventory-within 12 slot 13 minecraft:smoker 1
@@ -501,8 +501,8 @@ bot inventory-click 49 left
 await 10 \[bot\] did: inventory-click 49 left$
 bot expect inventory-within 12 menu-after 90
 await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
-bot expect inventory-within 12 slot 10 minecraft:air 0
-await 14 \[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 14 \[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
 bot expect inventory-within 12 slot 11 minecraft:experience_bottle 1
 await 14 \[bot\] did: expect inventory-within 12 slot 11 minecraft:experience_bottle 1$
 bot expect inventory-within 12 slot 14 minecraft:air 0
