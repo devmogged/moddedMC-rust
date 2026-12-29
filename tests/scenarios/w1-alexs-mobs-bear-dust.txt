@@ -1,26 +1,56 @@
-# ItemBearDust.java:25-31: game event, sound and unchanged stack.
+# ItemBearDust.java:25-31 emits ITEM_INTERACT_START. Only FINISH is in 26.4.1's vibrations tag.
 mods target\mods\alexs-mobs.mmc
-start
+start frozen
 botstart tester
-wait 3
-cmd gamemode creative tester
-cmd tp tester 1025.5 105 1023.5
-wait 3
-cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
-await 15 Successfully filled|No blocks were filled
-cmd fill 1021 105 1021 1030 110 1030 minecraft:air
-await 15 Successfully filled|No blocks were filled
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
 cmd gamemode survival tester
+# The sensor needs its entire 3x3 chunk neighborhood ticking to receive a vibration.
+cmd forceload add 1008 1008 1055 1055
+await-cmd 45 ^Completed overworld game time 101: 0 tick\(s\)$ && execute if loaded 1008 185 1008 if loaded 1024 185 1008 if loaded 1040 185 1008 if loaded 1008 185 1024 if loaded 1024 185 1024 if loaded 1040 185 1024 if loaded 1008 185 1040 if loaded 1024 185 1040 if loaded 1040 185 1040 run tick query completed 101
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd tp tester 1032.5 185 1032.5 90 49
+await 30 \[bot\] teleported to .*1032\.5.*185(?:\.0)?.*1032\.5
+bot expect block-within 20 1030 184 1032 minecraft:stone
+await 25 \[bot\] expect block ok 1030 184 1032
 cmd item replace entity tester hotbar.0 with alexsmobs:bear_dust 2
+cmd item replace entity tester hotbar.1 with minecraft:cobblestone 2
 bot hotbar 0
-bot look 0 0
-cmd setblock 1026 105 1023 minecraft:sculk_sensor
-wait 3
-await-cmd 5 ^Test passed && execute if block 1026 105 1023 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
+cmd tick step 2
+await-cmd 30 ^Completed overworld game time 102: 2 tick\(s\)$ && execute positioned 1032.5 185 1032.5 if entity @a[name=tester,gamemode=survival,distance=..0.01] if data entity tester Inventory[{Slot:0b,id:"alexsmobs:bear_dust",count:2}] run tick query completed 102
+cmd setblock 1034 185 1032 minecraft:sculk_sensor
+await-cmd 15 ^Completed overworld game time 103: 2 tick\(s\)$ && execute if block 1034 185 1032 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0] if data block 1034 185 1032 {last_vibration_frequency:0} run tick query completed 103
 bot use-item main
-await 10 \[bot\] sound: alexsmobs:bear_dust
-await-cmd 5 ^Test passed && execute if block 1026 105 1023 minecraft:sculk_sensor[sculk_sensor_phase=active]
+await 20 \[bot\] sound: alexsmobs:bear_dust$
+# Check the selector before any travel, then go past floor(sqrt(2^2 + 0.5^2)) = 2 ticks.
+await-cmd 15 ^Completed overworld game time 104: 2 tick\(s\)$ && execute unless data block 1034 185 1032 listener.selector.event unless data block 1034 185 1032 listener.event if block 1034 185 1032 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0] run tick query completed 104
+cmd tick step 3
+await-cmd 30 ^Completed overworld game time 105: 5 tick\(s\)$ && execute if block 1034 185 1032 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0] if data block 1034 185 1032 {last_vibration_frequency:0} if data entity tester Inventory[{Slot:0b,id:"alexsmobs:bear_dust",count:2}] run tick query completed 105
 await-cmd 10 Found 2 matching item && clear tester alexsmobs:bear_dust 0
-reject (?i)panic|panicked|\[bot\] error
+# Positive control on the same sensor. A paid placement four blocks away takes four ticks.
+bot hotbar 1
+bot use 1030 184 1032 up
+await-cmd 15 ^Completed overworld game time 106: 5 tick\(s\)$ && execute if block 1030 185 1032 minecraft:cobblestone if data entity tester Inventory[{Slot:1b,id:"minecraft:cobblestone",count:1}] run tick query completed 106
+await-cmd 15 following block data: "minecraft:block_place"$ && data get block 1034 185 1032 listener.selector.event.game_event
+await-cmd 15 following block data: 4(?:\.0+)?f$ && data get block 1034 185 1032 listener.selector.event.distance
+cmd tick step 3
+await-cmd 30 ^Completed overworld game time 107: 8 tick\(s\)$ && execute if block 1034 185 1032 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0] if data block 1034 185 1032 {last_vibration_frequency:0,listener:{event_delay:1,event:{game_event:"minecraft:block_place"}}} run tick query completed 107
+cmd tick step 1
+await-cmd 30 ^Completed overworld game time 108: 9 tick\(s\)$ && execute if block 1034 185 1032 minecraft:sculk_sensor[sculk_sensor_phase=active,power=8] if data block 1034 185 1032 {last_vibration_frequency:13} run tick query completed 108
+# Active for 30 ticks, cooldown for 10, then ready again.
+cmd tick step 29
+await-cmd 30 ^Completed overworld game time 109: 38 tick\(s\)$ && execute if block 1034 185 1032 minecraft:sculk_sensor[sculk_sensor_phase=active,power=8] run tick query completed 109
+cmd tick step 1
+await-cmd 30 ^Completed overworld game time 110: 39 tick\(s\)$ && execute if block 1034 185 1032 minecraft:sculk_sensor[sculk_sensor_phase=cooldown,power=0] run tick query completed 110
+cmd tick step 9
+await-cmd 30 ^Completed overworld game time 111: 48 tick\(s\)$ && execute if block 1034 185 1032 minecraft:sculk_sensor[sculk_sensor_phase=cooldown,power=0] run tick query completed 111
+cmd tick step 1
+await-cmd 30 ^Completed overworld game time 112: 49 tick\(s\)$ && execute if block 1034 185 1032 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0] if data block 1034 185 1032 {last_vibration_frequency:13} run tick query completed 112
+reject-log (?i)panic|panicked|\[bot\] error
 bot quit
 stop
