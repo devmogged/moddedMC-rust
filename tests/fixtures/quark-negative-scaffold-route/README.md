@@ -55,6 +55,6 @@ parity; the draft stays held for actual evidence.
 
 The verifier requires two exact normal native exit receipts, one after the warm
 save and before the second package is staged, and one after the final cold
-observation. It rejects native save, flush, chunk-write and region-write failures
+observation. It rejects the known native save, flush, write, sync and map-task failure messages
 even when the process exits with code 0. This does not replace inspection of the
 actual scenario result, independent item counts or matching package provenance.

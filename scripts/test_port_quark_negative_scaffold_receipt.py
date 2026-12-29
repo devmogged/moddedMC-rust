@@ -68,6 +68,9 @@ class NegativeScaffoldReceipt(unittest.TestCase):
                     early, late, log.replace("[Server] SC_FINAL\n" + stop, stop + "\n[Server] SC_FINAL")):
             with self.subTest(log=bad), self.assertRaises(ValueError):
                 verify(bad)
+        self.assertTrue({"Failed to flush", "Failed flushing entity data:",
+                         "Failed to join map save task during shutdown:",
+                         "Failed writing Chunk to disk "}.issubset(CHECKER["NATIVE_STOP_FAILURES"]))
         for marker in CHECKER["NATIVE_STOP_FAILURES"]:
             for bad in (before + marker + "\n" + stop + after, log + "\n" + marker):
                 with self.subTest(marker=marker, log=bad), self.assertRaisesRegex(ValueError, "storage"):

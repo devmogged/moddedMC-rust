@@ -14,6 +14,10 @@ STOP_PREFIX = "[scenario] normal-stop exit-code="
 NORMAL_STOP = STOP_PREFIX + "0"
 NATIVE_STOP_FAILURES = (
     "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+    "Failed to join map save task:", "Failed to join map save task during shutdown:",
+    "Failed flushing chunk data:", "Failed flushing entity data:",
+    "Failed flushing due regions:", "Failed syncing idle regions:",
+    "Failed writing Chunk to disk ", "Failed writing region file:",
 )
 MARKERS = (
     "SC_ROUTE_READY", "SC_ROUTE_PAID", "SC_COLD_MATCH",
