@@ -618,7 +618,9 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             (repo / "target").mkdir()
             (repo / "target" / "huge.bin").write_bytes(b"0" * 1024)
 
+            identity = port_queue._worktree_identity(repo, plan_sha256=None)
             delta = port_delta.pack_delta(repo)
+            self.assertEqual((delta["base_commit"], delta["input_sig"]), identity)
             untracked_paths = [e["path"] for e in delta["untracked"]]
             self.assertIn("new_helper.py", untracked_paths)
             self.assertNotIn(".env.local", untracked_paths)

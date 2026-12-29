@@ -353,6 +353,29 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
 
                 inp_pin, scope_pin, inv_pin = save(inp, candidate), save(scope_file, scope), save(inv_file, inventory)
 
+                # A separately reviewed exact helper file may be used with
+                # immutable older controls. Its read-only cofit graph requires
+                # no project imports, and must produce the same exact report.
+                standalone = directory / "port_delta.py"
+                standalone.write_bytes(Path(port_delta.__file__).read_bytes())
+                script = (
+                    "import json, runpy, sys\n"
+                    "from pathlib import Path\n"
+                    "helper = runpy.run_path(sys.argv[1], run_name='reviewed_cofit_tool')\n"
+                    "scope = json.loads(Path(sys.argv[2]).read_bytes())\n"
+                    "inventory = json.loads(Path(sys.argv[3]).read_bytes())\n"
+                    "report = helper['cofit_scope_receipt'](Path(sys.argv[4]), scope, inventory=inventory)\n"
+                    "assert not any(name.startswith('port_') for name in sys.modules)\n"
+                    "print(json.dumps(report, sort_keys=True))\n"
+                )
+                isolated = subprocess.run(
+                    [sys.executable, "-I", "-S", "-B", "-c", script, str(standalone),
+                     str(scope_file), str(inv_file), str(root)],
+                    cwd=directory, check=True, capture_output=True,
+                )
+                self.assertEqual(json.loads(isolated.stdout), report)
+                self.assertFalse(isolated.stderr)
+
                 def invoke(output, pin=scope_pin):
                     args = ["preflight", str(inp), "--draft-input-sha256", inp_pin,
                             "--draft-public-source-plan", str(output), "--cofit-inventory", str(inv_file),
