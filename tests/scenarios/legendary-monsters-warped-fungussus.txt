@@ -18,17 +18,19 @@ cmd execute if block 1025 99 1025 minecraft:stone if block 1025 100 1025 minecra
 await 3 ^Test passed
 cmd legendary fungus spawn 1025 100 1025
 await 3 Warped Fungussus spawned: id=[0-9]+, kind=legendary_monsters:warped_fungussus
+cmd tag @e[type=minecraft:wither_skeleton,nbt={data:{moddedmc:{mob:"legendary_monsters:warped_fungussus"}}}] add fungus_probe
+await-cmd 3 ^Test passed[.] Count: 1$ && execute if entity @e[tag=fungus_probe,nbt={Health:100f}]
 cmd legendary fungus find 1025 100 1025
 await 3 Warped Fungussus found 1: id=[0-9]+ health=100.0/100.0
 # Source rejects lava, flame and fall damage. A 10-damage command must not
 # reduce its 100 HP, even with the native Wither Skeleton visual carrier.
-cmd damage @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..5,sort=nearest,limit=1] 10 minecraft:fall
+cmd damage @e[tag=fungus_probe,limit=1] 10 minecraft:fall
 cmd legendary fungus find 1025 100 1025
 await 3 Warped Fungussus found 1: id=[0-9]+ health=100.0/100.0
-cmd damage @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..5,sort=nearest,limit=1] 10 minecraft:lava
+cmd damage @e[tag=fungus_probe,limit=1] 10 minecraft:lava
 cmd legendary fungus find 1025 100 1025
 await 3 Warped Fungussus found 1: id=[0-9]+ health=100.0/100.0
-cmd damage @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..5,sort=nearest,limit=1] 10 minecraft:in_fire
+cmd damage @e[tag=fungus_probe,limit=1] 10 minecraft:in_fire
 cmd legendary fungus find 1025 100 1025
 await 3 Warped Fungussus found 1: id=[0-9]+ health=100.0/100.0
 botstart bob
@@ -68,9 +70,15 @@ await 3 Warped Fungussus found 1: id=[0-9]+ health=100.0/100.0
 cmd gamemode spectator bob
 cmd gamemode spectator alice
 cmd kill @e[type=minecraft:item]
-cmd execute as @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..10,sort=nearest,limit=1] run damage @s 1000 minecraft:generic
+# Pursuit and melee teleports can carry it beyond both spawn-centered
+# selectors. Return the same saved mob to the platform for the loot check.
+cmd tp @e[tag=fungus_probe,limit=1] 1025.5 100 1025.5
+await-cmd 3 ^Test passed[.] Count: 1$ && execute positioned 1025.5 100 1025.5 if entity @e[tag=fungus_probe,distance=..2,nbt={Health:100f,data:{moddedmc:{mob:"legendary_monsters:warped_fungussus"}}}]
+cmd damage @e[tag=fungus_probe,limit=1] 1000 minecraft:generic
+await-cmd 3 ^Test passed[.] Count: 1$ && execute if entity @e[tag=fungus_probe,nbt={Health:0f}]
 # Wait for the complete 60-tick death animation before checking removal.
 await-cmd 8 ^Warped Fungussus found 0: && legendary fungus find 1025 100 1025
+await-cmd 3 ^Test passed$ && execute unless entity @e[tag=fungus_probe]
 cmd execute positioned 1025 100 1025 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"legendary_monsters:warped_mushroom_cap_part",count:1}},limit=1] Item
 await 3 legendary_monsters:warped_mushroom_cap_part
 reject (?i)panic|panicked|\[bot\] error:|Unknown item

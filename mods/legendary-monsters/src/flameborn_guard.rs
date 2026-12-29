@@ -398,11 +398,9 @@ fn sweep(world: World<'_>, mob: Entity<'_>) {
 }
 
 fn dash(world: World<'_>, mob: Entity<'_>) {
-    let (Some(ai), Some((_, at)), Some(view)) = (MOB_AI.get(), target(world, mob), mob.view())
-    else {
+    let (Some((_, at)), Some(view)) = (target(world, mob), mob.view()) else {
         return;
     };
-    ai.look_at(mob, at);
     mob.change(&EntityChange {
         mask: SET_MOTION,
         motion: [
@@ -477,7 +475,9 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if current.frame < look_until
                 && let Some((_, at)) = enemy
             {
-                ai.look_at(mob, at);
+                // IAttackGoal turns both the head and the body by up to 30 degrees.
+                // SideAreaAttack measures its arc from body yaw.
+                crate::haunted_guard::face(mob, at);
             }
             let mut next = current;
             let event = next.advance_attack(seed(mob) ^ moddedmc_api::tick_count());

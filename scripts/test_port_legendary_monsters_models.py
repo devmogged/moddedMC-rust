@@ -95,7 +95,11 @@ class ModelReaderTest(unittest.TestCase):
         arm = models["beheaded_knight"]["materials"]["ghost_arm"]
         self.assertEqual(arm["opacity"], 0)
         self.assertEqual(set(arm["pose_opacity"]), {"headSlash_combo", "headUppercutTriple2", "synergy5"})
-        self.assertEqual(models["fractured_apostle"]["materials"]["knife"]["pose_opacity"], {"attack": [[0, 1]]})
+        apostle = models["fractured_apostle"]["materials"]
+        self.assertEqual({name: layer["mode"] for name, layer in apostle.items()}, {
+            "body": "translucent_emissive", "book": "additive", "knife": "translucent_emissive",
+        })
+        self.assertEqual(apostle["knife"]["pose_opacity"], {"attack": [[0, 1]]})
         ghost = models["fractured"]
         self.assertEqual(ghost["base_parts"], [])
         self.assertEqual(ghost["materials"]["body"]["texture"], ghost["textures"][0])

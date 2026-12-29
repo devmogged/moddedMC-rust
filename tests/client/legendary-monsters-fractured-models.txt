@@ -34,6 +34,10 @@ expect ^Test passed[.]?$
 cmd summon minecraft:wither_skeleton 0.5 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,3311],Rotation:[180.0f,0.0f],data:{moddedmc:{mob:"legendary_monsters:fractured_apostle",state:[B;76B,77B,70B,65B,2B,1B,4B]}}}
 client-step 10 wait_chunks
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000000cef","expected":{"custom":true,"renderer":"legendary_monsters:fractured_apostle","pose":"attack","model_pass.knife.submitted":true,"model_pass.knife.alpha":255,"model_pass.body.alpha":127}}
+# Reload on the same frozen melee frame. The book and the two ghost layers
+# require different blend modes in a single model.
+client reload_resources {"timeout_ms":90000}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000cef","expected":{"custom":true,"renderer":"legendary_monsters:fractured_apostle","pose":"attack","model_pass.knife.submitted":true,"model_pass.knife.alpha":255,"model_pass.body.alpha":127,"model_pass.body.mode":"TRANSLUCENT_EMISSIVE","model_pass.body.correct_type":true,"model_pass.book.mode":"ADDITIVE","model_pass.book.correct_type":true,"model_pass.knife.mode":"TRANSLUCENT_EMISSIVE","model_pass.knife.correct_type":true}}
 client screenshot {"name":"apostle-attack","hide_hud":true}
 client-step 35 wait_chunks
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000000cef","expected":{"custom":true,"renderer":"legendary_monsters:fractured_apostle","pose":"idle","model_pass.knife.submitted":false}}
