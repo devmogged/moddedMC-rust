@@ -1,6 +1,7 @@
 """Source-only controls for the opt-in Refined Storage energy-gauge scenes."""
 import json
 from pathlib import Path
+import re
 import tomllib
 import unittest
 
@@ -107,6 +108,26 @@ class RefinedStorageEnergyGaugeFixture(unittest.TestCase):
         self.assertNotIn("restart", disabled)
         self.assertEqual(enabled.count('client reconnect {"timeout_ms":60000}'), 1)
         self.assertFalse(any(line.startswith("cmd item replace") for line in enabled[enabled.index("restart"):]))
+
+    def test_all_native_terminal_failures_are_rejected_for_both_configs(self):
+        known = (
+            "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+            "Failed to join map save task:", "Failed to join map save task during shutdown:",
+            "Failed flushing chunk data:", "Failed flushing entity data:",
+            "Failed flushing due regions:", "Failed syncing idle regions:",
+            "Failed writing Chunk to disk ", "Failed writing region file:",
+        )
+        for name in ("enabled.txt", "disabled.txt"):
+            lines = steps(name)
+            pattern = re.compile(lines[-2].removeprefix("reject-log "))
+            for marker in known:
+                with self.subTest(scene=name, marker=marker):
+                    self.assertIsNotNone(pattern.search("12:00:00 ERROR " + marker))
+                    self.assertIsNotNone(pattern.search("12:00:00 ERROR " + marker + " xyz"))
+            for original in ("PANIC", "Unknown or incomplete command", "Failed to load resource pack"):
+                self.assertIsNotNone(pattern.search(original))
+            self.assertIsNone(pattern.search("12:00:00 INFO Failed to connect to test client"))
+            self.assertIsNone(pattern.search("Failed writing chunk to disk xyz"))
 
     def test_authored_preimages_and_unique_typed_receipts(self):
         enabled = steps("enabled.txt")

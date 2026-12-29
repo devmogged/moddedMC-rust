@@ -275,11 +275,12 @@ fn wave(world: World<'_>, pos: Pos, progress: f64) {
     let Ok(es) = entities::require() else { return };
     // The Java AABB is centered on the integer block position, not its center.
     let [x, y, z] = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
-    for id in es.entities_in(
+    for id in es.entities_matching(
         world,
         [x - 4., y - 0.25, z - 4.],
         [x + 4., y + 0.25, z + 4.],
         -1,
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
     ) {
         es.with_entity(world, id, |entity| {
             let Some(view) = entity.view() else { return };

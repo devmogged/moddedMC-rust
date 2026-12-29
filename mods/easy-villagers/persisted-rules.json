@@ -1,0 +1,22 @@
+{
+  "owner": "de/maxhenkel/easyvillagers/blocks/tileentity/AutoTraderTileentity",
+  "read": [
+    "loadAdditional",
+    "(Lnet/minecraft/world/level/storage/ValueInput;)V"
+  ],
+  "write": [
+    "saveAdditional",
+    "(Lnet/minecraft/world/level/storage/ValueOutput;)V"
+  ],
+  "map": "HashMap",
+  "value_defaults": true,
+  "fields": {
+    "tradeIndex": {
+      "name": "trade",
+      "native_read": "required",
+      "native_write": "explicit",
+      "expected_key": "Trade",
+      "expected_default": 0
+    }
+  }
+}

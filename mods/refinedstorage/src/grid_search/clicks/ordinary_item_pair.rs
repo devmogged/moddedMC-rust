@@ -25,14 +25,28 @@ impl Bank {
         gesture: &Gesture,
         remaining: u32,
         actor: &str,
+        exhaustive_disks: Option<usize>,
     ) -> Option<Self> {
-        let (before, after, moved) = target.prepare_item_pair_move(
-            world,
-            &gesture.item,
-            remaining,
-            matches!(gesture.direction, Direction::Deposit { .. }),
-            actor,
-        )?;
+        let (before, after, moved) = if let Some(disks) = exhaustive_disks {
+            if !matches!(gesture.direction, Direction::Withdraw { quick: false }) {
+                return None;
+            }
+            target.prepare_exhaustive_drive_pair_withdraw(
+                world,
+                &gesture.item,
+                remaining,
+                disks,
+                actor,
+            )?
+        } else {
+            target.prepare_item_pair_move(
+                world,
+                &gesture.item,
+                remaining,
+                matches!(gesture.direction, Direction::Deposit { .. }),
+                actor,
+            )?
+        };
         Some(Self {
             site: target.site,
             before,
@@ -94,9 +108,42 @@ pub(super) fn try_pay(
     };
     let near = &near.target;
     let far = *far;
-    if !near.ordinary_item_pair() || !far.ordinary_item_pair() {
+    let (bank_role, exhaustive) = if near.ordinary_item_pair() && far.ordinary_item_pair() {
+        (Role::Storage, false)
+    } else if near.ordinary_drive_pair_current(ctx.world) == Some(true)
+        && far.ordinary_drive_pair_current(backend.world) == Some(true)
+        && near.policy.insert_priority != far.policy.insert_priority
+        && near.policy.extract_priority != far.policy.extract_priority
+    {
+        // The existing finite single-cartridge pair is unchanged.
+        (Role::Drive, false)
+    } else if ctx.kind == super::GhostClickKind::Pickup
+        && ctx.button == 1
+        && matches!(gesture.direction, Direction::Withdraw { quick: false })
+        && near.policy.insert_priority != far.policy.insert_priority
+        && near.policy.extract_priority != far.policy.extract_priority
+    {
+        // Exactly two positive physical item cartridges in the higher
+        // extraction-priority Drive, and one that can pay the whole
+        // remainder in the other Drive. Exhausting both higher disks is
+        // independent of the release's internal equal-priority source order.
+        let ((high, high_world), (low, low_world)) =
+            if near.policy.extract_priority > far.policy.extract_priority {
+                ((near, ctx.world), (far, backend.world))
+            } else {
+                ((far, backend.world), (near, ctx.world))
+            };
+        let high_total = high.ordinary_drive_pair_current_total(high_world, &gesture.item, 2)?;
+        let remaining = gesture.amount.checked_sub(high_total)?;
+        if remaining == 0
+            || low.ordinary_drive_pair_current_total(low_world, &gesture.item, 1)? < remaining
+        {
+            return None;
+        }
+        (Role::Drive, true)
+    } else {
         return None;
-    }
+    };
     let positions = [session.site, near.site, far.site];
     let direct = link.direct_item_pair(
         backend.api,
@@ -104,6 +151,7 @@ pub(super) fn try_pay(
         backend.world,
         backend.net,
         positions,
+        bank_role,
     );
     if direct == Some(false) {
         return None;
@@ -111,7 +159,17 @@ pub(super) fn try_pay(
     Some(
         direct
             .and_then(|_| containers::require_linked_catalogue_item_pair().ok())
-            .and_then(|transfer| pay(transfer, gesture, backend, ctx, session, (near, far), link))
+            .and_then(|transfer| {
+                pay(
+                    transfer,
+                    gesture,
+                    backend,
+                    ctx,
+                    session,
+                    (near, far, bank_role, exhaustive),
+                    link,
+                )
+            })
             .unwrap_or_else(|| outcome(0, 0, false)),
     )
 }
@@ -122,7 +180,12 @@ fn pay(
     backend: Backend<'_, '_>,
     ctx: &GhostClick<'_>,
     session: &Session,
-    (near, far): (&storage_policy::Target, &storage_policy::Target),
+    (near, far, bank_role, exhaustive): (
+        &storage_policy::Target,
+        &storage_policy::Target,
+        Role,
+        bool,
+    ),
     link: bridge::WiredGrid,
 ) -> Option<ItemOutcome> {
     let insert = matches!(gesture.direction, Direction::Deposit { .. });
@@ -134,30 +197,46 @@ fn pay(
         }
     };
     let actor = ctx.player.name();
-    // Both are ordinary Storage Blocks, so the existing stable provider order
-    // is the signed directional priority and the Controller first on a tie.
+    // Both are ordinary same-kind owned banks. Preserve the old Storage
+    // Block tie order; a Drive pair has distinct signed directional priorities.
+    // The new exhaustion quote is bound to exactly two disks first and one
+    // last, so a replaced or newly insufficient bank cannot pay a prefix.
+    let first_disks = exhaustive.then_some(2);
+    let last_disks = exhaustive.then_some(1);
     let (local, remote) = if priority(near) > priority(far) {
-        let local = Bank::quote(ctx.world, near, gesture, gesture.amount, actor)?;
+        let local = Bank::quote(ctx.world, near, gesture, gesture.amount, actor, first_disks)?;
         let remote = Bank::quote(
             backend.world,
             far,
             gesture,
             gesture.amount.checked_sub(local.moved)?,
             actor,
+            last_disks,
         )?;
         (local, remote)
     } else {
-        let remote = Bank::quote(backend.world, far, gesture, gesture.amount, actor)?;
+        let remote = Bank::quote(
+            backend.world,
+            far,
+            gesture,
+            gesture.amount,
+            actor,
+            first_disks,
+        )?;
         let local = Bank::quote(
             ctx.world,
             near,
             gesture,
             gesture.amount.checked_sub(remote.moved)?,
             actor,
+            last_disks,
         )?;
         (local, remote)
     };
     let amount = local.moved.checked_add(remote.moved)?;
+    if exhaustive && amount != gesture.amount {
+        return None;
+    }
     if amount == 0 {
         return Some(outcome(0, 0, true));
     }
@@ -182,6 +261,7 @@ fn pay(
         backend.world,
         backend.net,
         [session.site, near.site, far.site],
+        bank_role,
     ) == Some(true))
     .then_some(())?;
     let view = CatalogueView {

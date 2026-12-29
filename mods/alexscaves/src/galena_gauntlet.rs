@@ -204,6 +204,7 @@ fn prepare(ctx: &ItemUse<'_, ItemUseStagePhase>, player: Entity<'_>, item: Vec<u
             gauntlet: item,
             weapon,
         });
+    HAS_STARTING.store(true, std::sync::atomic::Ordering::Release);
     Some(())
 }
 
@@ -319,7 +320,12 @@ fn deploy(world: World<'_>, key: OwnerKey, player: Entity<'_>, launch: Launch) -
     Some(())
 }
 
+static HAS_STARTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub(crate) fn tick(world: World<'_>) {
+    if !HAS_STARTING.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let (Some(dimension), Ok(api), Ok(mobs)) =
         (world.dimension_id(), entities::require(), mobs::require())
     else {
@@ -332,9 +338,14 @@ pub(crate) fn tick(world: World<'_>) {
             .copied()
             .filter(|key| key.0 == dimension)
             .collect();
-        keys.into_iter()
+        let ready = keys
+            .into_iter()
             .filter_map(|key| pending.remove(&key).map(|launch| (key, launch)))
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        if pending.is_empty() {
+            HAS_STARTING.store(false, std::sync::atomic::Ordering::Release);
+        }
+        ready
     };
     for (key, launch) in ready {
         if let Some(id) = mobs.by_uuid(world, &key.1) {

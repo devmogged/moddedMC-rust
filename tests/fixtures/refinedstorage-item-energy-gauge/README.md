@@ -9,7 +9,7 @@ separate opening/debit/task/reconnect controls and are not qualified by this
 new fixture.
 
 Use explicitly matching, independently verified 26.4.1 host/bot/harness,
-Companion and testkit on engine `d06740ebd2739f98afb125ea2f076abf1cb89037` and
+Companion and testkit on engine `8619917b0f2ba9c49119889b81b03e6a001c09d1` and
 one exact ordinary Refined Storage package. Require the existing isolated
 stock profile and machine-wide graphical slot, independently checked build
 provenance, separate fresh owned run roots and loopback ports. No personal
@@ -61,7 +61,10 @@ catalog do not qualify.
   fresh startup**, not a live edit to the immutable settings.
 - Preserve both complete raw server/client/harness reports, all unique
   `RSG_...` receipts in order, exact observations, successful normal stops
-  and verified resource delivery. The static source test checks authored
+  and verified resource delivery. The deferred log guard scans every owned
+  boot including the previous stopped console and rejects known pinned native
+  map/chunk/entity/region save errors even if the wrapper exits normally.
+  The static source test checks authored
   controls, not a run. A failed assertion, a package receipt alone, or an
   old generic capture is not acceptance.
 

@@ -1,0 +1,675 @@
+# -Seed 2091
+# Ordinary paid Compression + Advanced Alchemy Gold Barrel, actual single normal potion/glass, splash and ominous no-remainder with distinct paid refusal/cold controls. One local install order; no linked, custom, projected consumable or area-extent claim.
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+botstart DoseExtra
+await 30 \[bot\] joined as DoseExtra
+bot physics manual
+await-cmd 30 ^DoseExtra has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DoseExtra UUID
+await-cmd 45 ^Completed overworld game time 6831001: 0 tick\(s\)$ && tick query completed 6831001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamemode survival DoseExtra
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCAEX_LOADED$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 unless data entity DoseExtra Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_LOADED
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+cmd tp DoseExtra 4.5 150 0.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 0.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^DoseExtra has the following entity data: \[4\.5d,\s*150(?:\.0+)?d,\s*0\.5d\]$ && data get entity @a[name=DoseExtra,x=4.5,y=150,z=0.5,distance=..0.02,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 6831002: 5 tick\(s\)$ && tick query completed 6831002
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+await-cmd 30 \bCAEX_ARENA$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if entity @a[name=DoseExtra,x=4.5,y=150,z=0.5,distance=..0.02,limit=1] if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if block 4 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air unless data entity DoseExtra active_effects[{id:"minecraft:strength"}] unless data entity DoseExtra active_effects[{id:"minecraft:night_vision"}] unless data entity DoseExtra active_effects[{id:"minecraft:bad_omen"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_ARENA
+cmd item replace entity DoseExtra hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={AlchemyExtra:6831}] 1
+cmd item replace entity DoseExtra hotbar.2 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={AlchemyExtra:6832}] 1
+cmd item replace entity DoseExtra hotbar.4 with sophisticatedstorage:gold_barrel 1
+cmd item replace entity DoseExtra hotbar.6 with minecraft:melon 1
+cmd item replace entity DoseExtra inventory.0 with minecraft:potion[minecraft:custom_data={AlchemyExtra:6833},minecraft:potion_contents={potion:"minecraft:long_strength"}] 1
+cmd item replace entity DoseExtra inventory.1 with minecraft:splash_potion[minecraft:custom_data={AlchemyExtra:6834},minecraft:potion_contents={potion:"minecraft:long_night_vision"}] 1
+cmd item replace entity DoseExtra inventory.2 with minecraft:ominous_bottle[minecraft:custom_data={AlchemyExtra:6835},minecraft:ominous_bottle_amplifier=1] 1
+cmd item replace entity DoseExtra inventory.3 with minecraft:ominous_bottle[minecraft:custom_data={AlchemyExtra:6836},minecraft:ominous_bottle_amplifier=2] 1
+cmd item replace entity DoseExtra inventory.4 with minecraft:ominous_bottle[minecraft:custom_data={AlchemyExtra:6837},minecraft:ominous_bottle_amplifier=3] 1
+cmd item replace entity DoseExtra inventory.5 with minecraft:splash_potion[minecraft:custom_data={AlchemyExtra:6838},minecraft:potion_contents={potion:"minecraft:weakness"}] 1
+cmd item replace entity DoseExtra inventory.6 with minecraft:emerald[minecraft:custom_data={AlchemyExtra:6839}] 3
+await-cmd 30 \bCAEX_REAL_FUNDING$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if entity @a[name=DoseExtra,x=4.5,y=150,z=0.5,distance=..0.02,limit=1] if data entity DoseExtra Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6831}}}] if data entity DoseExtra Inventory[{Slot:2b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832}}}] if data entity DoseExtra Inventory[{Slot:4b,id:"sophisticatedstorage:gold_barrel",count:1}] if data entity DoseExtra Inventory[{Slot:6b,id:"minecraft:melon",count:1}] if data entity DoseExtra Inventory[{Slot:9b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6833},"minecraft:potion_contents":{potion:"minecraft:long_strength"}}}] if data entity DoseExtra Inventory[{Slot:10b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6834},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}] if data entity DoseExtra Inventory[{Slot:11b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}] if data entity DoseExtra Inventory[{Slot:12b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6836},"minecraft:ominous_bottle_amplifier":2}}] if data entity DoseExtra Inventory[{Slot:13b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6837},"minecraft:ominous_bottle_amplifier":3}}] if data entity DoseExtra Inventory[{Slot:14b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6838},"minecraft:potion_contents":{potion:"minecraft:weakness"}}}] if data entity DoseExtra Inventory[{Slot:15b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{AlchemyExtra:6839}}}] unless data entity DoseExtra Inventory[11] unless data entity DoseExtra Inventory[{Slot:8b}] unless data entity DoseExtra active_effects[{id:"minecraft:strength"}] unless data entity DoseExtra active_effects[{id:"minecraft:night_vision"}] unless data entity DoseExtra active_effects[{id:"minecraft:bad_omen"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_REAL_FUNDING
+await-cmd 30 ^DoseExtra has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity DoseExtra Inventory
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+await-cmd 30 ^Test passed$ && execute if data entity DoseExtra {SelectedItemSlot:4}
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCAEX_BARREL_PAID$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity DoseExtra Inventory[{Slot:4b}] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_BARREL_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity DoseExtra {SelectedItemSlot:8}
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:melon 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:melon 1$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:melon 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCAEX_MELON_PAID$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] unless data entity DoseExtra Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_MELON_PAID
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity DoseExtra {SelectedItemSlot:0}
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCAEX_COMPRESSION_PAID$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6831}}}] unless data entity DoseExtra Inventory[{Slot:0b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_COMPRESSION_PAID
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity DoseExtra {SelectedItemSlot:2}
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCAEX_ALCHEMY_PAID$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6831}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832}}}] unless data block 4 150 4 UpgradeItems[2] unless data entity DoseExtra Inventory[{Slot:2b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_ALCHEMY_PAID
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 ^Completed overworld game time 6831003: 141 tick\(s\)$ && tick query completed 6831003
+await-cmd 30 ^The game time is 141 tick\(s\)$ && time query gametime
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity DoseExtra {SelectedItemSlot:8}
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:melon 1$
+bot expect inventory-within 12 slot 1 minecraft:melon_slice 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:melon_slice 9$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 81
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 81$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 45 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:potion 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:potion 1$
+bot expect inventory-within 12 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:potion 1$
+bot expect inventory-within 12 slot 0 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:potion 1$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 45 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:potion 1$
+bot expect inventory-within 12 slot 0 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:potion 1$
+bot expect inventory-within 12 slot 46 minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 46 left
+await 15 ^\[bot\] did: inventory-click 46 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 46 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 1 minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:splash_potion 1$
+bot inventory-click 46 left
+await 15 ^\[bot\] did: inventory-click 46 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 46 minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 1 minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 47 minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 47 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:air 0$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 2 minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ominous_bottle 1$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 47 minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 2 minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 43 minecraft:golden_helmet 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 43 minecraft:golden_helmet 1$
+bot inventory-click 43 left
+await 15 ^\[bot\] did: inventory-click 43 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 43 minecraft:cow_spawn_egg 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 43 minecraft:cow_spawn_egg 1$
+bot inventory-click 43 left
+await 15 ^\[bot\] did: inventory-click 43 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 43 minecraft:player_head 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 43 minecraft:player_head 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCAEX_GHOST_RULES_PAID_NOT_SPENT$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if entity @a[name=DoseExtra,x=4.5,y=150,z=0.5,distance=..0.02,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6831}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6833},"minecraft:potion_contents":{potion:"minecraft:long_strength"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6834},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}}]}}}}] unless data block 4 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[3] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] if data entity DoseExtra Inventory[{Slot:9b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6833},"minecraft:potion_contents":{potion:"minecraft:long_strength"}}}] if data entity DoseExtra Inventory[{Slot:10b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6834},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}] if data entity DoseExtra Inventory[{Slot:11b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}] if data entity DoseExtra Inventory[{Slot:12b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6836},"minecraft:ominous_bottle_amplifier":2}}] if data entity DoseExtra Inventory[{Slot:13b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6837},"minecraft:ominous_bottle_amplifier":3}}] if data entity DoseExtra Inventory[{Slot:14b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6838},"minecraft:potion_contents":{potion:"minecraft:weakness"}}}] if data entity DoseExtra Inventory[{Slot:15b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{AlchemyExtra:6839}}}] unless data entity DoseExtra active_effects[{id:"minecraft:strength"}] unless data entity DoseExtra active_effects[{id:"minecraft:night_vision"}] unless data entity DoseExtra active_effects[{id:"minecraft:bad_omen"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_GHOST_RULES_PAID_NOT_SPENT
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^DoseExtra has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity DoseExtra Inventory
+cmd tp DoseExtra 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^DoseExtra has the following entity data: \[4\.5d,\s*150(?:\.0+)?d,\s*1\.5d\]$ && data get entity @a[name=DoseExtra,x=4.5,y=150,z=1.5,distance=..0.02,limit=1] Pos
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6831004: 485 tick\(s\)$ && tick query completed 6831004
+await-cmd 30 ^The game time is 485 tick\(s\)$ && time query gametime
+await-cmd 30 \bCAEX_NEAR_GHOST_WITHOUT_CARGO$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if entity @a[name=DoseExtra,x=4.5,y=150,z=1.5,distance=..0.02,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6831}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6833},"minecraft:potion_contents":{potion:"minecraft:long_strength"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6834},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}}]}}}}] unless data block 4 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[3] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] if data entity DoseExtra Inventory[{Slot:9b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6833},"minecraft:potion_contents":{potion:"minecraft:long_strength"}}}] if data entity DoseExtra Inventory[{Slot:10b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6834},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}] if data entity DoseExtra Inventory[{Slot:11b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}] if data entity DoseExtra Inventory[{Slot:12b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6836},"minecraft:ominous_bottle_amplifier":2}}] if data entity DoseExtra Inventory[{Slot:13b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6837},"minecraft:ominous_bottle_amplifier":3}}] if data entity DoseExtra Inventory[{Slot:14b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6838},"minecraft:potion_contents":{potion:"minecraft:weakness"}}}] if data entity DoseExtra Inventory[{Slot:15b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{AlchemyExtra:6839}}}] unless data entity DoseExtra active_effects[{id:"minecraft:strength"}] unless data entity DoseExtra active_effects[{id:"minecraft:night_vision"}] unless data entity DoseExtra active_effects[{id:"minecraft:bad_omen"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:splash_potion,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_NEAR_GHOST_WITHOUT_CARGO
+cmd tp DoseExtra 4.5 150 0.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 0.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^DoseExtra has the following entity data: \[4\.5d,\s*150(?:\.0+)?d,\s*0\.5d\]$ && data get entity @a[name=DoseExtra,x=4.5,y=150,z=0.5,distance=..0.02,limit=1] Pos
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity DoseExtra {SelectedItemSlot:8}
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:melon 1$
+bot expect inventory-within 12 slot 1 minecraft:melon_slice 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:melon_slice 9$
+bot expect inventory-within 12 slot 54 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:potion 1$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 54 left
+await 15 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:potion 1$
+bot expect inventory-within 12 slot 54 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:air 0$
+bot inventory-click 6 left
+await 15 ^\[bot\] did: inventory-click 6 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:potion 1$
+bot expect inventory-within 12 slot 55 minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 7 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 55 left
+await 15 ^\[bot\] did: inventory-click 55 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 55 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 minecraft:air 0$
+bot inventory-click 7 left
+await 15 ^\[bot\] did: inventory-click 7 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 7 minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 57 minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 57 minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 57 left
+await 15 ^\[bot\] did: inventory-click 57 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 57 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 57 minecraft:air 0$
+bot inventory-click 8 left
+await 15 ^\[bot\] did: inventory-click 8 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 58 minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 58 minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 58 left
+await 15 ^\[bot\] did: inventory-click 58 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 58 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 58 minecraft:air 0$
+bot inventory-click 9 left
+await 15 ^\[bot\] did: inventory-click 9 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 9 minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 59 minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 59 minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 59 left
+await 15 ^\[bot\] did: inventory-click 59 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 59 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 59 minecraft:air 0$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 60 minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 60 minecraft:emerald 3$
+bot expect inventory-within 12 slot 11 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 60 left
+await 15 ^\[bot\] did: inventory-click 60 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 3$
+bot expect inventory-within 12 slot 60 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 60 minecraft:air 0$
+bot inventory-click 11 left
+await 15 ^\[bot\] did: inventory-click 11 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 11 minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:emerald 3$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6831005: 829 tick\(s\)$ && tick query completed 6831005
+await-cmd 30 ^The game time is 829 tick\(s\)$ && time query gametime
+await-cmd 30 \bCAEX_FAR_ALL_PAID_UNSPENT$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if entity @a[name=DoseExtra,x=4.5,y=150,z=0.5,distance=..0.02,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6831}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6833},"minecraft:potion_contents":{potion:"minecraft:long_strength"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6834},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}}]}}}}] unless data block 4 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[3] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] if data block 4 150 4 Items[{Slot:6b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6833},"minecraft:potion_contents":{potion:"minecraft:long_strength"}}}] if data block 4 150 4 Items[{Slot:7b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6834},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}] if data block 4 150 4 Items[{Slot:8b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6836},"minecraft:ominous_bottle_amplifier":2}}] if data block 4 150 4 Items[{Slot:9b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6837},"minecraft:ominous_bottle_amplifier":3}}] if data block 4 150 4 Items[{Slot:10b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6838},"minecraft:potion_contents":{potion:"minecraft:weakness"}}}] if data block 4 150 4 Items[{Slot:11b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{AlchemyExtra:6839}}}] unless data block 4 150 4 Items[7] if data entity DoseExtra Inventory[{Slot:11b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}] unless data entity DoseExtra Inventory[1] unless data entity DoseExtra Inventory[{Slot:9b}] unless data entity DoseExtra Inventory[{Slot:10b}] unless data entity DoseExtra Inventory[{Slot:12b}] unless data entity DoseExtra Inventory[{Slot:13b}] unless data entity DoseExtra Inventory[{Slot:14b}] unless data entity DoseExtra Inventory[{Slot:15b}] unless data entity DoseExtra Inventory[{Slot:6b}] unless data entity DoseExtra Inventory[{Slot:7b}] unless data entity DoseExtra active_effects[{id:"minecraft:strength"}] unless data entity DoseExtra active_effects[{id:"minecraft:night_vision"}] unless data entity DoseExtra active_effects[{id:"minecraft:bad_omen"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:splash_potion,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_FAR_ALL_PAID_UNSPENT
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^DoseExtra has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity DoseExtra Inventory
+cmd tp DoseExtra 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^DoseExtra has the following entity data: \[4\.5d,\s*150(?:\.0+)?d,\s*1\.5d\]$ && data get entity @a[name=DoseExtra,x=4.5,y=150,z=1.5,distance=..0.02,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 6831006: 829 tick\(s\)$ && tick query completed 6831006
+await-cmd 30 ^The game time is 829 tick\(s\)$ && time query gametime
+cmd tick sprint 140t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6831007: 969 tick\(s\)$ && tick query completed 6831007
+await-cmd 30 ^The game time is 969 tick\(s\)$ && time query gametime
+await-cmd 30 \bCAEX_NEAR_THREE_NATIVE_DOSES$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if entity @a[name=DoseExtra,x=4.5,y=150,z=1.5,distance=..0.02,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6831}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6833},"minecraft:potion_contents":{potion:"minecraft:long_strength"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6834},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}}]}}}}] unless data block 4 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[3] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:glass_bottle",count:1}] unless data block 4 150 4 Items[{Slot:5b}].components if data block 4 150 4 Items[{Slot:9b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6837},"minecraft:ominous_bottle_amplifier":3}}] if data block 4 150 4 Items[{Slot:10b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6838},"minecraft:potion_contents":{potion:"minecraft:weakness"}}}] if data block 4 150 4 Items[{Slot:11b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{AlchemyExtra:6839}}}] unless data block 4 150 4 Items[5] unless data block 4 150 4 Items[{Slot:6b}] unless data block 4 150 4 Items[{Slot:7b}] unless data block 4 150 4 Items[{Slot:8b}] if data entity DoseExtra Inventory[{Slot:11b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}] unless data entity DoseExtra Inventory[1] unless data entity DoseExtra Inventory[{Slot:9b}] unless data entity DoseExtra Inventory[{Slot:10b}] unless data entity DoseExtra Inventory[{Slot:12b}] unless data entity DoseExtra Inventory[{Slot:13b}] unless data entity DoseExtra Inventory[{Slot:14b}] unless data entity DoseExtra Inventory[{Slot:15b}] unless data entity DoseExtra Inventory[{Slot:6b}] unless data entity DoseExtra Inventory[{Slot:7b}] if data entity DoseExtra active_effects[{id:"minecraft:strength"}] unless data entity DoseExtra active_effects[{id:"minecraft:strength"}].amplifier if data entity DoseExtra active_effects[{id:"minecraft:night_vision"}] unless data entity DoseExtra active_effects[{id:"minecraft:night_vision"}].amplifier if data entity DoseExtra active_effects[{id:"minecraft:bad_omen",amplifier:2b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:splash_potion,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_NEAR_THREE_NATIVE_DOSES
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^DoseExtra has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity DoseExtra Inventory
+await-cmd 30 ^DoseExtra has the following entity data: \[\{.*id: "minecraft:bad_omen".*\}\]$ && data get entity DoseExtra active_effects
+await-cmd 30 ^DoseExtra has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DoseExtra UUID
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6831008: 1049 tick\(s\)$ && tick query completed 6831008
+await-cmd 30 ^The game time is 1049 tick\(s\)$ && time query gametime
+await-cmd 30 \bCAEX_WRONG_SPLASH_AND_SECOND_OMEN_HELD$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if entity @a[name=DoseExtra,x=4.5,y=150,z=1.5,distance=..0.02,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6831}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6833},"minecraft:potion_contents":{potion:"minecraft:long_strength"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6834},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}}]}}}}] unless data block 4 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[3] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:glass_bottle",count:1}] unless data block 4 150 4 Items[{Slot:5b}].components if data block 4 150 4 Items[{Slot:9b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6837},"minecraft:ominous_bottle_amplifier":3}}] if data block 4 150 4 Items[{Slot:10b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6838},"minecraft:potion_contents":{potion:"minecraft:weakness"}}}] if data block 4 150 4 Items[{Slot:11b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{AlchemyExtra:6839}}}] unless data block 4 150 4 Items[5] unless data block 4 150 4 Items[{Slot:6b}] unless data block 4 150 4 Items[{Slot:7b}] unless data block 4 150 4 Items[{Slot:8b}] if data entity DoseExtra Inventory[{Slot:11b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}] unless data entity DoseExtra Inventory[1] unless data entity DoseExtra Inventory[{Slot:9b}] unless data entity DoseExtra Inventory[{Slot:10b}] unless data entity DoseExtra Inventory[{Slot:12b}] unless data entity DoseExtra Inventory[{Slot:13b}] unless data entity DoseExtra Inventory[{Slot:14b}] unless data entity DoseExtra Inventory[{Slot:15b}] unless data entity DoseExtra Inventory[{Slot:6b}] unless data entity DoseExtra Inventory[{Slot:7b}] if data entity DoseExtra active_effects[{id:"minecraft:strength"}] unless data entity DoseExtra active_effects[{id:"minecraft:strength"}].amplifier if data entity DoseExtra active_effects[{id:"minecraft:night_vision"}] unless data entity DoseExtra active_effects[{id:"minecraft:night_vision"}].amplifier if data entity DoseExtra active_effects[{id:"minecraft:bad_omen",amplifier:2b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:splash_potion,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_WRONG_SPLASH_AND_SECOND_OMEN_HELD
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+cmd tp DoseExtra 4.5 150 0.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 0.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^DoseExtra has the following entity data: \[4\.5d,\s*150(?:\.0+)?d,\s*0\.5d\]$ && data get entity @a[name=DoseExtra,x=4.5,y=150,z=0.5,distance=..0.02,limit=1] Pos
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+botstart DoseExtra
+await 30 \[bot\] joined as DoseExtra
+bot physics manual
+await-cmd 30 ^DoseExtra has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DoseExtra UUID
+await-cmd 45 ^Completed overworld game time 6831009: 1049 tick\(s\)$ && tick query completed 6831009
+await-cmd 30 ^The game time is 1049 tick\(s\)$ && time query gametime
+cmd tp DoseExtra 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^DoseExtra has the following entity data: \[4\.5d,\s*150(?:\.0+)?d,\s*1\.5d\]$ && data get entity @a[name=DoseExtra,x=4.5,y=150,z=1.5,distance=..0.02,limit=1] Pos
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6831010: 1129 tick\(s\)$ && tick query completed 6831010
+await-cmd 30 ^The game time is 1129 tick\(s\)$ && time query gametime
+await-cmd 30 \bCAEX_COLD_EXACT_NO_SECOND_DOSE$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if entity @a[name=DoseExtra,x=4.5,y=150,z=1.5,distance=..0.02,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6831}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6833},"minecraft:potion_contents":{potion:"minecraft:long_strength"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6834},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}}]}}}}] unless data block 4 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[3] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:glass_bottle",count:1}] unless data block 4 150 4 Items[{Slot:5b}].components if data block 4 150 4 Items[{Slot:9b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6837},"minecraft:ominous_bottle_amplifier":3}}] if data block 4 150 4 Items[{Slot:10b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6838},"minecraft:potion_contents":{potion:"minecraft:weakness"}}}] if data block 4 150 4 Items[{Slot:11b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{AlchemyExtra:6839}}}] unless data block 4 150 4 Items[5] unless data block 4 150 4 Items[{Slot:6b}] unless data block 4 150 4 Items[{Slot:7b}] unless data block 4 150 4 Items[{Slot:8b}] if data entity DoseExtra Inventory[{Slot:11b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}] unless data entity DoseExtra Inventory[1] unless data entity DoseExtra Inventory[{Slot:9b}] unless data entity DoseExtra Inventory[{Slot:10b}] unless data entity DoseExtra Inventory[{Slot:12b}] unless data entity DoseExtra Inventory[{Slot:13b}] unless data entity DoseExtra Inventory[{Slot:14b}] unless data entity DoseExtra Inventory[{Slot:15b}] unless data entity DoseExtra Inventory[{Slot:6b}] unless data entity DoseExtra Inventory[{Slot:7b}] if data entity DoseExtra active_effects[{id:"minecraft:strength"}] unless data entity DoseExtra active_effects[{id:"minecraft:strength"}].amplifier if data entity DoseExtra active_effects[{id:"minecraft:night_vision"}] unless data entity DoseExtra active_effects[{id:"minecraft:night_vision"}].amplifier if data entity DoseExtra active_effects[{id:"minecraft:bad_omen",amplifier:2b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:splash_potion,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_COLD_EXACT_NO_SECOND_DOSE
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^DoseExtra has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity DoseExtra Inventory
+await-cmd 30 ^DoseExtra has the following entity data: \[\{.*id: "minecraft:bad_omen".*\}\]$ && data get entity DoseExtra active_effects
+await-cmd 30 ^DoseExtra has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DoseExtra UUID
+cmd tp DoseExtra 4.5 150 0.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 0.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^DoseExtra has the following entity data: \[4\.5d,\s*150(?:\.0+)?d,\s*0\.5d\]$ && data get entity @a[name=DoseExtra,x=4.5,y=150,z=0.5,distance=..0.02,limit=1] Pos
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity DoseExtra {SelectedItemSlot:8}
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:melon 1$
+bot expect inventory-within 12 slot 1 minecraft:melon_slice 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:melon_slice 9$
+bot expect inventory-within 12 slot 5 minecraft:glass_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:glass_bottle 1$
+bot expect inventory-within 12 slot 9 minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 10 minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 11 minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:emerald 3$
+bot expect inventory-within 12 slot 0 minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:melon 1$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:melon 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:melon 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:glass_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:glass_bottle 1$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 5 left
+await 15 ^\[bot\] did: inventory-click 5 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:glass_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:glass_bottle 1$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:glass_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:glass_bottle 1$
+bot expect inventory-within 12 slot 9 minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 58 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 58 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 9 left
+await 15 ^\[bot\] did: inventory-click 9 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot inventory-click 58 left
+await 15 ^\[bot\] did: inventory-click 58 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 58 minecraft:ominous_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 58 minecraft:ominous_bottle 1$
+bot expect inventory-within 12 slot 10 minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 59 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 59 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot inventory-click 59 left
+await 15 ^\[bot\] did: inventory-click 59 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 59 minecraft:splash_potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 59 minecraft:splash_potion 1$
+bot expect inventory-within 12 slot 11 minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:emerald 3$
+bot expect inventory-within 12 slot 60 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 60 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 11 left
+await 15 ^\[bot\] did: inventory-click 11 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 3$
+bot expect inventory-within 12 slot 11 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:air 0$
+bot inventory-click 60 left
+await 15 ^\[bot\] did: inventory-click 60 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 60 minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 60 minecraft:emerald 3$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCAEX_COLD_REAL_RETURN_NO_COPY$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if entity @a[name=DoseExtra,x=4.5,y=150,z=0.5,distance=..0.02,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6831}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6833},"minecraft:potion_contents":{potion:"minecraft:long_strength"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6834},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}}]}}}}] unless data block 4 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[3] unless data block 4 150 4 Items[0] if data entity DoseExtra Inventory[{Slot:11b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}] if data entity DoseExtra Inventory[{Slot:13b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6837},"minecraft:ominous_bottle_amplifier":3}}] if data entity DoseExtra Inventory[{Slot:14b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6838},"minecraft:potion_contents":{potion:"minecraft:weakness"}}}] if data entity DoseExtra Inventory[{Slot:15b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{AlchemyExtra:6839}}}] if data entity DoseExtra Inventory[{Slot:6b,id:"minecraft:melon",count:1}] if data entity DoseExtra Inventory[{Slot:7b,id:"minecraft:glass_bottle",count:1}] unless data entity DoseExtra Inventory[6] unless data entity DoseExtra Inventory[{Slot:9b}] unless data entity DoseExtra Inventory[{Slot:10b}] unless data entity DoseExtra Inventory[{Slot:12b}] if data entity DoseExtra active_effects[{id:"minecraft:strength"}] unless data entity DoseExtra active_effects[{id:"minecraft:strength"}].amplifier if data entity DoseExtra active_effects[{id:"minecraft:night_vision"}] unless data entity DoseExtra active_effects[{id:"minecraft:night_vision"}].amplifier if data entity DoseExtra active_effects[{id:"minecraft:bad_omen",amplifier:2b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:splash_potion,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_COLD_REAL_RETURN_NO_COPY
+await-cmd 30 ^DoseExtra has the following entity data: \{Slot: 7b, components: \{\}, count: 1, id: "minecraft:glass_bottle"\}$ && data get entity DoseExtra Inventory[{Slot:7b}]
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^DoseExtra has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity DoseExtra Inventory
+await-cmd 30 ^DoseExtra has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DoseExtra UUID
+await-cmd 45 ^Completed overworld game time 6831011: 1353 tick\(s\)$ && tick query completed 6831011
+await-cmd 30 ^The game time is 1353 tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+botstart DoseExtra
+await 30 \[bot\] joined as DoseExtra
+bot physics manual
+await-cmd 30 ^DoseExtra has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DoseExtra UUID
+await-cmd 45 ^Completed overworld game time 6831012: 1353 tick\(s\)$ && tick query completed 6831012
+await-cmd 30 ^The game time is 1353 tick\(s\)$ && time query gametime
+cmd tp DoseExtra 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^DoseExtra has the following entity data: \[4\.5d,\s*150(?:\.0+)?d,\s*1\.5d\]$ && data get entity @a[name=DoseExtra,x=4.5,y=150,z=1.5,distance=..0.02,limit=1] Pos
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6831013: 1433 tick\(s\)$ && tick query completed 6831013
+await-cmd 30 ^The game time is 1433 tick\(s\)$ && time query gametime
+await-cmd 30 \bCAEX_FINAL_COLD_NO_COPY$ && execute if entity @a[name=DoseExtra,gamemode=survival,limit=1] if entity @a[name=DoseExtra,x=4.5,y=150,z=1.5,distance=..0.02,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6831}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6832,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6833},"minecraft:potion_contents":{potion:"minecraft:long_strength"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6834},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}},{condition:"always",health_percent:75,potion:{id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}}]}}}}] unless data block 4 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[3] unless data block 4 150 4 Items[0] if data entity DoseExtra Inventory[{Slot:11b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6835},"minecraft:ominous_bottle_amplifier":1}}] if data entity DoseExtra Inventory[{Slot:13b,id:"minecraft:ominous_bottle",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6837},"minecraft:ominous_bottle_amplifier":3}}] if data entity DoseExtra Inventory[{Slot:14b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{AlchemyExtra:6838},"minecraft:potion_contents":{potion:"minecraft:weakness"}}}] if data entity DoseExtra Inventory[{Slot:15b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{AlchemyExtra:6839}}}] if data entity DoseExtra Inventory[{Slot:6b,id:"minecraft:melon",count:1}] if data entity DoseExtra Inventory[{Slot:7b,id:"minecraft:glass_bottle",count:1}] unless data entity DoseExtra Inventory[6] unless data entity DoseExtra Inventory[{Slot:9b}] unless data entity DoseExtra Inventory[{Slot:10b}] unless data entity DoseExtra Inventory[{Slot:12b}] if data entity DoseExtra active_effects[{id:"minecraft:strength"}] unless data entity DoseExtra active_effects[{id:"minecraft:strength"}].amplifier if data entity DoseExtra active_effects[{id:"minecraft:night_vision"}] unless data entity DoseExtra active_effects[{id:"minecraft:night_vision"}].amplifier if data entity DoseExtra active_effects[{id:"minecraft:bad_omen",amplifier:2b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:splash_potion,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CAEX_FINAL_COLD_NO_COPY
+await-cmd 30 ^DoseExtra has the following entity data: \{Slot: 7b, components: \{\}, count: 1, id: "minecraft:glass_bottle"\}$ && data get entity DoseExtra Inventory[{Slot:7b}]
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^DoseExtra has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity DoseExtra Inventory
+await-cmd 30 ^DoseExtra has the following entity data: \[\{.*id: "minecraft:bad_omen".*\}\]$ && data get entity DoseExtra active_effects
+await-cmd 30 ^DoseExtra has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity DoseExtra UUID
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop
