@@ -8,7 +8,9 @@ use moddedmc_api::{
     abi::ContentModelPositionNoiseTint,
     block_fire,
     block_physics::BlockPhysics,
-    content::{Block, Content, State, VanillaStairSelectors, VanillaWallOrder, VanillaWallSelectors},
+    content::{
+        Block, Content, State, VanillaStairSelectors, VanillaWallOrder, VanillaWallSelectors,
+    },
     items, resources, villager_trades,
 };
 
@@ -1335,7 +1337,13 @@ fn register_stairs(
             } else {
                 row.stone_physical
             };
-            state(row.properties, physical, &models[row.model_index], row.x, row.y)
+            state(
+                row.properties,
+                physical,
+                &models[row.model_index],
+                row.x,
+                row.y,
+            )
         })
         .collect();
     register_shape(

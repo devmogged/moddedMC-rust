@@ -821,7 +821,8 @@ fn register_stairs(
     let path = format!("{base}_stairs");
     let id = format!("create:{path}");
     let model_path = path.strip_prefix("waxed_").unwrap_or(&path);
-    let models = ["", "_inner", "_outer"].map(|suffix| format!("create:block/{model_path}{suffix}"));
+    let models =
+        ["", "_inner", "_outer"].map(|suffix| format!("create:block/{model_path}{suffix}"));
     let states: Vec<_> = (0..VanillaStairSelectors::COUNT)
         .map(|ordinal| {
             let row = VanillaStairSelectors::for_ordinal(ordinal);

@@ -390,7 +390,14 @@ impl VanillaStairSelectors {
         macro_rules! props {
             ($facing:literal, $half:literal, $shape:literal, $wet:literal) => {
                 concat!(
-                    "facing=", $facing, ",half=", $half, ",shape=", $shape, ",waterlogged=", $wet
+                    "facing=",
+                    $facing,
+                    ",half=",
+                    $half,
+                    ",shape=",
+                    $shape,
+                    ",waterlogged=",
+                    $wet
                 )
             };
         }
@@ -398,8 +405,16 @@ impl VanillaStairSelectors {
             ($facing:literal, $half:literal, $shape:literal, $wet:literal) => {
                 (
                     props!($facing, $half, $shape, $wet),
-                    concat!("minecraft:stone_stairs[", props!($facing, $half, $shape, $wet), "]"),
-                    concat!("minecraft:oak_stairs[", props!($facing, $half, $shape, $wet), "]"),
+                    concat!(
+                        "minecraft:stone_stairs[",
+                        props!($facing, $half, $shape, $wet),
+                        "]"
+                    ),
+                    concat!(
+                        "minecraft:oak_stairs[",
+                        props!($facing, $half, $shape, $wet),
+                        "]"
+                    ),
                 )
             };
         }
@@ -416,8 +431,7 @@ impl VanillaStairSelectors {
         let model_index = [0, 1, 1, 2, 2][shape];
         let model_suffix = ["", "_inner", "_outer"][model_index];
         let x = [0, 180][top];
-        let y = ([270i16, 0, 90, 180][facing]
-            - if shape == 1 || shape == 3 { 90 } else { 0 }
+        let y = ([270i16, 0, 90, 180][facing] - if shape == 1 || shape == 3 { 90 } else { 0 }
             + if x == 180 && model_index != 0 { 90 } else { 0 })
         .rem_euclid(360);
         Self {
@@ -454,8 +468,18 @@ impl VanillaWallSelectors {
         macro_rules! props {
             ($up:literal, $wet:literal, $north:literal, $east:literal, $south:literal, $west:literal) => {
                 concat!(
-                    "east=", $east, ",north=", $north, ",south=", $south,
-                    ",up=", $up, ",waterlogged=", $wet, ",west=", $west
+                    "east=",
+                    $east,
+                    ",north=",
+                    $north,
+                    ",south=",
+                    $south,
+                    ",up=",
+                    $up,
+                    ",waterlogged=",
+                    $wet,
+                    ",west=",
+                    $west
                 )
             };
         }
@@ -506,18 +530,29 @@ mod vanilla_stair_wall_selector_tests {
                     ("outer_right", "_outer", 2, false),
                 ] {
                     let y = (yaw - if left { 90 } else { 0 }
-                        + if x == 180 && !suffix.is_empty() { 90 } else { 0 })
+                        + if x == 180 && !suffix.is_empty() {
+                            90
+                        } else {
+                            0
+                        })
                     .rem_euclid(360);
                     for wet in [false, true] {
-                        let previous = format!(
-                            "facing={facing},half={half},shape={shape},waterlogged={wet}"
-                        );
+                        let previous =
+                            format!("facing={facing},half={half},shape={shape},waterlogged={wet}");
                         let row = VanillaStairSelectors::for_ordinal(ordinal);
                         assert_eq!(row.properties, previous);
-                        assert_eq!(row.stone_physical, format!("minecraft:stone_stairs[{previous}]"));
-                        assert_eq!(row.oak_physical, format!("minecraft:oak_stairs[{previous}]"));
-                        assert_eq!((row.model_index, row.model_suffix, row.x, row.y),
-                                   (model_index, suffix, x, y));
+                        assert_eq!(
+                            row.stone_physical,
+                            format!("minecraft:stone_stairs[{previous}]")
+                        );
+                        assert_eq!(
+                            row.oak_physical,
+                            format!("minecraft:oak_stairs[{previous}]")
+                        );
+                        assert_eq!(
+                            (row.model_index, row.model_suffix, row.x, row.y),
+                            (model_index, suffix, x, y)
+                        );
                         ordinal += 1;
                     }
                 }
@@ -529,7 +564,10 @@ mod vanilla_stair_wall_selector_tests {
     #[test]
     fn both_native_wall_registration_orders_keep_every_exact_selector() {
         const SIDES: [&str; 3] = ["none", "low", "tall"];
-        for order in [VanillaWallOrder::NorthThenEast, VanillaWallOrder::EastThenNorth] {
+        for order in [
+            VanillaWallOrder::NorthThenEast,
+            VanillaWallOrder::EastThenNorth,
+        ] {
             let mut ordinal = 0;
             for up in [true, false] {
                 for wet in [false, true] {
@@ -546,7 +584,10 @@ mod vanilla_stair_wall_selector_tests {
                                     );
                                     let row = VanillaWallSelectors::for_ordinal(ordinal, order);
                                     assert_eq!(row.properties, previous);
-                                    assert_eq!(row.physical, format!("minecraft:cobblestone_wall[{previous}]"));
+                                    assert_eq!(
+                                        row.physical,
+                                        format!("minecraft:cobblestone_wall[{previous}]")
+                                    );
                                     ordinal += 1;
                                 }
                             }
