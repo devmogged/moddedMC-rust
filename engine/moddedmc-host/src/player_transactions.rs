@@ -16,12 +16,7 @@ use pumpkin_core::{
     entity::{EntityBase, interaction::InteractionEntity},
     world::{BlockCellSnapshot, World},
 };
-use pumpkin_data::{
-    BlockStateId,
-    data_component::DataComponent,
-    data_component_impl::{EnchantmentsImpl, EquippableImpl, StoredEnchantmentsImpl, get_mut},
-    item_stack::ItemStack,
-};
+use pumpkin_data::{BlockStateId, data_component_impl::EquippableImpl, item_stack::ItemStack};
 use pumpkin_inventory::native_menu::MenuSave;
 use pumpkin_inventory::{
     entity_equipment::EntityEquipment, player::player_inventory::PlayerInventory,
@@ -40,6 +35,7 @@ pub mod custody;
 mod death_claim;
 mod food;
 mod hand_callbacks;
+mod hand_exchange;
 mod inventory_give;
 mod inventory_transfer;
 pub mod linked_managed_slots;
@@ -53,6 +49,7 @@ mod pickup;
 mod player_cells;
 mod player_snapshots;
 pub mod portable_cart;
+mod stack_plans;
 mod travel;
 
 pub use actor_publication::{
@@ -71,6 +68,7 @@ pub use hand_callbacks::{
     CaptureDestination, capture_callback_mob, capture_transfer, compare_callback_entity,
     compare_callback_hand, compare_mob_hand,
 };
+pub use hand_exchange::{exchange_hand, exchange_ordinary_hand};
 pub use inventory_transfer::{
     transfer_carried_deposit, transfer_inventory, transfer_menu, transfer_native,
     transfer_player_bucket,
@@ -84,6 +82,7 @@ pub use player_cells::{
     settle_face_pattern,
 };
 pub use player_snapshots::{ManagedCustody, with_managed_custody};
+pub use stack_plans::same;
 pub use travel::{TravelArrival, TravelHandChange, read_arrival_slots};
 
 use actor_checkpoint::durable_actor_compare;
@@ -99,6 +98,7 @@ use archive_transfer::{
     compare_archive_with_delay, compare_equipped_archive, compare_item_use_archive, level_debit,
 };
 use hand_callbacks::{extend_hand_debit, hand_block_edit};
+use hand_exchange::plan_ordinary_hand_exchange;
 use inventory_give::{
     atomic_give, atomic_give_actor, atomic_give_archive, give_actor_or_drop, give_archive_or_drop,
     give_block_or_drop, give_mob_or_drop,
@@ -108,6 +108,7 @@ use inventory_transfer::{append_device, inventory_gates, plan_linked_bucket_resu
 use inventory_transfer::{commit_catalogue_peer, native_cursor_credit, withdrawal_worlds};
 use player_cells::{PlayerCellPlan, settle_player_cells, settle_player_cells_with_access};
 use player_snapshots::{emit_snapshot, foreign_player_clear, snapshot_player};
+use stack_plans::{give_batch, give_edits, give_split, give_trial, parse_edits, parse_stack};
 
 #[derive(Clone, Copy)]
 pub enum PickupHook {
@@ -605,199 +606,6 @@ impl Edit {
             replacement,
         }
     }
-}
-
-fn parse_stack(data: Str) -> Option<ItemStack> {
-    if data.len == 0 {
-        return Some(ItemStack::EMPTY.clone());
-    }
-    if data.ptr.is_null() {
-        return None;
-    }
-    let stack = crate::stacks::read_stack(data)?;
-    (!stack.is_empty()).then_some(stack)
-}
-
-fn parse_edits(edits: &[abi::PlayerSlotEdit], armor: bool) -> Option<Vec<Edit>> {
-    let mut used = 0u64;
-    let mut result = Vec::with_capacity(edits.len());
-    for edit in edits {
-        let slot = usize::try_from(edit.slot).ok()?;
-        if !(slot < PlayerInventory::MAIN_SIZE
-            || slot == PlayerInventory::OFF_HAND_SLOT
-            || (armor && (36..=39).contains(&slot)))
-            || used & (1 << slot) != 0
-        {
-            return None;
-        }
-        used |= 1 << slot;
-        let expected = parse_stack(edit.expected)?;
-        let replacement = parse_stack(edit.replacement)?;
-        if !replacement.is_empty() && replacement.item_count > replacement.get_max_stack_size() {
-            return None;
-        }
-        result.push(Edit {
-            slot,
-            expected,
-            replacement,
-        });
-    }
-    Some(result)
-}
-
-/// Compare saved item preimages, including order-independent enchantment maps.
-/// Shared with the durable inventory journal.
-pub fn same(a: &ItemStack, b: &ItemStack) -> bool {
-    if (a.is_empty() && b.is_empty()) || a.are_equal(b) {
-        return true;
-    }
-    if a.item_count != b.item_count || a.item != b.item || a.patch.len() != b.patch.len() {
-        return false;
-    }
-    // Container components deliberately do not implement native stack equality.
-    // Exact transaction preimages compare their full recursive saved image.
-    if a.patch
-        .iter()
-        .any(|(id, data)| *id == DataComponent::Container && data.is_some())
-    {
-        return a.to_nbt().zip(b.to_nbt()).is_some_and(|(a, b)| {
-            pumpkin_nbt::Nbt::from(a).write_canonical()
-                == pumpkin_nbt::Nbt::from(b).write_canonical()
-        });
-    }
-    if !a.patch.iter().any(|(id, data)| {
-        matches!(
-            id,
-            DataComponent::Enchantments | DataComponent::StoredEnchantments
-        ) && data.is_some()
-    }) {
-        return false;
-    }
-
-    // Saved enchantments are NBT maps; their iteration order is not part of the preimage.
-    // Normalize only explicit enchantment patches, keeping all other native equality checks.
-    let mut a = a.clone();
-    let mut b = b.clone();
-    sort_enchantments(&mut a);
-    sort_enchantments(&mut b);
-    a.are_equal(&b)
-}
-
-fn sort_enchantments(stack: &mut ItemStack) {
-    for (id, data) in &mut stack.patch {
-        let Some(data) = data else { continue };
-        let levels = match id {
-            DataComponent::Enchantments => {
-                &mut get_mut::<EnchantmentsImpl>(data.as_mut()).enchantment
-            }
-            DataComponent::StoredEnchantments => {
-                &mut get_mut::<StoredEnchantmentsImpl>(data.as_mut()).enchantment
-            }
-            _ => continue,
-        };
-        levels
-            .to_mut()
-            .sort_unstable_by_key(|(enc, level)| (enc.id, *level));
-    }
-}
-
-/// Match native occupied-slot priority (selected, offhand, then main),
-/// followed by empty main slots. Work on a private copy until all items fit.
-fn give_trial(
-    main: &mut [ItemStack; PlayerInventory::MAIN_SIZE],
-    offhand: &mut ItemStack,
-    selected: usize,
-    source: &ItemStack,
-) -> bool {
-    give_remainder(main, offhand, selected, source) == Some(0)
-}
-
-fn give_remainder(
-    main: &mut [ItemStack; PlayerInventory::MAIN_SIZE],
-    offhand: &mut ItemStack,
-    selected: usize,
-    source: &ItemStack,
-) -> Option<u8> {
-    let max = source.get_max_stack_size();
-    if source.is_empty() || max == 0 || selected >= 9 {
-        return None;
-    }
-    let mut remaining = source.item_count;
-    let merge = |slot: &mut ItemStack, remaining: &mut u8| {
-        if !slot.is_empty() && slot.is_stackable() && slot.are_items_and_components_equal(source) {
-            let amount =
-                (*remaining).min(slot.get_max_stack_size().saturating_sub(slot.item_count));
-            slot.increment(amount);
-            *remaining -= amount;
-        }
-    };
-    merge(&mut main[selected], &mut remaining);
-    merge(offhand, &mut remaining);
-    for (index, slot) in main.iter_mut().enumerate() {
-        if index != selected {
-            merge(slot, &mut remaining);
-        }
-    }
-    for slot in main.iter_mut().filter(|slot| slot.is_empty()) {
-        if remaining == 0 {
-            break;
-        }
-        let amount = remaining.min(max);
-        *slot = source.copy_with_count(amount);
-        remaining -= amount;
-    }
-    Some(remaining)
-}
-
-/// Plan the same insertion against a complete checkpoint, without touching
-/// either the source owner or live player inventory.
-fn give_edits(image: &Image, source: &ItemStack) -> Option<Vec<Edit>> {
-    let (edits, remaining) = give_split(image, source)?;
-    (remaining == 0).then_some(edits)
-}
-
-fn give_split(image: &Image, source: &ItemStack) -> Option<(Vec<Edit>, u8)> {
-    let mut remaining = 0;
-    let edits = give_batch(image, [source], |_, count| {
-        remaining = count;
-        Some(())
-    })?;
-    Some((edits, remaining))
-}
-
-// Stage every insertion against the preceding one's image. A slot touched by
-// several outputs still has exactly one preimage and one final replacement.
-fn give_batch<'a>(
-    image: &Image,
-    sources: impl IntoIterator<Item = &'a ItemStack>,
-    mut spill: impl FnMut(&ItemStack, u8) -> Option<()>,
-) -> Option<Vec<Edit>> {
-    let main: &[ItemStack; PlayerInventory::MAIN_SIZE] = image
-        .slots
-        .get(..PlayerInventory::MAIN_SIZE)?
-        .try_into()
-        .ok()?;
-    let mut main = main.clone();
-    let mut offhand = image.slots.get(PlayerInventory::OFF_HAND_SLOT)?.clone();
-    for source in sources {
-        let remaining =
-            give_remainder(&mut main, &mut offhand, usize::from(image.selected), source)?;
-        if remaining != 0 {
-            spill(source, remaining)?;
-        }
-    }
-    Some(
-        main.into_iter()
-            .enumerate()
-            .chain(std::iter::once((PlayerInventory::OFF_HAND_SLOT, offhand)))
-            .filter(|(slot, replacement)| !same(&image.slots[*slot], replacement))
-            .map(|(slot, replacement)| Edit {
-                slot,
-                expected: image.slots[slot].clone(),
-                replacement,
-            })
-            .collect(),
-    )
 }
 
 /// Publications are absent until the existing journal retires every source
@@ -1307,163 +1115,6 @@ fn plan_give(
     Some((edits, publications))
 }
 
-fn plan_hand_exchange(
-    image: &Image,
-    slot: usize,
-    expected: &ItemStack,
-    output: &ItemStack,
-    creative: bool,
-) -> Option<(Vec<Edit>, u8)> {
-    if expected.is_empty() || !same(image.slots.get(slot)?, expected) {
-        return None;
-    }
-    let (mut edits, remainder) = give_split(image, output)?;
-    let replacement = |stack: &ItemStack| {
-        if creative {
-            stack.clone()
-        } else {
-            stack.copy_with_count(stack.item_count - 1)
-        }
-    };
-    if let Some(hand) = edits.iter_mut().find(|edit| edit.slot == slot) {
-        hand.replacement = replacement(&hand.replacement);
-    } else {
-        edits.push(Edit {
-            slot,
-            expected: expected.clone(),
-            replacement: replacement(expected),
-        });
-    }
-    Some((edits, remainder))
-}
-
-/// Ordinary Item.use exchanges debit before insertion, so a consumed final
-/// input can release an inventory slot even when every other slot is full.
-fn plan_ordinary_hand_exchange(
-    image: &mut Image,
-    slot: usize,
-    expected: &ItemStack,
-    output: &ItemStack,
-    retain_input: bool,
-) -> Option<(Vec<Edit>, u8)> {
-    if retain_input {
-        return plan_hand_exchange(image, slot, expected, output, true);
-    }
-    if expected.is_empty() || !same(image.slots.get(slot)?, expected) {
-        return None;
-    }
-    image.slots[slot] = expected.copy_with_count(expected.item_count - 1);
-    let (mut edits, remaining) = give_split(image, output)?;
-    if let Some(hand) = edits.iter_mut().find(|edit| edit.slot == slot) {
-        hand.expected = expected.clone();
-    } else {
-        edits.push(Edit {
-            slot,
-            expected: expected.clone(),
-            replacement: image.slots[slot].clone(),
-        });
-    }
-    Some((edits, remaining))
-}
-
-/// # Safety
-/// Both stack descriptors must remain valid for this call.
-pub unsafe fn exchange_hand(
-    world: &World,
-    player: &Player,
-    hand: pumpkin_util::Hand,
-    expected: Str,
-    output: Str,
-) -> bool {
-    // SAFETY: the caller lends both saved stack descriptors.
-    unsafe { exchange_hand_with(world, player, hand, expected, output, false, false) }
-}
-
-/// # Safety
-/// Both stack descriptors must remain valid for this call.
-pub unsafe fn exchange_ordinary_hand(
-    world: &World,
-    player: &Player,
-    hand: pumpkin_util::Hand,
-    expected: Str,
-    output: Str,
-    consume_creative: bool,
-) -> bool {
-    // SAFETY: the caller lends both saved stack descriptors.
-    unsafe {
-        exchange_hand_with(
-            world,
-            player,
-            hand,
-            expected,
-            output,
-            consume_creative,
-            true,
-        )
-    }
-}
-
-unsafe fn exchange_hand_with(
-    world: &World,
-    player: &Player,
-    hand: pumpkin_util::Hand,
-    expected: Str,
-    output: Str,
-    consume_creative: bool,
-    debit_first: bool,
-) -> bool {
-    if crate::interaction::has_staged_hand_use(player)
-        || saved_data::external_checkpoint().is_some()
-    {
-        return false;
-    }
-    let (Some(expected), Some(output), Some(server)) = (
-        parse_stack(expected),
-        parse_stack(output),
-        world.server.upgrade(),
-    ) else {
-        return false;
-    };
-    let creative = player.is_creative() && !consume_creative;
-    let plan = server
-        .player_data_storage
-        .with_transfer_save(player, |save| {
-            let mut image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
-            let slot = if hand == pumpkin_util::Hand::Right {
-                usize::from(image.selected)
-            } else {
-                PlayerInventory::OFF_HAND_SLOT
-            };
-            let (edits, remaining) = if debit_first {
-                plan_ordinary_hand_exchange(&mut image, slot, &expected, &output, creative)?
-            } else {
-                plan_hand_exchange(&image, slot, &expected, &output, creative)?
-            };
-            Some((edits, remaining, slot))
-        });
-    let Some((edits, remaining, slot)) = plan else {
-        return false;
-    };
-    let selected = (hand == pumpkin_util::Hand::Right).then_some(slot);
-    if remaining > 0 && !creative {
-        return player_drop(world, player, output.copy_with_count(remaining)).is_some_and(|drop| {
-            spawn_from_player(world, player, &edits, || Some(vec![drop]), None, selected).is_some()
-        });
-    }
-    let Some(prepared) = prepare(player.inventory(), &edits) else {
-        return false;
-    };
-    if selected.is_some_and(|slot| usize::from(prepared.inventory.get_selected_slot()) != slot) {
-        return false;
-    }
-    prepared.commit(&edits);
-    sync_slot_edits(player, edits);
-    if remaining > 0 {
-        player.drop_item(output.copy_with_count(remaining));
-    }
-    true
-}
-
 fn player_drop(world: &World, player: &Player, stack: ItemStack) -> Option<TransferEdit> {
     use pumpkin_core::plugin::api::events::entity::{
         entity_spawn::EntitySpawnEvent, item_spawn::ItemSpawnEvent,
@@ -1588,47 +1239,6 @@ fn growth_drop(
     entity.write_nbt(&mut record);
     record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
     publication(&DropPlan { dimension, record })
-}
-
-#[test]
-fn ordinary_exchange_debits_before_insertion_and_preserves_exact_preimages()
--> Result<(), &'static str> {
-    use pumpkin_data::item::Item;
-
-    let bottle = ItemStack::new(1, &Item::GLASS_BOTTLE);
-    let output = ItemStack::new(1, &Item::DIAMOND);
-    let mut image = Image {
-        player: Uuid::nil(),
-        revision: 0,
-        selected: 5,
-        slots: vec![ItemStack::new(64, &Item::STONE); 41],
-        cursor: ItemStack::EMPTY.clone(),
-        paid_grid: Vec::new(),
-    };
-    image.slots[5] = bottle.clone();
-    assert!(plan_ordinary_hand_exchange(&mut image, 4, &bottle, &output, false).is_none());
-    let (edits, remaining) = plan_ordinary_hand_exchange(&mut image, 5, &bottle, &output, false)
-        .ok_or("expected final input to release a slot")?;
-    assert_eq!(remaining, 0);
-    assert_eq!(edits.len(), 1);
-    assert_eq!(edits[0].slot, 5);
-    assert!(same(&edits[0].expected, &bottle));
-    assert!(same(&edits[0].replacement, &output));
-
-    let bottles = ItemStack::new(2, &Item::GLASS_BOTTLE);
-    image.slots[5] = bottles.clone();
-    let (edits, remaining) = plan_ordinary_hand_exchange(&mut image, 5, &bottles, &output, false)
-        .ok_or("expected overflow plan")?;
-    assert_eq!(remaining, 1);
-    assert_eq!(edits.len(), 1);
-    assert!(same(&edits[0].expected, &bottles));
-    assert!(same(&edits[0].replacement, &bottle));
-    image.slots[5] = bottles.clone();
-    let (edits, remaining) = plan_ordinary_hand_exchange(&mut image, 5, &bottles, &output, true)
-        .ok_or("expected creative retention plan")?;
-    assert_eq!(remaining, 1);
-    assert!(same(&edits[0].replacement, &bottles));
-    Ok(())
 }
 
 fn block_give_transfer(

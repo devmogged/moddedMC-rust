@@ -760,6 +760,16 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     if store.root_lockout(id, tier).is_some() || store.canonical(id) != id {
         return;
     }
+    if let Some(root_bag) = store.bags.get(&id)
+        && !root_bag
+            .upgrades
+            .iter()
+            .flatten()
+            .any(|raw| is_inception(raw))
+        && !installed(root_bag).any(|(slot, _)| ready((world.id(), id, slot), now))
+    {
+        return;
+    }
     let Some(snapshot) = host.transfers.snapshot(entity) else {
         return;
     };
@@ -828,6 +838,21 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         let Some((_, tier)) = single_bag(&placement.stack) else {
             continue;
         };
+        let members = inception::placed_passive_members(&store, id, tier, |child| {
+            no_foreign_carrier(world, None, child)
+        });
+        let due_bags: Vec<_> = inception::upgrade_bags(&members)
+            .filter_map(|upgrade_bag| {
+                let bag = store.bags.get(&upgrade_bag)?;
+                let due: Vec<_> = installed(bag)
+                    .filter(|&(slot, _)| ready((world.id(), upgrade_bag, slot), now))
+                    .collect();
+                (!due.is_empty()).then_some((upgrade_bag, due))
+            })
+            .collect();
+        if due_bags.is_empty() {
+            continue;
+        }
         let Some(observed) =
             placed_transfer::live_carrier_snapshot(world, &store, id, tier, placement.position)
         else {
@@ -838,25 +863,16 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
             state: observed.state,
             incarnation: observed.incarnation,
         };
-        let members = inception::placed_passive_members(&store, id, tier, |child| {
-            no_foreign_carrier(world, None, child)
-        });
         let (min, max) = bounds(placement.position);
-        for upgrade_bag in inception::upgrade_bags(&members) {
-            let Some(bag) = store.bags.get(&upgrade_bag) else {
-                continue;
-            };
-            for (slot, upgrade) in installed(bag) {
+        for (upgrade_bag, upgrades) in due_bags {
+            let sources = inception::ordered(
+                &store,
+                upgrade_bag,
+                &members,
+                inception::inventories_enabled(),
+            );
+            for (slot, upgrade) in upgrades {
                 let key = (world.id(), upgrade_bag, slot);
-                if !ready(key, now) {
-                    continue;
-                }
-                let sources = inception::ordered(
-                    &store,
-                    upgrade_bag,
-                    &members,
-                    inception::inventories_enabled(),
-                );
                 let drink = host
                     .entities
                     .entities_matching(
@@ -865,7 +881,8 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                         max,
                         0,
                         moddedmc_api::entities::ENTITY_HANGING
-                            | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                            | moddedmc_api::abi::ENTITY_NON_LIVING,
                     )
                     .into_iter()
                     .find_map(|target| {

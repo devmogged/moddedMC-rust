@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:mimicube";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     main: Gear,
@@ -29,14 +29,14 @@ struct State {
     airborne: bool,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Gear {
     item: String,
     food: u32,
     modifiers: Vec<Modifier>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Modifier {
     #[serde(rename = "type")]
     attribute: String,
@@ -86,10 +86,10 @@ impl Gear {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
 
     fn attribute(&self, name: &str, base: f64) -> f64 {

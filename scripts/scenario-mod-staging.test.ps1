@@ -78,6 +78,81 @@ MODE
     Write-Host 'scenario bot replacement guard test passed'
 }
 
+# Read the actual terminal-rejection helpers without starting any process.
+function Test-TerminalRejectGuards {
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'scenario.ps1'), [ref]$tokens, [ref]$errors)
+    if ($errors.Count) { throw "Runner has parse errors: $errors" }
+    $functions = @($ast.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -cin 'Get-TerminalRejectStart', 'Test-TerminalRejectDeferral', 'Get-ScenarioRejectMatches'
+    }, $true))
+    if ($functions.Count -ne 3) { throw 'Expected three terminal rejection helpers' }
+    foreach ($function in $functions) {
+        . ([scriptblock]::Create($function.Extent.Text))
+    }
+
+    $raw = @('start', 'reject-log earlier', 'cmd say later', 'stop',
+        '  reject-log (?i)panicked', '# comment between', '',
+        'REJECT-LOG (?-i:Failed to save)', '  # trailing comment', '   ')
+    if ((Get-TerminalRejectStart $raw) -ne 4) {
+        throw 'Only the final contiguous reject-log group may be deferred'
+    }
+    $mid = @('start', 'reject-log earlier', '# comment', 'stop', '', '# trailing')
+    if ((Get-TerminalRejectStart $mid) -ne $mid.Count) {
+        throw 'A mid-run reject-log must remain a point-in-time check'
+    }
+    $comments = @('', '# comment')
+    if ((Get-TerminalRejectStart $comments) -ne $comments.Count) {
+        throw 'A comment-only sequence must not create a terminal guard'
+    }
+
+    if (-not (Test-TerminalRejectDeferral 'reject-log' 4 4 $true $true)) {
+        throw 'A terminal guard after a confirmed normal stop should defer'
+    }
+    if ((Test-TerminalRejectDeferral 'reject-log' 4 4 $false $false) -or
+        (Test-TerminalRejectDeferral 'reject-log' 4 4 $false $true) -or
+        (Test-TerminalRejectDeferral 'reject-log' 4 4 $true $false)) {
+        throw 'An active, implicitly exited or unconfirmed server must retain the immediate reject path'
+    }
+    if ((Test-TerminalRejectDeferral 'reject-log' 1 4 $true $true) -or
+        (Test-TerminalRejectDeferral 'reject' 4 4 $true $true)) {
+        throw 'Mid-run and ordinary reject must not defer even after a stop'
+    }
+
+    $partial = @('ordinary boot ready', 'normal stop exit-code=0')
+    $complete = $partial + @('[bot] error: final queued failure', 'Failed to save player data')
+    if (@(Get-ScenarioRejectMatches $partial '\[bot\] error').Count -ne 0) {
+        throw 'The pre-drain mock should not contain the late bot output'
+    }
+    $hits = @(Get-ScenarioRejectMatches $complete '\[BOT\] ERROR')
+    if ($hits.Count -ne 1 -or $hits[0] -cne '[bot] error: final queued failure') {
+        throw 'Terminal matching must see the exact late output and retain ordinary case policy'
+    }
+    $hits = @(Get-ScenarioRejectMatches ($complete + @('failed to save control')) '(?-i:Failed to save)')
+    if ($hits.Count -ne 1 -or $hits[0] -cne 'Failed to save player data') {
+        throw 'Terminal matching must preserve scoped regex case overrides'
+    }
+    if (@(Get-ScenarioRejectMatches $complete 'never present').Count -ne 0) {
+        throw 'Terminal matching must not invent a late failure'
+    }
+
+    # The actual post-cleanup call must use the full retained stream, not the cursor slice.
+    $calls = @($ast.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.CommandAst] -and
+            $node.GetCommandName() -ceq 'Get-ScenarioRejectMatches'
+    }, $true))
+    $afterLog = $ast.Extent.Text.IndexOf('$script:all | Set-Content -Encoding utf8 (Join-Path $RunDir ''scenario.log'')')
+    if ($calls.Count -ne 1 -or $afterLog -lt 0 -or $calls[0].Extent.StartOffset -le $afterLog -or
+        $calls[0].Extent.Text -cne 'Get-ScenarioRejectMatches $script:all.ToArray() $pattern') {
+        throw 'Terminal rejection must read the full retained stream after final cleanup'
+    }
+    Write-Host 'scenario terminal reject guard test passed'
+}
+
 # Extract the real initial-destination helper without executing the runner or staging files.
 function Test-ConfigDestinations([string]$Folder) {
     $tokens = $null
@@ -434,6 +509,62 @@ function Test-PackagedAssetReceipt([string]$Folder) {
         if ($name -in 'admitted', 'split_path', 'failed' -and ($failure -notmatch 'Local asset JAR admission or failure' -or
               $failure -match 'fixture-private-marker')) { throw "Unexpected fallback diagnostic: $failure" }
     }
+    # The exact current native storage messages must fail in either ordinary
+    # boot and even in the tail after the final normal stop.
+    $storageFailures = @(
+        'Failed to save dimension during shutdown: fixture-private-detail',
+        'Failed to save maps during shutdown: fixture-private-detail',
+        'Failed to save level.dat: fixture-private-detail',
+        'Failed to save level.dat for minecraft:overworld: fixture-private-detail',
+        'Failed to save world info: fixture-private-detail',
+        'Failed to save maps: fixture-private-detail',
+        'Failed to save player data: fixture-private-detail',
+        'Failed to save player advancements: fixture-private-detail',
+        'Failed flushing chunk data: fixture-private-detail',
+        'Failed flushing entity data: fixture-private-detail',
+        'Failed flushing due regions: fixture-private-detail',
+        'Failed syncing idle regions: fixture-private-detail',
+        'Failed writing Chunk to disk fixture-private-detail',
+        'Failed writing region file: fixture-private-detail',
+        'Failed to join map save task: fixture-private-detail',
+        'Failed to join map save task during shutdown: fixture-private-detail'
+    )
+    foreach ($message in $storageFailures) {
+        $line = "12:34:57  ERROR $message"
+        foreach ($placement in 'first', 'second', 'tail') {
+            if ($placement -eq 'first') {
+                $candidate = $first[0..2] + @($line, $first[3]) + $second
+            } elseif ($placement -eq 'second') {
+                $candidate = $first + $second[0..1] + @($line, $second[2])
+            } else {
+                $candidate = $first + $second + @($line)
+            }
+            $candidate | Set-Content -LiteralPath $log -Encoding utf8
+            $failure = $null
+            try { $null = Get-PackagedAssetReceipt $log 2 }
+            catch { $failure = $_.Exception.Message }
+            if ($failure -cne 'Native storage failure reported in raw packaged-only scenario log') {
+                throw "Unexpected storage diagnostic for ${placement}: $failure"
+            }
+        }
+    }
+
+    # Preserve the other receipt semantics. These are not current native
+    # storage messages, even though they resemble earlier generic patterns.
+    $lookalikes = @(
+        'Failed to flush packets for client 1: fixture-private-detail',
+        'Failed to flush socket: fixture-private-detail',
+        'Failed to write chunk data id: fixture-private-detail',
+        'Failed to write chunk data: fixture-private-detail',
+        'Failed to write region: fixture-private-detail',
+        'failed flushing chunk data: fixture-private-detail',
+        'Failed to join map save task runner: fixture-private-detail'
+    )
+    ($first + $second + $lookalikes) | Set-Content -LiteralPath $log -Encoding utf8
+    $receipt = Get-PackagedAssetReceipt $log 2
+    if ($receipt.Boots -ne 2 -or $receipt.LogSha256 -cne (Get-FileHash -LiteralPath $log).Hash) {
+        throw 'Nonstorage lookalikes changed the exact raw-log receipt'
+    }
     ($first + $second) | Set-Content -LiteralPath $log -Encoding utf8
     $failure = $null
     try { $null = Get-PackagedAssetReceipt $log 2 -MaxBytes 8 }
@@ -579,6 +710,7 @@ exit 0
     Write-Host 'scenario packaged-only child environment and raw-log refusal test passed'
 }
 
+Test-TerminalRejectGuards
 Test-BotReplacement
 
 try {

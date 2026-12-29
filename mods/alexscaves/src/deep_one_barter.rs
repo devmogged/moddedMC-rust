@@ -304,7 +304,13 @@ fn start(world: World<'_>, pos: Pos, old: &EntitySnapshot, mut nbt: Nbt, now: i6
     let api = entities::require().ok()?;
     let center = altar_feet(pos);
     let candidate = api
-        .entities_in(world, center.map(|x| x - 3.0), center.map(|x| x + 3.0), -1)
+        .entities_matching(
+            world,
+            center.map(|x| x - 3.0),
+            center.map(|x| x + 3.0),
+            -1,
+            moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+        )
         .into_iter()
         .filter_map(|id| {
             api.with_entity(world, id, |actor| {

@@ -74,13 +74,14 @@ jobs:
           key: pumpkin-datapack-v1-${{ env.MC_VERSION }}-${{ steps.pumpkin.outputs.sha }}
           restore-keys: |
             pumpkin-datapack-v1-${{ env.MC_VERSION }}-
-      - name: Fetch Minecraft server jar and stabilize engine mtimes
+      - name: Fetch Minecraft server jar and prepare engine data
         shell: bash
         run: |
           source .github/scripts/perf-server-jar.sh
           fetch_minecraft_server "$MC_VERSION"
           echo "PUMPKIN_MINECRAFT_SERVER_JAR=$PUMPKIN_MINECRAFT_SERVER_JAR" >> "$GITHUB_ENV"
           python3 .github/scripts/prep-pumpkin-datapack.py --pumpkin engine/pumpkin --server-jar "$PUMPKIN_MINECRAFT_SERVER_JAR" --mc-version "$MC_VERSION"
+          python3 -B .github/scripts/ci-cache-helper.py refresh-local-mtimes --target-root engine/target/pack --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
       - name: Build main baseline binaries
         working-directory: engine
         run: |
@@ -210,7 +211,7 @@ jobs:
           key: pumpkin-datapack-v1-${{ env.MC_VERSION }}-${{ steps.pumpkin.outputs.sha }}
           restore-keys: |
             pumpkin-datapack-v1-${{ env.MC_VERSION }}-
-      - name: Fetch Minecraft server jar and stabilize engine mtimes
+      - name: Fetch Minecraft server jar and prepare engine data
         if: steps.scope.outputs.needed == 'true'
         shell: bash
         run: |
@@ -218,6 +219,8 @@ jobs:
           fetch_minecraft_server "$MC_VERSION"
           echo "PUMPKIN_MINECRAFT_SERVER_JAR=$PUMPKIN_MINECRAFT_SERVER_JAR" >> "$GITHUB_ENV"
           python3 .github/scripts/prep-pumpkin-datapack.py --pumpkin engine/pumpkin --server-jar "$PUMPKIN_MINECRAFT_SERVER_JAR" --mc-version "$MC_VERSION"
+          # The exact current helper remains available while an older base is checked out.
+          cp .github/scripts/ci-cache-helper.py "$RUNNER_TEMP/mmc-ci-cache-helper.py"
       # A cached main build stands in for the base only when it was built from the same inputs.
       # Otherwise build the exact base here, in the same checkout so the incremental cache carries
       # over to the PR build.
@@ -246,6 +249,7 @@ jobs:
             base_version=$(sed -nE 's/^const MC_VERSION: &str = "([^"]+)";$/\1/p' engine/pumpkin/crates/pumpkin-data/build.rs)
             : "${base_version:?Missing Minecraft version in baseline pumpkin-data}"
             fetch_minecraft_server "$base_version"
+            python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/pack --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
             (cd engine && cargo build --profile pack -p pack-dev -p moddedmc-bot)
             # The ignored datapack survives checkout, and pumpkin-data reuses it if present.
             if [[ "$base_version" != "$MC_VERSION" && -d engine/pumpkin/assets/datapack ]]; then
@@ -259,6 +263,9 @@ jobs:
           fi
           echo "match=$match" >> "$GITHUB_OUTPUT"
           printf 'Base %s: %s\n\n' "$BASE" "$match" >> "$GITHUB_STEP_SUMMARY"
+      - name: Refresh PR local Cargo inputs after baseline resolution
+        if: steps.scope.outputs.needed == 'true'
+        run: python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/pack --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
       - name: Build PR server and bot
         if: steps.scope.outputs.needed == 'true'
         working-directory: engine
