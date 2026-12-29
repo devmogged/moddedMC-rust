@@ -1,0 +1,188 @@
+# Alex's Caves 2.0.2 ordinary paid hatched Atlatitan baby canopy search.
+# Actual release baby accepts column height <=2, starts at vertical offset3, not the adult's six. Two frozen loaded target phases and same paid young UUID across real cold boots.
+# No adult behavior or artwork qualification; no authored Age or body scale. Admin terrain and NoAI/TP only establish reproducible candidate preimages.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+datapack tests/fixtures/survival-raid-flat-world flat-world
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1087 1087
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 \bATLA_BABY_LOADED$ && execute if loaded 1032 150 1032 if loaded 1032 150 1048 if loaded 1032 150 1064 if loaded 1032 150 1080 if loaded 1048 150 1032 if loaded 1048 150 1048 if loaded 1048 150 1064 if loaded 1048 150 1080 if loaded 1064 150 1032 if loaded 1064 150 1048 if loaded 1064 150 1064 if loaded 1064 150 1080 if loaded 1080 150 1032 if loaded 1080 150 1048 if loaded 1080 150 1064 if loaded 1080 150 1080 run say ATLA_BABY_LOADED
+cmd fill 1024 149 1024 1087 149 1087 minecraft:bedrock
+cmd fill 1024 150 1024 1087 155 1087 minecraft:air
+cmd fill 1024 156 1024 1087 161 1087 minecraft:air
+cmd setblock 1056 149 1056 alexscaves:fern_thatch
+await-cmd 45 ^Game rule respawn_radius is now set to 0$ && gamerule minecraft:respawn_radius 0
+await-cmd 45 ^Set the world spawn point to 1076, 150, 1076 .* in minecraft:overworld$ && setworldspawn 1076 150 1076
+botstart canopy_keeper
+await 25 \[bot\] joined as canopy_keeper
+bot physics manual
+cmd gamemode survival canopy_keeper
+await-cmd 45 \bATLA_BABY_INITIAL_SAFE$ && execute positioned 1076.5 150 1076.5 if entity @a[name=canopy_keeper,gamemode=survival,distance=..1.5,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} run say ATLA_BABY_INITIAL_SAFE
+await-cmd 45 ^Completed overworld game time 76129001: 0 tick\(s\)$ && tick query completed 76129001
+await-cmd 45 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd item replace entity canopy_keeper hotbar.0 with alexscaves:atlatitan_egg[minecraft:custom_data={CanopyEgg:7612900}]
+cmd item replace entity canopy_keeper hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={CanopyKeeper:7612999}]
+cmd tp canopy_keeper 1056.5 150 1053.5 0 0
+await 15 \[bot\] teleported to .*1056\.5.*1053\.5
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 45 \bATLA_BABY_EGG_REAL_PRE$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper {SelectedItemSlot:0} if data entity canopy_keeper Inventory[{Slot:0b,id:"alexscaves:atlatitan_egg",count:1,components:{"minecraft:custom_data":{CanopyEgg:7612900}}}] if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyKeeper:7612999}}}] if block 1056 149 1056 alexscaves:fern_thatch if block 1056 150 1056 minecraft:air unless entity @e[type=alexscaves:atlatitan] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=63,dy=12,dz=63] run say ATLA_BABY_EGG_REAL_PRE
+bot look-at 1056.5 149.99 1056.5
+await 8 ^\[bot\] did: look-at 1056\.5 149\.99 1056\.5$
+bot use 1056 149 1056 up
+await 8 ^\[bot\] did: use 1056 149 1056 up$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 76129002: 5 tick\(s\)$ && tick query completed 76129002
+await-cmd 45 ^The game time is 5 tick\(s\)$ && time query gametime
+await-cmd 45 \bATLA_BABY_EGG_PAID$ && execute if block 1056 150 1056 alexscaves:atlatitan_egg[hatch=0,needs_player=false] unless data entity canopy_keeper Inventory[{id:"alexscaves:atlatitan_egg"}] if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyKeeper:7612999}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=63,dy=12,dz=63] unless entity @e[type=alexscaves:atlatitan] run say ATLA_BABY_EGG_PAID
+cmd gamemode spectator canopy_keeper
+cmd tp canopy_keeper 1056.5 153 1061.5 0 0
+await 15 \[bot\] teleported to .*1056\.5.*1061\.5
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity canopy_keeper UUID
+await-cmd 45 entity data: 20(?:\.0)?f$ && data get entity canopy_keeper Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity canopy_keeper Inventory
+cmd gamerule minecraft:random_tick_speed 4096
+cmd tick sprint 80t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 76129003: 85 tick\(s\)$ && tick query completed 76129003
+await-cmd 45 ^The game time is 85 tick\(s\)$ && time query gametime
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan]
+cmd tag @e[type=alexscaves:atlatitan,limit=1] add canopy_paid
+await-cmd 45 \bATLA_BABY_PAID_HATCHED$ && execute if block 1056 150 1056 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {Health:400f,PersistenceRequired:1b} unless data entity canopy_keeper Inventory[{id:"alexscaves:atlatitan_egg"}] if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyKeeper:7612999}}}] if data entity canopy_keeper {Health:20f,DeathTime:0s} unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=63,dy=12,dz=63] run say ATLA_BABY_PAID_HATCHED
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan]
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] UUID
+await-cmd 45 following entity data: -[1-9]\d*$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Age
+await-cmd 45 entity data: 400(?:\.0)?f$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Health
+await-cmd 45 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Pos
+cmd data merge entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {NoAI:1b}
+cmd tp @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] 1056.5 150 1056.5 -90 0
+cmd data merge entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {Motion:[0d,0d,0d]}
+cmd setblock 1058 151 1056 minecraft:bedrock
+cmd setblock 1058 152 1056 minecraft:azalea_leaves[persistent=true]
+cmd setblock 1054 154 1056 minecraft:bedrock
+cmd setblock 1054 155 1056 minecraft:oak_leaves[persistent=true]
+await-cmd 45 \bATLA_BABY_TWO_SHORT_PRE$ && execute if entity @e[type=alexscaves:atlatitan,tag=canopy_paid,x=1056.5,y=150,z=1056.5,distance=..0.1,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {NoAI:1b} if block 1058 151 1056 minecraft:bedrock if block 1058 152 1056 minecraft:azalea_leaves[persistent=true] if block 1054 154 1056 minecraft:bedrock if block 1054 155 1056 minecraft:oak_leaves[persistent=true] unless data entity canopy_keeper Inventory[{id:"alexscaves:atlatitan_egg"}] if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyKeeper:7612999}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=63,dy=12,dz=63] run say ATLA_BABY_TWO_SHORT_PRE
+bot quit
+cmd save-all flush
+await 45 ^Saved the game$
+stop
+start frozen
+cmd forceload add 1024 1024 1087 1087
+botstart canopy_keeper
+await 25 \[bot\] joined as canopy_keeper
+bot physics manual
+cmd gamemode spectator canopy_keeper
+cmd tp canopy_keeper 1056.5 153 1061.5 0 0
+await 15 \[bot\] teleported to .*1056\.5.*1061\.5
+await-cmd 45 ^Completed overworld game time 76129004: 85 tick\(s\)$ && tick query completed 76129004
+await-cmd 45 ^The game time is 85 tick\(s\)$ && time query gametime
+await-cmd 45 \bATLA_BABY_COLD_SHORT_CANDIDATES$ && execute if loaded 1032 150 1032 if loaded 1032 150 1048 if loaded 1032 150 1064 if loaded 1032 150 1080 if loaded 1048 150 1032 if loaded 1048 150 1048 if loaded 1048 150 1064 if loaded 1048 150 1080 if loaded 1064 150 1032 if loaded 1064 150 1048 if loaded 1064 150 1064 if loaded 1064 150 1080 if loaded 1080 150 1032 if loaded 1080 150 1048 if loaded 1080 150 1064 if loaded 1080 150 1080 if entity @e[type=alexscaves:atlatitan,tag=canopy_paid,x=1056.5,y=150,z=1056.5,distance=..0.1,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {NoAI:1b} if block 1058 151 1056 minecraft:bedrock if block 1058 152 1056 minecraft:azalea_leaves[persistent=true] if block 1054 154 1056 minecraft:bedrock if block 1054 155 1056 minecraft:oak_leaves[persistent=true] unless data entity canopy_keeper Inventory[{id:"alexscaves:atlatitan_egg"}] if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyKeeper:7612999}}}] if data entity canopy_keeper {Health:20f,DeathTime:0s} unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=63,dy=12,dz=63] run say ATLA_BABY_COLD_SHORT_CANDIDATES
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan]
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] UUID
+await-cmd 45 following entity data: -[1-9]\d*$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Age
+await-cmd 45 entity data: 400(?:\.0)?f$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Health
+await-cmd 45 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Pos
+cmd data merge entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {NoAI:0b}
+cmd tick sprint 24t
+await-all 90 \[bot\] sound: block\.azalea_leaves\.break$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 76129005: 109 tick\(s\)$ && tick query completed 76129005
+await-cmd 45 ^The game time is 109 tick\(s\)$ && time query gametime
+await-cmd 45 \bATLA_BABY_LOW_SHORT_NIBBLE$ && execute positioned 1057.5 150 1056.5 if entity @e[type=alexscaves:atlatitan,tag=canopy_paid,distance=..1.414213562,y_rotation=-97..-83,limit=1] if entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {Health:400f,PersistenceRequired:1b} if block 1058 151 1056 minecraft:bedrock if block 1058 152 1056 minecraft:azalea_leaves[persistent=true] if block 1054 154 1056 minecraft:bedrock if block 1054 155 1056 minecraft:oak_leaves[persistent=true] unless data entity canopy_keeper Inventory[{id:"alexscaves:atlatitan_egg"}] if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyKeeper:7612999}}}] if data entity canopy_keeper {Health:20f,DeathTime:0s} unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=63,dy=12,dz=63] run say ATLA_BABY_LOW_SHORT_NIBBLE
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan]
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] UUID
+await-cmd 45 following entity data: -[1-9]\d*$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Age
+await-cmd 45 entity data: 400(?:\.0)?f$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Health
+await-cmd 45 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Pos
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity canopy_keeper UUID
+await-cmd 45 entity data: 20(?:\.0)?f$ && data get entity canopy_keeper Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity canopy_keeper Inventory
+cmd data merge entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {NoAI:1b}
+cmd tp @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] 1056.5 150 1056.5 90 0
+cmd data merge entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {Motion:[0d,0d,0d]}
+cmd setblock 1058 151 1056 minecraft:air
+await-cmd 45 \bATLA_BABY_TALL_LOW_REJECT_PRE$ && execute if entity @e[type=alexscaves:atlatitan,tag=canopy_paid,x=1056.5,y=150,z=1056.5,distance=..0.1,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {NoAI:1b} if block 1058 149 1056 minecraft:bedrock if block 1058 150 1056 minecraft:air if block 1058 151 1056 minecraft:air if block 1058 152 1056 minecraft:azalea_leaves[persistent=true] if block 1054 154 1056 minecraft:bedrock if block 1054 155 1056 minecraft:oak_leaves[persistent=true] unless data entity canopy_keeper Inventory[{id:"alexscaves:atlatitan_egg"}] if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyKeeper:7612999}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=63,dy=12,dz=63] run say ATLA_BABY_TALL_LOW_REJECT_PRE
+bot quit
+cmd save-all flush
+await 45 ^Saved the game$
+stop
+start frozen
+cmd forceload add 1024 1024 1087 1087
+botstart canopy_keeper
+await 25 \[bot\] joined as canopy_keeper
+bot physics manual
+cmd gamemode spectator canopy_keeper
+cmd tp canopy_keeper 1056.5 153 1061.5 0 0
+await 15 \[bot\] teleported to .*1056\.5.*1061\.5
+await-cmd 45 ^Completed overworld game time 76129006: 109 tick\(s\)$ && tick query completed 76129006
+await-cmd 45 ^The game time is 109 tick\(s\)$ && time query gametime
+await-cmd 45 \bATLA_BABY_COLD_TALL_LOW_CONTROL$ && execute if loaded 1032 150 1032 if loaded 1032 150 1048 if loaded 1032 150 1064 if loaded 1032 150 1080 if loaded 1048 150 1032 if loaded 1048 150 1048 if loaded 1048 150 1064 if loaded 1048 150 1080 if loaded 1064 150 1032 if loaded 1064 150 1048 if loaded 1064 150 1064 if loaded 1064 150 1080 if loaded 1080 150 1032 if loaded 1080 150 1048 if loaded 1080 150 1064 if loaded 1080 150 1080 if entity @e[type=alexscaves:atlatitan,tag=canopy_paid,x=1056.5,y=150,z=1056.5,distance=..0.1,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {NoAI:1b} if block 1058 149 1056 minecraft:bedrock if block 1058 150 1056 minecraft:air if block 1058 151 1056 minecraft:air if block 1058 152 1056 minecraft:azalea_leaves[persistent=true] if block 1054 154 1056 minecraft:bedrock if block 1054 155 1056 minecraft:oak_leaves[persistent=true] unless data entity canopy_keeper Inventory[{id:"alexscaves:atlatitan_egg"}] if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyKeeper:7612999}}}] if data entity canopy_keeper {Health:20f,DeathTime:0s} unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=63,dy=12,dz=63] run say ATLA_BABY_COLD_TALL_LOW_CONTROL
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan]
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] UUID
+await-cmd 45 following entity data: -[1-9]\d*$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Age
+await-cmd 45 entity data: 400(?:\.0)?f$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Health
+await-cmd 45 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Pos
+cmd data merge entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {NoAI:0b}
+cmd tick sprint 24t
+await-all 90 \[bot\] sound: block\.grass\.break$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 76129007: 133 tick\(s\)$ && tick query completed 76129007
+await-cmd 45 ^The game time is 133 tick\(s\)$ && time query gametime
+await-cmd 45 \bATLA_BABY_HIGH_SHORT_AFTER_LOW_INVALID$ && execute positioned 1055.5 150 1056.5 if entity @e[type=alexscaves:atlatitan,tag=canopy_paid,distance=..1.414213562,y_rotation=83..97,limit=1] if entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {Health:400f,PersistenceRequired:1b} if block 1058 149 1056 minecraft:bedrock if block 1058 150 1056 minecraft:air if block 1058 151 1056 minecraft:air if block 1058 152 1056 minecraft:azalea_leaves[persistent=true] if block 1054 154 1056 minecraft:bedrock if block 1054 155 1056 minecraft:oak_leaves[persistent=true] unless data entity canopy_keeper Inventory[{id:"alexscaves:atlatitan_egg"}] if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyKeeper:7612999}}}] if data entity canopy_keeper {Health:20f,DeathTime:0s} unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=63,dy=12,dz=63] run say ATLA_BABY_HIGH_SHORT_AFTER_LOW_INVALID
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan]
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] UUID
+await-cmd 45 following entity data: -[1-9]\d*$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Age
+await-cmd 45 entity data: 400(?:\.0)?f$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Health
+await-cmd 45 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Pos
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity canopy_keeper UUID
+await-cmd 45 entity data: 20(?:\.0)?f$ && data get entity canopy_keeper Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity canopy_keeper Inventory
+cmd data merge entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {NoAI:1b}
+bot quit
+cmd save-all flush
+await 45 ^Saved the game$
+stop
+start frozen
+cmd forceload add 1024 1024 1087 1087
+botstart canopy_keeper
+await 25 \[bot\] joined as canopy_keeper
+bot physics manual
+cmd gamemode spectator canopy_keeper
+cmd tp canopy_keeper 1056.5 153 1061.5 0 0
+await 15 \[bot\] teleported to .*1056\.5.*1061\.5
+await-cmd 45 ^Completed overworld game time 76129008: 133 tick\(s\)$ && tick query completed 76129008
+await-cmd 45 ^The game time is 133 tick\(s\)$ && time query gametime
+await-cmd 45 \bATLA_BABY_FINAL_COLD_PAID_CUSTODY$ && execute if loaded 1032 150 1032 if loaded 1032 150 1048 if loaded 1032 150 1064 if loaded 1032 150 1080 if loaded 1048 150 1032 if loaded 1048 150 1048 if loaded 1048 150 1064 if loaded 1048 150 1080 if loaded 1064 150 1032 if loaded 1064 150 1048 if loaded 1064 150 1064 if loaded 1064 150 1080 if loaded 1080 150 1032 if loaded 1080 150 1048 if loaded 1080 150 1064 if loaded 1080 150 1080 if entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {Health:400f,PersistenceRequired:1b} if data entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {NoAI:1b} if block 1058 149 1056 minecraft:bedrock if block 1058 150 1056 minecraft:air if block 1058 151 1056 minecraft:air if block 1058 152 1056 minecraft:azalea_leaves[persistent=true] if block 1054 154 1056 minecraft:bedrock if block 1054 155 1056 minecraft:oak_leaves[persistent=true] unless data entity canopy_keeper Inventory[{id:"alexscaves:atlatitan_egg"}] if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyKeeper:7612999}}}] if data entity canopy_keeper {Health:20f,DeathTime:0s} unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=63,dy=12,dz=63] run say ATLA_BABY_FINAL_COLD_PAID_CUSTODY
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan]
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] UUID
+await-cmd 45 following entity data: -[1-9]\d*$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Age
+await-cmd 45 entity data: 400(?:\.0)?f$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Health
+await-cmd 45 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] Pos
+cmd gamemode survival canopy_keeper
+cmd tp canopy_keeper 1076.5 150 1076.5 0 0
+await 15 \[bot\] teleported to .*1076\.5.*1076\.5
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity canopy_keeper UUID
+await-cmd 45 entity data: 20(?:\.0)?f$ && data get entity canopy_keeper Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity canopy_keeper Inventory
+await-cmd 45 \bATLA_BABY_FINAL_PAYER_SURVIVAL$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} unless data entity canopy_keeper Inventory[{id:"alexscaves:atlatitan_egg"}] if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyKeeper:7612999}}}] if entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_paid,limit=1] {Health:400f,PersistenceRequired:1b} unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=63,dy=12,dz=63] run say ATLA_BABY_FINAL_PAYER_SURVIVAL
+await-cmd 45 ^Completed overworld game time 76129009: 133 tick\(s\)$ && tick query completed 76129009
+await-cmd 45 ^The game time is 133 tick\(s\)$ && time query gametime
+bot quit
+stop

@@ -81,7 +81,7 @@ impl Diet {
 
     fn heights(self) -> std::ops::Range<i32> {
         match (self.tall, self.baby) {
-            (true, true) => 3..i32::MAX,
+            (true, true) => 0..3, // released baby Atlatitan accepts columns of height <= 2
             (false, true) => 2..i32::MAX,
             (true, false) => 4..20,
             (false, false) => 4..7,
@@ -96,6 +96,26 @@ impl Diet {
         } else {
             (20, 0, 6)
         }
+    }
+
+    fn approach_squared(self) -> f64 {
+        if self.tall {
+            if self.baby { 2.0 } else { 14.0 }
+        } else {
+            4.0
+        }
+    }
+
+    fn stance_lengths(self, floating: bool) -> (i32, i32) {
+        // Baby Atlatitan uses released scale 0.15: floor(13 * scale)
+        // is one, and floor(14 * scale) - 1 is also one.
+        let (stand, locked) = match (self.tall, self.baby) {
+            (true, true) => (1, 1),
+            (true, false) => (14, 13),
+            (false, _) => (4, 2),
+        };
+        let adjust = i32::from(floating);
+        (stand - adjust, locked - adjust)
     }
 
     fn accepts(self, elapsed: i64) -> bool {
@@ -198,11 +218,7 @@ impl StatefulGoal for Forage {
         }
         let dx = stand[0] - view.position[0];
         let dz = stand[2] - view.position[2];
-        let approach = if diet.tall {
-            if diet.baby { 7.0 } else { 14.0 }
-        } else {
-            4.0
-        };
+        let approach = diet.approach_squared();
         if self.arrived.is_none() && dx * dx + dz * dz >= approach {
             if (now - self.began) % 20 <= 1 {
                 ai.walk_to(mob, stand, 1.0);
@@ -243,6 +259,7 @@ enum CanopyCell {
     Food,
     AirOrLog,
     Barrier,
+    Unknown,
 }
 
 fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
@@ -258,7 +275,7 @@ fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
         let state = world.block_state(pos)?;
         Some(*classifications.entry(state).or_insert_with(|| {
             let Some(selector) = content.describe_state(state) else {
-                return CanopyCell::Barrier;
+                return CanopyCell::Unknown;
             };
             let block = base(&selector);
             if tag.contains("block", NIBBLES, block) {
@@ -276,7 +293,7 @@ fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
             continue;
         }
         for ring in 0..radius {
-            for (dx, dz) in perimeter(ring) {
+            'candidate: for (dx, dz) in perimeter(ring) {
                 let pos = Pos {
                     x: at.x + dx,
                     y,
@@ -287,15 +304,18 @@ fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
                 }
                 let mut bottom = pos.y;
                 while bottom > min && pos.y - bottom < heights.end {
-                    if !matches!(
-                        cell_at(Pos { y: bottom, ..pos }),
-                        Some(CanopyCell::Food | CanopyCell::AirOrLog)
-                    ) {
+                    let cell = cell_at(Pos { y: bottom, ..pos });
+                    // A baby's upper height bound must be established from
+                    // loaded cells; a missing column cannot prove a short tree.
+                    if diet.tall && diet.baby && matches!(cell, None | Some(CanopyCell::Unknown)) {
+                        continue 'candidate;
+                    }
+                    if !matches!(cell, Some(CanopyCell::Food | CanopyCell::AirOrLog)) {
                         break;
                     }
                     bottom -= 1;
-                    if diet.baby && pos.y - bottom == heights.start {
-                        break; // released young actors have no upper limit
+                    if diet.baby && !diet.tall && pos.y - bottom == heights.start {
+                        break; // retain the existing young Relicheirus traversal
                     }
                 }
                 if heights.contains(&(pos.y - bottom)) {
@@ -370,13 +390,7 @@ fn stance(
             ..tree
         },
     )?));
-    let reach = if diet.tall {
-        if diet.baby { 7 } else { 14 }
-    } else {
-        4
-    };
-    let offset = reach - i32::from(floating);
-    let fixed = offset - if diet.tall { 1 } else { 2 };
+    let (offset, fixed) = diet.stance_lengths(floating);
     let point = |length| {
         [
             f64::from(tree.x - dx * length) + 0.5,
@@ -474,14 +488,19 @@ mod tests {
             .heights()
             .contains(&2)
         );
-        assert!(
-            !Diet {
-                baby: true,
-                ..adult_atl
-            }
-            .heights()
-            .contains(&2)
-        );
+        let baby_atl = Diet {
+            baby: true,
+            ..adult_atl
+        };
+        assert_eq!(baby_atl.heights(), 0..3);
+        assert_eq!(baby_atl.search(), (30, 3, 16));
+        assert_eq!(adult_atl.search(), (30, 6, 16));
+        assert_eq!(baby_atl.approach_squared(), 2.);
+        assert_eq!(baby_atl.stance_lengths(false), (1, 1));
+        assert_eq!(baby_atl.stance_lengths(true), (0, 0));
+        assert_eq!(adult_atl.approach_squared(), 14.);
+        assert_eq!(adult_atl.stance_lengths(false), (14, 13));
+        assert_eq!(adult_atl.stance_lengths(true), (13, 12));
     }
 
     #[test]
