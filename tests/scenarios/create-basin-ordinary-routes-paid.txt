@@ -1,0 +1,638 @@
+# -Seed 20270169
+# Ordinary default Mixer/Press routes: real marked Survival payments, four admitted recipes and six independent refusals.
+mods target/mods/create.mmc
+start frozen
+await 45 moddedmc: loaded create
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+cmd forceload add 0 0 20 20
+await-cmd 45 ^Completed overworld game time 8482001: 0 tick\(s\)$ && tick query completed 8482001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+await-cmd 30 \bBasinRouteAllChunksLoaded$ && execute if loaded 0 152 0 if loaded 16 152 0 if loaded 0 152 16 if loaded 16 152 16 if entity @a[name=TestClient,gamemode=survival,limit=1] run say BasinRouteAllChunksLoaded
+cmd fill 0 151 0 20 151 20 minecraft:smooth_stone
+cmd fill 0 152 0 20 157 20 minecraft:air
+cmd tp TestClient 2.5 152 2.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[2\.5d,\s*152d,\s*2\.5d\]$ && data get entity @a[name=TestClient,x=2.5,y=152,z=2.5,distance=..0.05,limit=1] Pos
+cmd item replace entity TestClient hotbar.8 with minecraft:stone[minecraft:custom_data={BasinRouteMark:9700}] 1
+await-cmd 30 \bBasinRouteFreshPayer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteFreshPayer
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+cmd setblock 4 152 4 create:basin
+cmd setblock 8 152 4 create:basin
+cmd setblock 12 152 4 create:basin
+cmd setblock 16 152 4 create:basin
+cmd setblock 4 152 10 create:basin
+cmd setblock 8 152 10 create:basin
+cmd setblock 12 152 10 create:basin
+cmd setblock 16 152 10 create:basin
+cmd setblock 4 152 16 create:basin
+cmd setblock 8 152 16 create:basin
+await-cmd 30 \bBasinRouteAllUnpoweredBasins$ && execute if block 4 152 4 create:basin[facing=down] if block 8 152 4 create:basin[facing=down] if block 12 152 4 create:basin[facing=down] if block 16 152 4 create:basin[facing=down] if block 4 152 10 create:basin[facing=down] if block 8 152 10 create:basin[facing=down] if block 12 152 10 create:basin[facing=down] if block 16 152 10 create:basin[facing=down] if block 4 152 16 create:basin[facing=down] if block 8 152 16 create:basin[facing=down] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteAllUnpoweredBasins
+# The center of the Basin has a real 2/16 collision floor and a 12/16 inner opening. The player stands on that floor at y=152.125 before the actual inventory throw straight down. No machine or motor exists yet.
+cmd tp TestClient 4.5 152.125 4.5 0 90
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[4\.5d,\s*152\.125d,\s*4\.5d\]$ && data get entity @a[name=TestClient,x=4.5,y=152.125,z=4.5,distance=..0.05,limit=1] Pos
+await-cmd 30 \bBasinRouteOrangeMixer1EmptyHandBeforeGrant$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangeMixer1EmptyHandBeforeGrant
+cmd item replace entity TestClient hotbar.0 with minecraft:red_dye[minecraft:custom_data={BasinRouteMark:9701}] 1
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+await-cmd 30 \bBasinRouteOrangeMixer1ExactOffer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9701}}}] if entity @a[name=TestClient,x=4.5,y=152.125,z=4.5,distance=..0.05,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangeMixer1ExactOffer
+bot expect inventory-within 12 slot 36 minecraft:red_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:red_dye 1$
+bot inventory-click 36 drop-stack
+await 20 ^\[bot\] did: inventory-click 36 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482002: 3 tick\(s\)$ && tick query completed 8482002
+await-cmd 30 ^The game time is 3 tick\(s\)$ && time query gametime
+cmd tp TestClient 4.5 152 2.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[4\.5d,\s*152d,\s*2\.5d\]$ && data get entity @a[name=TestClient,x=4.5,y=152,z=2.5,distance=..0.05,limit=1] Pos
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482003: 33 tick\(s\)$ && tick query completed 8482003
+await-cmd 30 ^The game time is 33 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteOrangeMixer1ActuallyPaid$ && execute if data block 4 152 4 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9701}}}] unless data block 4 152 4 InputItems.Items[1] unless data block 4 152 4 OutputItems.Items[0] unless data block 4 152 4 InputTanks[0].TankContent.Fluid unless data block 4 152 4 InputTanks[1].TankContent.Fluid unless data block 4 152 4 OutputTanks[0].TankContent.Fluid unless data block 4 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9701}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangeMixer1ActuallyPaid
+await-cmd 30 ^4, 152, 4 has the following block data: \[.*\]$ && data get block 4 152 4 InputItems.Items
+await-cmd 30 ^4, 152, 4 has the following block data: \[.*\]$ && data get block 4 152 4 OutputItems.Items
+cmd tp TestClient 4.5 152.125 4.5 0 90
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[4\.5d,\s*152\.125d,\s*4\.5d\]$ && data get entity @a[name=TestClient,x=4.5,y=152.125,z=4.5,distance=..0.05,limit=1] Pos
+await-cmd 30 \bBasinRouteOrangeMixer2EmptyHandBeforeGrant$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangeMixer2EmptyHandBeforeGrant
+cmd item replace entity TestClient hotbar.0 with minecraft:yellow_dye[minecraft:custom_data={BasinRouteMark:9702}] 1
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+await-cmd 30 \bBasinRouteOrangeMixer2ExactOffer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9702}}}] if entity @a[name=TestClient,x=4.5,y=152.125,z=4.5,distance=..0.05,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangeMixer2ExactOffer
+bot expect inventory-within 12 slot 36 minecraft:yellow_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:yellow_dye 1$
+bot inventory-click 36 drop-stack
+await 20 ^\[bot\] did: inventory-click 36 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482004: 36 tick\(s\)$ && tick query completed 8482004
+await-cmd 30 ^The game time is 36 tick\(s\)$ && time query gametime
+cmd tp TestClient 4.5 152 2.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[4\.5d,\s*152d,\s*2\.5d\]$ && data get entity @a[name=TestClient,x=4.5,y=152,z=2.5,distance=..0.05,limit=1] Pos
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482005: 66 tick\(s\)$ && tick query completed 8482005
+await-cmd 30 ^The game time is 66 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteOrangeMixer2ActuallyPaid$ && execute if data block 4 152 4 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9701}}}] if data block 4 152 4 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9702}}}] unless data block 4 152 4 InputItems.Items[2] unless data block 4 152 4 OutputItems.Items[0] unless data block 4 152 4 InputTanks[0].TankContent.Fluid unless data block 4 152 4 InputTanks[1].TankContent.Fluid unless data block 4 152 4 OutputTanks[0].TankContent.Fluid unless data block 4 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9702}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangeMixer2ActuallyPaid
+await-cmd 30 ^4, 152, 4 has the following block data: \[.*\]$ && data get block 4 152 4 InputItems.Items
+await-cmd 30 ^4, 152, 4 has the following block data: \[.*\]$ && data get block 4 152 4 OutputItems.Items
+cmd tp TestClient 8.5 152.125 4.5 0 90
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[8\.5d,\s*152\.125d,\s*4\.5d\]$ && data get entity @a[name=TestClient,x=8.5,y=152.125,z=4.5,distance=..0.05,limit=1] Pos
+await-cmd 30 \bBasinRouteIronPress1EmptyHandBeforeGrant$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronPress1EmptyHandBeforeGrant
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={BasinRouteMark:9703}] 9
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+await-cmd 30 \bBasinRouteIronPress1ExactOffer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9703}}}] if entity @a[name=TestClient,x=8.5,y=152.125,z=4.5,distance=..0.05,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronPress1ExactOffer
+bot expect inventory-within 12 slot 36 minecraft:iron_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:iron_ingot 9$
+bot inventory-click 36 drop-stack
+await 20 ^\[bot\] did: inventory-click 36 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482006: 69 tick\(s\)$ && tick query completed 8482006
+await-cmd 30 ^The game time is 69 tick\(s\)$ && time query gametime
+cmd tp TestClient 8.5 152 2.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[8\.5d,\s*152d,\s*2\.5d\]$ && data get entity @a[name=TestClient,x=8.5,y=152,z=2.5,distance=..0.05,limit=1] Pos
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482007: 99 tick\(s\)$ && tick query completed 8482007
+await-cmd 30 ^The game time is 99 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteIronPress1ActuallyPaid$ && execute if data block 8 152 4 InputItems.Items[{id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9703}}}] unless data block 8 152 4 InputItems.Items[1] unless data block 8 152 4 OutputItems.Items[0] unless data block 8 152 4 InputTanks[0].TankContent.Fluid unless data block 8 152 4 InputTanks[1].TankContent.Fluid unless data block 8 152 4 OutputTanks[0].TankContent.Fluid unless data block 8 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9703}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronPress1ActuallyPaid
+await-cmd 30 ^8, 152, 4 has the following block data: \[.*\]$ && data get block 8 152 4 InputItems.Items
+await-cmd 30 ^8, 152, 4 has the following block data: \[.*\]$ && data get block 8 152 4 OutputItems.Items
+cmd tp TestClient 12.5 152.125 4.5 0 90
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[12\.5d,\s*152\.125d,\s*4\.5d\]$ && data get entity @a[name=TestClient,x=12.5,y=152.125,z=4.5,distance=..0.05,limit=1] Pos
+await-cmd 30 \bBasinRouteHoneyPress1EmptyHandBeforeGrant$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyPress1EmptyHandBeforeGrant
+cmd item replace entity TestClient hotbar.0 with minecraft:honey_bottle[minecraft:custom_data={BasinRouteMark:9704}] 4
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+await-cmd 30 \bBasinRouteHoneyPress1ExactOffer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:honey_bottle",count:4,components:{"minecraft:custom_data":{BasinRouteMark:9704}}}] if entity @a[name=TestClient,x=12.5,y=152.125,z=4.5,distance=..0.05,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyPress1ExactOffer
+bot expect inventory-within 12 slot 36 minecraft:honey_bottle 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:honey_bottle 4$
+bot inventory-click 36 drop-stack
+await 20 ^\[bot\] did: inventory-click 36 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482008: 102 tick\(s\)$ && tick query completed 8482008
+await-cmd 30 ^The game time is 102 tick\(s\)$ && time query gametime
+cmd tp TestClient 12.5 152 2.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[12\.5d,\s*152d,\s*2\.5d\]$ && data get entity @a[name=TestClient,x=12.5,y=152,z=2.5,distance=..0.05,limit=1] Pos
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482009: 132 tick\(s\)$ && tick query completed 8482009
+await-cmd 30 ^The game time is 132 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteHoneyPress1ActuallyPaid$ && execute if data block 12 152 4 InputItems.Items[{id:"minecraft:honey_bottle",count:4,components:{"minecraft:custom_data":{BasinRouteMark:9704}}}] unless data block 12 152 4 InputItems.Items[1] unless data block 12 152 4 OutputItems.Items[0] unless data block 12 152 4 InputTanks[0].TankContent.Fluid unless data block 12 152 4 InputTanks[1].TankContent.Fluid unless data block 12 152 4 OutputTanks[0].TankContent.Fluid unless data block 12 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9704}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyPress1ActuallyPaid
+await-cmd 30 ^12, 152, 4 has the following block data: \[.*\]$ && data get block 12 152 4 InputItems.Items
+await-cmd 30 ^12, 152, 4 has the following block data: \[.*\]$ && data get block 12 152 4 OutputItems.Items
+cmd tp TestClient 16.5 152.125 4.5 0 90
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[16\.5d,\s*152\.125d,\s*4\.5d\]$ && data get entity @a[name=TestClient,x=16.5,y=152.125,z=4.5,distance=..0.05,limit=1] Pos
+await-cmd 30 \bBasinRouteHayPress1EmptyHandBeforeGrant$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayPress1EmptyHandBeforeGrant
+cmd item replace entity TestClient hotbar.0 with minecraft:wheat[minecraft:custom_data={BasinRouteMark:9705}] 9
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+await-cmd 30 \bBasinRouteHayPress1ExactOffer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wheat",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9705}}}] if entity @a[name=TestClient,x=16.5,y=152.125,z=4.5,distance=..0.05,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayPress1ExactOffer
+bot expect inventory-within 12 slot 36 minecraft:wheat 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:wheat 9$
+bot inventory-click 36 drop-stack
+await 20 ^\[bot\] did: inventory-click 36 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482010: 135 tick\(s\)$ && tick query completed 8482010
+await-cmd 30 ^The game time is 135 tick\(s\)$ && time query gametime
+cmd tp TestClient 16.5 152 2.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[16\.5d,\s*152d,\s*2\.5d\]$ && data get entity @a[name=TestClient,x=16.5,y=152,z=2.5,distance=..0.05,limit=1] Pos
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482011: 165 tick\(s\)$ && tick query completed 8482011
+await-cmd 30 ^The game time is 165 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteHayPress1ActuallyPaid$ && execute if data block 16 152 4 InputItems.Items[{id:"minecraft:wheat",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9705}}}] unless data block 16 152 4 InputItems.Items[1] unless data block 16 152 4 OutputItems.Items[0] unless data block 16 152 4 InputTanks[0].TankContent.Fluid unless data block 16 152 4 InputTanks[1].TankContent.Fluid unless data block 16 152 4 OutputTanks[0].TankContent.Fluid unless data block 16 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9705}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayPress1ActuallyPaid
+await-cmd 30 ^16, 152, 4 has the following block data: \[.*\]$ && data get block 16 152 4 InputItems.Items
+await-cmd 30 ^16, 152, 4 has the following block data: \[.*\]$ && data get block 16 152 4 OutputItems.Items
+cmd tp TestClient 4.5 152.125 10.5 0 90
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[4\.5d,\s*152\.125d,\s*10\.5d\]$ && data get entity @a[name=TestClient,x=4.5,y=152.125,z=10.5,distance=..0.05,limit=1] Pos
+await-cmd 30 \bBasinRouteOrangePress1EmptyHandBeforeGrant$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangePress1EmptyHandBeforeGrant
+cmd item replace entity TestClient hotbar.0 with minecraft:red_dye[minecraft:custom_data={BasinRouteMark:9706}] 1
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+await-cmd 30 \bBasinRouteOrangePress1ExactOffer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9706}}}] if entity @a[name=TestClient,x=4.5,y=152.125,z=10.5,distance=..0.05,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangePress1ExactOffer
+bot expect inventory-within 12 slot 36 minecraft:red_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:red_dye 1$
+bot inventory-click 36 drop-stack
+await 20 ^\[bot\] did: inventory-click 36 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482012: 168 tick\(s\)$ && tick query completed 8482012
+await-cmd 30 ^The game time is 168 tick\(s\)$ && time query gametime
+cmd tp TestClient 4.5 152 8.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[4\.5d,\s*152d,\s*8\.5d\]$ && data get entity @a[name=TestClient,x=4.5,y=152,z=8.5,distance=..0.05,limit=1] Pos
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482013: 198 tick\(s\)$ && tick query completed 8482013
+await-cmd 30 ^The game time is 198 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteOrangePress1ActuallyPaid$ && execute if data block 4 152 10 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9706}}}] unless data block 4 152 10 InputItems.Items[1] unless data block 4 152 10 OutputItems.Items[0] unless data block 4 152 10 InputTanks[0].TankContent.Fluid unless data block 4 152 10 InputTanks[1].TankContent.Fluid unless data block 4 152 10 OutputTanks[0].TankContent.Fluid unless data block 4 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9706}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangePress1ActuallyPaid
+await-cmd 30 ^4, 152, 10 has the following block data: \[.*\]$ && data get block 4 152 10 InputItems.Items
+await-cmd 30 ^4, 152, 10 has the following block data: \[.*\]$ && data get block 4 152 10 OutputItems.Items
+cmd tp TestClient 4.5 152.125 10.5 0 90
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[4\.5d,\s*152\.125d,\s*10\.5d\]$ && data get entity @a[name=TestClient,x=4.5,y=152.125,z=10.5,distance=..0.05,limit=1] Pos
+await-cmd 30 \bBasinRouteOrangePress2EmptyHandBeforeGrant$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangePress2EmptyHandBeforeGrant
+cmd item replace entity TestClient hotbar.0 with minecraft:yellow_dye[minecraft:custom_data={BasinRouteMark:9707}] 1
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+await-cmd 30 \bBasinRouteOrangePress2ExactOffer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9707}}}] if entity @a[name=TestClient,x=4.5,y=152.125,z=10.5,distance=..0.05,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangePress2ExactOffer
+bot expect inventory-within 12 slot 36 minecraft:yellow_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:yellow_dye 1$
+bot inventory-click 36 drop-stack
+await 20 ^\[bot\] did: inventory-click 36 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482014: 201 tick\(s\)$ && tick query completed 8482014
+await-cmd 30 ^The game time is 201 tick\(s\)$ && time query gametime
+cmd tp TestClient 4.5 152 8.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[4\.5d,\s*152d,\s*8\.5d\]$ && data get entity @a[name=TestClient,x=4.5,y=152,z=8.5,distance=..0.05,limit=1] Pos
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482015: 231 tick\(s\)$ && tick query completed 8482015
+await-cmd 30 ^The game time is 231 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteOrangePress2ActuallyPaid$ && execute if data block 4 152 10 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9706}}}] if data block 4 152 10 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9707}}}] unless data block 4 152 10 InputItems.Items[2] unless data block 4 152 10 OutputItems.Items[0] unless data block 4 152 10 InputTanks[0].TankContent.Fluid unless data block 4 152 10 InputTanks[1].TankContent.Fluid unless data block 4 152 10 OutputTanks[0].TankContent.Fluid unless data block 4 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9707}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangePress2ActuallyPaid
+await-cmd 30 ^4, 152, 10 has the following block data: \[.*\]$ && data get block 4 152 10 InputItems.Items
+await-cmd 30 ^4, 152, 10 has the following block data: \[.*\]$ && data get block 4 152 10 OutputItems.Items
+cmd tp TestClient 8.5 152.125 10.5 0 90
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[8\.5d,\s*152\.125d,\s*10\.5d\]$ && data get entity @a[name=TestClient,x=8.5,y=152.125,z=10.5,distance=..0.05,limit=1] Pos
+await-cmd 30 \bBasinRouteIronMixer1EmptyHandBeforeGrant$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronMixer1EmptyHandBeforeGrant
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={BasinRouteMark:9708}] 9
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+await-cmd 30 \bBasinRouteIronMixer1ExactOffer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9708}}}] if entity @a[name=TestClient,x=8.5,y=152.125,z=10.5,distance=..0.05,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronMixer1ExactOffer
+bot expect inventory-within 12 slot 36 minecraft:iron_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:iron_ingot 9$
+bot inventory-click 36 drop-stack
+await 20 ^\[bot\] did: inventory-click 36 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482016: 234 tick\(s\)$ && tick query completed 8482016
+await-cmd 30 ^The game time is 234 tick\(s\)$ && time query gametime
+cmd tp TestClient 8.5 152 8.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[8\.5d,\s*152d,\s*8\.5d\]$ && data get entity @a[name=TestClient,x=8.5,y=152,z=8.5,distance=..0.05,limit=1] Pos
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482017: 264 tick\(s\)$ && tick query completed 8482017
+await-cmd 30 ^The game time is 264 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteIronMixer1ActuallyPaid$ && execute if data block 8 152 10 InputItems.Items[{id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9708}}}] unless data block 8 152 10 InputItems.Items[1] unless data block 8 152 10 OutputItems.Items[0] unless data block 8 152 10 InputTanks[0].TankContent.Fluid unless data block 8 152 10 InputTanks[1].TankContent.Fluid unless data block 8 152 10 OutputTanks[0].TankContent.Fluid unless data block 8 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9708}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronMixer1ActuallyPaid
+await-cmd 30 ^8, 152, 10 has the following block data: \[.*\]$ && data get block 8 152 10 InputItems.Items
+await-cmd 30 ^8, 152, 10 has the following block data: \[.*\]$ && data get block 8 152 10 OutputItems.Items
+cmd tp TestClient 12.5 152.125 10.5 0 90
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[12\.5d,\s*152\.125d,\s*10\.5d\]$ && data get entity @a[name=TestClient,x=12.5,y=152.125,z=10.5,distance=..0.05,limit=1] Pos
+await-cmd 30 \bBasinRouteHoneyMixer1EmptyHandBeforeGrant$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyMixer1EmptyHandBeforeGrant
+cmd item replace entity TestClient hotbar.0 with minecraft:honey_bottle[minecraft:custom_data={BasinRouteMark:9709}] 4
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+await-cmd 30 \bBasinRouteHoneyMixer1ExactOffer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:honey_bottle",count:4,components:{"minecraft:custom_data":{BasinRouteMark:9709}}}] if entity @a[name=TestClient,x=12.5,y=152.125,z=10.5,distance=..0.05,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyMixer1ExactOffer
+bot expect inventory-within 12 slot 36 minecraft:honey_bottle 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:honey_bottle 4$
+bot inventory-click 36 drop-stack
+await 20 ^\[bot\] did: inventory-click 36 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482018: 267 tick\(s\)$ && tick query completed 8482018
+await-cmd 30 ^The game time is 267 tick\(s\)$ && time query gametime
+cmd tp TestClient 12.5 152 8.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[12\.5d,\s*152d,\s*8\.5d\]$ && data get entity @a[name=TestClient,x=12.5,y=152,z=8.5,distance=..0.05,limit=1] Pos
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482019: 297 tick\(s\)$ && tick query completed 8482019
+await-cmd 30 ^The game time is 297 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteHoneyMixer1ActuallyPaid$ && execute if data block 12 152 10 InputItems.Items[{id:"minecraft:honey_bottle",count:4,components:{"minecraft:custom_data":{BasinRouteMark:9709}}}] unless data block 12 152 10 InputItems.Items[1] unless data block 12 152 10 OutputItems.Items[0] unless data block 12 152 10 InputTanks[0].TankContent.Fluid unless data block 12 152 10 InputTanks[1].TankContent.Fluid unless data block 12 152 10 OutputTanks[0].TankContent.Fluid unless data block 12 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9709}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyMixer1ActuallyPaid
+await-cmd 30 ^12, 152, 10 has the following block data: \[.*\]$ && data get block 12 152 10 InputItems.Items
+await-cmd 30 ^12, 152, 10 has the following block data: \[.*\]$ && data get block 12 152 10 OutputItems.Items
+cmd tp TestClient 16.5 152.125 10.5 0 90
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[16\.5d,\s*152\.125d,\s*10\.5d\]$ && data get entity @a[name=TestClient,x=16.5,y=152.125,z=10.5,distance=..0.05,limit=1] Pos
+await-cmd 30 \bBasinRouteHayMixer1EmptyHandBeforeGrant$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayMixer1EmptyHandBeforeGrant
+cmd item replace entity TestClient hotbar.0 with minecraft:wheat[minecraft:custom_data={BasinRouteMark:9710}] 9
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+await-cmd 30 \bBasinRouteHayMixer1ExactOffer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wheat",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9710}}}] if entity @a[name=TestClient,x=16.5,y=152.125,z=10.5,distance=..0.05,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayMixer1ExactOffer
+bot expect inventory-within 12 slot 36 minecraft:wheat 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:wheat 9$
+bot inventory-click 36 drop-stack
+await 20 ^\[bot\] did: inventory-click 36 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482020: 300 tick\(s\)$ && tick query completed 8482020
+await-cmd 30 ^The game time is 300 tick\(s\)$ && time query gametime
+cmd tp TestClient 16.5 152 8.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[16\.5d,\s*152d,\s*8\.5d\]$ && data get entity @a[name=TestClient,x=16.5,y=152,z=8.5,distance=..0.05,limit=1] Pos
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482021: 330 tick\(s\)$ && tick query completed 8482021
+await-cmd 30 ^The game time is 330 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteHayMixer1ActuallyPaid$ && execute if data block 16 152 10 InputItems.Items[{id:"minecraft:wheat",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9710}}}] unless data block 16 152 10 InputItems.Items[1] unless data block 16 152 10 OutputItems.Items[0] unless data block 16 152 10 InputTanks[0].TankContent.Fluid unless data block 16 152 10 InputTanks[1].TankContent.Fluid unless data block 16 152 10 OutputTanks[0].TankContent.Fluid unless data block 16 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9710}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayMixer1ActuallyPaid
+await-cmd 30 ^16, 152, 10 has the following block data: \[.*\]$ && data get block 16 152 10 InputItems.Items
+await-cmd 30 ^16, 152, 10 has the following block data: \[.*\]$ && data get block 16 152 10 OutputItems.Items
+cmd tp TestClient 4.5 152.125 16.5 0 90
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[4\.5d,\s*152\.125d,\s*16\.5d\]$ && data get entity @a[name=TestClient,x=4.5,y=152.125,z=16.5,distance=..0.05,limit=1] Pos
+await-cmd 30 \bBasinRouteOneTulipMixer1EmptyHandBeforeGrant$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOneTulipMixer1EmptyHandBeforeGrant
+cmd item replace entity TestClient hotbar.0 with minecraft:orange_tulip[minecraft:custom_data={BasinRouteMark:9711}] 1
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+await-cmd 30 \bBasinRouteOneTulipMixer1ExactOffer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:orange_tulip",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9711}}}] if entity @a[name=TestClient,x=4.5,y=152.125,z=16.5,distance=..0.05,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOneTulipMixer1ExactOffer
+bot expect inventory-within 12 slot 36 minecraft:orange_tulip 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:orange_tulip 1$
+bot inventory-click 36 drop-stack
+await 20 ^\[bot\] did: inventory-click 36 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482022: 333 tick\(s\)$ && tick query completed 8482022
+await-cmd 30 ^The game time is 333 tick\(s\)$ && time query gametime
+cmd tp TestClient 4.5 152 14.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[4\.5d,\s*152d,\s*14\.5d\]$ && data get entity @a[name=TestClient,x=4.5,y=152,z=14.5,distance=..0.05,limit=1] Pos
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482023: 363 tick\(s\)$ && tick query completed 8482023
+await-cmd 30 ^The game time is 363 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteOneTulipMixer1ActuallyPaid$ && execute if data block 4 152 16 InputItems.Items[{id:"minecraft:orange_tulip",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9711}}}] unless data block 4 152 16 InputItems.Items[1] unless data block 4 152 16 OutputItems.Items[0] unless data block 4 152 16 InputTanks[0].TankContent.Fluid unless data block 4 152 16 InputTanks[1].TankContent.Fluid unless data block 4 152 16 OutputTanks[0].TankContent.Fluid unless data block 4 152 16 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9711}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOneTulipMixer1ActuallyPaid
+await-cmd 30 ^4, 152, 16 has the following block data: \[.*\]$ && data get block 4 152 16 InputItems.Items
+await-cmd 30 ^4, 152, 16 has the following block data: \[.*\]$ && data get block 4 152 16 OutputItems.Items
+cmd tp TestClient 8.5 152.125 16.5 0 90
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[8\.5d,\s*152\.125d,\s*16\.5d\]$ && data get entity @a[name=TestClient,x=8.5,y=152.125,z=16.5,distance=..0.05,limit=1] Pos
+await-cmd 30 \bBasinRouteTwoPlankPress1EmptyHandBeforeGrant$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteTwoPlankPress1EmptyHandBeforeGrant
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks[minecraft:custom_data={BasinRouteMark:9712}] 2
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+await-cmd 30 \bBasinRouteTwoPlankPress1ExactOffer$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinRouteMark:9712}}}] if entity @a[name=TestClient,x=8.5,y=152.125,z=16.5,distance=..0.05,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteTwoPlankPress1ExactOffer
+bot expect inventory-within 12 slot 36 minecraft:oak_planks 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:oak_planks 2$
+bot inventory-click 36 drop-stack
+await 20 ^\[bot\] did: inventory-click 36 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482024: 366 tick\(s\)$ && tick query completed 8482024
+await-cmd 30 ^The game time is 366 tick\(s\)$ && time query gametime
+cmd tp TestClient 8.5 152 14.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[8\.5d,\s*152d,\s*14\.5d\]$ && data get entity @a[name=TestClient,x=8.5,y=152,z=14.5,distance=..0.05,limit=1] Pos
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482025: 396 tick\(s\)$ && tick query completed 8482025
+await-cmd 30 ^The game time is 396 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteTwoPlankPress1ActuallyPaid$ && execute if data block 8 152 16 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinRouteMark:9712}}}] unless data block 8 152 16 InputItems.Items[1] unless data block 8 152 16 OutputItems.Items[0] unless data block 8 152 16 InputTanks[0].TankContent.Fluid unless data block 8 152 16 InputTanks[1].TankContent.Fluid unless data block 8 152 16 OutputTanks[0].TankContent.Fluid unless data block 8 152 16 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9712}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteTwoPlankPress1ActuallyPaid
+await-cmd 30 ^8, 152, 16 has the following block data: \[.*\]$ && data get block 8 152 16 InputItems.Items
+await-cmd 30 ^8, 152, 16 has the following block data: \[.*\]$ && data get block 8 152 16 OutputItems.Items
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+# Install isolated motors first, observe zero, then add the owner and cog while still zero. Every paid preimage remains exact before actual kinetic work.
+cmd setblock 3 153 4 create:creative_motor[facing=up]
+cmd setblock 7 154 4 create:creative_motor[facing=east]
+cmd setblock 11 154 4 create:creative_motor[facing=east]
+cmd setblock 15 154 4 create:creative_motor[facing=east]
+cmd setblock 3 154 10 create:creative_motor[facing=east]
+cmd setblock 7 153 10 create:creative_motor[facing=up]
+cmd setblock 11 153 10 create:creative_motor[facing=up]
+cmd setblock 15 153 10 create:creative_motor[facing=up]
+cmd setblock 3 153 16 create:creative_motor[facing=up]
+cmd setblock 7 154 16 create:creative_motor[facing=east]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482026: 397 tick\(s\)$ && tick query completed 8482026
+await-cmd 30 ^The game time is 397 tick\(s\)$ && time query gametime
+await-cmd 15 ^create:creative_motor\[facing=up\] at 3 153 4 Speed=-?0(?:\.0)? Stress= && kinetics 3 153 4 0
+await-cmd 15 ^create:creative_motor\[facing=east\] at 7 154 4 Speed=-?0(?:\.0)? Stress= && kinetics 7 154 4 0
+await-cmd 15 ^create:creative_motor\[facing=east\] at 11 154 4 Speed=-?0(?:\.0)? Stress= && kinetics 11 154 4 0
+await-cmd 15 ^create:creative_motor\[facing=east\] at 15 154 4 Speed=-?0(?:\.0)? Stress= && kinetics 15 154 4 0
+await-cmd 15 ^create:creative_motor\[facing=east\] at 3 154 10 Speed=-?0(?:\.0)? Stress= && kinetics 3 154 10 0
+await-cmd 15 ^create:creative_motor\[facing=up\] at 7 153 10 Speed=-?0(?:\.0)? Stress= && kinetics 7 153 10 0
+await-cmd 15 ^create:creative_motor\[facing=up\] at 11 153 10 Speed=-?0(?:\.0)? Stress= && kinetics 11 153 10 0
+await-cmd 15 ^create:creative_motor\[facing=up\] at 15 153 10 Speed=-?0(?:\.0)? Stress= && kinetics 15 153 10 0
+await-cmd 15 ^create:creative_motor\[facing=up\] at 3 153 16 Speed=-?0(?:\.0)? Stress= && kinetics 3 153 16 0
+await-cmd 15 ^create:creative_motor\[facing=east\] at 7 154 16 Speed=-?0(?:\.0)? Stress= && kinetics 7 154 16 0
+cmd setblock 4 154 4 create:mechanical_mixer
+cmd setblock 3 154 4 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 8 154 4 create:mechanical_press[facing=east]
+cmd setblock 12 154 4 create:mechanical_press[facing=east]
+cmd setblock 16 154 4 create:mechanical_press[facing=east]
+cmd setblock 4 154 10 create:mechanical_press[facing=east]
+cmd setblock 8 154 10 create:mechanical_mixer
+cmd setblock 7 154 10 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 12 154 10 create:mechanical_mixer
+cmd setblock 11 154 10 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 16 154 10 create:mechanical_mixer
+cmd setblock 15 154 10 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 4 154 16 create:mechanical_mixer
+cmd setblock 3 154 16 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 8 154 16 create:mechanical_press[facing=east]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482027: 398 tick\(s\)$ && tick query completed 8482027
+await-cmd 30 ^The game time is 398 tick\(s\)$ && time query gametime
+await-cmd 15 ^create:creative_motor\[facing=up\] at 3 153 4 Speed=-?0(?:\.0)? Stress= && kinetics 3 153 4 0
+await-cmd 15 ^create:mechanical_mixer.*4 154 4 Speed=-?0(?:\.0)?(?:[\s,]|$) && kinetics 4 154 4
+await-cmd 30 \bBasinRouteOrangeMixerZeroPowered$ && execute if data block 4 152 4 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9701}}}] if data block 4 152 4 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9702}}}] unless data block 4 152 4 InputItems.Items[2] unless data block 4 152 4 OutputItems.Items[0] unless data block 4 152 4 InputTanks[0].TankContent.Fluid unless data block 4 152 4 InputTanks[1].TankContent.Fluid unless data block 4 152 4 OutputTanks[0].TankContent.Fluid unless data block 4 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangeMixerZeroPowered
+await-cmd 15 ^create:creative_motor\[facing=east\] at 7 154 4 Speed=-?0(?:\.0)? Stress= && kinetics 7 154 4 0
+await-cmd 15 ^create:mechanical_press.*8 154 4 Speed=-?0(?:\.0)?(?:[\s,]|$) && kinetics 8 154 4
+await-cmd 30 \bBasinRouteIronPressZeroPowered$ && execute if data block 8 152 4 InputItems.Items[{id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9703}}}] unless data block 8 152 4 InputItems.Items[1] unless data block 8 152 4 OutputItems.Items[0] unless data block 8 152 4 InputTanks[0].TankContent.Fluid unless data block 8 152 4 InputTanks[1].TankContent.Fluid unless data block 8 152 4 OutputTanks[0].TankContent.Fluid unless data block 8 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronPressZeroPowered
+await-cmd 15 ^create:creative_motor\[facing=east\] at 11 154 4 Speed=-?0(?:\.0)? Stress= && kinetics 11 154 4 0
+await-cmd 15 ^create:mechanical_press.*12 154 4 Speed=-?0(?:\.0)?(?:[\s,]|$) && kinetics 12 154 4
+await-cmd 30 \bBasinRouteHoneyPressZeroPowered$ && execute if data block 12 152 4 InputItems.Items[{id:"minecraft:honey_bottle",count:4,components:{"minecraft:custom_data":{BasinRouteMark:9704}}}] unless data block 12 152 4 InputItems.Items[1] unless data block 12 152 4 OutputItems.Items[0] unless data block 12 152 4 InputTanks[0].TankContent.Fluid unless data block 12 152 4 InputTanks[1].TankContent.Fluid unless data block 12 152 4 OutputTanks[0].TankContent.Fluid unless data block 12 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyPressZeroPowered
+await-cmd 15 ^create:creative_motor\[facing=east\] at 15 154 4 Speed=-?0(?:\.0)? Stress= && kinetics 15 154 4 0
+await-cmd 15 ^create:mechanical_press.*16 154 4 Speed=-?0(?:\.0)?(?:[\s,]|$) && kinetics 16 154 4
+await-cmd 30 \bBasinRouteHayPressZeroPowered$ && execute if data block 16 152 4 InputItems.Items[{id:"minecraft:wheat",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9705}}}] unless data block 16 152 4 InputItems.Items[1] unless data block 16 152 4 OutputItems.Items[0] unless data block 16 152 4 InputTanks[0].TankContent.Fluid unless data block 16 152 4 InputTanks[1].TankContent.Fluid unless data block 16 152 4 OutputTanks[0].TankContent.Fluid unless data block 16 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayPressZeroPowered
+await-cmd 15 ^create:creative_motor\[facing=east\] at 3 154 10 Speed=-?0(?:\.0)? Stress= && kinetics 3 154 10 0
+await-cmd 15 ^create:mechanical_press.*4 154 10 Speed=-?0(?:\.0)?(?:[\s,]|$) && kinetics 4 154 10
+await-cmd 30 \bBasinRouteOrangePressZeroPowered$ && execute if data block 4 152 10 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9706}}}] if data block 4 152 10 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9707}}}] unless data block 4 152 10 InputItems.Items[2] unless data block 4 152 10 OutputItems.Items[0] unless data block 4 152 10 InputTanks[0].TankContent.Fluid unless data block 4 152 10 InputTanks[1].TankContent.Fluid unless data block 4 152 10 OutputTanks[0].TankContent.Fluid unless data block 4 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangePressZeroPowered
+await-cmd 15 ^create:creative_motor\[facing=up\] at 7 153 10 Speed=-?0(?:\.0)? Stress= && kinetics 7 153 10 0
+await-cmd 15 ^create:mechanical_mixer.*8 154 10 Speed=-?0(?:\.0)?(?:[\s,]|$) && kinetics 8 154 10
+await-cmd 30 \bBasinRouteIronMixerZeroPowered$ && execute if data block 8 152 10 InputItems.Items[{id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9708}}}] unless data block 8 152 10 InputItems.Items[1] unless data block 8 152 10 OutputItems.Items[0] unless data block 8 152 10 InputTanks[0].TankContent.Fluid unless data block 8 152 10 InputTanks[1].TankContent.Fluid unless data block 8 152 10 OutputTanks[0].TankContent.Fluid unless data block 8 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronMixerZeroPowered
+await-cmd 15 ^create:creative_motor\[facing=up\] at 11 153 10 Speed=-?0(?:\.0)? Stress= && kinetics 11 153 10 0
+await-cmd 15 ^create:mechanical_mixer.*12 154 10 Speed=-?0(?:\.0)?(?:[\s,]|$) && kinetics 12 154 10
+await-cmd 30 \bBasinRouteHoneyMixerZeroPowered$ && execute if data block 12 152 10 InputItems.Items[{id:"minecraft:honey_bottle",count:4,components:{"minecraft:custom_data":{BasinRouteMark:9709}}}] unless data block 12 152 10 InputItems.Items[1] unless data block 12 152 10 OutputItems.Items[0] unless data block 12 152 10 InputTanks[0].TankContent.Fluid unless data block 12 152 10 InputTanks[1].TankContent.Fluid unless data block 12 152 10 OutputTanks[0].TankContent.Fluid unless data block 12 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyMixerZeroPowered
+await-cmd 15 ^create:creative_motor\[facing=up\] at 15 153 10 Speed=-?0(?:\.0)? Stress= && kinetics 15 153 10 0
+await-cmd 15 ^create:mechanical_mixer.*16 154 10 Speed=-?0(?:\.0)?(?:[\s,]|$) && kinetics 16 154 10
+await-cmd 30 \bBasinRouteHayMixerZeroPowered$ && execute if data block 16 152 10 InputItems.Items[{id:"minecraft:wheat",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9710}}}] unless data block 16 152 10 InputItems.Items[1] unless data block 16 152 10 OutputItems.Items[0] unless data block 16 152 10 InputTanks[0].TankContent.Fluid unless data block 16 152 10 InputTanks[1].TankContent.Fluid unless data block 16 152 10 OutputTanks[0].TankContent.Fluid unless data block 16 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayMixerZeroPowered
+await-cmd 15 ^create:creative_motor\[facing=up\] at 3 153 16 Speed=-?0(?:\.0)? Stress= && kinetics 3 153 16 0
+await-cmd 15 ^create:mechanical_mixer.*4 154 16 Speed=-?0(?:\.0)?(?:[\s,]|$) && kinetics 4 154 16
+await-cmd 30 \bBasinRouteOneTulipMixerZeroPowered$ && execute if data block 4 152 16 InputItems.Items[{id:"minecraft:orange_tulip",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9711}}}] unless data block 4 152 16 InputItems.Items[1] unless data block 4 152 16 OutputItems.Items[0] unless data block 4 152 16 InputTanks[0].TankContent.Fluid unless data block 4 152 16 InputTanks[1].TankContent.Fluid unless data block 4 152 16 OutputTanks[0].TankContent.Fluid unless data block 4 152 16 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOneTulipMixerZeroPowered
+await-cmd 15 ^create:creative_motor\[facing=east\] at 7 154 16 Speed=-?0(?:\.0)? Stress= && kinetics 7 154 16 0
+await-cmd 15 ^create:mechanical_press.*8 154 16 Speed=-?0(?:\.0)?(?:[\s,]|$) && kinetics 8 154 16
+await-cmd 30 \bBasinRouteTwoPlankPressZeroPowered$ && execute if data block 8 152 16 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinRouteMark:9712}}}] unless data block 8 152 16 InputItems.Items[1] unless data block 8 152 16 OutputItems.Items[0] unless data block 8 152 16 InputTanks[0].TankContent.Fluid unless data block 8 152 16 InputTanks[1].TankContent.Fluid unless data block 8 152 16 OutputTanks[0].TankContent.Fluid unless data block 8 152 16 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteTwoPlankPressZeroPowered
+await-cmd 15 ^create:creative_motor\[facing=up\] at 3 153 4 Speed=-?128(?:\.0)? Stress= && kinetics 3 153 4 128
+await-cmd 15 ^create:mechanical_mixer.*4 154 4 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 4 154 4
+await-cmd 15 ^create:creative_motor\[facing=east\] at 7 154 4 Speed=-?128(?:\.0)? Stress= && kinetics 7 154 4 128
+await-cmd 15 ^create:mechanical_press.*8 154 4 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 8 154 4
+await-cmd 15 ^create:creative_motor\[facing=east\] at 11 154 4 Speed=-?128(?:\.0)? Stress= && kinetics 11 154 4 128
+await-cmd 15 ^create:mechanical_press.*12 154 4 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 12 154 4
+await-cmd 15 ^create:creative_motor\[facing=east\] at 15 154 4 Speed=-?128(?:\.0)? Stress= && kinetics 15 154 4 128
+await-cmd 15 ^create:mechanical_press.*16 154 4 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 16 154 4
+await-cmd 15 ^create:creative_motor\[facing=east\] at 3 154 10 Speed=-?128(?:\.0)? Stress= && kinetics 3 154 10 128
+await-cmd 15 ^create:mechanical_press.*4 154 10 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 4 154 10
+await-cmd 15 ^create:creative_motor\[facing=up\] at 7 153 10 Speed=-?128(?:\.0)? Stress= && kinetics 7 153 10 128
+await-cmd 15 ^create:mechanical_mixer.*8 154 10 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 8 154 10
+await-cmd 15 ^create:creative_motor\[facing=up\] at 11 153 10 Speed=-?128(?:\.0)? Stress= && kinetics 11 153 10 128
+await-cmd 15 ^create:mechanical_mixer.*12 154 10 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 12 154 10
+await-cmd 15 ^create:creative_motor\[facing=up\] at 15 153 10 Speed=-?128(?:\.0)? Stress= && kinetics 15 153 10 128
+await-cmd 15 ^create:mechanical_mixer.*16 154 10 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 16 154 10
+await-cmd 15 ^create:creative_motor\[facing=up\] at 3 153 16 Speed=-?128(?:\.0)? Stress= && kinetics 3 153 16 128
+await-cmd 15 ^create:mechanical_mixer.*4 154 16 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 4 154 16
+await-cmd 15 ^create:creative_motor\[facing=east\] at 7 154 16 Speed=-?128(?:\.0)? Stress= && kinetics 7 154 16 128
+await-cmd 15 ^create:mechanical_press.*8 154 16 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 8 154 16
+cmd tick sprint 240t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482028: 638 tick\(s\)$ && tick query completed 8482028
+await-cmd 30 ^The game time is 638 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteOrangeMixerWarm$ && execute unless data block 4 152 4 InputItems.Items[0] if data block 4 152 4 OutputItems.Items[{id:"minecraft:orange_dye",count:2}] unless data block 4 152 4 OutputItems.Items[1] unless data block 4 152 4 InputTanks[0].TankContent.Fluid unless data block 4 152 4 InputTanks[1].TankContent.Fluid unless data block 4 152 4 OutputTanks[0].TankContent.Fluid unless data block 4 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangeMixerWarm
+await-cmd 30 ^4, 152, 4 has the following block data: \[.*\]$ && data get block 4 152 4 InputItems.Items
+await-cmd 30 ^4, 152, 4 has the following block data: \[.*\]$ && data get block 4 152 4 OutputItems.Items
+await-cmd 30 \bBasinRouteIronPressWarm$ && execute unless data block 8 152 4 InputItems.Items[0] if data block 8 152 4 OutputItems.Items[{id:"minecraft:iron_block",count:1}] unless data block 8 152 4 OutputItems.Items[1] unless data block 8 152 4 InputTanks[0].TankContent.Fluid unless data block 8 152 4 InputTanks[1].TankContent.Fluid unless data block 8 152 4 OutputTanks[0].TankContent.Fluid unless data block 8 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronPressWarm
+await-cmd 30 ^8, 152, 4 has the following block data: \[.*\]$ && data get block 8 152 4 InputItems.Items
+await-cmd 30 ^8, 152, 4 has the following block data: \[.*\]$ && data get block 8 152 4 OutputItems.Items
+await-cmd 30 \bBasinRouteHoneyPressWarm$ && execute unless data block 12 152 4 InputItems.Items[0] if data block 12 152 4 OutputItems.Items[{id:"minecraft:honey_block",count:1}] if data block 12 152 4 OutputItems.Items[{id:"minecraft:glass_bottle",count:4}] unless data block 12 152 4 OutputItems.Items[2] unless data block 12 152 4 InputTanks[0].TankContent.Fluid unless data block 12 152 4 InputTanks[1].TankContent.Fluid unless data block 12 152 4 OutputTanks[0].TankContent.Fluid unless data block 12 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyPressWarm
+await-cmd 30 ^12, 152, 4 has the following block data: \[.*\]$ && data get block 12 152 4 InputItems.Items
+await-cmd 30 ^12, 152, 4 has the following block data: \[.*\]$ && data get block 12 152 4 OutputItems.Items
+await-cmd 30 \bBasinRouteHayPressWarm$ && execute unless data block 16 152 4 InputItems.Items[0] if data block 16 152 4 OutputItems.Items[{id:"minecraft:hay_block",count:1}] unless data block 16 152 4 OutputItems.Items[1] unless data block 16 152 4 InputTanks[0].TankContent.Fluid unless data block 16 152 4 InputTanks[1].TankContent.Fluid unless data block 16 152 4 OutputTanks[0].TankContent.Fluid unless data block 16 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayPressWarm
+await-cmd 30 ^16, 152, 4 has the following block data: \[.*\]$ && data get block 16 152 4 InputItems.Items
+await-cmd 30 ^16, 152, 4 has the following block data: \[.*\]$ && data get block 16 152 4 OutputItems.Items
+await-cmd 30 \bBasinRouteOrangePressWarm$ && execute if data block 4 152 10 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9706}}}] if data block 4 152 10 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9707}}}] unless data block 4 152 10 InputItems.Items[2] unless data block 4 152 10 OutputItems.Items[0] unless data block 4 152 10 InputTanks[0].TankContent.Fluid unless data block 4 152 10 InputTanks[1].TankContent.Fluid unless data block 4 152 10 OutputTanks[0].TankContent.Fluid unless data block 4 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangePressWarm
+await-cmd 30 ^4, 152, 10 has the following block data: \[.*\]$ && data get block 4 152 10 InputItems.Items
+await-cmd 30 ^4, 152, 10 has the following block data: \[.*\]$ && data get block 4 152 10 OutputItems.Items
+await-cmd 30 \bBasinRouteIronMixerWarm$ && execute if data block 8 152 10 InputItems.Items[{id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9708}}}] unless data block 8 152 10 InputItems.Items[1] unless data block 8 152 10 OutputItems.Items[0] unless data block 8 152 10 InputTanks[0].TankContent.Fluid unless data block 8 152 10 InputTanks[1].TankContent.Fluid unless data block 8 152 10 OutputTanks[0].TankContent.Fluid unless data block 8 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronMixerWarm
+await-cmd 30 ^8, 152, 10 has the following block data: \[.*\]$ && data get block 8 152 10 InputItems.Items
+await-cmd 30 ^8, 152, 10 has the following block data: \[.*\]$ && data get block 8 152 10 OutputItems.Items
+await-cmd 30 \bBasinRouteHoneyMixerWarm$ && execute if data block 12 152 10 InputItems.Items[{id:"minecraft:honey_bottle",count:4,components:{"minecraft:custom_data":{BasinRouteMark:9709}}}] unless data block 12 152 10 InputItems.Items[1] unless data block 12 152 10 OutputItems.Items[0] unless data block 12 152 10 InputTanks[0].TankContent.Fluid unless data block 12 152 10 InputTanks[1].TankContent.Fluid unless data block 12 152 10 OutputTanks[0].TankContent.Fluid unless data block 12 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyMixerWarm
+await-cmd 30 ^12, 152, 10 has the following block data: \[.*\]$ && data get block 12 152 10 InputItems.Items
+await-cmd 30 ^12, 152, 10 has the following block data: \[.*\]$ && data get block 12 152 10 OutputItems.Items
+await-cmd 30 \bBasinRouteHayMixerWarm$ && execute if data block 16 152 10 InputItems.Items[{id:"minecraft:wheat",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9710}}}] unless data block 16 152 10 InputItems.Items[1] unless data block 16 152 10 OutputItems.Items[0] unless data block 16 152 10 InputTanks[0].TankContent.Fluid unless data block 16 152 10 InputTanks[1].TankContent.Fluid unless data block 16 152 10 OutputTanks[0].TankContent.Fluid unless data block 16 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayMixerWarm
+await-cmd 30 ^16, 152, 10 has the following block data: \[.*\]$ && data get block 16 152 10 InputItems.Items
+await-cmd 30 ^16, 152, 10 has the following block data: \[.*\]$ && data get block 16 152 10 OutputItems.Items
+await-cmd 30 \bBasinRouteOneTulipMixerWarm$ && execute if data block 4 152 16 InputItems.Items[{id:"minecraft:orange_tulip",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9711}}}] unless data block 4 152 16 InputItems.Items[1] unless data block 4 152 16 OutputItems.Items[0] unless data block 4 152 16 InputTanks[0].TankContent.Fluid unless data block 4 152 16 InputTanks[1].TankContent.Fluid unless data block 4 152 16 OutputTanks[0].TankContent.Fluid unless data block 4 152 16 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOneTulipMixerWarm
+await-cmd 30 ^4, 152, 16 has the following block data: \[.*\]$ && data get block 4 152 16 InputItems.Items
+await-cmd 30 ^4, 152, 16 has the following block data: \[.*\]$ && data get block 4 152 16 OutputItems.Items
+await-cmd 30 \bBasinRouteTwoPlankPressWarm$ && execute if data block 8 152 16 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinRouteMark:9712}}}] unless data block 8 152 16 InputItems.Items[1] unless data block 8 152 16 OutputItems.Items[0] unless data block 8 152 16 InputTanks[0].TankContent.Fluid unless data block 8 152 16 InputTanks[1].TankContent.Fluid unless data block 8 152 16 OutputTanks[0].TankContent.Fluid unless data block 8 152 16 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteTwoPlankPressWarm
+await-cmd 30 ^8, 152, 16 has the following block data: \[.*\]$ && data get block 8 152 16 InputItems.Items
+await-cmd 30 ^8, 152, 16 has the following block data: \[.*\]$ && data get block 8 152 16 OutputItems.Items
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded create
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+cmd forceload add 0 0 20 20
+await-cmd 45 ^Completed overworld game time 8482029: 638 tick\(s\)$ && tick query completed 8482029
+await-cmd 30 ^The game time is 638 tick\(s\)$ && time query gametime
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+await-cmd 30 \bBasinRouteColdChunksLoaded$ && execute if loaded 0 152 0 if loaded 16 152 0 if loaded 0 152 16 if loaded 16 152 16 if entity @a[name=TestClient,gamemode=survival,limit=1] run say BasinRouteColdChunksLoaded
+await-cmd 30 \bBasinRouteOrangeMixerCold$ && execute unless data block 4 152 4 InputItems.Items[0] if data block 4 152 4 OutputItems.Items[{id:"minecraft:orange_dye",count:2}] unless data block 4 152 4 OutputItems.Items[1] unless data block 4 152 4 InputTanks[0].TankContent.Fluid unless data block 4 152 4 InputTanks[1].TankContent.Fluid unless data block 4 152 4 OutputTanks[0].TankContent.Fluid unless data block 4 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangeMixerCold
+await-cmd 30 ^4, 152, 4 has the following block data: \[.*\]$ && data get block 4 152 4 InputItems.Items
+await-cmd 30 ^4, 152, 4 has the following block data: \[.*\]$ && data get block 4 152 4 OutputItems.Items
+await-cmd 30 \bBasinRouteIronPressCold$ && execute unless data block 8 152 4 InputItems.Items[0] if data block 8 152 4 OutputItems.Items[{id:"minecraft:iron_block",count:1}] unless data block 8 152 4 OutputItems.Items[1] unless data block 8 152 4 InputTanks[0].TankContent.Fluid unless data block 8 152 4 InputTanks[1].TankContent.Fluid unless data block 8 152 4 OutputTanks[0].TankContent.Fluid unless data block 8 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronPressCold
+await-cmd 30 ^8, 152, 4 has the following block data: \[.*\]$ && data get block 8 152 4 InputItems.Items
+await-cmd 30 ^8, 152, 4 has the following block data: \[.*\]$ && data get block 8 152 4 OutputItems.Items
+await-cmd 30 \bBasinRouteHoneyPressCold$ && execute unless data block 12 152 4 InputItems.Items[0] if data block 12 152 4 OutputItems.Items[{id:"minecraft:honey_block",count:1}] if data block 12 152 4 OutputItems.Items[{id:"minecraft:glass_bottle",count:4}] unless data block 12 152 4 OutputItems.Items[2] unless data block 12 152 4 InputTanks[0].TankContent.Fluid unless data block 12 152 4 InputTanks[1].TankContent.Fluid unless data block 12 152 4 OutputTanks[0].TankContent.Fluid unless data block 12 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyPressCold
+await-cmd 30 ^12, 152, 4 has the following block data: \[.*\]$ && data get block 12 152 4 InputItems.Items
+await-cmd 30 ^12, 152, 4 has the following block data: \[.*\]$ && data get block 12 152 4 OutputItems.Items
+await-cmd 30 \bBasinRouteHayPressCold$ && execute unless data block 16 152 4 InputItems.Items[0] if data block 16 152 4 OutputItems.Items[{id:"minecraft:hay_block",count:1}] unless data block 16 152 4 OutputItems.Items[1] unless data block 16 152 4 InputTanks[0].TankContent.Fluid unless data block 16 152 4 InputTanks[1].TankContent.Fluid unless data block 16 152 4 OutputTanks[0].TankContent.Fluid unless data block 16 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayPressCold
+await-cmd 30 ^16, 152, 4 has the following block data: \[.*\]$ && data get block 16 152 4 InputItems.Items
+await-cmd 30 ^16, 152, 4 has the following block data: \[.*\]$ && data get block 16 152 4 OutputItems.Items
+await-cmd 30 \bBasinRouteOrangePressCold$ && execute if data block 4 152 10 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9706}}}] if data block 4 152 10 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9707}}}] unless data block 4 152 10 InputItems.Items[2] unless data block 4 152 10 OutputItems.Items[0] unless data block 4 152 10 InputTanks[0].TankContent.Fluid unless data block 4 152 10 InputTanks[1].TankContent.Fluid unless data block 4 152 10 OutputTanks[0].TankContent.Fluid unless data block 4 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangePressCold
+await-cmd 30 ^4, 152, 10 has the following block data: \[.*\]$ && data get block 4 152 10 InputItems.Items
+await-cmd 30 ^4, 152, 10 has the following block data: \[.*\]$ && data get block 4 152 10 OutputItems.Items
+await-cmd 30 \bBasinRouteIronMixerCold$ && execute if data block 8 152 10 InputItems.Items[{id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9708}}}] unless data block 8 152 10 InputItems.Items[1] unless data block 8 152 10 OutputItems.Items[0] unless data block 8 152 10 InputTanks[0].TankContent.Fluid unless data block 8 152 10 InputTanks[1].TankContent.Fluid unless data block 8 152 10 OutputTanks[0].TankContent.Fluid unless data block 8 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronMixerCold
+await-cmd 30 ^8, 152, 10 has the following block data: \[.*\]$ && data get block 8 152 10 InputItems.Items
+await-cmd 30 ^8, 152, 10 has the following block data: \[.*\]$ && data get block 8 152 10 OutputItems.Items
+await-cmd 30 \bBasinRouteHoneyMixerCold$ && execute if data block 12 152 10 InputItems.Items[{id:"minecraft:honey_bottle",count:4,components:{"minecraft:custom_data":{BasinRouteMark:9709}}}] unless data block 12 152 10 InputItems.Items[1] unless data block 12 152 10 OutputItems.Items[0] unless data block 12 152 10 InputTanks[0].TankContent.Fluid unless data block 12 152 10 InputTanks[1].TankContent.Fluid unless data block 12 152 10 OutputTanks[0].TankContent.Fluid unless data block 12 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyMixerCold
+await-cmd 30 ^12, 152, 10 has the following block data: \[.*\]$ && data get block 12 152 10 InputItems.Items
+await-cmd 30 ^12, 152, 10 has the following block data: \[.*\]$ && data get block 12 152 10 OutputItems.Items
+await-cmd 30 \bBasinRouteHayMixerCold$ && execute if data block 16 152 10 InputItems.Items[{id:"minecraft:wheat",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9710}}}] unless data block 16 152 10 InputItems.Items[1] unless data block 16 152 10 OutputItems.Items[0] unless data block 16 152 10 InputTanks[0].TankContent.Fluid unless data block 16 152 10 InputTanks[1].TankContent.Fluid unless data block 16 152 10 OutputTanks[0].TankContent.Fluid unless data block 16 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayMixerCold
+await-cmd 30 ^16, 152, 10 has the following block data: \[.*\]$ && data get block 16 152 10 InputItems.Items
+await-cmd 30 ^16, 152, 10 has the following block data: \[.*\]$ && data get block 16 152 10 OutputItems.Items
+await-cmd 30 \bBasinRouteOneTulipMixerCold$ && execute if data block 4 152 16 InputItems.Items[{id:"minecraft:orange_tulip",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9711}}}] unless data block 4 152 16 InputItems.Items[1] unless data block 4 152 16 OutputItems.Items[0] unless data block 4 152 16 InputTanks[0].TankContent.Fluid unless data block 4 152 16 InputTanks[1].TankContent.Fluid unless data block 4 152 16 OutputTanks[0].TankContent.Fluid unless data block 4 152 16 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOneTulipMixerCold
+await-cmd 30 ^4, 152, 16 has the following block data: \[.*\]$ && data get block 4 152 16 InputItems.Items
+await-cmd 30 ^4, 152, 16 has the following block data: \[.*\]$ && data get block 4 152 16 OutputItems.Items
+await-cmd 30 \bBasinRouteTwoPlankPressCold$ && execute if data block 8 152 16 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinRouteMark:9712}}}] unless data block 8 152 16 InputItems.Items[1] unless data block 8 152 16 OutputItems.Items[0] unless data block 8 152 16 InputTanks[0].TankContent.Fluid unless data block 8 152 16 InputTanks[1].TankContent.Fluid unless data block 8 152 16 OutputTanks[0].TankContent.Fluid unless data block 8 152 16 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteTwoPlankPressCold
+await-cmd 30 ^8, 152, 16 has the following block data: \[.*\]$ && data get block 8 152 16 InputItems.Items
+await-cmd 30 ^8, 152, 16 has the following block data: \[.*\]$ && data get block 8 152 16 OutputItems.Items
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482030: 658 tick\(s\)$ && tick query completed 8482030
+await-cmd 30 ^The game time is 658 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteOrangeMixerColdLoadedTick$ && execute unless data block 4 152 4 InputItems.Items[0] if data block 4 152 4 OutputItems.Items[{id:"minecraft:orange_dye",count:2}] unless data block 4 152 4 OutputItems.Items[1] unless data block 4 152 4 InputTanks[0].TankContent.Fluid unless data block 4 152 4 InputTanks[1].TankContent.Fluid unless data block 4 152 4 OutputTanks[0].TankContent.Fluid unless data block 4 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangeMixerColdLoadedTick
+await-cmd 30 ^4, 152, 4 has the following block data: \[.*\]$ && data get block 4 152 4 InputItems.Items
+await-cmd 30 ^4, 152, 4 has the following block data: \[.*\]$ && data get block 4 152 4 OutputItems.Items
+await-cmd 30 \bBasinRouteIronPressColdLoadedTick$ && execute unless data block 8 152 4 InputItems.Items[0] if data block 8 152 4 OutputItems.Items[{id:"minecraft:iron_block",count:1}] unless data block 8 152 4 OutputItems.Items[1] unless data block 8 152 4 InputTanks[0].TankContent.Fluid unless data block 8 152 4 InputTanks[1].TankContent.Fluid unless data block 8 152 4 OutputTanks[0].TankContent.Fluid unless data block 8 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronPressColdLoadedTick
+await-cmd 30 ^8, 152, 4 has the following block data: \[.*\]$ && data get block 8 152 4 InputItems.Items
+await-cmd 30 ^8, 152, 4 has the following block data: \[.*\]$ && data get block 8 152 4 OutputItems.Items
+await-cmd 30 \bBasinRouteHoneyPressColdLoadedTick$ && execute unless data block 12 152 4 InputItems.Items[0] if data block 12 152 4 OutputItems.Items[{id:"minecraft:honey_block",count:1}] if data block 12 152 4 OutputItems.Items[{id:"minecraft:glass_bottle",count:4}] unless data block 12 152 4 OutputItems.Items[2] unless data block 12 152 4 InputTanks[0].TankContent.Fluid unless data block 12 152 4 InputTanks[1].TankContent.Fluid unless data block 12 152 4 OutputTanks[0].TankContent.Fluid unless data block 12 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyPressColdLoadedTick
+await-cmd 30 ^12, 152, 4 has the following block data: \[.*\]$ && data get block 12 152 4 InputItems.Items
+await-cmd 30 ^12, 152, 4 has the following block data: \[.*\]$ && data get block 12 152 4 OutputItems.Items
+await-cmd 30 \bBasinRouteHayPressColdLoadedTick$ && execute unless data block 16 152 4 InputItems.Items[0] if data block 16 152 4 OutputItems.Items[{id:"minecraft:hay_block",count:1}] unless data block 16 152 4 OutputItems.Items[1] unless data block 16 152 4 InputTanks[0].TankContent.Fluid unless data block 16 152 4 InputTanks[1].TankContent.Fluid unless data block 16 152 4 OutputTanks[0].TankContent.Fluid unless data block 16 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayPressColdLoadedTick
+await-cmd 30 ^16, 152, 4 has the following block data: \[.*\]$ && data get block 16 152 4 InputItems.Items
+await-cmd 30 ^16, 152, 4 has the following block data: \[.*\]$ && data get block 16 152 4 OutputItems.Items
+await-cmd 30 \bBasinRouteOrangePressColdLoadedTick$ && execute if data block 4 152 10 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9706}}}] if data block 4 152 10 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9707}}}] unless data block 4 152 10 InputItems.Items[2] unless data block 4 152 10 OutputItems.Items[0] unless data block 4 152 10 InputTanks[0].TankContent.Fluid unless data block 4 152 10 InputTanks[1].TankContent.Fluid unless data block 4 152 10 OutputTanks[0].TankContent.Fluid unless data block 4 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangePressColdLoadedTick
+await-cmd 30 ^4, 152, 10 has the following block data: \[.*\]$ && data get block 4 152 10 InputItems.Items
+await-cmd 30 ^4, 152, 10 has the following block data: \[.*\]$ && data get block 4 152 10 OutputItems.Items
+await-cmd 30 \bBasinRouteIronMixerColdLoadedTick$ && execute if data block 8 152 10 InputItems.Items[{id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9708}}}] unless data block 8 152 10 InputItems.Items[1] unless data block 8 152 10 OutputItems.Items[0] unless data block 8 152 10 InputTanks[0].TankContent.Fluid unless data block 8 152 10 InputTanks[1].TankContent.Fluid unless data block 8 152 10 OutputTanks[0].TankContent.Fluid unless data block 8 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronMixerColdLoadedTick
+await-cmd 30 ^8, 152, 10 has the following block data: \[.*\]$ && data get block 8 152 10 InputItems.Items
+await-cmd 30 ^8, 152, 10 has the following block data: \[.*\]$ && data get block 8 152 10 OutputItems.Items
+await-cmd 30 \bBasinRouteHoneyMixerColdLoadedTick$ && execute if data block 12 152 10 InputItems.Items[{id:"minecraft:honey_bottle",count:4,components:{"minecraft:custom_data":{BasinRouteMark:9709}}}] unless data block 12 152 10 InputItems.Items[1] unless data block 12 152 10 OutputItems.Items[0] unless data block 12 152 10 InputTanks[0].TankContent.Fluid unless data block 12 152 10 InputTanks[1].TankContent.Fluid unless data block 12 152 10 OutputTanks[0].TankContent.Fluid unless data block 12 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyMixerColdLoadedTick
+await-cmd 30 ^12, 152, 10 has the following block data: \[.*\]$ && data get block 12 152 10 InputItems.Items
+await-cmd 30 ^12, 152, 10 has the following block data: \[.*\]$ && data get block 12 152 10 OutputItems.Items
+await-cmd 30 \bBasinRouteHayMixerColdLoadedTick$ && execute if data block 16 152 10 InputItems.Items[{id:"minecraft:wheat",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9710}}}] unless data block 16 152 10 InputItems.Items[1] unless data block 16 152 10 OutputItems.Items[0] unless data block 16 152 10 InputTanks[0].TankContent.Fluid unless data block 16 152 10 InputTanks[1].TankContent.Fluid unless data block 16 152 10 OutputTanks[0].TankContent.Fluid unless data block 16 152 10 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayMixerColdLoadedTick
+await-cmd 30 ^16, 152, 10 has the following block data: \[.*\]$ && data get block 16 152 10 InputItems.Items
+await-cmd 30 ^16, 152, 10 has the following block data: \[.*\]$ && data get block 16 152 10 OutputItems.Items
+await-cmd 30 \bBasinRouteOneTulipMixerColdLoadedTick$ && execute if data block 4 152 16 InputItems.Items[{id:"minecraft:orange_tulip",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9711}}}] unless data block 4 152 16 InputItems.Items[1] unless data block 4 152 16 OutputItems.Items[0] unless data block 4 152 16 InputTanks[0].TankContent.Fluid unless data block 4 152 16 InputTanks[1].TankContent.Fluid unless data block 4 152 16 OutputTanks[0].TankContent.Fluid unless data block 4 152 16 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOneTulipMixerColdLoadedTick
+await-cmd 30 ^4, 152, 16 has the following block data: \[.*\]$ && data get block 4 152 16 InputItems.Items
+await-cmd 30 ^4, 152, 16 has the following block data: \[.*\]$ && data get block 4 152 16 OutputItems.Items
+await-cmd 30 \bBasinRouteTwoPlankPressColdLoadedTick$ && execute if data block 8 152 16 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinRouteMark:9712}}}] unless data block 8 152 16 InputItems.Items[1] unless data block 8 152 16 OutputItems.Items[0] unless data block 8 152 16 InputTanks[0].TankContent.Fluid unless data block 8 152 16 InputTanks[1].TankContent.Fluid unless data block 8 152 16 OutputTanks[0].TankContent.Fluid unless data block 8 152 16 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteTwoPlankPressColdLoadedTick
+await-cmd 30 ^8, 152, 16 has the following block data: \[.*\]$ && data get block 8 152 16 InputItems.Items
+await-cmd 30 ^8, 152, 16 has the following block data: \[.*\]$ && data get block 8 152 16 OutputItems.Items
+cmd tp TestClient 4.82 152 1.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[4\.82d,\s*152d,\s*1\.5d\]$ && data get entity @a[name=TestClient,x=4.82,y=152,z=1.5,distance=..0.05,limit=1] Pos
+bot hotbar 7
+await 20 ^\[bot\] did: hotbar\ 7$
+bot look-at 4.82 152.5 4.001
+await 20 ^\[bot\] did: look-at .*$
+await-cmd 30 \bBasinRouteOrangeMixerEmptyRecoveryHand$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:7} unless data entity TestClient Inventory[{Slot:7b}] unless data block 4 152 4 InputItems.Items[0] if data block 4 152 4 OutputItems.Items[{id:"minecraft:orange_dye",count:2}] unless data block 4 152 4 OutputItems.Items[1] unless data block 4 152 4 InputTanks[0].TankContent.Fluid unless data block 4 152 4 InputTanks[1].TankContent.Fluid unless data block 4 152 4 OutputTanks[0].TankContent.Fluid unless data block 4 152 4 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteOrangeMixerEmptyRecoveryHand
+bot use 4 152 4 north main 0.82 0.5 0.001
+await 20 ^\[bot\] did: use .*$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482031: 662 tick\(s\)$ && tick query completed 8482031
+await-cmd 30 ^The game time is 662 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteOrangeMixerRecoveredOnce$ && execute unless data block 4 152 4 InputItems.Items[0] unless data block 4 152 4 OutputItems.Items[0] unless data block 4 152 4 InputTanks[0].TankContent.Fluid unless data block 4 152 4 InputTanks[1].TankContent.Fluid unless data block 4 152 4 OutputTanks[0].TankContent.Fluid unless data block 4 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] if data entity TestClient Inventory[{id:"minecraft:orange_dye",count:2}] unless data entity TestClient Inventory[{id:"minecraft:orange_dye"}].components."minecraft:custom_data" unless data entity TestClient Inventory[2] run say BasinRouteOrangeMixerRecoveredOnce
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+cmd tp TestClient 8.82 152 1.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[8\.82d,\s*152d,\s*1\.5d\]$ && data get entity @a[name=TestClient,x=8.82,y=152,z=1.5,distance=..0.05,limit=1] Pos
+bot hotbar 7
+await 20 ^\[bot\] did: hotbar\ 7$
+bot look-at 8.82 152.5 4.001
+await 20 ^\[bot\] did: look-at .*$
+await-cmd 30 \bBasinRouteIronPressEmptyRecoveryHand$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:7} unless data entity TestClient Inventory[{Slot:7b}] unless data block 8 152 4 InputItems.Items[0] if data block 8 152 4 OutputItems.Items[{id:"minecraft:iron_block",count:1}] unless data block 8 152 4 OutputItems.Items[1] unless data block 8 152 4 InputTanks[0].TankContent.Fluid unless data block 8 152 4 InputTanks[1].TankContent.Fluid unless data block 8 152 4 OutputTanks[0].TankContent.Fluid unless data block 8 152 4 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteIronPressEmptyRecoveryHand
+bot use 8 152 4 north main 0.82 0.5 0.001
+await 20 ^\[bot\] did: use .*$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482032: 666 tick\(s\)$ && tick query completed 8482032
+await-cmd 30 ^The game time is 666 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteIronPressRecoveredOnce$ && execute unless data block 8 152 4 InputItems.Items[0] unless data block 8 152 4 OutputItems.Items[0] unless data block 8 152 4 InputTanks[0].TankContent.Fluid unless data block 8 152 4 InputTanks[1].TankContent.Fluid unless data block 8 152 4 OutputTanks[0].TankContent.Fluid unless data block 8 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] if data entity TestClient Inventory[{id:"minecraft:orange_dye",count:2}] if data entity TestClient Inventory[{id:"minecraft:iron_block",count:1}] unless data entity TestClient Inventory[{id:"minecraft:orange_dye"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:iron_block"}].components."minecraft:custom_data" unless data entity TestClient Inventory[3] run say BasinRouteIronPressRecoveredOnce
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+cmd tp TestClient 12.82 152 1.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[12\.82d,\s*152d,\s*1\.5d\]$ && data get entity @a[name=TestClient,x=12.82,y=152,z=1.5,distance=..0.05,limit=1] Pos
+bot hotbar 7
+await 20 ^\[bot\] did: hotbar\ 7$
+bot look-at 12.82 152.5 4.001
+await 20 ^\[bot\] did: look-at .*$
+await-cmd 30 \bBasinRouteHoneyPressEmptyRecoveryHand$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:7} unless data entity TestClient Inventory[{Slot:7b}] unless data block 12 152 4 InputItems.Items[0] if data block 12 152 4 OutputItems.Items[{id:"minecraft:honey_block",count:1}] if data block 12 152 4 OutputItems.Items[{id:"minecraft:glass_bottle",count:4}] unless data block 12 152 4 OutputItems.Items[2] unless data block 12 152 4 InputTanks[0].TankContent.Fluid unless data block 12 152 4 InputTanks[1].TankContent.Fluid unless data block 12 152 4 OutputTanks[0].TankContent.Fluid unless data block 12 152 4 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHoneyPressEmptyRecoveryHand
+bot use 12 152 4 north main 0.82 0.5 0.001
+await 20 ^\[bot\] did: use .*$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482033: 670 tick\(s\)$ && tick query completed 8482033
+await-cmd 30 ^The game time is 670 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteHoneyPressRecoveredOnce$ && execute unless data block 12 152 4 InputItems.Items[0] unless data block 12 152 4 OutputItems.Items[0] unless data block 12 152 4 InputTanks[0].TankContent.Fluid unless data block 12 152 4 InputTanks[1].TankContent.Fluid unless data block 12 152 4 OutputTanks[0].TankContent.Fluid unless data block 12 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] if data entity TestClient Inventory[{id:"minecraft:orange_dye",count:2}] if data entity TestClient Inventory[{id:"minecraft:iron_block",count:1}] if data entity TestClient Inventory[{id:"minecraft:honey_block",count:1}] if data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:4}] unless data entity TestClient Inventory[{id:"minecraft:orange_dye"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:iron_block"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:honey_block"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:glass_bottle"}].components."minecraft:custom_data" unless data entity TestClient Inventory[5] run say BasinRouteHoneyPressRecoveredOnce
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+cmd tp TestClient 16.82 152 1.5 0 35
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^TestClient has the following entity data: \[16\.82d,\s*152d,\s*1\.5d\]$ && data get entity @a[name=TestClient,x=16.82,y=152,z=1.5,distance=..0.05,limit=1] Pos
+bot hotbar 7
+await 20 ^\[bot\] did: hotbar\ 7$
+bot look-at 16.82 152.5 4.001
+await 20 ^\[bot\] did: look-at .*$
+await-cmd 30 \bBasinRouteHayPressEmptyRecoveryHand$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] if data entity TestClient {SelectedItemSlot:7} unless data entity TestClient Inventory[{Slot:7b}] unless data block 16 152 4 InputItems.Items[0] if data block 16 152 4 OutputItems.Items[{id:"minecraft:hay_block",count:1}] unless data block 16 152 4 OutputItems.Items[1] unless data block 16 152 4 InputTanks[0].TankContent.Fluid unless data block 16 152 4 InputTanks[1].TankContent.Fluid unless data block 16 152 4 OutputTanks[0].TankContent.Fluid unless data block 16 152 4 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] run say BasinRouteHayPressEmptyRecoveryHand
+bot use 16 152 4 north main 0.82 0.5 0.001
+await 20 ^\[bot\] did: use .*$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8482034: 674 tick\(s\)$ && tick query completed 8482034
+await-cmd 30 ^The game time is 674 tick\(s\)$ && time query gametime
+await-cmd 30 \bBasinRouteHayPressRecoveredOnce$ && execute unless data block 16 152 4 InputItems.Items[0] unless data block 16 152 4 OutputItems.Items[0] unless data block 16 152 4 InputTanks[0].TankContent.Fluid unless data block 16 152 4 InputTanks[1].TankContent.Fluid unless data block 16 152 4 OutputTanks[0].TankContent.Fluid unless data block 16 152 4 OutputTanks[1].TankContent.Fluid if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] if data entity TestClient Inventory[{id:"minecraft:orange_dye",count:2}] if data entity TestClient Inventory[{id:"minecraft:iron_block",count:1}] if data entity TestClient Inventory[{id:"minecraft:honey_block",count:1}] if data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:4}] if data entity TestClient Inventory[{id:"minecraft:hay_block",count:1}] unless data entity TestClient Inventory[{id:"minecraft:orange_dye"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:iron_block"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:honey_block"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:glass_bottle"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:hay_block"}].components."minecraft:custom_data" unless data entity TestClient Inventory[6] run say BasinRouteHayPressRecoveredOnce
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+await-cmd 30 \bBasinRouteFinalExactNoCopy$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] if data entity TestClient Inventory[{id:"minecraft:orange_dye",count:2}] if data entity TestClient Inventory[{id:"minecraft:iron_block",count:1}] if data entity TestClient Inventory[{id:"minecraft:honey_block",count:1}] if data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:4}] if data entity TestClient Inventory[{id:"minecraft:hay_block",count:1}] unless data entity TestClient Inventory[6] unless data block 4 152 4 InputItems.Items[0] unless data block 4 152 4 OutputItems.Items[0] unless data block 4 152 4 InputTanks[0].TankContent.Fluid unless data block 4 152 4 InputTanks[1].TankContent.Fluid unless data block 4 152 4 OutputTanks[0].TankContent.Fluid unless data block 4 152 4 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9701}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9702}}}] unless data block 8 152 4 InputItems.Items[0] unless data block 8 152 4 OutputItems.Items[0] unless data block 8 152 4 InputTanks[0].TankContent.Fluid unless data block 8 152 4 InputTanks[1].TankContent.Fluid unless data block 8 152 4 OutputTanks[0].TankContent.Fluid unless data block 8 152 4 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9703}}}] unless data block 12 152 4 InputItems.Items[0] unless data block 12 152 4 OutputItems.Items[0] unless data block 12 152 4 InputTanks[0].TankContent.Fluid unless data block 12 152 4 InputTanks[1].TankContent.Fluid unless data block 12 152 4 OutputTanks[0].TankContent.Fluid unless data block 12 152 4 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9704}}}] unless data block 16 152 4 InputItems.Items[0] unless data block 16 152 4 OutputItems.Items[0] unless data block 16 152 4 InputTanks[0].TankContent.Fluid unless data block 16 152 4 InputTanks[1].TankContent.Fluid unless data block 16 152 4 OutputTanks[0].TankContent.Fluid unless data block 16 152 4 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9705}}}] if data block 4 152 10 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9706}}}] if data block 4 152 10 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9707}}}] unless data block 4 152 10 InputItems.Items[2] unless data block 4 152 10 OutputItems.Items[0] unless data block 4 152 10 InputTanks[0].TankContent.Fluid unless data block 4 152 10 InputTanks[1].TankContent.Fluid unless data block 4 152 10 OutputTanks[0].TankContent.Fluid unless data block 4 152 10 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9706}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9707}}}] if data block 8 152 10 InputItems.Items[{id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9708}}}] unless data block 8 152 10 InputItems.Items[1] unless data block 8 152 10 OutputItems.Items[0] unless data block 8 152 10 InputTanks[0].TankContent.Fluid unless data block 8 152 10 InputTanks[1].TankContent.Fluid unless data block 8 152 10 OutputTanks[0].TankContent.Fluid unless data block 8 152 10 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9708}}}] if data block 12 152 10 InputItems.Items[{id:"minecraft:honey_bottle",count:4,components:{"minecraft:custom_data":{BasinRouteMark:9709}}}] unless data block 12 152 10 InputItems.Items[1] unless data block 12 152 10 OutputItems.Items[0] unless data block 12 152 10 InputTanks[0].TankContent.Fluid unless data block 12 152 10 InputTanks[1].TankContent.Fluid unless data block 12 152 10 OutputTanks[0].TankContent.Fluid unless data block 12 152 10 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9709}}}] if data block 16 152 10 InputItems.Items[{id:"minecraft:wheat",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9710}}}] unless data block 16 152 10 InputItems.Items[1] unless data block 16 152 10 OutputItems.Items[0] unless data block 16 152 10 InputTanks[0].TankContent.Fluid unless data block 16 152 10 InputTanks[1].TankContent.Fluid unless data block 16 152 10 OutputTanks[0].TankContent.Fluid unless data block 16 152 10 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9710}}}] if data block 4 152 16 InputItems.Items[{id:"minecraft:orange_tulip",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9711}}}] unless data block 4 152 16 InputItems.Items[1] unless data block 4 152 16 OutputItems.Items[0] unless data block 4 152 16 InputTanks[0].TankContent.Fluid unless data block 4 152 16 InputTanks[1].TankContent.Fluid unless data block 4 152 16 OutputTanks[0].TankContent.Fluid unless data block 4 152 16 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9711}}}] if data block 8 152 16 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinRouteMark:9712}}}] unless data block 8 152 16 InputItems.Items[1] unless data block 8 152 16 OutputItems.Items[0] unless data block 8 152 16 InputTanks[0].TankContent.Fluid unless data block 8 152 16 InputTanks[1].TankContent.Fluid unless data block 8 152 16 OutputTanks[0].TankContent.Fluid unless data block 8 152 16 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9712}}}] unless data entity TestClient Inventory[{id:"minecraft:orange_dye"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:iron_block"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:honey_block"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:glass_bottle"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:hay_block"}].components."minecraft:custom_data" run say BasinRouteFinalExactNoCopy
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded create
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+cmd forceload add 0 0 20 20
+await-cmd 45 ^Completed overworld game time 8482035: 674 tick\(s\)$ && tick query completed 8482035
+await-cmd 30 ^The game time is 674 tick\(s\)$ && time query gametime
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+await-cmd 30 \bBasinRouteFinalChunksLoaded$ && execute if loaded 0 152 0 if loaded 16 152 0 if loaded 0 152 16 if loaded 16 152 16 if entity @a[name=TestClient,gamemode=survival,limit=1] run say BasinRouteFinalChunksLoaded
+await-cmd 30 \bBasinRouteFinalColdExactNoCopy$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9700}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=10,dz=20] if data entity TestClient Inventory[{id:"minecraft:orange_dye",count:2}] if data entity TestClient Inventory[{id:"minecraft:iron_block",count:1}] if data entity TestClient Inventory[{id:"minecraft:honey_block",count:1}] if data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:4}] if data entity TestClient Inventory[{id:"minecraft:hay_block",count:1}] unless data entity TestClient Inventory[6] unless data block 4 152 4 InputItems.Items[0] unless data block 4 152 4 OutputItems.Items[0] unless data block 4 152 4 InputTanks[0].TankContent.Fluid unless data block 4 152 4 InputTanks[1].TankContent.Fluid unless data block 4 152 4 OutputTanks[0].TankContent.Fluid unless data block 4 152 4 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9701}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9702}}}] unless data block 8 152 4 InputItems.Items[0] unless data block 8 152 4 OutputItems.Items[0] unless data block 8 152 4 InputTanks[0].TankContent.Fluid unless data block 8 152 4 InputTanks[1].TankContent.Fluid unless data block 8 152 4 OutputTanks[0].TankContent.Fluid unless data block 8 152 4 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9703}}}] unless data block 12 152 4 InputItems.Items[0] unless data block 12 152 4 OutputItems.Items[0] unless data block 12 152 4 InputTanks[0].TankContent.Fluid unless data block 12 152 4 InputTanks[1].TankContent.Fluid unless data block 12 152 4 OutputTanks[0].TankContent.Fluid unless data block 12 152 4 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9704}}}] unless data block 16 152 4 InputItems.Items[0] unless data block 16 152 4 OutputItems.Items[0] unless data block 16 152 4 InputTanks[0].TankContent.Fluid unless data block 16 152 4 InputTanks[1].TankContent.Fluid unless data block 16 152 4 OutputTanks[0].TankContent.Fluid unless data block 16 152 4 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9705}}}] if data block 4 152 10 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9706}}}] if data block 4 152 10 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9707}}}] unless data block 4 152 10 InputItems.Items[2] unless data block 4 152 10 OutputItems.Items[0] unless data block 4 152 10 InputTanks[0].TankContent.Fluid unless data block 4 152 10 InputTanks[1].TankContent.Fluid unless data block 4 152 10 OutputTanks[0].TankContent.Fluid unless data block 4 152 10 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9706}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9707}}}] if data block 8 152 10 InputItems.Items[{id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9708}}}] unless data block 8 152 10 InputItems.Items[1] unless data block 8 152 10 OutputItems.Items[0] unless data block 8 152 10 InputTanks[0].TankContent.Fluid unless data block 8 152 10 InputTanks[1].TankContent.Fluid unless data block 8 152 10 OutputTanks[0].TankContent.Fluid unless data block 8 152 10 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9708}}}] if data block 12 152 10 InputItems.Items[{id:"minecraft:honey_bottle",count:4,components:{"minecraft:custom_data":{BasinRouteMark:9709}}}] unless data block 12 152 10 InputItems.Items[1] unless data block 12 152 10 OutputItems.Items[0] unless data block 12 152 10 InputTanks[0].TankContent.Fluid unless data block 12 152 10 InputTanks[1].TankContent.Fluid unless data block 12 152 10 OutputTanks[0].TankContent.Fluid unless data block 12 152 10 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9709}}}] if data block 16 152 10 InputItems.Items[{id:"minecraft:wheat",count:9,components:{"minecraft:custom_data":{BasinRouteMark:9710}}}] unless data block 16 152 10 InputItems.Items[1] unless data block 16 152 10 OutputItems.Items[0] unless data block 16 152 10 InputTanks[0].TankContent.Fluid unless data block 16 152 10 InputTanks[1].TankContent.Fluid unless data block 16 152 10 OutputTanks[0].TankContent.Fluid unless data block 16 152 10 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9710}}}] if data block 4 152 16 InputItems.Items[{id:"minecraft:orange_tulip",count:1,components:{"minecraft:custom_data":{BasinRouteMark:9711}}}] unless data block 4 152 16 InputItems.Items[1] unless data block 4 152 16 OutputItems.Items[0] unless data block 4 152 16 InputTanks[0].TankContent.Fluid unless data block 4 152 16 InputTanks[1].TankContent.Fluid unless data block 4 152 16 OutputTanks[0].TankContent.Fluid unless data block 4 152 16 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9711}}}] if data block 8 152 16 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinRouteMark:9712}}}] unless data block 8 152 16 InputItems.Items[1] unless data block 8 152 16 OutputItems.Items[0] unless data block 8 152 16 InputTanks[0].TankContent.Fluid unless data block 8 152 16 InputTanks[1].TankContent.Fluid unless data block 8 152 16 OutputTanks[0].TankContent.Fluid unless data block 8 152 16 OutputTanks[1].TankContent.Fluid unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinRouteMark:9712}}}] unless data entity TestClient Inventory[{id:"minecraft:orange_dye"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:iron_block"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:honey_block"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:glass_bottle"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:hay_block"}].components."minecraft:custom_data" run say BasinRouteFinalColdExactNoCopy
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
