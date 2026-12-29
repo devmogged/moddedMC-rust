@@ -382,7 +382,7 @@ pub(super) fn inventory_gates<'a>(
     Some((source_gate, destination_gate))
 }
 
-fn inventory_transfer_mode(
+const fn inventory_transfer_mode(
     target: &crate::containers::MenuTarget<'_>,
     remote: bool,
     device: bool,
