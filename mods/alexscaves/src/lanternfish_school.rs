@@ -190,11 +190,15 @@ impl StatefulGoal for School {
         *due = now.saturating_add(100 + i64::from(world.random_int(100).unwrap_or(0) % 20));
         let at = view.position;
         let nearby = entities
-            .entities_in(world, at.map(|x| x - 8.0), at.map(|x| x + 8.0), -1)
+            .entities_matching(
+                world,
+                at.map(|x| x - 8.0),
+                at.map(|x| x + 8.0),
+                id,
+                moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+            )
             .into_iter()
-            .filter(|&other| {
-                other != id && entities.with_entity(world, other, wet_fish) == Some(true)
-            })
+            .filter(|&other| entities.with_entity(world, other, wet_fish) == Some(true))
             .collect::<Vec<_>>();
         self.leader = recruit(
             &mut LINKS.lock().unwrap_or_else(PoisonError::into_inner),

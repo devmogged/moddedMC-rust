@@ -1,0 +1,318 @@
+# Ordinary healthy tamed Vallumraptor owner defence, paid real clutch and two actual target eggs. Controlled initial victim health/armor and geometry only; no injected target or credited damage. Exact partial close attack windows remain source-tested, actual completed clocks and attack memories are observed.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 148 1024 1087 156 1039
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:respawn_radius 0
+expect ^Game rule respawn_radius is now set to 0$
+cmd forceload add 1024 1024 1087 1039
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 if loaded 1072 150 1024 run say RD_ARENA_LOADED
+expect \bRD_ARENA_LOADED$
+cmd fill 1024 149 1024 1087 149 1039 minecraft:bedrock
+cmd fill 1024 150 1024 1087 156 1039 minecraft:air
+cmd setworldspawn 1027 150 1027
+cmd time set midnight
+cmd setblock 1032 149 1032 alexscaves:fern_thatch
+cmd execute if block 1027 149 1027 minecraft:bedrock if block 1027 150 1027 minecraft:air if block 1027 151 1027 minecraft:air unless entity @e[x=1027.5,y=150,z=1027.5,distance=..2] run say RD_SAFE_SPAWN
+expect \bRD_SAFE_SPAWN$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1027\.5d,\s*150d,\s*1027\.5d\]$
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:vallumraptor_egg[minecraft:custom_data={RaptorDef:2881}]
+cmd item replace entity TestClient hotbar.1 with minecraft:cow_spawn_egg[minecraft:custom_data={RaptorDef:2882}]
+cmd item replace entity TestClient hotbar.2 with minecraft:zombie_spawn_egg[minecraft:custom_data={RaptorDef:2883}]
+cmd item replace entity TestClient hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={RaptorDef:2884}]
+cmd item replace entity TestClient hotbar.8 with minecraft:gold_ingot[minecraft:custom_data={RaptorDef:2885}] 17
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+tick 5
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:1,components:{"minecraft:custom_data":{RaptorDef:2881}}}] if block 1032 149 1032 alexscaves:fern_thatch if block 1032 150 1032 minecraft:air unless entity @e[type=alexscaves:vallumraptor] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2881}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2882}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2883}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2884}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2885}}}}] run say RD_CLUTCH_REAL_PAYER
+expect \bRD_CLUTCH_REAL_PAYER$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+tick 5
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2881}}}] unless entity @e[type=alexscaves:vallumraptor] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2881}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2882}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2883}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2884}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2885}}}}] run say RD_PAID_CLUTCH_PREHATCH
+expect \bRD_PAID_CLUTCH_PREHATCH$
+cmd gamerule minecraft:random_tick_speed 4096
+tick 240
+cmd time query gametime
+expect ^The game time is 250 tick\(s\)$
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if entity @e[type=alexscaves:vallumraptor]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:vallumraptor,limit=1] add rd_pet
+cmd execute if block 1032 150 1032 minecraft:air if entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] {Sitting:1b,Health:28f,attributes:[{id:"minecraft:max_health",base:28d}]} if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2881}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2881}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2882}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2883}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2884}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2885}}}}] run say RD_REAL_HATCH_TAME
+expect \bRD_REAL_HATCH_TAME$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Age
+expect following entity data: -[0-9]+$
+cmd tp @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] 1032.5 150 1032.5
+client hotbar_select {"slot":7}
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+cmd execute if entity @e[type=alexscaves:vallumraptor,tag=rd_pet,x=1032.5,y=150,z=1032.5,distance=..0.15,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] {Sitting:1b} unless data entity TestClient Inventory[{Slot:7b}] if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Owner run say RD_REAL_OWNER_COMMAND_PREIMAGE
+expect \bRD_REAL_OWNER_COMMAND_PREIMAGE$
+client look_at {"pos":[1032.5,150.25,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] data."alexscaves:dinosaur_command"[0]
+expect following entity data: 1b$
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] {Sitting:1b} if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Owner run say RD_OWNER_STAYING
+expect \bRD_OWNER_STAYING$
+client look_at {"pos":[1032.5,150.25,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] data."alexscaves:dinosaur_command"[0]
+expect following entity data: 2b$
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] {Sitting:0b} if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Owner run say RD_OWNER_FOLLOWING
+expect \bRD_OWNER_FOLLOWING$
+client look_at {"pos":[1032.5,150.25,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] data."alexscaves:dinosaur_command"[0]
+expect following entity data: 0b$
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] {Sitting:0b} if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Owner run say RD_OWNER_WANDERING
+expect \bRD_OWNER_WANDERING$
+cmd tp TestClient 1034.5 150 1029.5 0 0
+client wait_position {"pos":[1034.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{RaptorDef:2882}}}] unless entity @e[type=minecraft:cow] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2881}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2882}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2883}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2884}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2885}}}}] run say RD_COW_REAL_PAYER
+expect \bRD_COW_REAL_PAYER$
+client look_at {"pos":[1034.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1034,149,1032],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+cmd execute if entity @e[type=minecraft:cow]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,limit=1] add rd_cow
+cmd tp @e[type=minecraft:cow,tag=rd_cow,limit=1] 1034.5 150 1032.5
+cmd attribute @e[type=minecraft:cow,tag=rd_cow,limit=1] minecraft:max_health base set 40
+cmd attribute @e[type=minecraft:cow,tag=rd_cow,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[type=minecraft:cow,tag=rd_cow,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=minecraft:cow,tag=rd_cow,limit=1] if data entity @e[type=minecraft:cow,tag=rd_cow,limit=1] {Health:40f,NoAI:1b} unless data entity @e[type=minecraft:cow,tag=rd_cow,limit=1] last_hurt_by_mob unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2882}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2881}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2882}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2883}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2884}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2885}}}}] run say RD_PAID_COW_STIMULUS
+expect \bRD_PAID_COW_STIMULUS$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":5}
+tick 25
+cmd time query gametime
+expect ^The game time is 275 tick\(s\)$
+cmd tp @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] 1032.5 150 1032.5
+cmd tp TestClient 1034.5 150 1029.5 0 0
+client wait_position {"pos":[1034.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,fall_distance:0d} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{RaptorDef:2884}}}] if entity @e[tag=rd_pet,x=1032.5,y=150,z=1032.5,distance=..0.2,limit=1] if entity @e[tag=rd_cow,x=1034.5,y=150,z=1032.5,distance=..0.2,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] {Sitting:0b,Health:28f} if data entity @e[type=minecraft:cow,tag=rd_cow,limit=1] {Health:40f} unless data entity @e[type=minecraft:cow,tag=rd_cow,limit=1] last_hurt_by_mob run say RD_OWNER_HIT_PREIMAGE
+expect \bRD_OWNER_HIT_PREIMAGE$
+client look_at {"pos":[1034.5,150.8,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client attack {"phase":"tap"}
+client wait_ticks {"ticks":3}
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if data entity @e[type=minecraft:cow,tag=rd_cow,limit=1] {Health:36f} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RaptorDef:2884}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2881}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2882}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2883}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2884}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2885}}}}] run say RD_REAL_OWNER_STRIKE_PAID
+expect \bRD_REAL_OWNER_STRIKE_PAID$
+tick 3
+cmd time query gametime
+expect ^The game time is 278 tick\(s\)$
+cmd execute as @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] on target if entity @s[type=minecraft:cow,tag=rd_cow] if data entity @s {Health:36f} run say RD_OWNER_ATTACK_NATIVE_TARGET
+expect \bRD_OWNER_ATTACK_NATIVE_TARGET$
+tick 2
+cmd time query gametime
+expect ^The game time is 280 tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=rd_cow,limit=1] {Health:36f} if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] {Health:28f} run say RD_CLOSE_NO_EARLY_DAMAGE
+expect \bRD_CLOSE_NO_EARLY_DAMAGE$
+tick 3
+cmd time query gametime
+expect ^The game time is 283 tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] Health
+expect following entity data: (?:36|33|30|27)f$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 3
+cmd time query gametime
+expect ^The game time is 286 tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] Health
+expect following entity data: (?:36|33|30|27)f$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 5
+cmd time query gametime
+expect ^The game time is 291 tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] Health
+expect following entity data: (?:36|33|30|27)f$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 7
+cmd time query gametime
+expect ^The game time is 298 tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] Health
+expect following entity data: (?:36|33|30|27)f$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 11
+cmd time query gametime
+expect ^The game time is 309 tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] Health
+expect following entity data: (?:36|33|30|27)f$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute as @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] on target if entity @s[type=minecraft:cow,tag=rd_cow] if data entity @s last_hurt_by_mob unless data entity @s {Health:36f} run say RD_OWNER_ASSIST_REAL_LIVING_SOURCE
+expect \bRD_OWNER_ASSIST_REAL_LIVING_SOURCE$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] Health
+expect following entity data: (?:33|30|27)f$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp @e[type=minecraft:cow,tag=rd_cow,limit=1] 1068.5 150 1032.5
+tick 10
+cmd time query gametime
+expect ^The game time is 319 tick\(s\)$
+cmd tp TestClient 1036.5 150 1029.5 0 0
+client wait_position {"pos":[1036.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:zombie_spawn_egg",count:1,components:{"minecraft:custom_data":{RaptorDef:2883}}}] unless entity @e[type=minecraft:zombie] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2881}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2882}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2883}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2884}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2885}}}}] run say RD_ZOMBIE_REAL_PAYER
+expect \bRD_ZOMBIE_REAL_PAYER$
+client look_at {"pos":[1036.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1036,149,1032],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+cmd execute if entity @e[type=minecraft:zombie]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:zombie,limit=1] add rd_zombie
+cmd tp @e[type=minecraft:zombie,tag=rd_zombie,limit=1] 1036.5 150 1032.5
+cmd attribute @e[type=minecraft:zombie,tag=rd_zombie,limit=1] minecraft:max_health base set 40
+cmd attribute @e[type=minecraft:zombie,tag=rd_zombie,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[type=minecraft:zombie,tag=rd_zombie,limit=1] minecraft:attack_damage base set 3
+cmd attribute @e[type=minecraft:zombie,tag=rd_zombie,limit=1] minecraft:armor base set 0
+cmd attribute @e[type=minecraft:zombie,tag=rd_zombie,limit=1] minecraft:knockback_resistance base set 1
+cmd item replace entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] weapon.mainhand with minecraft:air
+cmd item replace entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] weapon.offhand with minecraft:air
+cmd item replace entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] armor.chest with minecraft:air
+cmd item replace entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] armor.legs with minecraft:air
+cmd item replace entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] armor.feet with minecraft:air
+cmd data merge entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] {Health:40f,NoAI:0b,IsBaby:0b,PersistenceRequired:1b}
+cmd data get entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] 1035.1 150 1032.5
+client hotbar_select {"slot":7}
+cmd tp TestClient 1036.5 150 1031.2 0 0
+client wait_position {"pos":[1036.5,150,1031.2],"tolerance":0.05}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f} unless data entity TestClient last_hurt_by_mob if data entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] {Health:40f,NoAI:0b} unless data entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] {Sitting:0b,Health:28f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2883}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2881}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2882}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2883}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2884}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2885}}}}] run say RD_REAL_HOSTILE_CONTACT_PREIMAGE
+expect \bRD_REAL_HOSTILE_CONTACT_PREIMAGE$
+tick 40
+cmd time query gametime
+expect ^The game time is 359 tick\(s\)$
+cmd data get entity TestClient Health
+expect following entity data: (?:17|14|11)f$
+cmd data get entity TestClient last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] Health
+expect following entity data: (?:37|34|31|28)f$
+cmd data get entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute as @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] on target if entity @s[type=minecraft:zombie,tag=rd_zombie] if data entity @s last_hurt_by_mob unless data entity @s {Health:40f} run say RD_ACTUAL_OWNER_HURT_NATIVE_DEFENCE
+expect \bRD_ACTUAL_OWNER_HURT_NATIVE_DEFENCE$
+cmd execute if entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] if entity @e[type=minecraft:cow,tag=rd_cow,limit=1] if entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] if data entity TestClient last_hurt_by_mob if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2881}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2882}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2883}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RaptorDef:2884}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaptorDef:2885}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2881}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2882}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2883}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2884}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2885}}}}] run say RD_REAL_SURVIVING_PAID_BODIES
+expect \bRD_REAL_SURVIVING_PAID_BODIES$
+cmd tp @e[type=minecraft:zombie,tag=rd_zombie,limit=1] 1076.5 150 1032.5
+cmd data merge entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] {NoAI:1b}
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+cmd tp @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] 1032.5 150 1032.5
+tick 6
+cmd time query gametime
+expect ^The game time is 365 tick\(s\)$
+cmd attribute @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] minecraft:movement_speed base get
+expect 0\.2$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd execute if entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] if entity @e[type=minecraft:cow,tag=rd_cow,limit=1] if entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Owner if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] {attributes:[{id:"minecraft:max_health",base:28d}]} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2881}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2882}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2883}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RaptorDef:2884}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaptorDef:2885}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2881}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2882}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2883}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2884}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2885}}}}] run say RD_REAL_WARM_CUSTODY
+expect \bRD_REAL_WARM_CUSTODY$
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 if loaded 1072 150 1024 run say RD_REAL_COLD_ARENA_LOADED
+expect \bRD_REAL_COLD_ARENA_LOADED$
+cmd time query gametime
+expect ^The game time is 365 tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=rd_cow,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd execute if entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] if entity @e[type=minecraft:cow,tag=rd_cow,limit=1] if entity @e[type=minecraft:zombie,tag=rd_zombie,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] Owner if data entity @e[type=alexscaves:vallumraptor,tag=rd_pet,limit=1] {attributes:[{id:"minecraft:max_health",base:28d}]} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2881}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2882}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaptorDef:2883}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RaptorDef:2884}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaptorDef:2885}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2881}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2882}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2883}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2884}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorDef:2885}}}}] run say RD_REAL_COLD_CUSTODY
+expect \bRD_REAL_COLD_CUSTODY$
+client disconnect
+stop

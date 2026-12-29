@@ -69,7 +69,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::tick(world, mob),
         Some(crate::gummy_bear::ID) => crate::gummy_bear::tick(world, mob),
-        Some(crate::confection_oven::MAN) => crate::confection_oven::tick_man(mob),
+        Some(crate::confection_oven::MAN) => crate::confection_oven::tick_man(world, mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         Some(crate::deep_one_knight::ID) => crate::deep_one_knight::idle_retrieval(world, mob),
         Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),
@@ -164,6 +164,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::tremorsaurus_hunt::require()?;
     crate::tremorsaurus_taming::require()?;
     crate::grottoceratops::require(content)?;
+    crate::vallumraptor::require()?;
     crate::release_spawns::require(content)?;
     crate::nucleeper::require(content)?;
     crate::worldgen::abyssal_ruins::require_guardian_spawns(content)?;
@@ -230,7 +231,8 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::worldgen::gingerbread_town::register_population(registry, natural_spawn)?;
     crate::barrels::ginger::register(registry)?;
     // Discard the ravager's default goals; the Tremorsaurus has its own targeting.
-    crate::release_goals::register_replacements(registry)
+    crate::release_goals::register_replacements(registry)?;
+    crate::vallumraptor::register(registry)
 }
 
 fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
