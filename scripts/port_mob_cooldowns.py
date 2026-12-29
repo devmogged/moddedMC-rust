@@ -130,6 +130,24 @@ def remaining(row, ticks):
     return '{data:{"' + row["counter"] + '":{remaining:' + str(ticks) + '}}}'
 
 
+def completed(tick):
+    # The two live boots have variable game age. The day clock, set once while
+    # frozen, measures the exact delta independently of the mobs' timers.
+    receipt = 71000 + tick
+    return (rf"await-cmd 30 ^Completed overworld game time {receipt}: [0-9]+ tick\(s\)$"
+            f" && tick query completed {receipt}")
+
+
+def daytime(tick):
+    return rf"await-cmd 15 ^Timeline minecraft:day is at {6000 + tick} tick\(s\)$ && time query daytime"
+
+
+def advance(previous, tick, sprint):
+    if sprint:
+        return [f"cmd tick sprint {tick - previous}t", r"await 90 commands\.tick\.sprint\.report"]
+    return [f"cmd tick step {tick - previous}t", completed(tick), daytime(tick)]
+
+
 def render(spec):
     validate(spec)
     rows = spec["case"]
@@ -196,13 +214,18 @@ def render(spec):
     if receipts:
         steps.extend(receipt_setup(receipts))
     steps.extend(["cmd tick freeze", "await 10 The game is frozen"])
+    # The observation and correlated-reply fixtures reproduce the original
+    # sprint experiment. For normal checks, step without ever unfreezing.
+    sprint = bool(witness or receipts)
+    if not sprint:
+        steps.extend([completed(0), "cmd gamerule minecraft:advance_time true", "cmd time set noon", daytime(0)])
     for entity in subjects:
         steps.append(f"cmd data merge entity {entity} {{NoAI:0b}}")
     # server_ai_step alternates full selection with running-goals-only ticks by
     # entity ID and age. A previously disabled goal can miss the first update.
     # Record that phase once; never infer it again or write to a live counter.
     steps.extend(["# Mark a skipped initial goal-selection tick per actor, at most once.",
-                  "cmd tick sprint 1t", r"await 90 commands\.tick\.sprint\.report"])
+                  *advance(0, 1, sprint)])
     for slot, row in enumerate(rows):
         parked = remaining(row, row["ticks"])
         steps.append(f"cmd execute if entity @e[tag=care_{slot},nbt={parked}] "
@@ -213,7 +236,7 @@ def render(spec):
         if tick > previous:
             if tick in watched:
                 steps.extend(clock_witness("before", rows, witness["tag_cases"]))
-            steps.extend([f"cmd tick sprint {tick - previous}t", r"await 90 commands\.tick\.sprint\.report"])
+            steps.extend(advance(previous, tick, sprint))
             if tick in watched:
                 steps.extend(clock_witness("after", rows, witness["tag_cases"]))
         for slot, row in enumerate(rows):

@@ -1,5 +1,7 @@
 # -Seed 7526. At the only spawnable site (1028,80,1028), the seeded quart
 # starts at X=1024 and the raw quart at X=1028. Swap only those two biomes.
+# The execute command also samples the seeded biome. Check the raw quart
+# at its center (1030,82,1030) and the actual seeded biome at the spawn site.
 mods target/mods/saints-dragons.mmc
 config-file ../fixtures/saints-spawner-edge/seeded-site.toml saints-dragons/server/spawning.toml
 datapack tests/fixtures/saints-spawner-edge/observer gate_observer
@@ -32,7 +34,7 @@ await-cmd 15 ^Test passed && execute if block 1032 80 1028 minecraft:smooth_ston
 cmd tp quartqa 1032.5 80.5 1028.5
 await 20 Teleported quartqa
 await-cmd 20 ^Test passed && execute if entity @a[name=quartqa,x=1032.5,y=80.5,z=1028.5,distance=..0.24]
-await-cmd 10 ^Test passed && execute if biome 1028 80 1028 minecraft:lush_caves if biome 1024 80 1028 minecraft:plains
+await-cmd 10 ^Test passed && execute if biome 1030 82 1030 minecraft:lush_caves if biome 1028 80 1028 minecraft:plains
 await-cmd 20 ^Test passed && execute unless entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1028,y=80,z=1028,distance=..96]
 cmd gamerule minecraft:spawn_mobs true
 cmd scoreboard players set #escaped sd_edge_ticks 0
@@ -55,7 +57,7 @@ cmd fillbiome 1028 80 1028 1031 83 1031 minecraft:plains
 await 30 biome entry/entries set|biomes set|biome entries set
 cmd fillbiome 1024 80 1028 1027 83 1031 minecraft:lush_caves
 await 30 biome entry/entries set|biomes set|biome entries set
-await-cmd 10 ^Test passed && execute if biome 1028 80 1028 minecraft:plains if biome 1024 80 1028 minecraft:lush_caves
+await-cmd 10 ^Test passed && execute if biome 1030 82 1030 minecraft:plains if biome 1028 80 1028 minecraft:lush_caves
 cmd scoreboard players set #escaped sd_edge_ticks 0
 cmd scoreboard players set #seen sd_edge_ticks 0
 cmd gamemode creative quartqa
@@ -71,7 +73,7 @@ cmd fillbiome 1028 80 1028 1031 83 1031 minecraft:lush_caves
 await 30 biome entry/entries set|biomes set|biome entries set
 cmd fillbiome 1024 80 1028 1027 83 1031 minecraft:plains
 await 30 biome entry/entries set|biomes set|biome entries set
-await-cmd 10 ^Test passed && execute if biome 1028 80 1028 minecraft:lush_caves if biome 1024 80 1028 minecraft:plains
+await-cmd 10 ^Test passed && execute if biome 1030 82 1030 minecraft:lush_caves if biome 1028 80 1028 minecraft:plains
 cmd scoreboard players set #escaped sd_edge_ticks 0
 cmd scoreboard players set #seen sd_edge_ticks 0
 cmd scoreboard players operation #until sd_edge_ticks = #ticks sd_edge_ticks

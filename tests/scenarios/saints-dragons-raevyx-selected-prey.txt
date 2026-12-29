@@ -13,9 +13,10 @@ cmd fill 1013 299 1013 1037 299 1037 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd fill 1013 300 1013 1037 310 1037 minecraft:air
 await 30 Successfully filled|No blocks were filled
-cmd fill 1013 304 1013 1037 304 1037 minecraft:stone
+# A 4.75-block adult needs air at eye level (Y=304.0375). Keep the roof low enough to block takeoff.
+cmd fill 1013 305 1013 1037 305 1037 minecraft:stone
 await 30 Successfully filled|No blocks were filled
-await-cmd 20 ^Test passed$ && execute if block 1025 299 1025 minecraft:stone if block 1025 300 1025 minecraft:air if block 1025 303 1025 minecraft:air if block 1025 304 1025 minecraft:stone if block 1025 299 1032 minecraft:stone if block 1025 300 1032 minecraft:air
+await-cmd 20 ^Test passed$ && execute if block 1025 299 1025 minecraft:stone if block 1025 300 1025 minecraft:air if block 1025 303 1025 minecraft:air if block 1025 304 1025 minecraft:air if block 1025 305 1025 minecraft:stone if block 1025 299 1032 minecraft:stone if block 1025 300 1032 minecraft:air if block 1025 304 1032 minecraft:air if block 1025 305 1032 minecraft:stone
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode creative tester
@@ -27,7 +28,7 @@ cmd tick rate 4
 await 10 (?i)(?:tick.*4\.0|4\.0.*tick)
 wait 0.5
 cmd saintsdragons spawn raevyx 1025 300 1025
-await 30 saintsdragons:raevyx: spawned
+await-all 30 saintsdragons:raevyx: spawned && \[bot\] entity dimensions ravager [^:]+: 4\.0000 4\.7500 4\.0375
 cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025.5,y=300,z=1025.5,distance=..2,limit=1] add sd_hunt
 await 10 Added tag
 cmd tp @e[tag=sd_hunt,limit=1] 1025.5 300 1025.5 0 0
@@ -50,3 +51,4 @@ cmd tick rate 20
 bot quit
 stop
 reject-log (?i)panicked|failed to register|\[bot\] error
+reject-log saintsdragons:raevyx_hurt

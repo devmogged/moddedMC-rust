@@ -26,13 +26,18 @@ wait 0.5
 bot use-entity ravager 1025.5 100 1025.5 off
 await 15 Dragon tamed\.
 cmd item replace entity tester weapon.offhand with minecraft:air
-cmd item replace entity tester weapon.mainhand with minecraft:air
-wait 0.5
 cmd gamemode survival tester
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,gamemode=survival]
+cmd item replace entity tester weapon.mainhand with minecraft:saddle
+bot expect inventory-within 15 slot 36 minecraft:saddle 1
+await 20 expect inventory ok slot 36 (?:minecraft:)?saddle 1
+bot use-entity ravager 1025.5 100 1025.5 main
+bot expect inventory-within 15 slot 36 minecraft:air 0
+await 20 expect inventory ok slot 36 (?:minecraft:)?air 0
 cmd data merge entity @e[tag=q_volitans,limit=1] {NoAI:0b}
 await-cmd 5 ^Test passed && execute if entity @e[tag=q_volitans,limit=1] unless entity @e[tag=q_volitans,nbt={NoAI:1b}]
 bot use-entity ravager 1025.5 100 1025.5 main
-wait 0.75
+await-cmd 15 ^Test passed && execute as tester on vehicle if entity @s[tag=q_volitans]
 bot expect riding ravager
 await 15 \[bot\] expect riding ok ravager
 bot input none

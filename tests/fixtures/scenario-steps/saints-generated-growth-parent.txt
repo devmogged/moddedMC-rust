@@ -1,0 +1,5 @@
+# The growing subject keeps its assigned mother until the adult transition.
+await-cmd 15 ^Test passed && execute if data entity @e[tag=subject,limit=1] data."saintsdragons:parent".uuid
+cmd data modify storage moddedmc_test:growth probe set from block 1043 125 1043 Items[0].components."minecraft:custom_data".mother1
+cmd data modify storage moddedmc_test:growth probe set from entity @e[tag=subject,limit=1] data."saintsdragons:parent".uuid
+await 15 ^Nothing changed\. The specified properties already have these values\.?$

@@ -68,6 +68,7 @@ await 15 Modified block data
 cmd data modify block 1043 125 1043 Items[0].components."minecraft:custom_data".control set from entity @e[tag=control,limit=1] UUID
 await 15 Modified block data
 steps saints-generated-growth-identities
+steps saints-generated-growth-parent
 await-cmd 15 ^Test passed && execute if entity @e[tag=subject,nbt={data:{"saintsdragons:appearance":{custom_variant:"qa:family_witness"}}}]
 await-cmd 15 following entity data: 2[0-9]{4}$ && data get entity @e[tag=control,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 (?:^| )40(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:max_health base get
@@ -94,6 +95,7 @@ await-cmd 90 ^Test passed && execute if loaded 1042 125 1042 if loaded 1054 134 
 cmd tick freeze
 await 15 frozen|froze
 steps saints-generated-growth-identities
+steps saints-generated-growth-parent
 await-cmd 15 ^Test passed && execute if entity @e[tag=subject,nbt={data:{"saintsdragons:appearance":{custom_variant:"qa:family_witness"}}}]
 await-cmd 15 following entity data: 2[0-9]{4}$ && data get entity @e[tag=control,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 (?:^| )40(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:max_health base get
@@ -114,6 +116,8 @@ await-cmd 15 (?:^| )40(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:
 await-cmd 15 (?:^| )0\.50*$ && attribute @e[tag=control,limit=1] minecraft:scale base get
 await-cmd 15 (?:^| )0(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:flying_speed base get
 steps saints-generated-growth-identities
+# DragonEntity.setAge clears the assigned parent when a juvenile matures.
+await-cmd 15 ^Test passed && execute if entity @e[tag=subject,limit=1] unless data entity @e[tag=subject,limit=1] data."saintsdragons:parent".uuid
 steps saints-generated-growth-controls
 bot quit
 stop
@@ -136,6 +140,8 @@ await-cmd 15 (?:^| )0\.50*$ && attribute @e[tag=control,limit=1] minecraft:scale
 await-cmd 15 (?:^| )0(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:flying_speed base get
 await-cmd 15 ^Test passed && execute if entity @e[tag=subject,nbt={data:{"saintsdragons:appearance":{custom_variant:"qa:family_witness"}}}]
 steps saints-generated-growth-identities
+# DragonEntity.setAge clears the assigned parent when a juvenile matures.
+await-cmd 15 ^Test passed && execute if entity @e[tag=subject,limit=1] unless data entity @e[tag=subject,limit=1] data."saintsdragons:parent".uuid
 steps saints-generated-growth-controls
 bot quit
 stop
