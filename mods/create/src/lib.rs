@@ -4003,6 +4003,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
                 fluids::item_drain::use_ordinary_empty(&mut kinetics.item_drains, context)
             });
         }
+        if states().is_some_and(|states| depot::is_depot(states, context.state)) {
+            return with_world(context.world, |kinetics| {
+                depot::use_ordinary_empty(&mut kinetics.depots, context)
+            });
+        }
         return BlockUseResult::Pass;
     }
     if !context.sneaking
