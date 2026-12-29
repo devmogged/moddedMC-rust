@@ -1,15 +1,12 @@
 //! CMR 1.2.1-fix1 CustomFanRecipe and CustomizableFanType.
-use std::{
-    collections::{HashMap, HashSet},
-    sync::{Mutex, OnceLock, PoisonError},
-};
+use std::{collections::{HashMap, HashSet}, sync::OnceLock};
 
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, abi,
     container_loot::{self, ContainerLoot},
     fluid_world::{self, FluidRegistration},
-    resources::{self, Resources},
+    resources::{self, RecipeCache, Resources},
     services::create_fan,
     stacks::{self, ItemStacks},
 };
@@ -21,7 +18,7 @@ static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static BLOCK_ITEMS: OnceLock<ContainerLoot> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static FLUIDS: OnceLock<FluidRegistration> = OnceLock::new();
-static BOOK: Mutex<Option<(u64, Book)>> = Mutex::new(None);
+static BOOK: RecipeCache<Book> = RecipeCache::new();
 
 pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
     let Ok(service) = create_fan::require() else {
@@ -295,12 +292,7 @@ fn block_item(id: &str) -> Option<String> {
 
 fn with_book<R>(f: impl FnOnce(&Book) -> R) -> Option<R> {
     let resources = *RESOURCES.get()?;
-    let generation = resources.generation();
-    if generation == 0 {
-        return None;
-    }
-    let mut cached = BOOK.lock().unwrap_or_else(PoisonError::into_inner);
-    if cached.as_ref().is_none_or(|(old, _)| *old != generation) {
+    let (_, book) = BOOK.current(resources, |resources| {
         let mut book = Book::default();
         let tags = crate::TAGS.get()?;
         for path in resources.list("recipe")? {
@@ -319,9 +311,9 @@ fn with_book<R>(f: impl FnOnce(&Book) -> R) -> Option<R> {
                 book.insert(recipe);
             }
         }
-        *cached = Some((generation, book));
-    }
-    cached.as_ref().map(|(_, book)| f(book))
+        Some(book)
+    })?;
+    Some(f(&book))
 }
 
 unsafe extern "C" fn valid(block: abi::Str, fluid: abi::Str) -> bool {
