@@ -168,6 +168,59 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Autocrafting - 1 droplet"}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
 client screenshot {"name":"refined-one-droplet-craft-request"}
+# An invalid edit must not submit an older payable quote. The native stock client
+# can retain these characters in the actual EditBox but rejects the number
+# before sending it; this is not a direct-input server parser observation.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"\u00a02\u00a0"}
+client assert_result {"pointer":"/characters","equals":3}
+client wait_ticks {"ticks":40}
+client read_screen {"include_focused_edit":true,"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/focused_edit","equals":"\u00a02\u00a0"}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1 droplet"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client-step 10 screen_click {"dx":0,"dy":18,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1 droplet"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] run say RSQ_NBSP_REFUSED
+expect \bRSQ_NBSP_REFUSED$
+# An ordinary ASCII-padded edit must reach the server and change the quote.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":" 0.5 "}
+client assert_result {"pointer":"/characters","equals":5}
+client wait_ticks {"ticks":40}
+client read_screen {"include_focused_edit":true,"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/focused_edit","equals":" 0.5 "}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 500 mB"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"\u20032\u2003"}
+client assert_result {"pointer":"/characters","equals":3}
+client wait_ticks {"ticks":40}
+client read_screen {"include_focused_edit":true,"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/focused_edit","equals":"\u20032\u2003"}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 500 mB"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client-step 10 screen_click {"dx":0,"dy":18,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 500 mB"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 2 150 0 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] run say RSQ_EM_SPACE_REFUSED
+expect \bRSQ_EM_SPACE_REFUSED$
+# Restore the prior paid quote before the existing zero/sub-droplet controls.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"0.00001235"}
+client assert_result {"pointer":"/characters","equals":10}
+client wait_ticks {"ticks":40}
+client read_screen {"include_focused_edit":true,"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/focused_edit","equals":"0.00001235"}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1 droplet"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
 # Leave the confirmed, payable quote on screen, but make the amount invalid.
 # A genuine mouse click on Start while the field is invalid cannot launch the old paid task.
 client screen_click {"dx":-45,"dy":-96,"button":0}

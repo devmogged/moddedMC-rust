@@ -88,6 +88,33 @@ client assert_result {"pointer":"/title","equals":"Autocrafting - 5"}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
 cmd execute if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:2L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0]
 expect ^Test passed$
+# A narrower no-break space is retained in the normal focused field but is
+# not accepted as numeric input. The previous five-item quote is still payable.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"\u202f3\u202f"}
+client assert_result {"pointer":"/characters","equals":3}
+client wait_ticks {"ticks":40}
+client read_screen {"include_focused_edit":true,"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/focused_edit","equals":"\u202f3\u202f"}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 5"}
+client-step 10 screen_click {"dx":0,"dy":18,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 5"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:2L}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"}}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] in minecraft:the_nether if data block -1 150 0 Items[{id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{WrongWorld:95}}}] run say RSQ_ITEM_SPACE_REFUSED
+expect \bRSQ_ITEM_SPACE_REFUSED$
+# Recover with ordinary surrounding ASCII spaces; the original paid result and
+# separate wrong-world stock below must still come from the original button.
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":" 5.75 "}
+client assert_result {"pointer":"/characters","equals":6}
+client wait_ticks {"ticks":40}
+client read_screen {"include_focused_edit":true,"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/focused_edit","equals":" 5.75 "}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 5"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
 client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
 client close_screen
 tick 180

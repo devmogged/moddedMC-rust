@@ -1530,16 +1530,133 @@ def render_locked_boolean_variants(raw, before, after):
     return raw + ("\n".join(native_boolean_variant_lines(rules, selected)) + "\n").encode()
 
 
+def native_domain_fragment_rules(policy):
+    """Select only complete, already-proved enum or integer property domains."""
+    if "native_domain_fragments" not in policy:
+        return {}
+    names = policy["native_domain_fragments"]
+    enums, domains = policy.get("enums", {}), policy.get("domains", {})
+    if (not isinstance(names, list) or not 1 <= len(names) <= 16
+            or not all(isinstance(key, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key) for key in names)
+            or len(set(names)) != len(names) or not isinstance(enums, dict) or not isinstance(domains, dict)):
+        raise ValueError("invalid native domain fragment selection")
+    result = {}
+    for key in sorted(names):
+        if (key in enums) == (key in domains):
+            raise ValueError(f"{key}: native fragments need one existing enum or integer domain")
+        kind = "enum" if key in enums else "integer"
+        rule = (enums if kind == "enum" else domains)[key]
+        prop = rule.get("property") if isinstance(rule, dict) else None
+        if not isinstance(prop, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", prop):
+            raise ValueError(f"{key}: native fragments need an exact released property name")
+        if kind == "enum":
+            variants = rule.get("variants")
+            if (not isinstance(variants, list) or not 2 <= len(variants) <= 64
+                    or not all(isinstance(value, str) and re.fullmatch(r"[A-Z][A-Z0-9_]*", value)
+                               for value in variants) or len(set(variants)) != len(variants)):
+                raise ValueError(f"{key}: native fragments need reviewed complete enum variants")
+            count = len(variants)
+        else:
+            count = rule.get("count")
+            if type(count) is not int or not 2 <= count <= 256:
+                raise ValueError(f"{key}: native fragments need a reviewed zero-based integer domain")
+        result[key] = (kind, prop, count)
+    return result
+
+
+def native_domain_fragment_lines(rules, values):
+    """Emit property=value strings only; caller owns state order, geometry and transitions."""
+    from port_factory_block_entities import rust_string_array_lines
+    if set(values) != set(rules):
+        raise ValueError("missing complete proved native fragment domains")
+    lines = []
+    for key, (kind, prop, count) in rules.items():
+        row = values[key]
+        if (not isinstance(row, list) or len(row) != count
+                or not all(isinstance(value, str) and re.fullmatch(r"[a-z0-9_]+", value) for value in row)
+                or len(set(row)) != len(row)
+                or (kind == "integer" and row != [str(i) for i in range(count)])):
+            raise ValueError(f"{key}: incomplete or invalid proved native fragment values")
+        lines.append("")
+        lines.extend(rust_string_array_lines(key.upper() + "_NATIVE_PROPERTIES",
+                                             [f"{prop}={value}" for value in row]))
+    return lines
+
+
+def fresh_native_domain_values(rules, selected):
+    values = {}
+    for key, (kind, prop, count) in rules.items():
+        row = selected[key]
+        if row.get("property") != prop:
+            raise ValueError(f"{key}: proved native fragment property differs")
+        if kind == "enum":
+            values[key] = list(row["variants"].values())
+        else:
+            if row["minimum"] != 0 or row["maximum"] != count - 1:
+                raise ValueError(f"{key}: proved native fragment range differs")
+            values[key] = [str(i) for i in range(count)]
+    return values
+
+
+def render_locked_domain_fragments(raw, before, after):
+    """Append fragments from exact protected enum/range declarations; no fresh archive claim."""
+    from port_factory_block_entities import rust_string_array_lines
+    if (not isinstance(before, dict) or not isinstance(after, dict)
+            or "native_domain_fragments" in before
+            or json.dumps({key: value for key, value in after.items() if key != "native_domain_fragments"},
+                          sort_keys=True, separators=(",", ":"))
+            != json.dumps(before, sort_keys=True, separators=(",", ":"))):
+        raise ValueError("retained native fragments may only add the domain selection")
+    rules = native_domain_fragment_rules(after)
+    if not rules:
+        raise ValueError("retained native fragments need a new selection")
+    if "archive" in before:
+        archive = before["archive"]
+        if (not isinstance(archive, dict) or archive.keys() != {"file", "sha256"}
+                or not isinstance(archive["file"], str)
+                or not re.fullmatch(r"[A-Za-z0-9_+.-]{1,126}\.jar", archive["file"])
+                or not isinstance(archive["sha256"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", archive["sha256"])):
+            raise ValueError("retained alternate block-default archive pin differs")
+    text = raw.decode("utf-8")
+    header = "//! Generated from released block state registration by scripts/port_blocks.py. Do not edit.\n"
+    if (not text.startswith(header) or not text.endswith("\n") or "\r" in text or "_NATIVE_PROPERTIES" in text):
+        raise ValueError("retained block-default output must precede native domain fragments")
+    values = {}
+    for key, (kind, _, count) in rules.items():
+        name = key.upper()
+        if text.count(f"const {name}: ") != 1:
+            raise ValueError(f"{key}: retained domain declaration differs")
+        if kind == "integer":
+            declaration = f"pub(crate) const {name}: std::ops::RangeInclusive<u8> = 0..={count - 1};"
+            if text.splitlines().count(declaration) != 1:
+                raise ValueError(f"{key}: retained integer domain declaration differs")
+            values[key] = [str(i) for i in range(count)]
+        else:
+            matches = list(re.finditer(
+                rf'^pub\(crate\) const {name}: \[&str; {count}\] =[ \n]*(\[[a-z0-9_", \n]+\]);$',
+                text, re.MULTILINE))
+            if len(matches) != 1:
+                raise ValueError(f"{key}: retained enum domain declaration differs")
+            match = matches[0]
+            row = re.findall(r'"([a-z0-9_]+)"', match.group(1))
+            if match.group(0) != "\n".join(rust_string_array_lines(name, row)):
+                raise ValueError(f"{key}: retained enum declaration is not canonical")
+            values[key] = row
+    return raw + ("\n".join(native_domain_fragment_lines(rules, values)) + "\n").encode()
+
+
 def block_defaults_module(jar, policy, expected):
     """Emit exact complete source defaults. Native state transitions remain caller-owned."""
     from port_factory_receivers import ClassIndex, OWNER
     from port_factory_block_entities import fabric_callback, rust_string_array_lines
     from port_hooks import reviewed_gameplay_archive
-    if (not isinstance(policy, dict) or policy.keys() - {"bindings", "domains", "enums", "archive", "native_boolean_variants"}
+    if (not isinstance(policy, dict) or policy.keys() - {"bindings", "domains", "enums", "archive", "native_boolean_variants", "native_domain_fragments"}
             or any(not isinstance(policy.get(key, {}), dict) for key in ("bindings", "domains", "enums"))):
         raise ValueError("invalid block-default selection")
     bindings, domains, enums = (policy.get(key, {}) for key in ("bindings", "domains", "enums"))
     native_variants = native_boolean_variant_rules(policy)
+    native_fragments = native_domain_fragment_rules(policy)
     count = len(bindings) + len(domains) + len(enums)
     if not 1 <= count <= 48 or len(bindings.keys() | domains.keys() | enums.keys()) != count:
         raise ValueError("invalid or overlapping block-default and domain selections")
@@ -1644,6 +1761,7 @@ def block_defaults_module(jar, policy, expected):
                     for name, value in selected[key]["properties"].items()]
     emitted = [key for key, _ in boolean_rows] + [key.upper() for key in domains.keys() | enums.keys()]
     emitted.extend(key.upper() + "_NATIVE_VARIANTS" for key in native_variants)
+    emitted.extend(key.upper() + "_NATIVE_PROPERTIES" for key in native_fragments)
     if len(emitted) != len(set(emitted)):
         raise ValueError("overlapping generated block-default constant names")
     if boolean_rows:
@@ -1661,6 +1779,8 @@ def block_defaults_module(jar, policy, expected):
             lines.extend(rust_string_array_lines(key.upper(), entries))
     lines.extend(native_boolean_variant_lines(
         native_variants, {key: selected[key]["properties"] for key in native_variants}))
+    lines.extend(native_domain_fragment_lines(
+        native_fragments, fresh_native_domain_values(native_fragments, selected)))
     return ("\n".join(lines) + "\n").encode(), selected
 
 

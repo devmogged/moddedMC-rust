@@ -1,5 +1,13 @@
 //! The Primitive Club's Swiftwood, Dazing Sweep and Bonking from Alex's Caves 2.0.2.
 
+use std::{
+    collections::HashSet,
+    sync::{
+        LazyLock, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
 use moddedmc_api::{
     RegistrationError, Registry,
     abi::{ENTITY_ALIVE, ENTITY_NON_LIVING, ENTITY_PUSH_IGNORED},
@@ -91,6 +99,9 @@ fn swiftwood_bonus(level: i32) -> f64 {
     f64::from((-3.75 + 0.15 * level.clamp(0, 3) as f32).min(0.0)) + 3.75
 }
 
+static ACTIVE_SWIFTWOOD: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
+static HAS_SWIFTWOOD: AtomicBool = AtomicBool::new(false);
+
 pub(crate) fn tick(world: World<'_>) {
     let (Ok(entities), Ok(equipment), Ok(modifiers)) = (
         entities::require(),
@@ -111,8 +122,23 @@ pub(crate) fn tick(world: World<'_>) {
                     AttributeOperation::AddValue,
                     false,
                 );
-            } else {
-                modifiers.remove(player, ATTACK_SPEED, SWIFTWOOD);
+                let mut active = ACTIVE_SWIFTWOOD
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                active.insert(id);
+                HAS_SWIFTWOOD.store(true, Ordering::Release);
+            } else if HAS_SWIFTWOOD.load(Ordering::Acquire) {
+                let mut active = ACTIVE_SWIFTWOOD
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                let removed = active.remove(&id);
+                if active.is_empty() {
+                    HAS_SWIFTWOOD.store(false, Ordering::Release);
+                }
+                drop(active);
+                if removed {
+                    modifiers.remove(player, ATTACK_SPEED, SWIFTWOOD);
+                }
             }
         });
     }
