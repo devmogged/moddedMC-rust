@@ -1,6 +1,7 @@
 """Static authored scope for the opt-in Refined Storage list-name card receipt."""
 
 import json
+import re
 from pathlib import Path
 import unittest
 
@@ -126,10 +127,25 @@ class LiteralListCardFixtureTests(unittest.TestCase):
             "client assert_no_render_errors",
             "client disconnect",
             r"reject-log (?i)panicked|trapped|failed to register|content is disabled|\[bot\] error",
-            "reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)",
+            "reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))",
             "stop",
         ])
         self.assertFalse(any(line.startswith("cmd save-all") for line in self.lines))
+
+    def test_terminal_storage_markers_are_specific(self):
+        guard = next(line for line in self.lines if line.startswith("reject-log (?-i:"))
+        matcher = re.compile(guard.removeprefix("reject-log "), re.IGNORECASE)
+        for marker in (
+            "Failed to save player data: disk", "Failed flushing chunk data: disk",
+            "Failed flushing entity data: disk", "Failed flushing due regions: disk",
+            "Failed syncing idle regions: disk", "Failed writing Chunk to disk: disk",
+            "Failed writing region file: disk", "Failed to join map save task: disk",
+            "Failed to join map save task during shutdown: disk",
+        ):
+            self.assertRegex(marker, matcher)
+        for unrelated in ("Failed to flush network channel: timeout", "Failed flushing packets",
+                          "failed writing region file: wrong severity spelling", "normal close"):
+            self.assertNotRegex(unrelated, matcher)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ named-device-menus (d5636f93), wireless-configuration-card-paid (924abcc0)
 and all earlier paid/permission/card scenes remain unchanged.
 
 Use only a matching independently verified 26.4.1 host, bot, harness,
-Companion and Testkit (engine d06740ebd2739f98afb125ea2f076abf1cb89037),
+Companion and Testkit (engine 8619917b0f2ba9c49119889b81b03e6a001c09d1),
 one exact package of this draft, verified artifact hashes and resource
 delivery, the existing isolated graphical slot, a fresh owned run root
 and unused loopback port. No personal profile, existing world or public
@@ -22,7 +22,7 @@ creative-controller network and a seven-diamond marked item record. The
 source has a nonempty literal string list CustomName, ["Ore ", "", "Hall"],
 and the target starts with "Old". This is an inert authored name preimage,
 not a client rename claim. The exact retained list and order are observed
-using current d067 data command65a12036 lines 133–150/351–361: string tags
+using current 8619917b data command65a12036 lines 133–150/351–361: string tags
 are double-quoted and lists iterated in order with comma-space separators.
 The actual source Grid is opened from the truly selected empty hotbar
 slot 8 and must show the title Ore Hall, stock and empty cursor. No stock
@@ -63,3 +63,8 @@ bar messages, menu responses, terminal deferred rejection and normal
 shutdown. Static checks only attest authored scope. No actual GUI/rendered
 text, real permissions/custody/payment or broad #46 acceptance until the
 matching isolated client run.
+
+The deferred rejection scans all owned boot logs through normal stop. It matches
+the current engine’s chunk, entity, region, map-task and save failure messages,
+not unrelated network flushes. The fixture guard tests are synthetic, not a
+successful restart or save receipt.
