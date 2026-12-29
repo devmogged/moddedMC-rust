@@ -4,6 +4,14 @@
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
+# Git config --get-regexp exits 1 with no output when no name matches.
+# Every other status or stdout/stderr output leaves input custody unverified.
+function Assert-ClientBundleGitFilterClear([int]$Status, [object[]]$Output) {
+    if ($Status -ne 1 -or $Output.Count -ne 0) {
+        throw 'Bundle source has effective Git clean/process filters or the filter query failed.'
+    }
+}
+
 function Get-ClientBundlePlainPath([string]$Path, [bool]$Directory, [switch]$ExclusiveArtifact) {
     if (-not $Path -or -not [IO.Path]::IsPathRooted($Path) -or
             ($env:OS -eq 'Windows_NT' -and $Path -notmatch '^[A-Za-z]:[\\/]')) {

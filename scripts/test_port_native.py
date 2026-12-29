@@ -55,6 +55,44 @@ class ReviewedCatalogTest(JavaFixture):
 
 
 
+    def test_verified_java_mod_declarations_match_raw_membership_and_bytes(self):
+        from port_probe import java_ids
+
+        data = {"fabric.mod.json": b'{"id":"fabricdemo"}',
+                "META-INF/neoforge.mods.toml": b'[[mods]]\nmodId="neodemo"\n',
+                "META-INF/mods.toml": b'[[mods]]\nmodId="forgedemo"\n'}
+        expected = {"fabricdemo", "neodemo", "forgedemo"}
+
+        def archive(name, members):
+            path = self.root / name
+            with zipfile.ZipFile(path, "w") as out:
+                for member, raw in members.items():
+                    out.writestr(member, raw)
+            return path
+
+        baseline = archive("identity.jar", data)
+        hashes = Release(baseline).hashes
+        self.assertEqual(java_ids(baseline), expected)
+        self.assertEqual(java_ids(baseline, hashes=hashes), expected)
+        for index, member in enumerate(data):
+            with self.subTest(member=member):
+                change = archive(f"changed-{index}.jar", data | {member: data[member] + b"\n"})
+                self.assertEqual(java_ids(change), expected)
+                with self.assertRaisesRegex(ValueError, "metadata bytes changed since release analysis"):
+                    java_ids(change, hashes=hashes)
+                absent = archive(f"absent-{index}.jar", {name: raw for name, raw in data.items() if name != member})
+                with self.assertRaisesRegex(ValueError, "metadata membership changed since release analysis"):
+                    java_ids(absent, hashes=hashes)
+                with self.assertRaisesRegex(ValueError, "metadata membership changed since release analysis"):
+                    java_ids(baseline, hashes=Release(absent).hashes)
+
+        duplicate = archive("duplicate-id.jar", data)
+        with zipfile.ZipFile(duplicate, "a") as out, self.assertWarns(UserWarning):
+            out.writestr("fabric.mod.json", data["fabric.mod.json"])
+        with self.assertRaisesRegex(ValueError, "metadata membership changed since release analysis"):
+            java_ids(duplicate, hashes=hashes)
+
+
 class NestingFactoryTest(unittest.TestCase):
     def test_direct_subclass_not_declared_result_or_decoy(self):
         klass = "demo/items/Sealed"
@@ -577,6 +615,31 @@ class NativeTest(JavaFixture):
             port_effects.providers([provider, provider], native)
         providers = port_effects.providers([provider], native)
         self.assertEqual(list(providers), [("base/Buffs", "HUNGER", "Lnet/minecraft/core/Holder;")])
+        # Model a file substitution at this exact boundary using only owned
+        # fixture bytes; no live race or class execution is involved.
+        stale = self.root / "stale-provider.jar"
+        with zipfile.ZipFile(provider) as original, zipfile.ZipFile(stale, "w") as out:
+            for member in original.infolist():
+                raw = (b'[[mods]]\nmodId="other"' if member.filename == "META-INF/neoforge.mods.toml"
+                       else original.read(member))
+                out.writestr(member.filename, raw)
+        stale_digest = hashlib.sha256(stale.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "matching native"):
+            port_effects.providers([stale], native)
+        verified_receipts = []
+
+        def replace_after_verified(path, *args, **kwargs):
+            self.assertEqual(path, stale)
+            snapshot = Release(path, *args, **kwargs)
+            verified_receipts.append(snapshot.sha256)
+            path.write_bytes(provider.read_bytes())
+            return snapshot
+
+        with patch.object(port_effects, "Release", side_effect=replace_after_verified):
+            with self.assertRaisesRegex(ValueError, "metadata bytes changed since release analysis"):
+                port_effects.providers([stale], native)
+        self.assertEqual(verified_receipts, [stale_digest])
+        self.assertEqual(stale.read_bytes(), provider.read_bytes())
         entries = [dict(jar=str(jar))]
         (_, _, plain, _), = port_native.release_pairs(entries, ("items",))
         self.assertIn("demo:stew", plain["items"][1])
@@ -633,6 +696,81 @@ class NativeTest(JavaFixture):
         (entry, _, shadow, _), = port_native.release_pairs(entries, ("items",), providers=providers)
         self.assertIn("demo:stew", shadow["items"][1])
         self.assertNotIn("effect_providers", entry)
+
+    def test_known_food_field_owner_shadow_is_not_a_native_item_receipt(self):
+        food = "net/minecraft/world/food/FoodProperties"
+        sources = {key: SOURCES[key] for key in (ITEM, food, NEO, "net/minecraft/world/item/Rarity",
+                                                   "net/minecraft/core/registries/Registries")}
+        sources.update({
+            "demo/FoodFields": """import net.minecraft.world.food.FoodProperties;
+public class FoodFields {
+    static final FoodProperties MEAL = new FoodProperties.Builder().nutrition(3).saturationModifier(0.4f).build();
+}""",
+            "demo/OtherFields": """import net.minecraft.world.food.FoodProperties;
+public class OtherFields {
+    static final FoodProperties MEAL = new FoodProperties.Builder().nutrition(5).saturationModifier(0.4f).build();
+}""",
+            "demo/Unused": "class Unused {}",
+            "demo/ItemRegistry": """import net.minecraft.core.registries.Registries;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.Item;
+import net.neoforged.neoforge.registries.DeferredRegister;
+public class ItemRegistry {
+    static final DeferredRegister ROOT = DeferredRegister.create(Registries.ITEM, "demo");
+    static {
+        ROOT.register("selected", () -> new Item(new Item.Properties().food(FoodFields.MEAL)));
+        ROOT.register("sibling", () -> new Item(new Item.Properties().food(OtherFields.MEAL)));
+        ROOT.register("inline", () -> new Item(new Item.Properties().food(
+            new FoodProperties.Builder().nutrition(2).saturationModifier(0.5f).build())));
+        ROOT.register("plain", () -> new Item(new Item.Properties()));
+        ROOT.register("unsupported", () -> new Item(new Item.Properties().food(FoodFields.MEAL).unknown()));
+        ROOT.register("missing", () -> new Item(new Item.Properties().food(FoodFields.MEAL)));
+    }
+}""",
+        })
+        self.compile_fixture(sources)
+        names = ("selected", "sibling", "inline", "plain", "unsupported", "missing")
+        requested = ["demo:" + name for name in names]
+        jar = self.root / "food-owner.jar"
+        with zipfile.ZipFile(jar, "w") as release:
+            for path in (self.root / "demo").glob("*.class"):
+                release.write(path, "demo/" + path.name)
+            release.writestr("assets/demo/lang/en_us.json", json.dumps({
+                f"item.demo.{name}": name for name in names if name != "missing"}))
+            for name in names:
+                release.writestr(f"assets/demo/models/item/{name}.json", "{}")
+
+        _, items, skipped = port_native.extract(jar, requested)
+        self.assertEqual(set(items), {"demo:selected", "demo:sibling", "demo:inline", "demo:plain"})
+        self.assertEqual(items["demo:selected"]["components"]["minecraft:food"]["nutrition"], 3)
+        self.assertEqual(items["demo:sibling"]["components"]["minecraft:food"]["nutrition"], 5)
+        self.assertEqual(items["demo:inline"]["components"]["minecraft:food"]["nutrition"], 2)
+        self.assertEqual(skipped, {"demo:unsupported": "custom property chain",
+                                   "demo:missing": "missing or invalid item label"})
+        previous = port_native.module({k: v for k, v in items.items() if k != "demo:selected"})
+
+        with zipfile.ZipFile(jar, "a") as release:
+            for version, name in (("21", "Unused"), ("review", "FoodFields"), ("21x", "OtherFields")):
+                release.write(self.root / f"demo/{name}.class", f"META-INF/versions/{version}/demo/{name}.class")
+        _, same, same_skipped = port_native.extract(jar, requested)
+        self.assertEqual((same, same_skipped), (items, skipped))
+
+        self.compile_fixture({"demo/FoodFields": "class FoodFields {}"})
+        with zipfile.ZipFile(jar, "a") as release:
+            release.write(self.root / "demo/FoodFields.class", "META-INF/versions/21/demo/FoodFields.class")
+        _, selected, review = port_native.extract(jar, requested)
+        self.assertEqual(selected, {k: v for k, v in items.items() if k != "demo:selected"})
+        self.assertEqual(review, skipped | {
+            "demo:selected": f"versioned shadow of direct food field: demo/FoodFields.MEAL:L{food};"})
+        self.assertEqual(port_native.module(selected), previous)
+
+        (_, _, report, _), = port_native.release_pairs([dict(jar=str(jar))], ("items",))
+        self.assertEqual(report["items"], (selected, review))
+        with zipfile.ZipFile(jar, "a") as release:
+            release.write(self.root / "demo/ItemRegistry.class", "META-INF/versions/21/demo/ItemRegistry.class")
+        _, _, both = port_native.extract(jar, requested)
+        self.assertIn("versioned shadow of direct item callable", both["demo:selected"])
+        self.assertEqual(both["demo:missing"], skipped["demo:missing"])
 
     def test_shared_meal_factories_return_the_right_container_twice(self):
         sources = dict(SOURCES)

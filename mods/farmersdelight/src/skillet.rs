@@ -311,6 +311,9 @@ pub(super) fn placed(context: &BlockItemPlaced<'_>) -> Option<()> {
 }
 
 fn fire_aspect(host: &Host, item: &Stack) -> u32 {
+    if !item.has_components() {
+        return 0;
+    }
     #[derive(Deserialize)]
     struct Enchantments {
         value: HashMap<String, u32>,

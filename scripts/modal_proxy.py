@@ -277,6 +277,33 @@ def _pid_alive(pid: int) -> bool:
         return False
 
 
+def select_modal_function_name(kind: str | None) -> str:
+    """Map job kind to its deployed Modal worker function."""
+    normalized = (kind or "").strip().lower()
+    if normalized == "stock":
+        return "run_stock_job"
+    if normalized == "native":
+        return "run_native_job"
+    return "run_build_or_native"
+
+
+def build_modal_invoke_runner(app_name: str, fn_name: str) -> str:
+    """Build the isolated child-process Modal invocation script with lookup-only fallback for older deploys."""
+    return (
+        "import json, modal, sys\n"
+        "payload = json.loads(sys.stdin.read())\n"
+        f"fn_name = {fn_name!r}\n"
+        f"fn = modal.Function.from_name({app_name!r}, fn_name)\n"
+        "if fn_name == 'run_native_job':\n"
+        "    try:\n"
+        "        fn.hydrate()\n"
+        "    except modal.exception.NotFoundError:\n"
+        f"        fn = modal.Function.from_name({app_name!r}, 'run_build_or_native')\n"
+        "res = fn.remote(payload)\n"
+        "print(json.dumps(res))\n"
+    )
+
+
 def estimate_job_cost_usd(modal_cfg: dict[str, Any], *, kind: str, elapsed_s: float) -> float:
     """Estimate Modal per-second cost using published CPU core + memory GiB rates."""
     if elapsed_s <= 0.0:
@@ -574,17 +601,11 @@ class ModalAccountPool:
     ) -> dict[str, Any]:
         """Invoke the deployed Modal worker function in an isolated child process with MODAL_PROFILE and stop propagation."""
         app_name = self.modal_cfg.get("app_name", DEFAULT_APP_NAME)
-        fn_name = "run_stock_job" if payload.get("kind") == "stock" else "run_build_or_native"
+        fn_name = select_modal_function_name(payload.get("kind"))
         env = dict(os.environ)
         env["MODAL_PROFILE"] = profile
         # Pass payload over stdin so no command-line length limits or argument leaks occur.
-        runner = (
-            "import json, modal, sys; "
-            "payload = json.loads(sys.stdin.read()); "
-            f"fn = modal.Function.from_name({app_name!r}, {fn_name!r}); "
-            "res = fn.remote(payload); "
-            "print(json.dumps(res))"
-        )
+        runner = build_modal_invoke_runner(app_name, fn_name)
         proc = subprocess.Popen(
             [sys.executable, "-B", "-c", runner],
             stdin=subprocess.PIPE,
@@ -1224,6 +1245,17 @@ def _validate_public_check_result(actual: dict[str, Any], payload: dict[str, Any
                     and (r["bytes"] != 0 or r["sha256"] == hashlib.sha256(b"").hexdigest()) for r in rows))
 
 
+def public_check_manifest(root: Path, head: str, package: str, compile_data: list[str], *, getter=None):
+    """Public Git metadata and local immutable objects only; no account or provider calls."""
+    root = root.resolve(strict=True)
+    tree = port_delta.public_check_git_tree(root, head)
+    _verify_public_git({"head": head, "rootTree": tree}, getter)
+    plan = port_delta.prepare_public_check_manifest(root, head, package, compile_data=compile_data)
+    if plan["rootTree"] != tree:
+        raise ValueError("public Git manifest tree changed during preparation")
+    return plan
+
+
 def public_check(root: Path, manifest: Path, manifest_sha: str, profile: str, workspace: str, *,
                  compile_data_sha: str | None = None, sdk_site: Path | None = None,
                  execute: bool = False, getter=None, invoker=None) -> dict[str, Any]:
@@ -1280,6 +1312,12 @@ def main(argv: list[str] | None = None) -> int:
     p_rst.add_argument("--profile", required=True)
     p_rst.add_argument("--clear-spend", action="store_true")
 
+    p_plan = sub.add_parser("public-check-manifest", help="Draft one public-only locked check source manifest; no provider")
+    p_plan.add_argument("--root", type=Path, required=True)
+    p_plan.add_argument("--commit", required=True, help="Exact public source commit SHA")
+    p_plan.add_argument("--package", required=True)
+    p_plan.add_argument("--compile-data", action="append", default=[], help="Exact independently approved compile-data path")
+
     p_public = sub.add_parser("public-check", help="One independently reviewed public-only locked Rust check")
     p_public.add_argument("--root", type=Path, required=True)
     p_public.add_argument("--manifest", type=Path, required=True)
@@ -1300,6 +1338,9 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("cmd", nargs=argparse.REMAINDER)
 
     args = parser.parse_args(argv)
+    if args.subcmd == "public-check-manifest":
+        print(json.dumps(public_check_manifest(args.root, args.commit, args.package, args.compile_data), indent=2))
+        return 0
     if args.subcmd == "public-check":
         report = public_check(args.root, args.manifest, args.manifest_sha256, args.profile, args.workspace,
                               compile_data_sha=args.compile_data_sha256, sdk_site=args.sdk_site,
