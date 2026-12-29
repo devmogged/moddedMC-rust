@@ -1,0 +1,1035 @@
+# Ordinary loaded linked canonical Copper Barrel hand Controller zero-rung intrinsic rank.
+# packages: sophisticated-storage.mmc
+# -Seed 6679
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 45 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6679001: 0 tick\(s\)$ && tick query completed 6679001
+cmd forceload add 0 0 15 15
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6679002: 5 tick\(s\)$ && tick query completed 6679002
+await-cmd 45 \bLIR_LOADED$ && execute if loaded 4 150 5 if loaded 12 150 5 run say LIR_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 2
+botstart RankLinkPay
+await 45 \[bot\] joined as RankLinkPay
+cmd gamemode survival RankLinkPay
+await-cmd 45 RankLinkPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RankLinkPay UUID
+cmd tp RankLinkPay 4.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+cmd item replace entity RankLinkPay hotbar.0 with sophisticatedstorage:copper_barrel 1
+await 15 Replaced a slot on RankLinkPay
+cmd item replace entity RankLinkPay hotbar.1 with sophisticatedstorage:copper_barrel 1
+await 15 Replaced a slot on RankLinkPay
+cmd item replace entity RankLinkPay hotbar.2 with sophisticatedstorage:copper_barrel 1
+await 15 Replaced a slot on RankLinkPay
+cmd item replace entity RankLinkPay hotbar.3 with sophisticatedstorage:controller 1
+await 15 Replaced a slot on RankLinkPay
+cmd item replace entity RankLinkPay hotbar.4 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={LIR:667903}] 1
+await 15 Replaced a slot on RankLinkPay
+cmd item replace entity RankLinkPay hotbar.5 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}] 1
+await 15 Replaced a slot on RankLinkPay
+cmd item replace entity RankLinkPay hotbar.6 with sophisticatedcore:ender_linker 1
+await 15 Replaced a slot on RankLinkPay
+cmd item replace entity RankLinkPay hotbar.7 with minecraft:ice 1
+await 15 Replaced a slot on RankLinkPay
+cmd item replace entity RankLinkPay inventory.0 with minecraft:packed_ice 1
+await 15 Replaced a slot on RankLinkPay
+cmd item replace entity RankLinkPay inventory.1 with minecraft:packed_ice 1
+await 15 Replaced a slot on RankLinkPay
+cmd item replace entity RankLinkPay inventory.2 with minecraft:packed_ice[minecraft:custom_data={LIR:667905}] 1
+await 15 Replaced a slot on RankLinkPay
+cmd item replace entity RankLinkPay inventory.3 with minecraft:diamond[minecraft:custom_data={LIR:667906}] 3
+await 15 Replaced a slot on RankLinkPay
+await-cmd 45 \bLIR_INITIAL_PHYSICAL_FUNDS$ && execute if entity @a[name=RankLinkPay,gamemode=survival,limit=1] if block 4 150 5 minecraft:air if block 12 150 5 minecraft:air if block 6 150 5 minecraft:air if block 5 150 5 minecraft:air if data entity RankLinkPay Inventory[{Slot:0b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity RankLinkPay Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity RankLinkPay Inventory[{Slot:2b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity RankLinkPay Inventory[{Slot:3b,id:"sophisticatedstorage:controller",count:1}] if data entity RankLinkPay Inventory[{Slot:4b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667903}}}] if data entity RankLinkPay Inventory[{Slot:5b,id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data entity RankLinkPay Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1}] if data entity RankLinkPay Inventory[{Slot:7b,id:"minecraft:ice",count:1}] unless data entity RankLinkPay Inventory[{Slot:8b}] if data entity RankLinkPay Inventory[{Slot:9b,id:"minecraft:packed_ice",count:1}] if data entity RankLinkPay Inventory[{Slot:10b,id:"minecraft:packed_ice",count:1}] if data entity RankLinkPay Inventory[{Slot:11b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LIR:667905}}}] if data entity RankLinkPay Inventory[{Slot:12b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LIR:667906}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_INITIAL_PHYSICAL_FUNDS
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679003: 10 tick\(s\)$ && tick query completed 6679003
+bot look-at 4.5 149.99 5.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 5\.5$
+bot place 4 149 5 up
+await 15 ^\[bot\] did: place 4 149 5 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679004: 34 tick\(s\)$ && tick query completed 6679004
+cmd tp RankLinkPay 12.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679005: 39 tick\(s\)$ && tick query completed 6679005
+bot look-at 12.5 149.99 5.5
+await 15 ^\[bot\] did: look-at 12\.5 149\.99 5\.5$
+bot place 12 149 5 up
+await 15 ^\[bot\] did: place 12 149 5 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679006: 63 tick\(s\)$ && tick query completed 6679006
+cmd tp RankLinkPay 6.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679007: 68 tick\(s\)$ && tick query completed 6679007
+bot look-at 6.5 149.99 5.5
+await 15 ^\[bot\] did: look-at 6\.5 149\.99 5\.5$
+bot place 6 149 5 up
+await 15 ^\[bot\] did: place 6 149 5 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679008: 92 tick\(s\)$ && tick query completed 6679008
+await-cmd 45 \bLIR_THREE_PAID_BARRELS$ && execute if block 4 150 5 sophisticatedstorage:copper_barrel if block 12 150 5 sophisticatedstorage:copper_barrel if block 6 150 5 sophisticatedstorage:copper_barrel unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] unless data block 6 150 5 Items[0] unless data block 6 150 5 UpgradeItems[0] unless data entity RankLinkPay Inventory[{Slot:0b}] unless data entity RankLinkPay Inventory[{Slot:1b}] unless data entity RankLinkPay Inventory[{Slot:2b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_THREE_PAID_BARRELS
+cmd tp RankLinkPay 4.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679009: 97 tick\(s\)$ && tick query completed 6679009
+bot look-at 4.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.55 5\.02$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679010: 121 tick\(s\)$ && tick query completed 6679010
+cmd tp RankLinkPay 6.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679011: 126 tick\(s\)$ && tick query completed 6679011
+bot look-at 6.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 6\.5 150\.55 5\.02$
+bot use 6 150 5 north
+await 15 ^\[bot\] did: use 6 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679012: 150 tick\(s\)$ && tick query completed 6679012
+await-cmd 45 \bLIR_PAID_WRAPPERS$ && execute if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667903}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity RankLinkPay Inventory[{Slot:4b}] unless data entity RankLinkPay Inventory[{Slot:5b}] unless data block 4 150 5 Items[0] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_PAID_WRAPPERS
+cmd tp RankLinkPay 4.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679013: 155 tick\(s\)$ && tick query completed 6679013
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.55 5\.02$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679014: 179 tick\(s\)$ && tick query completed 6679014
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 88 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:ice 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679015: 199 tick\(s\)$ && tick query completed 6679015
+bot expect inventory-within 12 cursor minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:ice 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679016: 219 tick\(s\)$ && tick query completed 6679016
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 1$
+bot expect inventory-within 12 slot 57 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 57 minecraft:diamond 3$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:air 0$
+bot inventory-click 57 left
+await 15 ^\[bot\] did: inventory-click 57 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679017: 239 tick\(s\)$ && tick query completed 6679017
+bot expect inventory-within 12 cursor minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 3$
+bot inventory-click 6 left
+await 15 ^\[bot\] did: inventory-click 6 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679018: 259 tick\(s\)$ && tick query completed 6679018
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot expect inventory-within 12 slot 57 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 57 minecraft:air 0$
+bot expect inventory-within 12 slot 54 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 81 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:air 0$
+bot inventory-click 54 left
+await 15 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679019: 279 tick\(s\)$ && tick query completed 6679019
+bot expect inventory-within 12 cursor minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:packed_ice 1$
+bot inventory-click 81 left
+await 15 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679020: 299 tick\(s\)$ && tick query completed 6679020
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 81 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 54 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:air 0$
+bot expect inventory-within 12 slot 55 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot inventory-click 55 left
+await 15 ^\[bot\] did: inventory-click 55 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679021: 319 tick\(s\)$ && tick query completed 6679021
+bot expect inventory-within 12 cursor minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:packed_ice 1$
+bot inventory-click 82 left
+await 15 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679022: 339 tick\(s\)$ && tick query completed 6679022
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 55 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 minecraft:air 0$
+bot expect inventory-within 12 slot 56 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 56 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 83 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:air 0$
+bot inventory-click 56 left
+await 15 ^\[bot\] did: inventory-click 56 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679023: 359 tick\(s\)$ && tick query completed 6679023
+bot expect inventory-within 12 cursor minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:packed_ice 1$
+bot inventory-click 83 left
+await 15 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679024: 379 tick\(s\)$ && tick query completed 6679024
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 83 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 56 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 56 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679025: 384 tick\(s\)$ && tick query completed 6679025
+await-cmd 45 \bLIR_UNLINKED_ZERO_RUNG$ && execute if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LIR:667906}}}] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" if data entity RankLinkPay Inventory[{Slot:0b,id:"minecraft:packed_ice",count:1}] if data entity RankLinkPay Inventory[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data entity RankLinkPay Inventory[{Slot:2b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LIR:667905}}}] unless data entity RankLinkPay Inventory[{Slot:7b}] unless data entity RankLinkPay Inventory[{Slot:9b}] unless data entity RankLinkPay Inventory[{Slot:10b}] unless data entity RankLinkPay Inventory[{Slot:11b}] unless data entity RankLinkPay Inventory[{Slot:12b}] if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_UNLINKED_ZERO_RUNG
+bot hotbar 6
+await 15 ^\[bot\] did: hotbar 6$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679026: 389 tick\(s\)$ && tick query completed 6679026
+bot look-at 4.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.55 5\.02$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679027: 413 tick\(s\)$ && tick query completed 6679027
+await-cmd 45 \bLIR_CHARGED_CANONICAL_KEY$ && execute if data block 4 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] if data entity RankLinkPay Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_CHARGED_CANONICAL_KEY
+cmd tp RankLinkPay 12.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot look-at 12.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 12\.5 150\.55 5\.02$
+bot use 12 150 5 north
+await 15 ^\[bot\] did: use 12 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679028: 437 tick\(s\)$ && tick query completed 6679028
+await-cmd 45 \bLIR_SECONDARY_KEY_SPENT$ && execute if data block 4 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 12 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] unless data entity RankLinkPay Inventory[{Slot:6b}] if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_SECONDARY_KEY_SPENT
+cmd tp RankLinkPay 5.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679029: 442 tick\(s\)$ && tick query completed 6679029
+bot look-at 5.5 149.99 5.5
+await 15 ^\[bot\] did: look-at 5\.5 149\.99 5\.5$
+bot place 5 149 5 up
+await 15 ^\[bot\] did: place 5 149 5 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679030: 466 tick\(s\)$ && tick query completed 6679030
+await-cmd 45 \bLIR_CANONICAL_CONTROLLER_CONNECTED$ && execute if block 4 150 5 sophisticatedstorage:copper_barrel if block 12 150 5 sophisticatedstorage:copper_barrel if block 6 150 5 sophisticatedstorage:copper_barrel if data block 4 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 12 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" unless data block 12 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity RankLinkPay Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_CANONICAL_CONTROLLER_CONNECTED
+cmd tp RankLinkPay 12.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679031: 471 tick\(s\)$ && tick query completed 6679031
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 12.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 12\.5 150\.55 5\.02$
+bot use 12 150 5 north
+await 15 ^\[bot\] did: use 12 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679032: 495 tick\(s\)$ && tick query completed 6679032
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 1$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679033: 500 tick\(s\)$ && tick query completed 6679033
+await-cmd 45 RankLinkPay has the following entity data: \[.*\]$ && data get entity RankLinkPay Inventory
+await-cmd 45 RankLinkPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RankLinkPay UUID
+await-cmd 45 \b4, 150, 5 has the following block data: \{.*\}$ && data get block 4 150 5
+await-cmd 45 \b12, 150, 5 has the following block data: \{.*\}$ && data get block 12 150 5
+await-cmd 45 \b6, 150, 5 has the following block data: \{.*\}$ && data get block 6 150 5
+cmd tp RankLinkPay 5.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679034: 505 tick\(s\)$ && tick query completed 6679034
+bot look-at 5.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 5\.5 150\.55 5\.02$
+bot use 5 150 5 north
+await 15 ^\[bot\] did: use 5 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679035: 529 tick\(s\)$ && tick query completed 6679035
+await-cmd 45 \bLIR_COMPONENT_NEGATIVE$ && execute if data block 4 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 12 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" unless data block 12 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if data entity RankLinkPay Inventory[{Slot:0b,id:"minecraft:packed_ice",count:1}] if data entity RankLinkPay Inventory[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data entity RankLinkPay Inventory[{Slot:2b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LIR:667905}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_COMPONENT_NEGATIVE
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679036: 549 tick\(s\)$ && tick query completed 6679036
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679037: 554 tick\(s\)$ && tick query completed 6679037
+bot look-at 5.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 5\.5 150\.55 5\.02$
+bot use 5 150 5 north
+await 15 ^\[bot\] did: use 5 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679038: 578 tick\(s\)$ && tick query completed 6679038
+await-cmd 45 \bLIR_WARM_PRIMARY_RANK_PAYS$ && execute if data block 4 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 12 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" unless data block 12 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity RankLinkPay Inventory[{Slot:0b}] if data entity RankLinkPay Inventory[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data entity RankLinkPay Inventory[{Slot:2b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LIR:667905}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_WARM_PRIMARY_RANK_PAYS
+cmd tp RankLinkPay 12.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679039: 583 tick\(s\)$ && tick query completed 6679039
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 12.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 12\.5 150\.55 5\.02$
+bot use 12 150 5 north
+await 15 ^\[bot\] did: use 12 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679040: 607 tick\(s\)$ && tick query completed 6679040
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 2 minecraft:ice 10
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 10$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679041: 612 tick\(s\)$ && tick query completed 6679041
+await-cmd 45 RankLinkPay has the following entity data: \[.*\]$ && data get entity RankLinkPay Inventory
+await-cmd 45 RankLinkPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RankLinkPay UUID
+await-cmd 45 \b4, 150, 5 has the following block data: \{.*\}$ && data get block 4 150 5
+await-cmd 45 \b12, 150, 5 has the following block data: \{.*\}$ && data get block 12 150 5
+await-cmd 45 \b6, 150, 5 has the following block data: \{.*\}$ && data get block 6 150 5
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6679042: 612 tick\(s\)$ && tick query completed 6679042
+botstart RankLinkPay
+await 45 \[bot\] joined as RankLinkPay
+cmd gamemode survival RankLinkPay
+await-cmd 45 RankLinkPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RankLinkPay UUID
+await-cmd 45 \bLIR_FIRST_COLD_PRIMARY_CUSTODY$ && execute if data block 4 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 12 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" unless data block 12 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity RankLinkPay Inventory[{Slot:0b}] if data entity RankLinkPay Inventory[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data entity RankLinkPay Inventory[{Slot:2b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LIR:667905}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_FIRST_COLD_PRIMARY_CUSTODY
+cmd tp RankLinkPay 12.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679043: 617 tick\(s\)$ && tick query completed 6679043
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 12.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 12\.5 150\.55 5\.02$
+bot use 12 150 5 north
+await 15 ^\[bot\] did: use 12 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679044: 641 tick\(s\)$ && tick query completed 6679044
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 2 minecraft:ice 10
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 10$
+bot expect inventory-within 12 slot 1 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 81 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679045: 661 tick\(s\)$ && tick query completed 6679045
+bot expect inventory-within 12 cursor minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:packed_ice 1$
+bot inventory-click 81 left
+await 15 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679046: 681 tick\(s\)$ && tick query completed 6679046
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 81 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 1$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679047: 686 tick\(s\)$ && tick query completed 6679047
+await-cmd 45 \bLIR_ZERO_RUNG_RESTORED_COLD$ && execute if data block 4 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 12 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" unless data block 12 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if data entity RankLinkPay Inventory[{Slot:0b,id:"minecraft:packed_ice",count:1}] if data entity RankLinkPay Inventory[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data entity RankLinkPay Inventory[{Slot:2b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LIR:667905}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_ZERO_RUNG_RESTORED_COLD
+cmd tp RankLinkPay 5.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679048: 691 tick\(s\)$ && tick query completed 6679048
+bot look-at 5.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 5\.5 150\.55 5\.02$
+bot use 5 150 5 north
+await 15 ^\[bot\] did: use 5 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679049: 715 tick\(s\)$ && tick query completed 6679049
+await-cmd 45 \bLIR_COLD_PRIMARY_RANK_PAYS$ && execute if data block 4 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 12 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" unless data block 12 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if data entity RankLinkPay Inventory[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data entity RankLinkPay Inventory[{Slot:1b}] if data entity RankLinkPay Inventory[{Slot:2b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LIR:667905}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_COLD_PRIMARY_RANK_PAYS
+cmd tp RankLinkPay 4.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679050: 720 tick\(s\)$ && tick query completed 6679050
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.55 5\.02$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679051: 744 tick\(s\)$ && tick query completed 6679051
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 2 minecraft:ice 10
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 10$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679052: 749 tick\(s\)$ && tick query completed 6679052
+await-cmd 45 RankLinkPay has the following entity data: \[.*\]$ && data get entity RankLinkPay Inventory
+await-cmd 45 RankLinkPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RankLinkPay UUID
+await-cmd 45 \b4, 150, 5 has the following block data: \{.*\}$ && data get block 4 150 5
+await-cmd 45 \b12, 150, 5 has the following block data: \{.*\}$ && data get block 12 150 5
+await-cmd 45 \b6, 150, 5 has the following block data: \{.*\}$ && data get block 6 150 5
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6679053: 749 tick\(s\)$ && tick query completed 6679053
+botstart RankLinkPay
+await 45 \[bot\] joined as RankLinkPay
+cmd gamemode survival RankLinkPay
+await-cmd 45 RankLinkPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RankLinkPay UUID
+await-cmd 45 \bLIR_SECOND_COLD_PRIMARY_CUSTODY$ && execute if data block 4 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 12 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" unless data block 12 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if data entity RankLinkPay Inventory[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data entity RankLinkPay Inventory[{Slot:1b}] if data entity RankLinkPay Inventory[{Slot:2b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LIR:667905}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_SECOND_COLD_PRIMARY_CUSTODY
+cmd tp RankLinkPay 12.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679054: 754 tick\(s\)$ && tick query completed 6679054
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 12.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 12\.5 150\.55 5\.02$
+bot use 12 150 5 north
+await 15 ^\[bot\] did: use 12 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679055: 778 tick\(s\)$ && tick query completed 6679055
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 2 minecraft:ice 10
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 10$
+bot expect inventory-within 12 slot 1 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679056: 798 tick\(s\)$ && tick query completed 6679056
+bot expect inventory-within 12 cursor minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:packed_ice 1$
+bot inventory-click 82 left
+await 15 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679057: 818 tick\(s\)$ && tick query completed 6679057
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 1$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679058: 838 tick\(s\)$ && tick query completed 6679058
+bot expect inventory-within 12 cursor minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:ice 1$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679059: 858 tick\(s\)$ && tick query completed 6679059
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:ice 1$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot expect inventory-within 12 slot 84 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:air 0$
+bot inventory-click 6 left
+await 15 ^\[bot\] did: inventory-click 6 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679060: 878 tick\(s\)$ && tick query completed 6679060
+bot expect inventory-within 12 cursor minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 3$
+bot inventory-click 84 left
+await 15 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679061: 898 tick\(s\)$ && tick query completed 6679061
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 84 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:diamond 3$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:air 0$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679062: 903 tick\(s\)$ && tick query completed 6679062
+cmd tp RankLinkPay 4.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679063: 908 tick\(s\)$ && tick query completed 6679063
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.55 5\.02$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679064: 932 tick\(s\)$ && tick query completed 6679064
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:air 0$
+bot expect inventory-within 12 slot 7 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:air 0$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 11 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:air 0$
+bot expect inventory-within 12 slot 12 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:air 0$
+bot expect inventory-within 12 slot 13 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 15 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:air 0$
+bot expect inventory-within 12 slot 16 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:air 0$
+bot expect inventory-within 12 slot 17 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:air 0$
+bot expect inventory-within 12 slot 18 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:air 0$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot expect inventory-within 12 slot 20 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:air 0$
+bot expect inventory-within 12 slot 21 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:air 0$
+bot expect inventory-within 12 slot 22 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:air 0$
+bot expect inventory-within 12 slot 23 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:air 0$
+bot expect inventory-within 12 slot 24 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:air 0$
+bot expect inventory-within 12 slot 25 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:air 0$
+bot expect inventory-within 12 slot 26 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:air 0$
+bot expect inventory-within 12 slot 27 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 minecraft:air 0$
+bot expect inventory-within 12 slot 28 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:air 0$
+bot expect inventory-within 12 slot 29 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 29 minecraft:air 0$
+bot expect inventory-within 12 slot 30 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:air 0$
+bot expect inventory-within 12 slot 31 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 31 minecraft:air 0$
+bot expect inventory-within 12 slot 32 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 32 minecraft:air 0$
+bot expect inventory-within 12 slot 33 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:air 0$
+bot expect inventory-within 12 slot 34 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 34 minecraft:air 0$
+bot expect inventory-within 12 slot 35 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 35 minecraft:air 0$
+bot expect inventory-within 12 slot 36 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:air 0$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 37 minecraft:air 0$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+bot expect inventory-within 12 slot 39 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 39 minecraft:air 0$
+bot expect inventory-within 12 slot 40 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:air 0$
+bot expect inventory-within 12 slot 41 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:air 0$
+bot expect inventory-within 12 slot 42 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 42 minecraft:air 0$
+bot expect inventory-within 12 slot 43 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 43 minecraft:air 0$
+bot expect inventory-within 12 slot 44 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 44 minecraft:air 0$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1$
+bot expect inventory-within 12 slot 85 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:air 0$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679065: 952 tick\(s\)$ && tick query completed 6679065
+bot expect inventory-within 12 cursor sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:compression_upgrade 1$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679066: 972 tick\(s\)$ && tick query completed 6679066
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 85 sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 sophisticatedstorage:compression_upgrade 1$
+bot expect inventory-within 12 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679067: 977 tick\(s\)$ && tick query completed 6679067
+cmd tp RankLinkPay 6.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679068: 982 tick\(s\)$ && tick query completed 6679068
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 6.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 6\.5 150\.55 5\.02$
+bot use 6 150 5 north
+await 15 ^\[bot\] did: use 6 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679069: 1006 tick\(s\)$ && tick query completed 6679069
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:air 0$
+bot expect inventory-within 12 slot 7 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:air 0$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 11 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:air 0$
+bot expect inventory-within 12 slot 12 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:air 0$
+bot expect inventory-within 12 slot 13 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 15 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:air 0$
+bot expect inventory-within 12 slot 16 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:air 0$
+bot expect inventory-within 12 slot 17 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:air 0$
+bot expect inventory-within 12 slot 18 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:air 0$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot expect inventory-within 12 slot 20 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:air 0$
+bot expect inventory-within 12 slot 21 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:air 0$
+bot expect inventory-within 12 slot 22 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:air 0$
+bot expect inventory-within 12 slot 23 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:air 0$
+bot expect inventory-within 12 slot 24 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:air 0$
+bot expect inventory-within 12 slot 25 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:air 0$
+bot expect inventory-within 12 slot 26 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:air 0$
+bot expect inventory-within 12 slot 27 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 minecraft:air 0$
+bot expect inventory-within 12 slot 28 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:air 0$
+bot expect inventory-within 12 slot 29 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 29 minecraft:air 0$
+bot expect inventory-within 12 slot 30 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:air 0$
+bot expect inventory-within 12 slot 31 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 31 minecraft:air 0$
+bot expect inventory-within 12 slot 32 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 32 minecraft:air 0$
+bot expect inventory-within 12 slot 33 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:air 0$
+bot expect inventory-within 12 slot 34 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 34 minecraft:air 0$
+bot expect inventory-within 12 slot 35 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 35 minecraft:air 0$
+bot expect inventory-within 12 slot 36 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:air 0$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 37 minecraft:air 0$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+bot expect inventory-within 12 slot 39 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 39 minecraft:air 0$
+bot expect inventory-within 12 slot 40 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:air 0$
+bot expect inventory-within 12 slot 41 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:air 0$
+bot expect inventory-within 12 slot 42 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 42 minecraft:air 0$
+bot expect inventory-within 12 slot 43 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 43 minecraft:air 0$
+bot expect inventory-within 12 slot 44 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 44 minecraft:air 0$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:advanced_filter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:advanced_filter_upgrade 1$
+bot expect inventory-within 12 slot 86 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 86 minecraft:air 0$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679070: 1026 tick\(s\)$ && tick query completed 6679070
+bot expect inventory-within 12 cursor sophisticatedstorage:advanced_filter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:advanced_filter_upgrade 1$
+bot inventory-click 86 left
+await 15 ^\[bot\] did: inventory-click 86 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679071: 1046 tick\(s\)$ && tick query completed 6679071
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 86 sophisticatedstorage:advanced_filter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 86 sophisticatedstorage:advanced_filter_upgrade 1$
+bot expect inventory-within 12 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679072: 1051 tick\(s\)$ && tick query completed 6679072
+cmd tp RankLinkPay 12.5 150 2.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679073: 1056 tick\(s\)$ && tick query completed 6679073
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 12.5 150.55 5.02
+await 15 ^\[bot\] did: look-at 12\.5 150\.55 5\.02$
+bot use 12 150 5 north
+await 15 ^\[bot\] did: use 12 150 5 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679074: 1080 tick\(s\)$ && tick query completed 6679074
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:air 0$
+bot expect inventory-within 12 slot 7 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:air 0$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 11 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:air 0$
+bot expect inventory-within 12 slot 12 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:air 0$
+bot expect inventory-within 12 slot 13 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 15 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:air 0$
+bot expect inventory-within 12 slot 16 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:air 0$
+bot expect inventory-within 12 slot 17 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 17 minecraft:air 0$
+bot expect inventory-within 12 slot 18 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:air 0$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot expect inventory-within 12 slot 20 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:air 0$
+bot expect inventory-within 12 slot 21 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:air 0$
+bot expect inventory-within 12 slot 22 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:air 0$
+bot expect inventory-within 12 slot 23 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:air 0$
+bot expect inventory-within 12 slot 24 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:air 0$
+bot expect inventory-within 12 slot 25 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:air 0$
+bot expect inventory-within 12 slot 26 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 26 minecraft:air 0$
+bot expect inventory-within 12 slot 27 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 minecraft:air 0$
+bot expect inventory-within 12 slot 28 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:air 0$
+bot expect inventory-within 12 slot 29 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 29 minecraft:air 0$
+bot expect inventory-within 12 slot 30 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:air 0$
+bot expect inventory-within 12 slot 31 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 31 minecraft:air 0$
+bot expect inventory-within 12 slot 32 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 32 minecraft:air 0$
+bot expect inventory-within 12 slot 33 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:air 0$
+bot expect inventory-within 12 slot 34 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 34 minecraft:air 0$
+bot expect inventory-within 12 slot 35 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 35 minecraft:air 0$
+bot expect inventory-within 12 slot 36 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:air 0$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 37 minecraft:air 0$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+bot expect inventory-within 12 slot 39 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 39 minecraft:air 0$
+bot expect inventory-within 12 slot 40 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:air 0$
+bot expect inventory-within 12 slot 41 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:air 0$
+bot expect inventory-within 12 slot 42 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 42 minecraft:air 0$
+bot expect inventory-within 12 slot 43 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 43 minecraft:air 0$
+bot expect inventory-within 12 slot 44 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 44 minecraft:air 0$
+bot expect inventory-within 12 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6679075: 1085 tick\(s\)$ && tick query completed 6679075
+await-cmd 45 \bLIR_FINAL_EXACT_PLAYER_CUSTODY$ && execute if data block 4 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 12 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" unless data block 12 150 5 "sophisticatedstorage:adjacent_controller" unless data block 6 150 5 Items[0] unless data block 6 150 5 UpgradeItems[0] if data entity RankLinkPay Inventory[{Slot:0b,id:"minecraft:packed_ice",count:1}] if data entity RankLinkPay Inventory[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data entity RankLinkPay Inventory[{Slot:2b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LIR:667905}}}] if data entity RankLinkPay Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LIR:667906}}}] if data entity RankLinkPay Inventory[{Slot:4b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667903}}}] if data entity RankLinkPay Inventory[{Slot:5b,id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LIR:667904,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data entity RankLinkPay Inventory[{Slot:7b,id:"minecraft:ice",count:1}] unless data entity RankLinkPay Inventory[{Slot:6b}] unless data entity RankLinkPay Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LIR_FINAL_EXACT_PLAYER_CUSTODY
+await-cmd 45 RankLinkPay has the following entity data: \[.*\]$ && data get entity RankLinkPay Inventory
+await-cmd 45 RankLinkPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RankLinkPay UUID
+await-cmd 45 \b4, 150, 5 has the following block data: \{.*\}$ && data get block 4 150 5
+await-cmd 45 \b12, 150, 5 has the following block data: \{.*\}$ && data get block 12 150 5
+await-cmd 45 \b6, 150, 5 has the following block data: \{.*\}$ && data get block 6 150 5
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

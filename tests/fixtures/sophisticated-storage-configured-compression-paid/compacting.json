@@ -1,0 +1,6 @@
+{
+  "additionalCompactingShapeOverrides": [
+    "minecraft:oak_planks=11",
+    "minecraft:flint=11"
+  ]
+}
