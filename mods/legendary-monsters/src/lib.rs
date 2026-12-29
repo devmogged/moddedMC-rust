@@ -216,6 +216,9 @@ impl Mod for LegendaryMonsters {
         equipment::start()?;
         let content = moddedmc_api::content::require()?;
         content.require_block_material()?;
+        content.require_active_entity_tick_end()?;
+        content
+            .require_extension(moddedmc_api::content::WorldExtension::ContentEntityTransaction)?;
         content.require_state_map_color()?;
         content.require_block_entityless()?;
         content.require_state_shapes()?;

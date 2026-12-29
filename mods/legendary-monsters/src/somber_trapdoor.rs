@@ -155,6 +155,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         Some(super::blocks::place),
     )?;
+    c.on_active_entity_tick_end(registry, &[ID], tick_pending)?;
     c.set_block_material(
         registry,
         ID,
@@ -231,13 +232,53 @@ fn key_held(context: &UseBlock<'_>) -> bool {
         .is_some_and(|stack| stack.get("id") == Some(&Value::String(KEY.into())))
 }
 
-fn animation(world: World<'_>, pos: Pos) -> Option<(i32, i64)> {
-    let data = fastnbt::from_bytes::<HashMap<String, Value>>(&world.entity(pos)?).ok()?;
-    match (data.get("animationTick")?, data.get("lastGameTime")?) {
-        (Value::Int(tick), Value::Long(time)) if (0..=OPEN_TICK).contains(tick) => {
-            Some((*tick, *time))
-        }
-        _ => None,
+// One actual active block-entity tick may advance the source animation by one.
+// A return after inactivity must not catch up the ticks that the entity missed.
+fn next_animation(tick: i32, last: i64, now: i64) -> Option<i32> {
+    if !(0..=OPEN_TICK).contains(&tick) || now == last {
+        return None;
+    }
+    Some((tick + i32::from(now > last)).min(OPEN_TICK))
+}
+
+fn tick_pending(world: World<'_>, now: i64, pos: Pos, state: u32, incarnation: u64) {
+    let Some(door) = decoded(state).filter(|door| door.middle && !door.open && door.locks == 1)
+    else {
+        return;
+    };
+    let Some(snapshot) = world
+        .entity_snapshot(pos)
+        .filter(|snapshot| snapshot.state == state && snapshot.incarnation == incarnation)
+    else {
+        return;
+    };
+    let Ok(mut data) = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt) else {
+        return;
+    };
+    let (Some(Value::Int(tick)), Some(Value::Long(last))) =
+        (data.get("animationTick"), data.get("lastGameTime"))
+    else {
+        return;
+    };
+    let Some(next) = next_animation(*tick, *last, now) else {
+        return;
+    };
+    data.insert("animationTick".into(), Value::Int(next));
+    data.insert("lastGameTime".into(), Value::Long(now));
+    let Ok(bytes) = fastnbt::to_bytes(&data) else {
+        return;
+    };
+    if world.compare_entity(pos, &snapshot, &bytes) && next == OPEN_TICK {
+        write_parts(
+            world,
+            pos,
+            Door {
+                open: true,
+                locks: 2,
+                ..door
+            },
+            true,
+        );
     }
 }
 
@@ -370,28 +411,8 @@ pub fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
         }
     }
     let time = world.game_time();
-    for (&pos, door) in &mut doors.cells {
-        if door.middle
-            && !door.open
-            && door.locks == 1
-            && let Some((tick, last)) = animation(world, pos)
-            && let Some(time) = time.filter(|time| *time != last)
-        {
-            // The host's callback also runs while /tick freeze pauses block
-            // entities. Count a loaded game tick, not a server/network tick.
-            let next = (tick + i32::from(time > last)).min(OPEN_TICK);
-            if save_animation(world, pos, next, time) && next == OPEN_TICK {
-                let opened = Door {
-                    open: true,
-                    locks: 2,
-                    ..*door
-                };
-                if write_parts(world, pos, opened, true) {
-                    *door = opened;
-                }
-            }
-        }
-    }
+    // The general callback runs before simulation advances the game time. It owns
+    // proximity messages only; pending door animation runs at simulation end.
     // One message per player/game tick is observably equivalent to the nine
     // identical messages. Avoid allocating an entity query buffer per cell.
     if !doors.cells.is_empty()
@@ -421,5 +442,22 @@ pub fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
             .unwrap_or_else(|e| e.into_inner())
             .insert(world.id(), doors);
         HAS_LOADED.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod timing_tests {
+    use super::next_animation;
+
+    #[test]
+    fn pending_door_counts_only_one_active_simulation_tick() {
+        assert_eq!(next_animation(0, 405, 405), None);
+        assert_eq!(next_animation(0, 405, 406), Some(1));
+        assert_eq!(next_animation(5, 410, 2_000), Some(6));
+        assert_eq!(next_animation(22, 427, 428), Some(23));
+        assert_eq!(next_animation(23, 428, 429), Some(23));
+        assert_eq!(next_animation(5, 410, 409), Some(5));
+        assert_eq!(next_animation(-1, 410, 411), None);
+        assert_eq!(next_animation(24, 410, 411), None);
     }
 }
