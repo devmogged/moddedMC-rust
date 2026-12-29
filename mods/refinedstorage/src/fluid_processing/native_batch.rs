@@ -99,9 +99,104 @@ fn pattern_batch(api: Runtime, pattern: &crate::task::TaskPattern<Resource>) -> 
         })
 }
 
+/// Before the first dispatch of one direct item-only order, recognize the
+/// ordinary counted single ingredient that legacy content callbacks can
+/// only probe one item at a time. Existing multi-kind/oversize admission is
+/// unchanged; this exact new shape needs one direct Empty-mode sink with an
+/// exact ordinary upgrade-free wood or copper physical Barrel.
+fn counted_single_input(task: &crate::task::Task<Resource>) -> Option<(&Stack, u64)> {
+    let [pattern] = task.patterns.as_slice() else {
+        return None;
+    };
+    let [ingredient] = pattern.layout.ingredients.as_slice() else {
+        return None;
+    };
+    let [resource] = ingredient.inputs.as_slice() else {
+        return None;
+    };
+    let [(selected, amount)] = pattern.ingredients.get(&0)?.entries() else {
+        return None;
+    };
+    let [(output, output_amount)] = pattern.layout.outputs.as_slice() else {
+        return None;
+    };
+    let crate::task::Progress::External(progress) = &pattern.progress else {
+        return None;
+    };
+    if !pattern.root
+        || !pattern.layout.external
+        || !pattern.layout.byproducts.is_empty()
+        || task.cancelled
+        || task.amount != 1
+        || output != &task.resource
+        || output.item().is_none()
+        || *output_amount != 1
+        || pattern.ingredients.len() != 1
+        || selected != resource
+        || *amount != ingredient.amount
+        || !(2..=16).contains(amount)
+        || progress.original_iterations != 1
+        || progress.iterations_to_send != 1
+        || progress.iterations_received != 0
+        || progress.intercepted_anything
+        || !progress.pending_sinks.is_empty()
+    {
+        return None;
+    }
+    Some((resource.item()?, *amount))
+}
+
+fn counted_single_order(api: Runtime, task: &crate::task::Task<Resource>) -> bool {
+    counted_single_input(task).is_some_and(|(item, amount)| {
+        native_stack(item, 1)
+            .and_then(|raw| api.stacks.info(&raw))
+            .is_some_and(|info| amount <= u64::from(info.max_count))
+    })
+}
+
+fn counted_barrel_receiver(
+    api: Runtime,
+    world: World<'_>,
+    task: &crate::task::Task<Resource>,
+    live: &crate::Patterns<'_>,
+) -> bool {
+    let [pattern] = task.patterns.as_slice() else {
+        return false;
+    };
+    let mut matches = live
+        .layouts
+        .iter()
+        .zip(&live.providers)
+        .filter(|(layout, _)| *layout == &pattern.layout);
+    let Some((_, provider)) = matches.next() else {
+        return false;
+    };
+    if matches.next().is_some() {
+        return false;
+    }
+    let Some(root) = crate::chaining_root(api, world, *provider) else {
+        return false;
+    };
+    if root != *provider
+        || !crate::autocrafting::load(world, root).is_some_and(|crafter| {
+            crafter.lock_mode == crate::autocrafting::LockMode::UntilConnectedMachineIsEmpty
+        })
+    {
+        return false;
+    }
+    let Some((target, state)) = receiver(api, world, root) else {
+        return false;
+    };
+    api.content
+        .describe_state(state)
+        .and_then(|state| crate::item_exchange::guarded_barrel_slots(&state))
+        .is_some_and(|physical| planned_target_scoped(api, world, target, state, Some(physical)))
+}
+
 /// Use the existing exact machine journal for a complete item Processing
 /// order when a real multi-stack layout needs it and every external layout
-/// has a transactional receiver. A duplicate
+/// has a transactional receiver, or the exact counted ordinary single sink
+/// above. A duplicate
 /// card with a cut or rejected receiver is only an alternative, not a reason
 /// to pay a prefix at the first machine. Older native-mixed jobs keep their
 /// prior v1 compatibility; newly admitted registered-only jobs need real
@@ -118,12 +213,22 @@ pub(crate) fn guarded_orders(
         task.state == crate::task::TaskState::Running
             && !task.guarded_items
             && !super::uses_fluid(task)
-            && task
-                .patterns
-                .iter()
-                .any(|p| p.layout.external && pattern_batch(api, p))
     }) {
+        let batch = task
+            .patterns
+            .iter()
+            .any(|p| p.layout.external && pattern_batch(api, p));
+        let counted = !batch && counted_single_order(api, task);
+        if !batch && !counted {
+            continue;
+        }
         let live = providers.get_or_insert_with(|| crate::patterns(api, world, net, false));
+        if counted {
+            if counted_barrel_receiver(api, world, task, live) {
+                selected.insert(task.id);
+            }
+            continue;
+        }
         let mut has_native = false;
         let mut has_planned = false;
         let mut all_legacy = true;
@@ -188,6 +293,16 @@ fn registered_target(api: Runtime, world: World<'_>, endpoint: Endpoint, state: 
 /// physically loaded sided snapshot. Its live v1 handle is needed only to
 /// compose the existing staged image proposals, never for execution.
 fn planned_target(api: Runtime, world: World<'_>, target: Endpoint, state: u32) -> bool {
+    planned_target_scoped(api, world, target, state, None)
+}
+
+fn planned_target_scoped(
+    api: Runtime,
+    world: World<'_>,
+    target: Endpoint,
+    state: u32,
+    expected_physical_slots: Option<u32>,
+) -> bool {
     let Some(before) = world
         .entity_snapshot(target.pos)
         .filter(|cell| cell.state == state)
@@ -197,7 +312,17 @@ fn planned_target(api: Runtime, world: World<'_>, target: Endpoint, state: u32) 
     if crate::blocks::node(api.content, state)
         .is_some_and(|node| node.role == crate::Role::Interface)
     {
-        return true;
+        return expected_physical_slots.is_none();
+    }
+    if expected_physical_slots.is_some()
+        && !fastnbt::from_bytes::<std::collections::HashMap<String, fastnbt::Value>>(&before.nbt)
+            .is_ok_and(|data| match data.get("UpgradeItems") {
+                None => true,
+                Some(fastnbt::Value::List(upgrades)) => upgrades.is_empty(),
+                Some(_) => false,
+            })
+    {
+        return false;
     }
     let Ok(plans) = containers::require_snapshot_item_plans() else {
         return false;
@@ -210,8 +335,13 @@ fn planned_target(api: Runtime, world: World<'_>, target: Endpoint, state: u32) 
                 face: target.face,
                 before: &before,
             })
-            .is_some_and(|view| view.slots != 0)
-        && crate::item_exchange::ExternalSlots::open_readonly(api, world, target).is_some()
+            .is_some_and(|view| {
+                view.slots != 0 && expected_physical_slots.is_none_or(|count| view.slots == count)
+            })
+        && crate::item_exchange::ExternalSlots::open_readonly(api, world, target)
+            .is_some_and(|slots| {
+                expected_physical_slots != Some(45) || slots.matches_guarded_barrel_slots(45)
+            })
 }
 
 /// A mixed-topology task may still be handled by the earlier executor.
@@ -378,5 +508,93 @@ impl Proposal {
             &offers,
             cells,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::task::{Ingredient, Layout, List, Repository, Task, calculate_plan};
+
+    struct OnePattern(Layout<Resource>);
+
+    impl Repository<Resource> for OnePattern {
+        fn by_output(&self, resource: &Resource) -> Vec<usize> {
+            if self.0.outputs.iter().any(|(output, _)| output == resource) {
+                vec![0]
+            } else {
+                Vec::new()
+            }
+        }
+
+        fn layout(&self, _: usize) -> &Layout<Resource> {
+            &self.0
+        }
+    }
+
+    #[test]
+    fn counted_ordinary_requires_one_exact_fresh_iteration() -> Result<(), &'static str> {
+        let input = Resource::Item(Stack::of("minecraft:amethyst_shard").ok_or("input")?);
+        let output = Resource::Item(Stack::of("minecraft:emerald").ok_or("output")?);
+        let repository = OnePattern(Layout {
+            ingredients: vec![Ingredient {
+                amount: 10,
+                inputs: vec![input.clone()],
+            }],
+            outputs: vec![(output.clone(), 1)],
+            byproducts: Vec::new(),
+            external: true,
+        });
+        let mut stock = List::default();
+        stock.add(&input, 20);
+        let task = Task::new(
+            &repository,
+            calculate_plan(&repository, &stock, &output, 1).ok_or("plan")?,
+        );
+        assert_eq!(
+            counted_single_input(&task).map(|(_, amount)| amount),
+            Some(10)
+        );
+
+        let mut wrong = task.clone();
+        wrong.patterns[0].layout.ingredients[0].inputs.push(output.clone());
+        assert!(counted_single_input(&wrong).is_none());
+        let mut wrong = task.clone();
+        wrong.patterns[0].layout.byproducts.push((output.clone(), 1));
+        assert!(counted_single_input(&wrong).is_none());
+        for amount in [1, 17] {
+            let mut layout = repository.0.clone();
+            layout.ingredients[0].amount = amount;
+            let other = OnePattern(layout);
+            let outside = Task::new(
+                &other,
+                calculate_plan(&other, &stock, &output, 1).ok_or("bound")?,
+            );
+            assert!(counted_single_input(&outside).is_none());
+        }
+        let mut wrong = task.clone();
+        wrong.patterns[0]
+            .ingredients
+            .get_mut(&0)
+            .ok_or("chosen")?
+            .add(&output, 1);
+        assert!(counted_single_input(&wrong).is_none());
+        let mut wrong = task.clone();
+        wrong.cancelled = true;
+        assert!(counted_single_input(&wrong).is_none());
+
+        let twice = Task::new(
+            &repository,
+            calculate_plan(&repository, &stock, &output, 2).ok_or("two orders")?,
+        );
+        assert!(counted_single_input(&twice).is_none());
+
+        let mut sent = task;
+        let crate::task::Progress::External(progress) = &mut sent.patterns[0].progress else {
+            return Err("external");
+        };
+        progress.iterations_to_send = 0;
+        assert!(counted_single_input(&sent).is_none());
+        Ok(())
     }
 }
