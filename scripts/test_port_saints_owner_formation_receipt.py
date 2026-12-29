@@ -30,6 +30,12 @@ def valid(corrected):
 
 
 class OwnerFormationReceiptTests(unittest.TestCase):
+    def test_protocol_778_only_reads_play_custom_payload(self):
+        # Literal wire IDs keep this independent of the reader's packet constant.
+        payload = b'\x16moddedmc:debug_overlay{"entity":42}'
+        data = record(24, payload) + record(25, payload)
+        self.assertEqual(list(receipt.debug_packets(data)), [{"entity": 42}])
+
     def test_actual_packet_shapes_for_both_polarities(self):
         unrelated = record(1, b"\x01x") + record(
             receipt.CUSTOM_PAYLOAD, b"\x0funrelated:other\xff"

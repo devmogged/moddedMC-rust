@@ -423,6 +423,9 @@ pub fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob)) else {
         return;
     };
+    if crate::spawns::DRAGONS.contains(&kind) && crate::spawners::check_despawn(world, mob) {
+        return;
+    }
     match kind {
         crate::CINDERVANE => crate::recovery::tick_cindervane(world, mob),
         crate::taming::sylvestria::KIND => crate::taming::sylvestria::lifecycle(world, mob),
@@ -438,6 +441,9 @@ pub fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let Some(view) = mob.view() else { return };
+    if name == "hakuguma" {
+        crate::family::spawn_pending(world, mob, name);
+    }
     if crate::eggs::is_juvenile(mob) || (name == "mossback" && crate::mossback::baby(mob)) {
         visuals::tick_species(world, mob, &format!("baby_{name}"), view, "idle");
     } else if kind == crate::CINDERVANE {
@@ -520,6 +526,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 .get()
                 .ok_or(missing)?
                 .mob_sounds(registry, &kind, "", "", "", "")?;
+        }
+        if species.name == "hakuguma" {
+            mobs.on_spawn_context(registry, &kind, crate::family::hakuguma_spawned)?;
         }
         if matches!(species.name, "raevyx" | "mossback") {
             mobs.on_spawned(registry, &kind, crate::family::spawned)?;
@@ -1277,8 +1286,8 @@ pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
     {
         swarm::attach_idle_goals(mob);
     }
-    // Dragons are `TamableAnimal`s, which never despawn far from players; their ravager and
-    // spider carriers would.
+    // Suppress the carrier's vanilla monster despawn. Marked wild encounters use
+    // DragonEntity's separate distance timer in lifecycle_tick.
     if let (Some(mobs), Some(kind)) = (MOBS.get(), kind)
         && crate::spawns::DRAGONS.contains(&kind)
     {

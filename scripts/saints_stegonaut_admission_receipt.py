@@ -19,15 +19,9 @@ PACKAGE = re.compile(r"\[mods\] SHA256 ([a-fA-F0-9]{64}) saints-dragons\.mmc")
 PACKAGED = re.compile(
     r"\[scenario\] packaged-assets-only: 1 complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=([a-fA-F0-9]{64})$"
 )
-EXPECTED = {
-    "stegonautSpawningEnabled": True,
-    "stegonautCustomSpawningEnabled": True,
-    "stegonautSpawnWeight": 100,
-    "stegonautMinGroupSize": 1,
-    "stegonautMaxGroupSize": 1,
-    "raevyxSpawningEnabled": False,
-    "volitansSpawningEnabled": False,
-}
+INTERVAL_SECONDS = 10
+OTHER_SPECIES = ("cindervane", "hakuguma", "atroxiia",
+                 "sylvestria", "raevyx", "volitans")
 ARMS = ("high", "zero", "disabled")
 LIMIT = 64 << 20
 
@@ -43,16 +37,22 @@ def read(path):
 def verify_config(raw, arm):
     if arm not in ARMS:
         raise ValueError("unknown configuration arm")
-    expected = dict(EXPECTED)
-    if arm == "zero":
-        expected["stegonautSpawnWeight"] = 0
-    if arm == "disabled":
-        expected["stegonautSpawningEnabled"] = False
+    expected = {name: {"spawningEnabled": False} for name in OTHER_SPECIES}
+    expected["stegonaut"] = {
+        "spawningEnabled": arm != "disabled",
+        "cavesOnly": True,
+        "selectionWeight": 0 if arm == "zero" else 100,
+        "spawnChance": 100,
+        "spawnIntervalSeconds": INTERVAL_SECONDS,
+        "minGroupSize": 1,
+        "maxGroupSize": 1,
+    }
     config = tomllib.loads(raw.decode("utf-8"))
-    if set(config) != {"spawning"} or not isinstance(config["spawning"], dict):
-        raise ValueError("unexpected staged startup config")
-    body = config["spawning"]
-    if body != expected or any(type(body[key]) is not type(value) for key, value in expected.items()):
+    if config != expected or any(
+        type(config[name][key]) is not type(value)
+        for name, fields in expected.items()
+        for key, value in fields.items()
+    ):
         raise ValueError("wrong exact startup configuration")
 
 
@@ -175,6 +175,9 @@ def verify_arm(arm, config, transcript, log, expected_package):
         raise ValueError("missing or mismatched actual log receipt")
     interval = clock[1] - clock[0]
     if arm == "high":
+        period = 20 * INTERVAL_SECONDS
+        if clock[1] // period <= clock[0] // period:
+            raise ValueError("positive before next absolute spawn deadline")
         if not 1 <= interval <= 1200 or uuid is None:
             raise ValueError("actual positive outside bounded window or missing actor")
     elif interval != 1200 or uuid is not None:

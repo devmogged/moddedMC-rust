@@ -1,55 +1,81 @@
 # Run in a new directory with -Seed 1796137205646843071.
-# The 0.9.88 custom spawners: Raevyx on open ground in its biomes during thunder, Stegonaut
-# under cover in lush caves away from players, and Volitans on the floor of deep water in
-# oceans. The bot builds each habitat with fill and fillbiome, stands in it, and the server
-# runs fast until the spawner picks it. Wild dragons don't despawn, so the bot clears earlier
-# ones first: the density limit allows fewer than three within 160 blocks. Each wild spawn
-# rolls its released appearance.
-mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+# 1.0.0c WildDragonSpawner samples around the player on absolute tick intervals.
+# Enable spawning only after each habitat is ready and empty of the tested species.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-spawner-edge/wild-habitats.toml saints-dragons/server/spawning.toml
 start
-botstart tester
-wait 4
-cmd gamemode creative tester
-cmd tick rate 1000
-cmd tp tester 0 230 0
-wait 5
-cmd fill -20 200 -20 19 200 19 minecraft:grass_block
-cmd fillbiome -20 196 -20 19 215 19 minecraft:meadow
-cmd kill @e[type=minecraft:ravager]
-cmd tp tester 0 201.5 0
+steps saints-wild-meadow
 cmd weather thunder
-# Java spawners roll a chance only after their per-dimension tick interval.
-# Poll the specific mob's identity rather than assuming a wall-clock TPS.
-await-cmd 300 has the following entity data: "saintsdragons:raevyx" && data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},limit=1] data.moddedmc.mob
-cmd data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},limit=1] data."saintsdragons:appearance"
-await 30 Ravager has the following entity data: \{female: [01]b, variant: [01]b\}
+await-cmd 30 ^Test passed && execute if entity @a[name=tester,gamemode=creative,x=0.5,y=201,z=0.5,distance=..0.25] if block 44 200 0 minecraft:grass_block if block 44 201 0 minecraft:air if biome 44 201 0 minecraft:meadow unless entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=-52,y=201,z=-52,dx=103,dy=12,dz=103]
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 300 has the following entity data: "saintsdragons:raevyx"$ && execute as @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=-52,y=201,z=-52,dx=103,dy=12,dz=103,limit=1] at @s if block ~ 200 ~ minecraft:grass_block if biome ~ 201 ~ minecraft:meadow run data get entity @s data.moddedmc.mob
+cmd gamerule minecraft:spawn_mobs false
+await-cmd 30 Ravager has the following entity data: \{female: [01]b, variant: [01]b\} && execute as @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=-52,y=201,z=-52,dx=103,dy=12,dz=103,limit=1] at @s if block ~ 200 ~ minecraft:grass_block if biome ~ 201 ~ minecraft:meadow run data get entity @s data."saintsdragons:appearance"
 cmd weather clear
-cmd tp tester 300 170 0
-wait 5
-cmd fill 270 148 -30 330 154 30 minecraft:stone
-cmd fill 271 149 -29 329 152 29 minecraft:air
-cmd fillbiome 270 148 -30 330 154 30 minecraft:lush_caves
-cmd kill @e[type=minecraft:ravager]
-cmd tp tester 300 149.5 0
-cmd time query gametime
-await-cmd 300 has the following entity data: "saintsdragons:stegonaut" && data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},limit=1] data.moddedmc.mob
-cmd time query gametime
-cmd data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},limit=1] data."saintsdragons:appearance"
-await 30 Ravager has the following entity data: \{female: [01]b, variant: 0b\}
-cmd tp tester 600 170 0
-wait 5
-# VolitansUnderwaterSpawner rolls only 64 candidate columns in a 193x193
-# square every successful 6% check; widen the habitat without changing those odds.
-cmd fill 572 140 -28 628 149 28 minecraft:glass
-await 90 Successfully filled|No blocks were filled
-cmd fill 573 141 -27 627 148 27 minecraft:water
+cmd forceload remove -52 -52 51 51
+
+# Dry, sturdy floor with four clear blocks under a solid roof.
+cmd forceload add 248 -52 351 51
+cmd tp tester 300.5 170 0.5
+await 20 Teleported tester
+await-cmd 90 ^Test passed && execute if loaded 248 148 -52 if loaded 351 153 51 if loaded 248 153 51 if loaded 351 148 -52
+cmd fill 248 148 -52 351 148 51 minecraft:stone
+await 30 Successfully filled
+cmd fill 248 149 -52 351 150 51 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 248 151 -52 351 152 51 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 248 153 -52 351 153 51 minecraft:stone
+await 30 Successfully filled
+cmd fillbiome 248 144 -52 283 151 51 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 284 144 -52 319 151 51 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 320 144 -52 351 151 51 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd tp tester 300.5 149 0.5
+await 20 Teleported tester
+await-cmd 30 ^Test passed && execute if entity @a[name=tester,gamemode=creative,x=300.5,y=149,z=0.5,distance=..0.25] if block 336 148 0 minecraft:stone if block 336 149 0 minecraft:air if block 336 153 0 minecraft:stone if biome 336 149 0 minecraft:lush_caves unless entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=248,y=149,z=-52,dx=103,dy=3,dz=103]
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 300 has the following entity data: "saintsdragons:stegonaut"$ && execute as @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=248,y=149,z=-52,dx=103,dy=3,dz=103,limit=1] at @s if block ~ 148 ~ minecraft:stone if block ~ 153 ~ minecraft:stone if biome ~ 149 ~ minecraft:lush_caves run data get entity @s data.moddedmc.mob
+cmd gamerule minecraft:spawn_mobs false
+await-cmd 30 Ravager has the following entity data: \{female: [01]b, variant: 0b\} && execute as @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=248,y=149,z=-52,dx=103,dy=3,dz=103,limit=1] at @s if block ~ 148 ~ minecraft:stone if block ~ 153 ~ minecraft:stone if biome ~ 149 ~ minecraft:lush_caves run data get entity @s data."saintsdragons:appearance"
+cmd forceload remove 248 -52 351 51
+
+# OCEAN_FLOOR selects the first block above the highest solid. Keep the tank
+# open above six layers of water so all three required cells are submerged.
+cmd forceload add 548 -52 651 51
+cmd tp tester 600.5 170 0.5
+await 20 Teleported tester
+await-cmd 90 ^Test passed && execute if loaded 548 140 -52 if loaded 651 147 51 if loaded 548 147 51 if loaded 651 140 -52
+cmd fill 548 140 -52 651 140 51 minecraft:stone
+await 30 Successfully filled
+cmd fill 548 141 -52 651 146 -52 minecraft:glass
+await 30 Successfully filled
+cmd fill 548 141 51 651 146 51 minecraft:glass
+await 30 Successfully filled
+cmd fill 548 141 -51 548 146 50 minecraft:glass
+await 30 Successfully filled
+cmd fill 651 141 -51 651 146 50 minecraft:glass
+await 30 Successfully filled
+cmd fill 549 141 -51 650 143 50 minecraft:water
 await 90 Successfully filled
-cmd fillbiome 572 140 -28 628 154 28 minecraft:ocean
-await 90 biome entry/entries set
-cmd kill @e[type=minecraft:ravager]
-cmd tp tester 600 151.5 0
-await-cmd 300 has the following entity data: "saintsdragons:volitans" && data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=600,y=145,z=0,distance=..96,sort=nearest,limit=1] data.moddedmc.mob
-cmd time query gametime
-await-cmd 30 Ravager has the following entity data: \{female: [01]b, variant: [01]b\} && data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=600,y=145,z=0,distance=..96,sort=nearest,limit=1] data."saintsdragons:appearance"
+cmd fill 549 144 -51 650 146 50 minecraft:water
+await 90 Successfully filled
+cmd fillbiome 548 136 -52 583 143 51 minecraft:ocean
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 584 136 -52 619 143 51 minecraft:ocean
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 620 136 -52 651 143 51 minecraft:ocean
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd setblock 600 147 0 minecraft:glass
+cmd tp tester 600.5 148 0.5
+await 20 Teleported tester
+await-cmd 30 ^Test passed && execute if entity @a[name=tester,gamemode=creative,x=600.5,y=148,z=0.5,distance=..0.25] if block 644 140 0 minecraft:stone if block 644 141 0 minecraft:water if block 644 142 0 minecraft:water if block 644 143 0 minecraft:water if block 644 147 0 minecraft:air if biome 644 141 0 minecraft:ocean unless entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=549,y=141,z=-51,dx=101,dy=5,dz=101]
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 300 has the following entity data: "saintsdragons:volitans"$ && execute as @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=549,y=141,z=-51,dx=101,dy=5,dz=101,limit=1] at @s if block ~ ~ ~ minecraft:water if block ~ 140 ~ minecraft:stone if biome ~ 141 ~ minecraft:ocean run data get entity @s data.moddedmc.mob
+cmd gamerule minecraft:spawn_mobs false
+await-cmd 30 Ravager has the following entity data: \{female: [01]b, variant: [01]b\} && execute as @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=549,y=141,z=-51,dx=101,dy=5,dz=101,limit=1] at @s if block ~ ~ ~ minecraft:water if block ~ 140 ~ minecraft:stone if biome ~ 141 ~ minecraft:ocean run data get entity @s data."saintsdragons:appearance"
 bot quit
 stop
+reject-log (?i)panicked|failed to register|\[bot\] error

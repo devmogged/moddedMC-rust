@@ -161,6 +161,7 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::Weather)?;
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::Surface)?;
+        content.require_extension(WorldExtension::EntityTicking)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_extension(WorldExtension::CompareState)?;
         content.require_extension(WorldExtension::LightningInteraction)?;
@@ -211,6 +212,7 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerActivity)?;
         entities.require_extension(EntitiesExtension::Players)?;
+        entities.require_extension(EntitiesExtension::OnGroundSpawnPosition)?;
         entities.require_extension(EntitiesExtension::Damage)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::PlayerFlight)?;
@@ -258,6 +260,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::CombatHistory)?;
         mobs.require_extension(MobsExtension::BedSleep)?;
         mobs.require_extension(MobsExtension::RememberAttacker)?;
+        mobs.require_extension(MobsExtension::TravelRelationships)?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::SpawnContext)?;
         mobs.require_extension(MobsExtension::SpawnPoolWeight)?;

@@ -574,6 +574,7 @@ fn accept(
         return false;
     }
     session.deadline = now + WINDOW;
+    crate::spawners::keep_from_despawning(mob);
     crate::hunger::feed(mob, hearty);
     feedback(world, mob);
     let won = accepts_roll(roll, chance)

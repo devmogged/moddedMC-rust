@@ -164,6 +164,10 @@ pub fn uses_stun(species: &str) -> bool {
     profile(&format!("saintsdragons:{species}")).is_some()
 }
 
+pub(crate) fn taming_stunned(mob: Entity<'_>) -> bool {
+    Stun::load(mob).is_some()
+}
+
 pub(crate) fn volitans_stunned(mob: Entity<'_>) -> bool {
     MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:volitans")
         && Stun::load(mob).is_some()

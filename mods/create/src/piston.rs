@@ -725,7 +725,10 @@ impl MechanicalPiston {
             return false;
         }
         if let Some(contraption) = &mut data.contraption {
-            contraption.blocks.detach_seats(world, anchor);
+            for local in contraption.blocks.seats() {
+                let cell = offset(anchor, [local.x, local.y, local.z]);
+                crate::seat::detach_translating_seat(world, crate::seat::position(cell));
+            }
             contraption.blocks.detach_glue(world);
         }
         crate::contraption::detach_moved_inventories(world, &remove, kinetics);

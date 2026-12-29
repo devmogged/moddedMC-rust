@@ -22,6 +22,60 @@ struct Pending {
     count: i32,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum HakugumaSpawn {
+    RoamingMale,
+    RoostFemale { cub: bool },
+}
+
+fn hakuguma_spawn(reason: u32, roll: impl FnOnce() -> f32) -> Option<HakugumaSpawn> {
+    use moddedmc_api::abi::vanilla_spawn_reason::{CHUNK_GENERATION, NATURAL, STRUCTURE};
+
+    match reason {
+        NATURAL | CHUNK_GENERATION => Some(HakugumaSpawn::RoamingMale),
+        STRUCTURE => Some(HakugumaSpawn::RoostFemale { cub: roll() < 0.05 }),
+        _ => None,
+    }
+}
+
+fn save_pending(mob: Entity<'_>, count: i32) -> bool {
+    fastnbt::to_bytes(&Pending { count }).is_ok_and(|bytes| mob.set_data(PENDING, &bytes))
+}
+
+/// Hakuguma.finalizeSpawn forces the sex of roaming and roost spawns.
+/// Hatchlings and spawn eggs keep the appearance selected by their caller.
+pub(crate) fn hakuguma_spawned(
+    world: World<'_>,
+    mob: Entity<'_>,
+    reason: u32,
+    mut random: moddedmc_api::equipment::SpawnRandom<'_>,
+) {
+    let Some(spawn) = hakuguma_spawn(reason, || random.next_f32()) else {
+        return;
+    };
+    crate::appearance::ensure(world, mob, "hakuguma");
+    let female = matches!(spawn, HakugumaSpawn::RoostFemale { .. });
+    if !crate::appearance::change_gender(mob, female) {
+        return;
+    }
+    if let HakugumaSpawn::RoostFemale { cub } = spawn {
+        if let Some(view) = mob.view() {
+            crate::roost::set_home(mob, view.position);
+        }
+        if cub {
+            save_pending(mob, 1);
+        }
+    }
+    // Structure template health can override the configured initial health.
+    if let (Some(health), Some((current, max))) = (
+        crate::MOB_HEALTH.get(),
+        MOBS.get().and_then(|mobs| mobs.health(mob)),
+    ) && current < max
+    {
+        health.set(mob, max);
+    }
+}
+
 fn family_count(name: &str, reason: u8, claimed: bool, roll: u64, extra: u64) -> i32 {
     use moddedmc_api::abi::natural_spawn_reason::{CHUNK_GENERATION, NATURAL};
     if claimed || roll >= 5 {
@@ -75,10 +129,7 @@ pub(crate) fn spawned(
     if count == 0 {
         return false;
     }
-    let Ok(bytes) = fastnbt::to_bytes(&Pending { count }) else {
-        return false;
-    };
-    if !mob.set_data(PENDING, &bytes) {
+    if !save_pending(mob, count) {
         return false;
     }
     crate::appearance::Appearance::force_female(mob);
@@ -87,7 +138,9 @@ pub(crate) fn spawned(
 
 /// DragonEntity.spawnPendingFamilyBabies: process the saved one-shot only after insertion.
 pub(crate) fn spawn_pending(world: World<'_>, mother: Entity<'_>, name: &str) {
-    if !matches!(name, "cindervane" | "raevyx") {
+    if !matches!(name, "cindervane" | "raevyx" | "hakuguma")
+        || (name == "hakuguma" && mother.flags() & ENTITY_ALIVE == 0)
+    {
         return;
     }
     let Some(pending) = mother
@@ -123,6 +176,7 @@ pub(crate) fn spawn_pending(world: World<'_>, mother: Entity<'_>, name: &str) {
                 baby.discard();
                 return;
             }
+            crate::spawners::mark_family_baby(world, mother, baby);
             cindervane_wild::save_link(baby, cindervane_wild::PARENT, Some(uuid));
             baby.change(&EntityChange {
                 mask: moddedmc_api::entities::SET_YAW,
@@ -546,7 +600,66 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::family_count;
+    use super::{HakugumaSpawn, Pending, family_count, hakuguma_spawn};
+
+    #[test]
+    fn roaming_hakuguma_are_male_without_a_family_roll() {
+        use moddedmc_api::abi::vanilla_spawn_reason::{CHUNK_GENERATION, NATURAL};
+
+        for reason in [NATURAL, CHUNK_GENERATION] {
+            assert_eq!(
+                hakuguma_spawn(reason, || panic!("unexpected family roll")),
+                Some(HakugumaSpawn::RoamingMale)
+            );
+            for claimed in [true, false] {
+                for roll in 0..100 {
+                    assert_eq!(family_count("hakuguma", reason as u8, claimed, roll, 0), 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn hakuguma_roost_is_female_with_one_strict_five_percent_roll() {
+        use moddedmc_api::abi::vanilla_spawn_reason::STRUCTURE;
+
+        for (roll, cub) in [
+            (0.0, true),
+            (0.05_f32.next_down(), true),
+            (0.05, false),
+            (0.99, false),
+        ] {
+            assert_eq!(
+                hakuguma_spawn(STRUCTURE, || roll),
+                Some(HakugumaSpawn::RoostFemale { cub })
+            );
+        }
+        let bytes = fastnbt::to_bytes(&Pending { count: 1 }).unwrap();
+        let pending: Pending = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(pending.count, 1);
+    }
+
+    #[test]
+    fn hakuguma_other_sources_do_not_override_gender_or_schedule_cubs() {
+        use moddedmc_api::abi::vanilla_spawn_reason::{
+            BREEDING, COMMAND, DIMENSION_TRAVEL, EVENT, LOAD, SPAWN_ITEM_USE, SPAWNER,
+        };
+
+        for reason in [
+            EVENT,
+            BREEDING,
+            SPAWN_ITEM_USE,
+            COMMAND,
+            SPAWNER,
+            LOAD,
+            DIMENSION_TRAVEL,
+        ] {
+            assert_eq!(
+                hakuguma_spawn(reason, || panic!("unexpected family roll")),
+                None
+            );
+        }
+    }
 
     // The upstream group stays eligible after a failed roll, until a member claims the family.
     #[test]

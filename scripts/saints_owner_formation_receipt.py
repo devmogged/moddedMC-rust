@@ -7,8 +7,8 @@ import math
 from pathlib import Path
 import struct
 
-# Pinned engine 876ed03c, assets/packets.json, protocol 777.
-CUSTOM_PAYLOAD = 24
+# Minecraft 26.4.1 (protocol 778), assets/packets.json clientbound.play.custom_payload.
+CUSTOM_PAYLOAD = 25
 CHANNEL = b"moddedmc:debug_overlay"
 MAX_WINDOW = 32 * 1024 * 1024
 MAX_DEBUG = 65536

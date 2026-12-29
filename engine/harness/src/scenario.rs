@@ -1300,11 +1300,13 @@ fn uncomment(raw: &str) -> (&str, &str) {
             quote = None;
         } else if quote.is_none() {
             // "# note" is a comment; "#minecraft:logs" is a resource tag argument.
-            let ends_word = raw[index + 1..]
-                .chars()
-                .next()
-                .is_none_or(char::is_whitespace);
-            if ch == '#' && whitespace && ends_word {
+            if ch == '#'
+                && whitespace
+                && raw[index + 1..]
+                    .chars()
+                    .next()
+                    .is_none_or(char::is_whitespace)
+            {
                 return (raw[..index].trim(), raw[index + 1..].trim());
             }
             if matches!(ch, '\'' | '"') {
@@ -1319,6 +1321,49 @@ fn uncomment(raw: &str) -> (&str, &str) {
 #[cfg(test)]
 mod one_tunnel_scenario_tests {
     use super::{Action, Path, fixture, fixture_destination_prefix, parse, parse_client};
+
+    #[test]
+    fn unicode_stock_expectations_and_comments_keep_exact_utf8_boundaries() -> Result<(), String> {
+        let source = "area 0 0 0 1 1 1\nstart\nexpect ^× ✓ §$ # exact symbols\nstop";
+        let parsed = parse_client(source)?;
+        let Action::Expect(regex) = &parsed.steps[1].action else {
+            return Err("missing literal Unicode expectation".into());
+        };
+        assert_eq!(regex.as_str(), "^× ✓ §$");
+        assert!(regex.is_match("× ✓ §"));
+        assert!(!regex.is_match("x ✓ §"));
+
+        // The actual multiline book receipt contains unquoted UTF-8 after
+        // literal quotes and escaped regex metacharacters.
+        let expected = r#"^ x1"\}, \{color: "gray", text: " \| 0× \+1$"#;
+        let source = format!("area 0 0 0 1 1 1\nstart\nexpect {expected}\nstop");
+        let parsed = parse_client(&source)?;
+        let Action::Expect(regex) = &parsed.steps[1].action else {
+            return Err("missing actual book receipt expectation".into());
+        };
+        assert_eq!(regex.as_str(), expected);
+        assert!(regex.is_match(r#" x1"}, {color: "gray", text: " | 0× +1"#));
+        assert!(!regex.is_match(r#" x1"}, {color: "gray", text: " | 0x +1"#));
+
+        for (raw, expected) in [
+            ("expect × ✓ §", ("expect × ✓ §", "")),
+            ("expect × # 注释", ("expect ×", "注释")),
+            ("expect ✓ #", ("expect ✓", "")),
+            ("expect §\u{3000}# comment", ("expect §", "comment")),
+            (
+                "cmd test #minecraft:logs × # comment",
+                ("cmd test #minecraft:logs ×", "comment"),
+            ),
+            (
+                r#"expect "× # ✓" # comment"#,
+                (r#"expect "× # ✓""#, "comment"),
+            ),
+            (r"expect × \# ✓ # comment", (r"expect × \# ✓", "comment")),
+        ] {
+            assert_eq!(super::uncomment(raw), expected, "{raw}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn stock_reject_log_is_explicit_and_only_exact_registered_info_is_excluded()

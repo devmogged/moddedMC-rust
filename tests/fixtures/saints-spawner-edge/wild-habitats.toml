@@ -1,0 +1,10 @@
+# Keep the 1.0.0c minimum distances, chances, intervals and habitat rules.
+# Bound the search to the built habitats. Stegonaut already searches 24..48.
+[cindervane]
+maximumSpawnDistance = 48
+
+[raevyx]
+maximumSpawnDistance = 48
+
+[volitans]
+maximumSpawnDistance = 48

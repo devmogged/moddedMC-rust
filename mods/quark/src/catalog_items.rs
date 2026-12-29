@@ -218,7 +218,8 @@ fn tools_and_boats(
     } else {
         resources.disable_pack_item(reg, "quark:forgotten_hat")?;
     }
-    if module_enabled("color-runes.json") {
+    let color_runes = module_enabled("color-runes.json");
+    if color_runes {
         let stack = fastnbt::to_bytes(&fastnbt::nbt!({
             "id": "minecraft:paper",
             "components": {"minecraft:enchantment_glint_override": true}
@@ -236,6 +237,18 @@ fn tools_and_boats(
         )?;
     } else {
         resources.disable_pack_item(reg, "quark:smithing_template_rune")?;
+    }
+    for (recipe, enabled) in rune_duplication_recipes(color_runes, crate::corundum::enabled()) {
+        if !enabled {
+            resources.disable_pack_resource(
+                reg,
+                &format!("quark:recipe/tools/crafting/{recipe}.json"),
+            )?;
+            resources.disable_pack_resource(
+                reg,
+                &format!("quark:advancement/recipes/tools/tools/crafting/{recipe}.json"),
+            )?;
+        }
     }
     if module_enabled("slime-in-a-bucket.json") {
         items.crafting_remainder(reg, "quark:slime_in_a_bucket", "minecraft:bucket")?;
@@ -268,4 +281,104 @@ fn tools_and_boats(
         }
     }
     Ok(())
+}
+
+// The released recipes share the color-rune module flag and select the
+// corundum or amethyst route using the corundum module flag, not its
+// separate cave_corundum_runes option.
+fn rune_duplication_recipes(color_runes: bool, corundum: bool) -> [(&'static str, bool); 2] {
+    [
+        ("rune_duplication", color_runes && corundum),
+        ("rune_duplication_no_corundum", color_runes && !corundum),
+    ]
+}
+
+#[cfg(test)]
+mod rune_duplication_tests {
+    use super::rune_duplication_recipes;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn only_the_enabled_release_route_is_retained() {
+        for (runes, corundum, expected) in [
+            (true, true, [true, false]),
+            (true, false, [false, true]),
+            (false, true, [false, false]),
+            (false, false, [false, false]),
+        ] {
+            assert_eq!(
+                rune_duplication_recipes(runes, corundum),
+                [
+                    ("rune_duplication", expected[0]),
+                    ("rune_duplication_no_corundum", expected[1]),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn duplication_resources_keep_paired_release_conditions_and_inputs() {
+        let catalog = [
+            (
+                "rune_duplication",
+                include_str!("../resources/data/quark/recipe/tools/crafting/rune_duplication.json"),
+                include_str!(
+                    "../resources/data/quark/advancement/recipes/tools/tools/crafting/rune_duplication.json"
+                ),
+                json!({"type": "zeta:flag", "flag": "corundum"}),
+                json!({"tag": "quark:corundum"}),
+            ),
+            (
+                "rune_duplication_no_corundum",
+                include_str!(
+                    "../resources/data/quark/recipe/tools/crafting/rune_duplication_no_corundum.json"
+                ),
+                include_str!(
+                    "../resources/data/quark/advancement/recipes/tools/tools/crafting/rune_duplication_no_corundum.json"
+                ),
+                json!({"type": "neoforge:not", "value": {"type": "zeta:flag", "flag": "corundum"}}),
+                json!({"item": "minecraft:amethyst_block"}),
+            ),
+        ];
+        for (name, recipe, advancement, condition, input) in catalog {
+            let recipe: Value = serde_json::from_str(recipe).unwrap();
+            let advancement: Value = serde_json::from_str(advancement).unwrap();
+            let id = format!("quark:tools/crafting/{name}");
+            let conditions = json!([
+                {"type": "zeta:flag", "flag": "color_runes"},
+                condition
+            ]);
+            assert_eq!(recipe["neoforge:conditions"], conditions);
+            assert_eq!(advancement["neoforge:conditions"], conditions);
+            assert_eq!(recipe["type"], "minecraft:crafting_shaped");
+            assert_eq!(recipe["category"], "equipment");
+            assert_eq!(recipe["pattern"], json!(["#S#", "#C#", "###"]));
+            assert_eq!(recipe["key"]["#"], input);
+            assert_eq!(recipe["key"]["S"], json!({"tag": "c:cobblestones"}));
+            assert_eq!(
+                recipe["key"]["C"],
+                json!({"item": "quark:smithing_template_rune"})
+            );
+            assert_eq!(
+                recipe["result"],
+                json!({"id": "quark:smithing_template_rune", "count": 2})
+            );
+            assert_eq!(advancement["parent"], "minecraft:recipes/root");
+            assert_eq!(
+                advancement["criteria"],
+                json!({
+                    "has_the_recipe": {
+                        "conditions": {"recipe": id},
+                        "trigger": "minecraft:recipe_unlocked"
+                    },
+                    "test": {"trigger": "minecraft:tick"}
+                })
+            );
+            assert_eq!(
+                advancement["requirements"],
+                json!([["has_the_recipe", "test"]])
+            );
+            assert_eq!(advancement["rewards"], json!({"recipes": [id]}));
+        }
+    }
 }

@@ -55,7 +55,13 @@ def paired_fragments(candidate):
             markers.add(marker.casefold())
             if (not isinstance(command, str) or not command.isprintable() or command.strip() != command
                     or len(command.encode("utf-8")) > 8192 or " && " in command
-                    or not command.startswith(("execute if ", "execute unless "))
+                    or not (
+                        command.startswith(("execute if ", "execute unless "))
+                        or re.match(
+                            r"execute at @e\[type=minecraft:marker,tag=[a-z][a-z0-9_]{0,63},limit=1\] "
+                            r"(?:if|unless) ", command,
+                        )
+                    )
                     or command.count(" run ") != 1 or not command.endswith(f" run say {marker}")):
                 raise ValueError("expected one explicit conditional marker command ending in its literal say")
 

@@ -1,6 +1,5 @@
-//! Natural spawns from 0.9.88: the `DragonSpawnRegistry` entries the biome spawner uses with
-//! their config defaults, Moop and Mossback, and each species' `canSpawnHere`. Raevyx, Stegonaut
-//! and Volitans use the release's custom spawners instead (`spawners`).
+//! Biome-pool spawns for Nulljaw, Barbed Pagif, Moop and Mossback.
+//! The other seven species use timed encounters even outside their preferred habitats.
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
@@ -12,56 +11,6 @@ use moddedmc_api::{
 use crate::{CONTENT, ENTITIES, MOBS, TAGS, taming};
 
 const SPAWNS: &[Spawn<'static>] = &[
-    Spawn {
-        kind: "saintsdragons:raevyx",
-        biomes: "#saintsdragons:has_raevyx",
-        category: SpawnCategory::Creature,
-        weight: 6,
-        min_count: 1,
-        max_count: 2,
-        location: SpawnLocation::OnGroundDefaultMob,
-        carrier_rules: false,
-    },
-    Spawn {
-        kind: "saintsdragons:stegonaut",
-        biomes: "#saintsdragons:has_stegonaut",
-        category: SpawnCategory::Creature,
-        weight: 7,
-        min_count: 1,
-        max_count: 4,
-        location: SpawnLocation::Unrestricted,
-        carrier_rules: false,
-    },
-    Spawn {
-        kind: "saintsdragons:volitans",
-        biomes: "#saintsdragons:has_volitans_fallback",
-        category: SpawnCategory::Creature,
-        weight: 6,
-        min_count: 1,
-        max_count: 1,
-        location: SpawnLocation::OnGroundDefaultMob,
-        carrier_rules: false,
-    },
-    Spawn {
-        kind: "saintsdragons:cindervane",
-        biomes: "#saintsdragons:has_cindervane",
-        category: SpawnCategory::Creature,
-        weight: 8,
-        min_count: 1,
-        max_count: 2,
-        location: SpawnLocation::OnGroundDefaultMob,
-        carrier_rules: false,
-    },
-    Spawn {
-        kind: "saintsdragons:atroxiia",
-        biomes: "#saintsdragons:has_atroxiia",
-        category: SpawnCategory::Creature,
-        weight: 6,
-        min_count: 1,
-        max_count: 1,
-        location: SpawnLocation::OnGroundDefaultMob,
-        carrier_rules: false,
-    },
     // `Nulljaw.canSpawnHere`: monster darkness without the spider's additional floor rule.
     Spawn {
         kind: "saintsdragons:nulljaw",
@@ -106,7 +55,7 @@ const SPAWNS: &[Spawn<'static>] = &[
     },
 ];
 
-/// `DragonEntity` subclasses, for the density limit.
+/// `DragonEntity` subclasses for population and proximity checks.
 pub const DRAGONS: &[&str] = &[
     "saintsdragons:raevyx",
     "saintsdragons:stegonaut",
@@ -120,29 +69,12 @@ pub const DRAGONS: &[&str] = &[
     "saintsdragons:sylvestria",
 ];
 
-/// `DragonSpawnRules`.
-const MIN_COMPETING_CREATURE_WEIGHT: i64 = 5;
-const SAME_SPECIES_RADIUS: f64 = 96.0;
-const ANY_DRAGON_RADIUS: f64 = 160.0;
-const SAME_SPECIES_LIMIT: usize = 1;
-const TOTAL_DRAGON_LIMIT: usize = 3;
-const CINDERVANE_SAME_SPECIES_RADIUS: f64 = 64.0;
-const CINDERVANE_ANY_DRAGON_RADIUS: f64 = 128.0;
-const CINDERVANE_SAME_SPECIES_LIMIT: usize = 2;
-const CINDERVANE_TOTAL_DRAGON_LIMIT: usize = 4;
 const NATURAL_SPAWN_NULLJAW_RADIUS: f64 = 96.0;
 const MAX_NEARBY_WILD_NULLJAWS: usize = 4;
 const UP: u8 = 1;
 
 pub fn register(registry: &mut Registry<'_>, mobs: Mobs) -> Result<(), RegistrationError> {
     for spawn in SPAWNS {
-        if matches!(
-            spawn.kind,
-            "saintsdragons:raevyx" | "saintsdragons:stegonaut" | "saintsdragons:volitans"
-        ) && crate::config::custom_spawning(spawn.kind)
-        {
-            continue;
-        }
         if let Some((weight, min_count, max_count)) = crate::config::spawn_settings(
             spawn.kind,
             spawn.weight,
@@ -163,36 +95,6 @@ pub fn register(registry: &mut Registry<'_>, mobs: Mobs) -> Result<(), Registrat
 
 fn check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
     match spawn.kind {
-        "saintsdragons:cindervane" => {
-            spawn.biome != "minecraft:snowy_slopes"
-                && (i64::from(spawn.vanilla_weight) >= MIN_COMPETING_CREATURE_WEIGHT
-                    || MOBS.get().is_some_and(|mobs| {
-                        mobs.spawn_pool_weight(
-                            world,
-                            spawn.position,
-                            SpawnCategory::Creature,
-                            "saintsdragons",
-                        )
-                        .is_some_and(|weight| weight >= MIN_COMPETING_CREATURE_WEIGHT)
-                    }))
-                && dry_ground(world, spawn.position)
-                && natural_density(world, spawn)
-        }
-        "saintsdragons:atroxiia" => {
-            dry_ground(world, spawn.position) && natural_density(world, spawn)
-        }
-        "saintsdragons:raevyx" => {
-            raevyx_spawn_space(world, spawn.position, true) && natural_density(world, spawn)
-        }
-        "saintsdragons:stegonaut" => {
-            stegonaut_spawn_space(world, spawn.position) && natural_density(world, spawn)
-        }
-        "saintsdragons:volitans" => {
-            // The ON_GROUND placement already checks the same vanilla spawn floor
-            // as TamableAnimal.checkMobSpawnRules for this non-fire-immune type.
-            let below = down(spawn.position);
-            dry(world, spawn.position) && dry(world, below) && world.face_sturdy(below, UP)
-        }
         "saintsdragons:nulljaw" => {
             let above = up(spawn.position);
             spawn.biome == "minecraft:end_barrens"
@@ -216,26 +118,6 @@ fn check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
         }
         _ => false,
     }
-}
-
-/// Raevyx.canSpawnHere: the storm gate applies only to natural wild spawns with
-/// the custom spawner enabled, never to EVENT pack members or the fallback pool.
-pub fn raevyx_spawn_space(world: World<'_>, pos: Pos, natural: bool) -> bool {
-    storm_gate(
-        crate::config::custom_spawning("saintsdragons:raevyx"),
-        natural,
-        || crate::raevyx_weather::allows_wild_spawns(world),
-    ) && dry_ground(world, pos)
-}
-
-fn storm_gate(custom: bool, natural: bool, storm: impl FnOnce() -> bool) -> bool {
-    !custom || !natural || storm()
-}
-
-/// Stegonaut.canSpawnHere: the custom spawner additionally requires cave cover.
-pub fn stegonaut_spawn_space(world: World<'_>, pos: Pos) -> bool {
-    dry_ground(world, pos)
-        && (!crate::config::custom_spawning("saintsdragons:stegonaut") || !world.can_see_sky(pos))
 }
 
 /// Nulljaw's release allows a candidate when at most four wild Nulljaws are nearby.
@@ -295,46 +177,6 @@ pub fn dry_ground(world: World<'_>, pos: Pos) -> bool {
         && open(world, up(pos))
 }
 
-/// Java skips the density limit off the server thread, which is where chunk generation spawns
-/// run.
-fn natural_density(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
-    spawn.chunk_generation || density(world, spawn.kind, spawn.position)
-}
-
-/// `DragonSpawnRules.passesNearbyDragonDensityCheck` for a natural spawn: same-species
-/// dragons and wild dragons of any species in cubes around it.
-pub fn density(world: World<'_>, kind: &str, pos: Pos) -> bool {
-    let cindervane = kind == "saintsdragons:cindervane";
-    let (same_radius, any_radius, same_limit, total_limit) = if cindervane {
-        (
-            CINDERVANE_SAME_SPECIES_RADIUS,
-            CINDERVANE_ANY_DRAGON_RADIUS,
-            CINDERVANE_SAME_SPECIES_LIMIT,
-            CINDERVANE_TOTAL_DRAGON_LIMIT,
-        )
-    } else {
-        (
-            SAME_SPECIES_RADIUS,
-            ANY_DRAGON_RADIUS,
-            SAME_SPECIES_LIMIT,
-            TOTAL_DRAGON_LIMIT,
-        )
-    };
-    // Java counts tamed ones of the same species too, except for Cindervane.
-    let same = dragons_near(world, pos, same_radius)
-        .iter()
-        .filter(|(k, tamed)| *k == kind && !(cindervane && *tamed))
-        .count();
-    if same >= same_limit {
-        return false;
-    }
-    let wild = dragons_near(world, pos, any_radius)
-        .iter()
-        .filter(|(_, tamed)| !tamed)
-        .count();
-    wild < total_limit
-}
-
 /// (kind, tamed) of every live dragon intersecting the cube around the block's center.
 pub fn dragons_near(world: World<'_>, pos: Pos, radius: f64) -> Vec<(&'static str, bool)> {
     let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
@@ -363,4 +205,17 @@ pub fn dragons_near(world: World<'_>, pos: Pos, radius: f64) -> Vec<(&'static st
             })?
         })
         .collect()
+}
+
+#[test]
+fn biome_pool_contains_only_non_timed_species() {
+    assert_eq!(
+        SPAWNS.iter().map(|spawn| spawn.kind).collect::<Vec<_>>(),
+        [
+            "saintsdragons:nulljaw",
+            crate::barbed_pagif::KIND,
+            "saintsdragons:moop",
+            "saintsdragons:mossback",
+        ]
+    );
 }
