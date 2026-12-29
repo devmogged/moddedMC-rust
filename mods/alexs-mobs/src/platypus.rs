@@ -244,11 +244,12 @@ fn nearest(
 ) -> Option<(i32, [f64; 3])> {
     let api = entities::require().ok()?;
     let at = e.view()?.position;
-    api.entities_in(
+    api.entities_matching(
         world,
         at.map(|x| x - radius),
         at.map(|x| x + radius),
         e.id(),
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED,
     )
     .into_iter()
     .filter_map(|id| {

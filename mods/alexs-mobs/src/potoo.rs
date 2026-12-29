@@ -580,7 +580,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if phase == goal_phase::CAN_START && !s.temptation_ready() {
                 return false;
             }
-            let at = items::nearest(world, mob, 10., |e| LURE.attracts(e)).map(|(_, p)| p);
+            let at = items::nearest_player(world, mob, 10., |e| LURE.attracts(e)).map(|(_, p)| p);
             if check {
                 return at.is_some();
             }

@@ -35,7 +35,7 @@ enum InputResult<T = ()> {
     Blocked,
     Pending,
     Transfer(Stack, T),
-    /// The selected complete multi-row work proved its source exhausted
+    /// The selected complete work proved its source exhausted
     /// (or this cartridge full) in the same paid work image.
     TransferComplete(Stack, T),
 }
@@ -239,13 +239,11 @@ impl Interface {
                 InputResult::Blocked => continue,
                 InputResult::Pending => return None,
                 InputResult::Transfer(replacement, edit) => {
-                    // The released insert operation tests its source again
-                    // after the paid transfer and moves a finished cartridge
-                    // to the first free output in that same work cycle.
-                    // Keep other transfer modes on their existing path.
-                    let destination = if !self.extract
-                        && !disk.tier.fluid()
-                        && cartridge_ready(&disk::load_cartridge(&replacement)?, self)
+                    // The released operation rechecks readiness after the
+                    // paid transfer: no allowed resources left on the insert
+                    // cartridge, or a full finite extract cartridge. This
+                    // does not infer exhaustion of the network source.
+                    let destination = if cartridge_ready(&disk::load_cartridge(&replacement)?, self)
                     {
                         (INPUTS..SLOTS)
                             .find(|&i| self.disks[i].is_none())
@@ -475,6 +473,18 @@ fn stack_work_rows(
     source: &[disk::Record],
     quota: u64,
     capacity: u64,
+    allows: impl FnMut(&Stack) -> bool,
+) -> Option<Vec<&disk::Record>> {
+    bounded_stack_work_rows(source, quota, capacity, false, allows)
+}
+
+/// The exact owned extraction path can also prove a sole complete row.
+/// Keep the ordinary insert and native Barrel Stack paths at two or more.
+fn bounded_stack_work_rows(
+    source: &[disk::Record],
+    quota: u64,
+    capacity: u64,
+    allow_single: bool,
     mut allows: impl FnMut(&Stack) -> bool,
 ) -> Option<Vec<&disk::Record>> {
     let mut rows = Vec::new();
@@ -495,7 +505,20 @@ fn stack_work_rows(
         }
         rows.push(entry);
     }
-    (rows.len() > 1).then_some(rows)
+    (rows.len() > 1 || (allow_single && !rows.is_empty())).then_some(rows)
+}
+
+fn owned_extract_ready(
+    cartridge: &disk::Disk,
+    staged: &disk::Disk,
+    state: &Interface,
+    mut target_allows: impl FnMut(&Stack) -> bool,
+) -> bool {
+    cartridge_ready(cartridge, state)
+        || !staged
+            .items
+            .iter()
+            .any(|row| state.policy.allows(&row.sample) && target_allows(&row.sample))
 }
 
 /// Carry the released Stack quota across the actual resources of one
@@ -514,10 +537,11 @@ fn classify_owned_stack_work<'w>(
     } else {
         (&disk.items, bank_contents.remaining())
     };
-    let rows = stack_work_rows(
+    let rows = bounded_stack_work_rows(
         source,
         transfer_quota(disk, &state.policy),
         capacity,
+        state.extract,
         |item| state.policy.allows(item) && target.stack_work_allows(item, !state.extract),
     )?;
     let mut bank = before.nbt.clone();
@@ -551,10 +575,9 @@ fn classify_owned_stack_work<'w>(
     // eligible stock, so it can move the paid cartridge in the same CAS.
     let complete = if state.extract {
         let staged = disk::decode_block(&fastnbt::from_bytes(&bank).ok()?, bank_contents.tier)?;
-        cartridge_ready(&cartridge, state)
-            || !staged.items.iter().any(|row| {
-                state.policy.allows(&row.sample) && target.stack_work_allows(&row.sample, false)
-            })
+        owned_extract_ready(&cartridge, &staged, state, |item| {
+            target.stack_work_allows(item, false)
+        })
     } else {
         false
     };

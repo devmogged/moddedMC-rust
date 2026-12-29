@@ -89,10 +89,21 @@ impl OpenPipeEffect for ExperienceShower {
             return false;
         };
         let players: Vec<_> = entities
-            .entities_in(world, area.min, area.max, -1)
+            .players(world)
             .into_iter()
             .filter(|&id| {
-                entities.with_entity(world, id, |entity| entity.as_player().is_some()) == Some(true)
+                entities
+                    .with_entity(world, id, |entity| {
+                        entity.body().is_some_and(|b| {
+                            b.max[0] > area.min[0]
+                                && b.min[0] < area.max[0]
+                                && b.max[1] > area.min[1]
+                                && b.min[1] < area.max[1]
+                                && b.max[2] > area.min[2]
+                                && b.min[2] < area.max[2]
+                        })
+                    })
+                    .unwrap_or(false)
             })
             .collect();
         let Some(mobs) = crate::content::MOBS.get() else {

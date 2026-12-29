@@ -53,7 +53,7 @@ impl Animation {
             }
     }
 }
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     sleeping: bool,
@@ -73,10 +73,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn from_rabbit() -> Self {
         Self {
@@ -255,11 +255,12 @@ fn nearest(
     let v = mob.view()?;
     let es = entities::require().ok()?;
     let mut best = None;
-    for id in es.entities_in(
+    for id in es.entities_matching(
         world,
         v.position.map(|x| x - 32.),
         v.position.map(|x| x + 32.),
         mob.id(),
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
     ) {
         if let Some(Some((p, d))) = es.with_entity(world, id, |t| {
             if !predicate(t) {
@@ -389,11 +390,12 @@ fn strike(world: World<'_>, mob: Entity<'_>, target: i32, animation: Animation, 
         return;
     }
     let mut hit = false;
-    for id in es.entities_in(
+    for id in es.entities_matching(
         world,
         body.min.map(|p| p - 2.),
         body.max.map(|p| p + 2.),
         mob.id(),
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
     ) {
         es.with_entity(world, id, |t| {
             let kind = mobs::require()

@@ -24,7 +24,7 @@ const BIOMES: &[&str] = &[
     "minecraft:small_end_islands",
 ];
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct State {
     direction: u8,
     clockwise: bool,
@@ -57,12 +57,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        serde_json::to_vec(self)
-            .ok()
-            .is_some_and(|b| mobs::require().is_ok_and(|m| m.set_state(mob, &b)))
+        crate::save_mob_state_cached(mob, self)
     }
     fn reset_flight(&mut self) {
         self.island = false;

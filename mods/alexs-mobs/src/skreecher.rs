@@ -116,13 +116,22 @@ fn wardens(world: World<'_>, mob: Entity<'_>, min: [f64; 3], max: [f64; 3]) -> V
     let Ok(es) = entities::require() else {
         return Vec::new();
     };
-    es.entities_in(world, min, max, mob.id())
-        .into_iter()
-        .filter(|&id| {
-            es.with_entity(world, id, |e| e.registry_id() == WARDEN && living(e))
-                .unwrap_or(false)
-        })
-        .collect()
+    es.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
+    )
+    .into_iter()
+    .filter(|&id| {
+        es.with_entity(world, id, |e| e.registry_id() == WARDEN && living(e))
+            .unwrap_or(false)
+    })
+    .collect()
 }
 fn nearest_warden(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<[f64; 3]> {
     let es = entities::require().ok()?;
@@ -213,16 +222,22 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     }
     let [x, _, z] = v.position;
     let mut best = (range * range, None);
-    for id in es.entities_in(
-        world,
-        [x - 16.495, -64., z - 16.495],
-        [x + 16.495, 320., z + 16.495],
-        mob.id(),
-    ) {
+    for id in es.players(world) {
+        if id == mob.id() {
+            continue;
+        }
         if let Some(Some(d)) = es.with_entity(world, id, |e| {
-            (e.registry_id() == "minecraft:player" && valid(e) && visible(world, mob, e))
-                .then(|| e.view().map(|t| distance2(v.position, t.position)))
-                .flatten()
+            let t = e.view()?;
+            if t.position[0] < x - 16.495
+                || t.position[0] > x + 16.495
+                || t.position[1] < -64.
+                || t.position[1] > 320.
+                || t.position[2] < z - 16.495
+                || t.position[2] > z + 16.495
+            {
+                return None;
+            }
+            (valid(e) && visible(world, mob, e)).then(|| distance2(v.position, t.position))
         }) && d < best.0
         {
             best = (d, Some(id));

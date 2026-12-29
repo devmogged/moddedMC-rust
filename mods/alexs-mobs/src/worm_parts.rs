@@ -35,7 +35,7 @@ pub(super) fn ensure_anaconda(world: World<'_>, head: Entity<'_>) {
 type Uuid = [u8; 16];
 static BONE_TRANSFERS: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Mutex::default);
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Chain {
     pub count: usize,
@@ -45,7 +45,7 @@ pub(super) struct Chain {
     summoned: bool,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Part {
     head: Uuid,
     parent: Uuid,
@@ -61,7 +61,7 @@ struct Part {
     emergence_ticks: u16,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct PartPortal {
     entry: [f64; 3],
     exit: [f64; 3],
@@ -110,15 +110,23 @@ fn behind(position: [f64; 3], yaw: f32, radius: f64, offset: f64) -> [f64; 3] {
 }
 
 fn read_part(mob: Entity<'_>) -> Option<Part> {
-    let data = mobs::require().ok()?.state(mob)?;
-    serde_json::from_slice(&data).ok()
+    crate::load_mob_state_cached_custom(mob, |mob| {
+        let data = mobs::require().ok()?.state(mob)?;
+        serde_json::from_slice(&data).ok()
+    })
 }
 
 fn write_part(mob: Entity<'_>, part: &Part) -> bool {
-    match (mobs::require(), serde_json::to_vec(part)) {
-        (Ok(m), Ok(data)) => m.set_state(mob, &data),
-        _ => false,
-    }
+    let wrapped = Some(part.clone());
+    crate::save_mob_state_cached_custom(mob, &wrapped, |mob, state| {
+        let Some(part) = state.as_ref() else {
+            return false;
+        };
+        match (mobs::require(), serde_json::to_vec(part)) {
+            (Ok(m), Ok(data)) => m.set_state(mob, &data),
+            _ => false,
+        }
+    })
 }
 
 fn bone_transfer_pending(uuid: &Uuid) -> bool {

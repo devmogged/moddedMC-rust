@@ -645,6 +645,96 @@ def stage_stink_ray(source, output, source_root):
         output.writestr(key, json.dumps(value, separators=(",", ":")))
 
 
+SWORD_JAVA = (
+    ("ClientProxy.java", "5ab752b9c5d1c63c97e95bef813837f271a0c413"),
+    ("item/ItemSkelewagSword.java", "916b36c04533cd36c3164051d3ed63a31fbbd6b1"),
+)
+SWORD_MODELS = {
+    "skelewag_sword": "3bf81f18feae156d165a8d3496bb1acc22059b99",
+    "skelewag_sword_blocking": "3a25d770c44f42151480d09b9742e54b19d70c7d",
+    "skelewag_sword_hand": "c7f66f391a24449c8db9bbec3b335cc8ec635ac6",
+    "skelewag_sword_inventory": "4275b3f302fc5b2bf05cd043452721ace6a85cc9",
+}
+
+
+def sword_pose(outer, inner, left):
+    # The outer item is mirrored in the left hand. The nested renderStatic
+    # overload takes a display context but no left-hand flag. Undo that
+    # extra reflection on the inner pose before the client mirrors the result.
+    x, y, z = inner["rotation"]
+    u, v, w = inner["translation"]
+    if left:
+        y, z, u = -y, -z, -u
+    if "rotation" not in outer:
+        return {"rotation": [x, y, z], "translation": [u, v, w]}
+
+    def xyz(angles):
+        radians = tuple(map(math.radians, angles))
+        a, b, c = map(math.cos, radians)
+        d, e, f = map(math.sin, radians)
+        return ((b*c, -b*f, e), (a*f+d*e*c, a*c-d*e*f, -d*b),
+                (d*f-a*e*c, d*c+a*e*f, a*b))
+
+    def dot(row, column):
+        return sum(a * b for a, b in zip(row, column, strict=True))
+
+    # The pinned transforms are rigid and away from the XYZ singularity.
+    # Compose the two rotations and rotate the hand offset about the item center.
+    rotation = xyz(outer["rotation"])
+    columns = tuple(zip(*xyz((x, y, z))))
+    i, j, k = [[dot(row, col) for col in columns] for row in rotation]
+    angles = math.atan2(-j[2], k[2]), math.asin(i[2]), math.atan2(-i[1], i[0])
+    return {
+        "rotation": [round(math.degrees(t), 6) for t in angles],
+        "translation": [round(t + dot(row, (u, v, w)), 6)
+                        for t, row in zip(outer["translation"], rotation, strict=True)],
+    }
+
+
+def stage_sword(source, output, source_root):
+    """Runs after stage_context_models verifies the release archive and renderer."""
+    root = source_root.resolve(strict=True)
+    for relative, digest in SWORD_JAVA:
+        path = (root / ITEM_RENDERER_PATH.parents[2] / relative).resolve(strict=True)
+        if not path.is_relative_to(root):
+            raise ValueError("sword source escapes supplied source")
+        checked_java(path, digest)
+    models = {}
+    for name, digest in SWORD_MODELS.items():
+        data = read_asset(source, PREFIX + f"models/item/{name}.json")
+        if git_blob_id(data) != digest:
+            raise ValueError(f"wrong reviewed item model: {name}")
+        models[name] = json.loads(data)
+
+    hand = "skelewag_sword_hand"
+    selector = hand_or_sprite(NAMESPACE, hand, "skelewag_sword_inventory")
+    verify_context_dependencies(source, selector)
+    case = selector["model"]["cases"][0]
+    files = {}
+
+    def posed(name, parent):
+        display = {ctx: sword_pose(models[parent]["display"][ctx],
+                                   models[hand]["display"][ctx], ctx.endswith("_lefthand"))
+                   for ctx in case["when"]}
+        files[f"models/item/{name}.json"] = {
+            "parent": "alexsmobs:item/" + hand,
+            "display": display,
+        }
+        return {"type": "minecraft:model", "model": "alexsmobs:item/" + name}
+
+    idle = posed("skelewag_sword_held", "skelewag_sword")
+    raised = posed("skelewag_sword_raised", "skelewag_sword_blocking")
+    case["model"] = {"type": "minecraft:condition", "property": "minecraft:using_item",
+                     "on_true": raised, "on_false": idle}
+    files["moddedmc/item_definitions/skelewag_sword.json"] = selector
+    files["moddedmc/item_definitions/skelewag_sword_hand.json"] = {"model": idle}
+    for path in files:
+        if PREFIX + path in source.NameToInfo or PREFIX + path in output.NameToInfo:
+            raise ValueError(f"duplicate reviewed sword asset: {path}")
+    for path, value in files.items():
+        output.writestr(PREFIX + path, json.dumps(value, separators=(",", ":")))
+
+
 BOARD_JAVA = (
     ("ClientProxy.java", "5ab752b9c5d1c63c97e95bef813837f271a0c413"),
     ("item/ItemStraddleboard.java", "4fd76549699a0544aac7f632353247445604ebe5"),
@@ -780,6 +870,7 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                     if reviewed_items:
                         stage_context_models(source, output, source_root)
                         stage_stink_ray(source, output, source_root)
+                        stage_sword(source, output, source_root)
                         stage_board(source, output, source_root)
                 else:
                     output.writestr(PREFIX + "sounds.json", json.dumps(events, separators=(",", ":")))

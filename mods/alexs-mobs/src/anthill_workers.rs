@@ -6,7 +6,10 @@ use moddedmc_api::{
     mob_ai, mobs, tags,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, PoisonError},
+};
 
 const WORK: &str = "alexsmobs:leafcutter_work";
 const LEAVES: &str = "alexsmobs:leafcutter_ant_breakables";
@@ -189,19 +192,50 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, queen: bool) {
     }
 }
 
+const LEAVES_OFFSETS: [i32; 7] = [-1, 0, -2, 1, -3, 2, 3];
+
+static LEAVES_CACHE: LazyLock<Mutex<(u64, HashMap<u32, bool>)>> =
+    LazyLock::new(|| Mutex::new((0, HashMap::new())));
+
 fn leaves(state: u32) -> bool {
-    state != UNLOADED_STATE
-        && content::require()
-            .ok()
-            .and_then(|content| content.describe_state(state))
-            .is_some_and(|block| {
-                tags::require().is_ok_and(|tags| {
-                    tags.contains("block", LEAVES, block.split('[').next().unwrap_or(&block))
-                })
+    if state == UNLOADED_STATE {
+        return false;
+    }
+    let generation = super::resource_generation();
+    if generation != 0 {
+        let guard = LEAVES_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.0 == generation
+            && let Some(&cached) = guard.1.get(&state)
+        {
+            return cached;
+        }
+    }
+    let matched = content::require()
+        .ok()
+        .and_then(|content| content.describe_state(state))
+        .is_some_and(|block| {
+            tags::require().is_ok_and(|tags| {
+                tags.contains("block", LEAVES, block.split('[').next().unwrap_or(&block))
             })
+        });
+    if generation != 0 && super::resource_generation() == generation {
+        let mut guard = LEAVES_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.0 != generation {
+            guard.0 = generation;
+            guard.1.clear();
+        }
+        if guard.1.len() >= 4096 {
+            guard.1.clear();
+        }
+        guard.1.insert(state, matched);
+    }
+    matched
 }
 
 fn find_leaves(world: World<'_>, origin: Pos) -> Option<Pos> {
+    if let Some(found) = world.find_tagged_block(origin, 15, &LEAVES_OFFSETS, LEAVES) {
+        return found;
+    }
     let mut eligible = HashMap::new();
     let mut points = Vec::new();
     let mut states = [UNLOADED_STATE; 1024];
@@ -210,7 +244,7 @@ fn find_leaves(world: World<'_>, origin: Pos) -> Option<Pos> {
         for dx in -radius..=radius {
             for dz in -radius..=radius {
                 if dx.abs().max(dz.abs()) == radius {
-                    points.extend([-1, 0, -2, 1, -3, 2, 3].map(|dy| Pos {
+                    points.extend(LEAVES_OFFSETS.map(|dy| Pos {
                         x: origin.x + dx,
                         y: origin.y + dy,
                         z: origin.z + dz,

@@ -265,11 +265,12 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         return;
     }
     let mut best = None;
-    for id in es.entities_in(
+    for id in es.entities_matching(
         world,
         v.position.map(|x| x - range),
         v.position.map(|x| x + range),
         mob.id(),
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
     ) {
         let Some(Some((priority, distance))) = es.with_entity(world, id, |e| {
             let p = prey(kind(m, e))?;

@@ -1582,6 +1582,30 @@ impl MobClone {
 }
 
 #[derive(Clone, Copy)]
+pub struct LivingRootSnapshot(&'static abi::MobStorageV3);
+
+pub fn require_living_root_snapshot() -> Result<LivingRootSnapshot, InterfaceUnavailable> {
+    // SAFETY: this is the published read-only extension of moddedmc:mob_storage.
+    unsafe { crate::require_interface(abi::MOB_STORAGE, 3) }.map(LivingRootSnapshot)
+}
+
+impl LivingRootSnapshot {
+    /// Serialize an ordinary live, unmounted non-player root without changing it.
+    /// Registered logical mobs keep their saved native carrier data and identity.
+    pub fn snapshot(self, mob: Entity<'_>) -> Option<Vec<u8>> {
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the borrowed mob and local sink remain live for this call.
+        unsafe { (self.0.snapshot_living_root)(mob.raw(), sink) }
+            .then_some(bytes)
+            .filter(|bytes| !bytes.is_empty() && bytes.len() <= abi::MAX_STACK_BYTES)
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct DurableMobStorage(&'static abi::MobStorageV2);
 
 pub fn require_durable_storage() -> Result<DurableMobStorage, InterfaceUnavailable> {

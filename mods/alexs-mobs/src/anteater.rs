@@ -210,7 +210,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             }
         } else if let Some(attacker) = attacker {
             // AnimalAIHurtByTargetNotBaby alerts nearby adults instead of attacking.
-            for adult in es.entities_in(
+            for adult in es.entities_matching(
                 world,
                 [
                     v.position[0] - 16.,
@@ -223,6 +223,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                     v.position[2] + 16.,
                 ],
                 mob.id(),
+                entities::ENTITY_HANGING
+                    | entities::ENTITY_PUSH_IGNORED
+                    | entities::ENTITY_NON_LIVING
+                    | entities::ENTITY_IS_PLAYER,
             ) {
                 es.with_entity(world, adult, |other| {
                     if m.kind(other) == Some(KIND)

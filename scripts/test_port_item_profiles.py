@@ -71,6 +71,35 @@ class DrinkProfileTest(unittest.TestCase):
                 shadow = SimpleNamespace(hashes={("class", owner + ".class"): "unverified"})
                 self.assertEqual(port_effects.drink_bindings(providers, shadow), {})
 
+    def test_numeric_versioned_drink_parent_and_child_require_review(self):
+        sibling = "example/library/OtherDrink"
+        source = rows() | {(sibling, *key[1:]): body for key, body in rows().items()}
+        hashes = HASHES | {("class", sibling + ".class"): "other"}
+        expected = {name: profile.DrinkProfile(frozenset({DESC}), 36) for name in (OWNER, sibling)}
+        self.assertEqual(profile.reviewed(source, hashes), expected)
+        providers = port_effects.Providers()
+        providers.drinks = dict(expected)
+
+        def consume(extra):
+            return port_effects.drink_bindings(providers, SimpleNamespace(hashes=extra))
+
+        unrelated = {("class", "META-INF/versions/21/example/library/Unrelated.class"): "fixture",
+                     ("class", f"META-INF/versions/21x/{OWNER}.class"): "fixture",
+                     ("class", f"META-INF/versions/review/{profile.CONSUMABLE}.class"): "fixture",
+                     ("other", f"META-INF/versions/21/{sibling}.class"): "fixture",
+                     ("class", f"META-INF/versions/21/{OWNER}$Nested.class"): "fixture"}
+        self.assertEqual(profile.reviewed(source, hashes | unrelated), expected)
+        self.assertEqual(consume(unrelated), expected)
+        for owner, survivor in ((profile.CONSUMABLE, {}), (OWNER, {sibling: expected[sibling]}),
+                                (sibling, {OWNER: expected[OWNER]})):
+            for version in ("21", "01", "0"):
+                with self.subTest(owner=owner, version=version):
+                    shadow = {("class", f"META-INF/versions/{version}/{owner}.class"): "fixture"}
+                    self.assertEqual(profile.reviewed(source, hashes | shadow), survivor)
+                    self.assertEqual(consume(shadow), survivor)
+        self.assertEqual(source, rows() | {(sibling, *key[1:]): body for key, body in rows().items()})
+        self.assertEqual(providers.drinks, expected)
+
     def test_profile_changes_use_not_food_or_crafting_and_requires_trust(self):
         field = ("demo/Foods", "MEAL", f"L{profile.FOOD};")
         props = profile.PROPS

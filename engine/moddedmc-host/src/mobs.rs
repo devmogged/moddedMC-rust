@@ -1957,6 +1957,15 @@ pub static MOB_STORAGE_V2: abi::MobStorageV2 = abi::MobStorageV2 {
     restore_archive: restore_mob_archive,
 };
 
+pub static MOB_STORAGE_V3: abi::MobStorageV3 = abi::MobStorageV3 {
+    base: abi::MobStorageV2 {
+        base: mob_storage_prefix(size_of::<abi::MobStorageV3>()),
+        storable_mob,
+        restore_archive: restore_mob_archive,
+    },
+    snapshot_living_root,
+};
+
 const fn mob_storage_prefix(size: usize) -> abi::MobStorageV1Clone {
     abi::MobStorageV1Clone {
         base: abi::MobStorageV1Lookup {
@@ -2154,6 +2163,61 @@ unsafe extern "C" fn save_mob(raw: EntityRef, out: Sink) -> bool {
         return false;
     }
     // SAFETY: the bytes and sink live through this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+/// A snapshot is not permission to restore or remove a native actor. Keep the
+/// original storage/transfer contract and its restricted kind checks untouched.
+fn canonical_living_root_snapshot(
+    saved: NbtCompound,
+    carrier: &EntityType,
+    id: Uuid,
+) -> Option<Vec<u8>> {
+    let kind = saved.get_string("id")?;
+    if id.is_nil()
+        || saved.get_uuid("UUID") != Some(id)
+        || !kind.starts_with("minecraft:")
+        || vanilla(kind) != Some(carrier)
+        || saved.child_tags.contains_key("Passengers")
+        || !matches!(
+            saved.child_tags.get("Health"),
+            Some(NbtTag::Float(health)) if health.is_finite() && *health > 0.0
+        )
+    {
+        return None;
+    }
+    let bytes = Nbt::from(saved).write_canonical();
+    (bytes.len() <= abi::MAX_STACK_BYTES).then(|| bytes.to_vec())
+}
+
+unsafe extern "C" fn snapshot_living_root(raw: EntityRef, out: Sink) -> bool {
+    // SAFETY: the entity is borrowed by the caller for this synchronous request.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    // Same native eligibility predicate as the v2 storable-mob observation:
+    // saveable living root, alive, registered or ordinary, no player, vehicle,
+    // passengers or sleeping. Unlike v1 save, this never authorizes restoration.
+    // SAFETY: raw is still borrowed by the caller for this synchronous request.
+    if unsafe { storable_mob(raw) } == 0 {
+        return false;
+    }
+    let entity = base.get_entity();
+    let id = entity.entity_uuid;
+    let kind = registered_kind(base);
+    let mut saved = NbtCompound::new();
+    base.write_nbt(&mut saved);
+    let Some(bytes) = canonical_living_root_snapshot(saved, entity.entity_type, id) else {
+        return false;
+    };
+    // Do not publish a snapshot of an actor that ceased to be eligible while
+    // serializing; the recorded UUID and physical carrier must still be valid.
+    // SAFETY: serialization did not consume the caller's synchronous entity borrow.
+    if unsafe { storable_mob(raw) } == 0 || registered_kind(base) != kind {
+        return false;
+    }
+    // SAFETY: the borrowed canonical bytes and caller's sink live for this call.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
 }
@@ -6844,5 +6908,59 @@ mod juvenile_geometry_tests {
             assert_eq!(registered_juvenile_kind(&committed, token), None);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod living_root_snapshot_tests {
+    use super::*;
+
+    fn sample(carrier: &EntityType, id: Uuid) -> NbtCompound {
+        let mut saved = NbtCompound::new();
+        saved.put_string("id", format!("minecraft:{}", carrier.resource_name));
+        saved.put_uuid("UUID", id);
+        saved.put("Health", NbtTag::Float(7.0));
+        saved.put_int("Marked", 42);
+        saved
+    }
+
+    #[test]
+    fn read_only_root_keeps_native_canonical_identity_and_data() {
+        let id = Uuid::from_bytes([9; 16]);
+        for carrier in [&EntityType::COW, &EntityType::POLAR_BEAR] {
+            let saved = sample(carrier, id);
+            let expected = Nbt::from(saved.clone()).write_canonical().to_vec();
+            assert_eq!(
+                canonical_living_root_snapshot(saved, carrier, id),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn read_only_root_rejects_invalid_or_unbounded_images() {
+        let id = Uuid::from_bytes([9; 16]);
+        let carrier = &EntityType::COW;
+        let saved = sample(carrier, id);
+        assert!(canonical_living_root_snapshot(saved.clone(), carrier, Uuid::nil()).is_none());
+        assert!(
+            canonical_living_root_snapshot(saved.clone(), carrier, Uuid::from_bytes([8; 16]))
+                .is_none()
+        );
+        assert!(
+            canonical_living_root_snapshot(saved.clone(), &EntityType::POLAR_BEAR, id).is_none()
+        );
+        let mut wrong = saved.clone();
+        wrong.put("Health", NbtTag::Float(0.0));
+        assert!(canonical_living_root_snapshot(wrong, carrier, id).is_none());
+        let mut wrong = saved.clone();
+        wrong.put_list("Passengers", vec![NbtTag::Compound(NbtCompound::new())]);
+        assert!(canonical_living_root_snapshot(wrong, carrier, id).is_none());
+        let mut oversized = saved;
+        oversized.put(
+            "Marked",
+            NbtTag::ByteArray(vec![0i8; abi::MAX_STACK_BYTES].into_boxed_slice()),
+        );
+        assert!(canonical_living_root_snapshot(oversized, carrier, id).is_none());
     }
 }

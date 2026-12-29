@@ -14,9 +14,9 @@
     "block_strengths": {
       "path": "src/release_block_strengths.rs",
       "rules": {
-        "block_strengths-rules.json": "233a6210e3bb9a46f546f16e6c51ab9484bcacab1bcef9a4ecc3dbb3874af45c"
+        "block_strengths-rules.json": "de85c790ce546328010ec0cc1652b99308600af8814fa4964fc4457fa3c38f44"
       },
-      "sha256": "ac997fb2e71e010e56ba4af8019ba200e453b5efa072cfad05624164ec0eff25"
+      "sha256": "6d8e81eab339600205b73956b27623eb218002e5e5a441d1a4937f8631ba4249"
     },
     "catalog": {
       "path": "src/release_item_catalog.rs",
@@ -45,6 +45,13 @@
         "machine_owners-rules.json": "b2c2f6fbd6ad7755a351514f5649acad6a3c9dafec15f52ac64ddb9ffb8dd0b7"
       },
       "sha256": "2cb33b89923612d889cc09c7973d1f9236076278e93e5a5b614b2fc7ad4c04ef"
+    },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "7bfaacad0e481dcba438df0a42e3e26f1ed6ba885187e6c8e22ea3e063b3450f"
+      },
+      "sha256": "5c169a061444c8d53b500a3e340f233fc13ce969c2ed07513532331870dc5130"
     },
     "settings": {
       "path": "src/release_settings.rs",

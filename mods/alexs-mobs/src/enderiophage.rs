@@ -23,7 +23,7 @@ const ATTRIBUTES: &[(&str, f64)] = &[
     ("minecraft:attack_damage", 2.),
 ];
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     flying: bool,
@@ -67,10 +67,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
 }
 /// Capsid hatches, unlike dimension-selected eggs, start on the original variant zero.

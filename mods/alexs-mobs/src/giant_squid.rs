@@ -18,7 +18,7 @@ pub const DEEP: u64 = 650904;
 const BIOMES: &str = "minecraft:deep_ocean|minecraft:deep_cold_ocean|minecraft:deep_lukewarm_ocean|minecraft:deep_frozen_ocean";
 const PREY: &str = "alexsmobs:giant_squid_targets";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     last_hurt: Option<i32>,
@@ -32,10 +32,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn release(&mut self) {
         self.grab = false;
@@ -373,11 +373,15 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State, wet: bool) {
     let prey = !wet && super::random(70) == 0;
     let mut best = None;
     if guardian || prey {
-        for id in es.entities_in(
+        for id in es.entities_matching(
             world,
             v.position.map(|x| x - range),
             v.position.map(|x| x + range),
             mob.id(),
+            entities::ENTITY_HANGING
+                | entities::ENTITY_PUSH_IGNORED
+                | entities::ENTITY_NON_LIVING
+                | entities::ENTITY_IS_PLAYER,
         ) {
             let Some(Some((priority, d))) = es.with_entity(world, id, |e| {
                 if !valid(e) {
@@ -615,19 +619,28 @@ fn nearest_whale(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<i32>
     let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
         return None;
     };
-    es.entities_in(world, at.map(|x| x - 50.), at.map(|x| x + 50.), mob.id())
-        .into_iter()
-        .filter_map(|id| {
-            es.with_entity(world, id, |e| {
-                (m.kind(e) == Some(super::cachalot_whale::KIND)
-                    && e.flags() & entities::ENTITY_ALIVE != 0)
-                    .then(|| e.view().map(|v| (id, dist(at, v.position))))
-                    .flatten()
-            })
-            .flatten()
+    es.entities_matching(
+        world,
+        at.map(|x| x - 50.),
+        at.map(|x| x + 50.),
+        mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
+    )
+    .into_iter()
+    .filter_map(|id| {
+        es.with_entity(world, id, |e| {
+            (m.kind(e) == Some(super::cachalot_whale::KIND)
+                && e.flags() & entities::ENTITY_ALIVE != 0)
+                .then(|| e.view().map(|v| (id, dist(at, v.position))))
+                .flatten()
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(id, _)| id)
+        .flatten()
+    })
+    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .map(|(id, _)| id)
 }
 fn whale_position(world: World<'_>, id: i32) -> Option<[f64; 3]> {
     entities::require()

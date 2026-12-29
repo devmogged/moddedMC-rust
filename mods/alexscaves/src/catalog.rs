@@ -2,7 +2,7 @@ use moddedmc_api::{
     RegistrationError, Registry,
     block_light::BlockLight,
     block_physics::{BlockPhysics, StatePredicates},
-    content::{Content, Placement},
+    content::{Content, Placement, VanillaPillarSelectors, VanillaWallOrder, VanillaWallSelectors},
     items::{self, Item, Items},
 };
 
@@ -769,19 +769,14 @@ pub(crate) fn register(
 }
 
 pub(crate) fn axis_variants(path: &str, horizontal: &str) -> [Variant; 3] {
-    [
-        ("y", 0, 0, path),
-        ("x", 90, 90, horizontal),
-        ("z", 90, 0, horizontal),
-    ]
-    .map(|(axis, x, y, model)| {
-        let properties = format!("axis={axis}");
+    VanillaPillarSelectors::Y_X_Z.map(|row| {
+        let model = if row.axis == "y" { path } else { horizontal };
         Variant {
-            x,
-            y,
-            ..whole_block(model, &format!("minecraft:quartz_pillar[{properties}]"))
+            x: row.x,
+            y: row.y,
+            ..whole_block(model, row.quartz_physical)
         }
-        .with_properties(properties)
+        .with_properties(row.properties.to_owned())
     })
 }
 
@@ -802,30 +797,11 @@ pub(crate) fn place_axis(placement: &Placement<'_>) -> Option<u32> {
 }
 
 pub(crate) fn walls(path: &str) -> Vec<Variant> {
-    const SIDES: [&str; 3] = ["none", "low", "tall"];
     let model = format!("{path}_post");
-    let mut variants = Vec::with_capacity(324);
-    for up in [true, false] {
-        for wet in [false, true] {
-            for east in SIDES {
-                for north in SIDES {
-                    for south in SIDES {
-                        for west in SIDES {
-                            let properties = format!(
-                                "east={east},north={north},south={south},up={up},waterlogged={wet},west={west}"
-                            );
-                            variants.push(
-                                whole_block(
-                                    &model,
-                                    &format!("minecraft:cobblestone_wall[{properties}]"),
-                                )
-                                .with_properties(properties),
-                            );
-                        }
-                    }
-                }
-            }
-        }
-    }
-    variants
+    (0..VanillaWallSelectors::COUNT)
+        .map(|ordinal| {
+            let row = VanillaWallSelectors::for_ordinal(ordinal, VanillaWallOrder::EastThenNorth);
+            whole_block(&model, row.physical).with_properties(row.properties.to_owned())
+        })
+        .collect()
 }

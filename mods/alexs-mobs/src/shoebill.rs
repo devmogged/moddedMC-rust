@@ -280,11 +280,15 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) 
     };
     mark(mob);
     let [x, y, z] = v.position;
-    for id in api.entities_in(
+    for id in api.entities_matching(
         world,
         [x - 15., y - 7.5, z - 15.],
         [x + 15., y + 7.5, z + 15.],
         mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
     ) {
         api.with_entity(world, id, mark);
     }
@@ -586,9 +590,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         (LOOK, goal_phase::CAN_START | goal_phase::CONTINUE) => return !s.flying,
         (LOOK, goal_phase::TICK) => {
-            if let Some((_, at)) =
-                items::nearest(world, mob, 6., |e| e.registry_id() == "minecraft:player")
-            {
+            if let Some((_, at)) = items::nearest_player(world, mob, 6., |_| true) {
                 ai.look_at(mob, at);
             } else if random(40) == 0 {
                 ai.look_at(

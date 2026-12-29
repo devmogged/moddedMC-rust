@@ -3,7 +3,7 @@ use moddedmc_api::{
     abi::{CollisionBox, UNLOADED_STATE},
     block_light::BlockLight,
     block_physics::BlockPhysics,
-    content::{Content, NeighborShape, World, placement},
+    content::{Content, NeighborShape, VanillaPillarSelectors, World, placement},
 };
 
 use crate::{
@@ -91,7 +91,8 @@ pub(crate) fn register(
 
     let mut rods = Vec::with_capacity(9);
     let mut shapes = Vec::with_capacity(9);
-    for (axis, name, x, y) in [(1, "y", 0, 0), (0, "x", 90, 90), (2, "z", 90, 0)] {
+    for row in VanillaPillarSelectors::Y_X_Z {
+        let axis = row.axis_index;
         let mut stem_lo = [6; 3];
         let mut stem_hi = [10; 3];
         stem_lo[axis] = 2;
@@ -114,8 +115,8 @@ pub(crate) fn register(
                 "uranium_rod",
                 &format!("{CLUSTER_TEMPLATE}[facing=up,waterlogged={}]", liquid == 1),
             )
-            .with_properties(format!("axis={name},liquid_logged={liquid}"));
-            (variant.x, variant.y) = (x, y);
+            .with_properties(format!("{},liquid_logged={liquid}", row.properties));
+            (variant.x, variant.y) = (row.x, row.y);
             rods.push(variant);
             shapes.push(shape);
         }

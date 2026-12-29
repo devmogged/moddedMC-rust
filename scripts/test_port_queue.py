@@ -72,6 +72,102 @@ def _make_six_worktrees(base_dir):
 
 
 class PortQueueV2Tests(unittest.TestCase):
+    def test_worker_process_identity_binds_linux_boot_and_pid_start_not_environment(self):
+        boot = b"01234567-89ab-cdef-0123-456789abcdef"
+        other_boot = b"01234567-89ab-cdef-0123-456789abcdee"
+
+        def identity(boot_id, stat):
+            values = {Path("/proc/sys/kernel/random/boot_id"): boot_id,
+                      Path("/proc/314/stat"): stat}
+            with mock.patch.object(port_queue.sys, "platform", "linux"), mock.patch.object(
+                    Path, "read_bytes", autospec=True, side_effect=lambda path: values[path]) as read:
+                result = port_queue._worker_process_identity(314)
+                self.assertTrue(all(call.args[0] in values for call in read.call_args_list))
+                return result
+
+        # Field 3 is the state, 18 more fields precede field 22 (starttime).
+        prefix = b"314 (worker ) with spaces) S" + b" 0" * 18 + b" "
+        first = identity(boot, prefix + b"12345")
+        self.assertEqual(first, hashlib.sha256(
+            b"port-queue-worker-policy-v1\0" + boot + b"\0" + b"314\0" + b"12345").hexdigest())
+        self.assertNotEqual(first, identity(boot, prefix + b"12346"))
+        self.assertNotEqual(first, identity(other_boot, prefix + b"12345"))
+        self.assertIsNone(identity(boot, prefix + b"bad"))
+        self.assertIsNone(identity(boot, b"315 (other) S" + b" 0" * 19))
+        self.assertIsNone(identity(b"not-a-boot-id", prefix + b"12345"))
+        with mock.patch.object(port_queue.sys, "platform", "win32"), mock.patch.object(
+                Path, "read_bytes") as read:
+            self.assertIsNone(port_queue._worker_process_identity(314))
+            read.assert_not_called()
+
+    def test_worker_policy_observation_never_confuses_status_caller_or_stale_pid(self):
+        with tempfile.TemporaryDirectory(prefix="pq_policy_") as directory:
+            pid = 314
+            start_identity = "a" * 64
+            digest = port_queue._tool_version(port_queue.context.ROOT)
+            source = str(port_queue.context.ROOT)
+            # Establish the previous four-column database before the new
+            # connect path creates the separate policy table.
+            qdir = port_queue.queue_dir(directory)
+            with closing(port_queue.sqlite3.connect(str(qdir / "queue.db"))) as old_db:
+                old_db.execute("CREATE TABLE worker_version ("
+                               "singleton INTEGER PRIMARY KEY CHECK(singleton = 1), "
+                               "pid INTEGER NOT NULL, source TEXT NOT NULL, digest TEXT NOT NULL)")
+                old_db.execute("INSERT OR REPLACE INTO worker_version VALUES (1, ?, ?, ?)",
+                               (pid, source, digest))
+                old_db.commit()
+            with closing(port_queue.connect(directory)) as conn:
+                # No policy record means unknown, even though version is current.
+                old = port_queue._worker_version(conn, pid, live_identity=start_identity)
+                self.assertEqual(old["status"], "current")
+                self.assertIsNone(old["backend_mode"])
+                self.assertEqual(old["backend_mode_observation"], "unknown")
+                with mock.patch.object(port_queue, "_worker_process_identity", return_value=start_identity):
+                    port_queue._record_worker_start(conn, pid, source, digest, "auto")
+                # This simulated prior worker must be identified from its stored
+                # resolved mode, not from the explicitly local status caller.
+                with mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "local"}), mock.patch.object(
+                        port_queue, "_worker_alive", return_value=pid), mock.patch.object(
+                        port_queue, "_worker_process_identity", return_value=start_identity):
+                    status = port_queue.queue_status(directory)
+                self.assertEqual(status["backends"]["mode"], "local")
+                self.assertEqual(status["backends"]["observation_scope"], "caller_configuration")
+                self.assertEqual(status["worker_version"]["backend_mode"], "auto")
+                self.assertEqual(status["worker_version"]["backend_mode_observation"], "observed")
+                for identity in (None, "b" * 64):
+                    stale = port_queue._worker_version(conn, pid, live_identity=identity)
+                    self.assertIsNone(stale["backend_mode"])
+                    self.assertEqual(stale["backend_mode_observation"], "unknown")
+                with mock.patch.object(port_queue, "_worker_alive", return_value=None), mock.patch.object(
+                        port_queue, "_worker_process_identity", return_value=start_identity):
+                    self.assertIsNone(port_queue._live_worker_process_identity(directory, pid))
+                with mock.patch.object(port_queue, "_worker_alive", return_value=pid), mock.patch.object(
+                        port_queue, "_worker_process_identity", side_effect=[start_identity, "b" * 64]):
+                    self.assertIsNone(port_queue._live_worker_process_identity(directory, pid))
+                conn.execute("INSERT OR REPLACE INTO worker_version VALUES (1, ?, ?, ?)",
+                             (pid, source, "old"))
+                stale = port_queue._worker_version(conn, pid, live_identity=start_identity)
+                self.assertIsNone(stale["backend_mode"])
+                self.assertEqual(stale["backend_mode_observation"], "unknown")
+
+    def test_local_worker_startup_records_resolved_mode_without_remote_execution(self):
+        with tempfile.TemporaryDirectory(prefix="pq_policy_worker_") as directory:
+            with mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "local"}):
+                self.assertEqual(port_queue.run_worker(directory, idle_exit=0, max_cycles=1), 0)
+                status = port_queue.queue_status(directory)
+            with closing(port_queue.connect(directory)) as conn:
+                policy = conn.execute(
+                    "SELECT pid, source, digest, process_identity, backend_mode FROM worker_policy"
+                ).fetchone()
+                version = conn.execute("SELECT pid, source, digest FROM worker_version").fetchone()
+                self.assertEqual(tuple(policy)[:3], tuple(version))
+                self.assertEqual(policy["pid"], os.getpid())
+                self.assertEqual(policy["backend_mode"], "local")
+                self.assertEqual(policy["process_identity"], port_queue._worker_process_identity(os.getpid()))
+            self.assertEqual(status["worker_version"]["status"], "stopped")
+            self.assertIsNone(status["worker_version"]["backend_mode"])
+            self.assertEqual(status["worker_version"]["backend_mode_observation"], "unknown")
+
     def test_fresh_wal_mode_is_serialized_across_processes_and_warm_connect_is_not(self):
         with tempfile.TemporaryDirectory(prefix="pq_wal_init_") as tmp:
             root = Path(tmp)
@@ -131,7 +227,8 @@ else:
                 return json.loads(out)
 
             expected = dict(mode="wal", foreign_keys=1, busy_timeout=15000,
-                            tables=["cohort_resources", "execution_launches", "executions", "submissions", "worker_version"])
+                            tables=["cohort_resources", "execution_launches", "executions", "submissions",
+                                    "worker_policy", "worker_version"])
             try:
                 fd = hold_lock()
                 # This real, separate process must fail explicitly on the

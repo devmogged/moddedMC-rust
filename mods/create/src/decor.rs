@@ -21,7 +21,10 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     block_fire::{self, BlockFire},
     block_physics::{self, BlockPhysics, SoundProfile},
-    content::{Block, BlockMaterial, Content, Placement, ShapeBox, State},
+    content::{
+        Block, BlockMaterial, Content, Placement, ShapeBox, State, VanillaConnectionSelectors,
+        VanillaSlabSelectors, VanillaStairSelectors, VanillaWallOrder, VanillaWallSelectors,
+    },
     effects::SOUND_BLOCKS,
     interaction::{UseOnBlock, UseResult},
     items::{self, Item, Items},
@@ -53,6 +56,7 @@ pub(crate) fn add_plain_item(
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::content::require()?.require_state_map_color()?;
     let _ = WEATHERING.set(weathering_copper::require()?);
     let physics = block_physics::require()?;
     physics.require_sound_profile()?;
@@ -136,6 +140,239 @@ fn stone_material(path: &str) -> Option<BlockMaterial<'static>> {
     })
 }
 
+// The released natural stones and exactly their six full-block patterns copy
+// these seven base map colors; five also have an explicit hardness override.
+// Do not infer palette material from an arbitrary name token: partials and
+// other decorative registrations keep their own policy.
+fn full_palette_family(path: &str) -> Option<&str> {
+    let family = if let Some(family) = path.strip_prefix("polished_cut_") {
+        family
+    } else if let Some(family) = path.strip_prefix("cut_") {
+        family.strip_suffix("_bricks").unwrap_or(family)
+    } else if let Some(family) = path
+        .strip_prefix("small_")
+        .and_then(|path| path.strip_suffix("_bricks"))
+    {
+        family
+    } else if let Some(family) = path.strip_prefix("layered_") {
+        family
+    } else if let Some(family) = path.strip_suffix("_pillar") {
+        family
+    } else {
+        path
+    };
+    if !matches!(
+        family,
+        "asurine" | "crimsite" | "limestone" | "ochrum" | "scoria" | "scorchia" | "veridium"
+    ) {
+        return None;
+    }
+    Some(family)
+}
+
+fn full_palette_map_color(path: &str) -> Option<&'static str> {
+    stone_material(full_palette_family(path)?)?.map_color
+}
+
+// The pinned physical donors' default blast resistance and tool requirement.
+// Use the original physical donor for its exact sound profile; no material
+// delegation, mining tag, map color or carrier shape is changed by this policy.
+// The ordinary metadata regression verifies these values against the engine.
+const FULL_PALETTE_DONOR_PHYSICS: [(&str, f32, bool); 4] = [
+    ("minecraft:calcite", 0.75, true),
+    ("minecraft:deepslate", 6.0, true),
+    ("minecraft:sandstone", 0.8, true),
+    ("minecraft:tuff", 6.0, true),
+];
+
+fn full_palette_hardness_override(
+    path: &str,
+    physical: &str,
+) -> Result<Option<(f32, f32, bool)>, RegistrationError> {
+    let Some(family) = full_palette_family(path) else {
+        return Ok(None);
+    };
+    let material = stone_material(family).ok_or(RegistrationError::InvalidDefinition)?;
+    let Some(hardness) = material.hardness else {
+        return Ok(None);
+    };
+    if material.template != physical {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    let (_, blast_resistance, tool_required) = FULL_PALETTE_DONOR_PHYSICS
+        .iter()
+        .copied()
+        .find(|(donor, ..)| *donor == physical)
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    Ok(Some((hardness, blast_resistance, tool_required)))
+}
+
+fn set_full_palette_hardness(
+    registry: &mut Registry<'_>,
+    path: &str,
+    physical: &str,
+    id: &str,
+) -> Result<(), RegistrationError> {
+    let Some((hardness, blast_resistance, tool_required)) =
+        full_palette_hardness_override(path, physical)?
+    else {
+        return Ok(());
+    };
+    let physics = PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    physics.set(
+        registry,
+        id,
+        hardness,
+        blast_resistance,
+        tool_required,
+        physical,
+    )
+}
+
+fn full_palette_map_overrides<'a>(
+    path: &str,
+    properties: impl IntoIterator<Item = &'a str>,
+) -> Vec<(String, &'static str)> {
+    let Some(color) = full_palette_map_color(path) else {
+        return Vec::new();
+    };
+    properties
+        .into_iter()
+        .map(|property| {
+            let selector = if property.is_empty() {
+                format!("create:{path}")
+            } else {
+                format!("create:{path}[{property}]")
+            };
+            (selector, color)
+        })
+        .collect()
+}
+
+fn set_full_palette_map_colors(
+    content: Content,
+    registry: &mut Registry<'_>,
+    path: &str,
+    states: &[State<'_>],
+) -> Result<(), RegistrationError> {
+    for (selector, color) in
+        full_palette_map_overrides(path, states.iter().map(|state| state.properties))
+    {
+        content.set_state_map_color(registry, &selector, color)?;
+    }
+    Ok(())
+}
+
+// These released blocks have explicit map colors outside the seven stone
+// palette families. Their physical donors are retained; only map IDs change.
+const SPECIAL_DECOR_MAP_COLORS: [(&str, &str); 6] = [
+    ("brass_block", "terracotta_yellow"),
+    ("industrial_iron_block", "color_gray"),
+    ("rose_quartz_block", "terracotta_pink"),
+    ("rose_quartz_tiles", "terracotta_pink"),
+    ("small_rose_quartz_tiles", "terracotta_pink"),
+    ("weathered_iron_block", "color_gray"),
+];
+
+fn special_decor_map_overrides<'a>(
+    path: &str,
+    properties: impl IntoIterator<Item = &'a str>,
+) -> Vec<(String, &'static str)> {
+    let Some((_, color)) = SPECIAL_DECOR_MAP_COLORS
+        .iter()
+        .copied()
+        .find(|(name, _)| *name == path)
+    else {
+        return Vec::new();
+    };
+    properties
+        .into_iter()
+        .map(|property| {
+            let selector = if property.is_empty() {
+                format!("create:{path}")
+            } else {
+                format!("create:{path}[{property}]")
+            };
+            (selector, color)
+        })
+        .collect()
+}
+
+fn set_special_decor_map_colors(
+    content: Content,
+    registry: &mut Registry<'_>,
+    path: &str,
+    states: &[State<'_>],
+) -> Result<(), RegistrationError> {
+    for (selector, color) in
+        special_decor_map_overrides(path, states.iter().map(|state| state.properties))
+    {
+        content.set_state_map_color(registry, &selector, color)?;
+    }
+    Ok(())
+}
+
+// Keep the actual physical carriers, geometry and map IDs. These are only
+// the three released special decor material/tool and sound metadata profiles.
+// In particular, netherite_block supplies a sound profile, not its strength.
+type SpecialDecorPhysics = (f32, f32, bool, &'static str);
+const SPECIAL_DECOR_PHYSICS: [(&str, &str, SpecialDecorPhysics); 3] = [
+    (
+        "industrial_iron_block",
+        "minecraft:iron_block",
+        (3.0, 6.0, true, "minecraft:netherite_block"),
+    ),
+    (
+        "rose_quartz_block",
+        "minecraft:amethyst_block",
+        (1.5, 1.5, true, "minecraft:deepslate"),
+    ),
+    (
+        "weathered_iron_block",
+        "minecraft:iron_block",
+        (3.0, 6.0, true, "minecraft:netherite_block"),
+    ),
+];
+
+fn special_decor_physics_override(
+    path: &str,
+    physical: &str,
+) -> Result<Option<SpecialDecorPhysics>, RegistrationError> {
+    let Some((_, donor, physics)) = SPECIAL_DECOR_PHYSICS
+        .iter()
+        .copied()
+        .find(|(name, ..)| *name == path)
+    else {
+        return Ok(None);
+    };
+    if donor != physical {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    Ok(Some(physics))
+}
+
+fn set_special_decor_physics(
+    registry: &mut Registry<'_>,
+    path: &str,
+    physical: &str,
+    id: &str,
+) -> Result<(), RegistrationError> {
+    let Some((hardness, blast_resistance, tool_required, sound_from)) =
+        special_decor_physics_override(path, physical)?
+    else {
+        return Ok(());
+    };
+    let physics = PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    physics.set(
+        registry,
+        id,
+        hardness,
+        blast_resistance,
+        tool_required,
+        sound_from,
+    )
+}
+
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     register_cardboard(content, registry)?;
     for &(path, name, physical, model) in data::BLOCKS {
@@ -158,6 +395,10 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
+        set_full_palette_map_colors(content, registry, path, &states)?;
+        set_special_decor_map_colors(content, registry, path, &states)?;
+        set_full_palette_hardness(registry, path, physical, &id)?;
+        set_special_decor_physics(registry, path, physical, &id)?;
         content.skip_tick_events(registry, &id)?;
     }
     for &(path, name, physical, vertical, horizontal) in data::PILLARS {
@@ -178,6 +419,10 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             Some(crate::placed_state),
         )?;
+        set_full_palette_map_colors(content, registry, path, &states)?;
+        set_special_decor_map_colors(content, registry, path, &states)?;
+        set_full_palette_hardness(registry, path, physical, &id)?;
+        set_special_decor_physics(registry, path, physical, &id)?;
         content.skip_tick_events(registry, &id)?;
     }
     for &(path, name, physical, double) in slab_data::SLABS {
@@ -415,21 +660,12 @@ fn register_connected_block(
     let id = format!("create:{path}");
     let model = path.strip_suffix("_bars").unwrap_or(path);
     let post = format!("create:block/{model}_post");
-    let variants: [(String, String); 32] = std::array::from_fn(|index| {
-        let flag = |bit: usize| index & (1usize << bit) != 0;
-        let properties = format!(
-            "east={},north={},south={},waterlogged={},west={}",
-            flag(1),
-            flag(0),
-            flag(2),
-            flag(4),
-            flag(3)
-        );
-        let physical = format!("{template}[{properties}]");
-        (properties, physical)
+    let variants = std::array::from_fn::<_, 32, _>(|index| {
+        let row = VanillaConnectionSelectors::for_mask(index);
+        (row.canonical_properties, row.canonical_physical(template))
     });
     let states = variants.each_ref().map(|(properties, physical)| {
-        let mut variant = state(properties, physical, &post, 0, 0);
+        let mut variant = state(properties, physical.as_ref(), &post, 0, 0);
         // Use three spare cutout carriers for the framed and tiled families.
         if is_display_pane(path) || uses_bar_display(path) {
             variant.model = "";
@@ -538,18 +774,12 @@ fn register_slab(
     let model = path.strip_prefix("waxed_").unwrap_or(path);
     let bottom = format!("create:block/{model}");
     let top = format!("create:block/{model}_top");
-    let variants = [
-        ("type=bottom,waterlogged=false", bottom.as_str()),
-        ("type=bottom,waterlogged=true", bottom.as_str()),
-        ("type=top,waterlogged=false", top.as_str()),
-        ("type=top,waterlogged=true", top.as_str()),
-        ("type=double,waterlogged=false", double),
-        ("type=double,waterlogged=true", double),
-    ];
-    let templates = variants.map(|(properties, _)| format!("{physical}[{properties}]"));
+    let models = [bottom.as_str(), top.as_str(), double];
+    let rows = VanillaSlabSelectors::ROWS;
+    let templates = rows.map(|row| format!("{physical}[{}]", row.properties));
     let states = std::array::from_fn::<_, 6, _>(|i| {
-        let (properties, model) = variants[i];
-        state(properties, &templates[i], model, 0, 0)
+        let row = rows[i];
+        state(row.properties, &templates[i], models[row.model_index], 0, 0)
     });
     content.add_block(
         registry,
@@ -576,36 +806,19 @@ fn register_stairs(
     let path = format!("{base}_stairs");
     let id = format!("create:{path}");
     let model_path = path.strip_prefix("waxed_").unwrap_or(&path);
-    let mut variants = Vec::with_capacity(80);
-    for (facing, y) in [("north", 270i16), ("east", 0), ("south", 90), ("west", 180)] {
-        for (half, x) in [("bottom", 0), ("top", 180)] {
-            for (shape, suffix, left) in [
-                ("straight", "", false),
-                ("inner_left", "_inner", true),
-                ("inner_right", "_inner", false),
-                ("outer_left", "_outer", true),
-                ("outer_right", "_outer", false),
-            ] {
-                let y = (y - if left { 90 } else { 0 }
-                    + if x == 180 && !suffix.is_empty() {
-                        90
-                    } else {
-                        0
-                    })
-                .rem_euclid(360);
-                for wet in [false, true] {
-                    let properties =
-                        format!("facing={facing},half={half},shape={shape},waterlogged={wet}");
-                    let physical = format!("minecraft:stone_stairs[{properties}]");
-                    let model = format!("create:block/{model_path}{suffix}");
-                    variants.push((properties, physical, model, x, y));
-                }
-            }
-        }
-    }
-    let states: Vec<_> = variants
-        .iter()
-        .map(|(properties, physical, model, x, y)| state(properties, physical, model, *x, *y))
+    let models =
+        ["", "_inner", "_outer"].map(|suffix| format!("create:block/{model_path}{suffix}"));
+    let states: Vec<_> = (0..VanillaStairSelectors::COUNT)
+        .map(|ordinal| {
+            let row = VanillaStairSelectors::for_ordinal(ordinal);
+            state(
+                row.properties,
+                row.stone_physical,
+                &models[row.model_index],
+                row.x,
+                row.y,
+            )
+        })
         .collect();
     content.add_block(
         registry,
@@ -629,7 +842,6 @@ fn register_wall(
     name: &str,
     material: &BlockMaterial<'_>,
 ) -> Result<(), RegistrationError> {
-    const SIDES: [&str; 3] = ["none", "low", "tall"];
     let path = format!("{base}_wall");
     let id = format!("create:{path}");
     // The registry singularizes brick names, while models use the full palette pattern.
@@ -638,27 +850,11 @@ fn register_wall(
     } else {
         format!("create:block/{path}_post")
     };
-    let mut variants = Vec::with_capacity(324);
-    for up in [true, false] {
-        for wet in [false, true] {
-            for north in SIDES {
-                for east in SIDES {
-                    for south in SIDES {
-                        for west in SIDES {
-                            let props = format!(
-                                "east={east},north={north},south={south},up={up},waterlogged={wet},west={west}"
-                            );
-                            let physical = format!("minecraft:cobblestone_wall[{props}]");
-                            variants.push((props, physical));
-                        }
-                    }
-                }
-            }
-        }
-    }
-    let states: Vec<_> = variants
-        .iter()
-        .map(|(props, physical)| state(props, physical, &model, 0, 0))
+    let states: Vec<_> = (0..VanillaWallSelectors::COUNT)
+        .map(|ordinal| {
+            let row = VanillaWallSelectors::for_ordinal(ordinal, VanillaWallOrder::NorthThenEast);
+            state(row.properties, row.physical, &model, 0, 0)
+        })
         .collect();
     content.add_block(
         registry,
@@ -750,4 +946,331 @@ pub(crate) fn placed_state(args: &Placement<'_>, content: Content) -> Option<u32
         properties = AXIS_PROPERTIES[index];
     }
     content.state(&format!("{name}[{properties}]"))
+}
+
+#[cfg(test)]
+mod palette_map_tests {
+    use super::{AXIS_PROPERTIES, data, full_palette_map_overrides};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn all_released_full_palette_states_use_their_exact_base_color() {
+        let mut expected = BTreeMap::new();
+        for (family, color) in [
+            ("asurine", "color_blue"),
+            ("crimsite", "color_red"),
+            ("limestone", "sand"),
+            ("ochrum", "terracotta_yellow"),
+            ("scoria", "color_brown"),
+            ("scorchia", "terracotta_gray"),
+            ("veridium", "warped_nylium"),
+        ] {
+            for path in [
+                family.to_owned(),
+                format!("cut_{family}"),
+                format!("polished_cut_{family}"),
+                format!("cut_{family}_bricks"),
+                format!("small_{family}_bricks"),
+                format!("layered_{family}"),
+            ] {
+                assert!(expected.insert(format!("create:{path}"), color).is_none());
+            }
+            for property in AXIS_PROPERTIES {
+                assert!(
+                    expected
+                        .insert(format!("create:{family}_pillar[{property}]"), color)
+                        .is_none()
+                );
+            }
+        }
+
+        let mut actual = BTreeMap::new();
+        for &(path, ..) in data::BLOCKS {
+            for (selector, color) in full_palette_map_overrides(path, [""]) {
+                assert!(actual.insert(selector, color).is_none());
+            }
+        }
+        for &(path, ..) in data::PILLARS {
+            for (selector, color) in full_palette_map_overrides(path, AXIS_PROPERTIES) {
+                assert!(actual.insert(selector, color).is_none());
+            }
+        }
+        assert_eq!(actual.len(), 63);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn other_decor_and_partial_names_have_no_full_palette_override() {
+        for path in [
+            "andesite_casing",
+            "andesite_pillar",
+            "rose_quartz_block",
+            "framed_glass",
+            "asurine_stairs",
+            "cut_asurine_slab",
+            "cut_asurine_brick_wall",
+            "asurine_casing",
+            "small_asurine",
+            "cut_cut_asurine",
+            "polished_cut_asurine_bricks",
+            "create:asurine",
+        ] {
+            assert!(full_palette_map_overrides(path, [""]).is_empty(), "{path}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod palette_hardness_tests {
+    use super::{AXIS_PROPERTIES, data, full_palette_hardness_override};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn all_released_full_palette_hardness_overrides_preserve_donor_fields() {
+        let mut expected = BTreeMap::new();
+        for (family, blast_resistance) in [
+            ("asurine", 6.0),
+            ("crimsite", 6.0),
+            ("limestone", 0.8),
+            ("ochrum", 0.75),
+            ("veridium", 6.0),
+        ] {
+            for path in [
+                family.to_owned(),
+                format!("cut_{family}"),
+                format!("polished_cut_{family}"),
+                format!("cut_{family}_bricks"),
+                format!("small_{family}_bricks"),
+                format!("layered_{family}"),
+            ] {
+                assert!(
+                    expected
+                        .insert(format!("create:{path}"), (1.25, blast_resistance, true))
+                        .is_none()
+                );
+            }
+            for property in AXIS_PROPERTIES {
+                assert!(
+                    expected
+                        .insert(
+                            format!("create:{family}_pillar[{property}]"),
+                            (1.25, blast_resistance, true),
+                        )
+                        .is_none()
+                );
+            }
+        }
+        let mut actual = BTreeMap::new();
+        let mut blocks = 0;
+        for &(path, _, physical, _) in data::BLOCKS {
+            if let Some(properties) = full_palette_hardness_override(path, physical).unwrap() {
+                blocks += 1;
+                assert!(
+                    actual
+                        .insert(format!("create:{path}"), properties)
+                        .is_none()
+                );
+            }
+        }
+        for &(path, _, physical, ..) in data::PILLARS {
+            if let Some(properties) = full_palette_hardness_override(path, physical).unwrap() {
+                blocks += 1;
+                for property in AXIS_PROPERTIES {
+                    assert!(
+                        actual
+                            .insert(format!("create:{path}[{property}]"), properties)
+                            .is_none()
+                    );
+                }
+            }
+        }
+        assert_eq!(blocks, 35);
+        assert_eq!(actual.len(), 45);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn unrelated_palette_paths_do_not_override_hardness_and_wrong_donors_refuse() {
+        for path in [
+            "scoria",
+            "scorchia_pillar",
+            "calcite",
+            "andesite_casing",
+            "rose_quartz_block",
+            "asurine_stairs",
+            "cut_asurine_slab",
+            "cut_asurine_brick_wall",
+            "asurine_casing",
+            "small_asurine",
+            "cut_cut_asurine",
+            "polished_cut_asurine_bricks",
+            "create:asurine",
+        ] {
+            assert!(
+                full_palette_hardness_override(path, "minecraft:deepslate")
+                    .unwrap()
+                    .is_none(),
+                "{path}"
+            );
+        }
+        assert!(full_palette_hardness_override("asurine", "minecraft:calcite").is_err());
+        assert!(full_palette_hardness_override("ochrum_pillar", "minecraft:stone").is_err());
+    }
+}
+
+#[cfg(test)]
+mod special_decor_map_tests {
+    use super::{AXIS_PROPERTIES, data, full_palette_map_overrides, special_decor_map_overrides};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn all_six_special_decor_blocks_use_eight_exact_disjoint_map_selectors() {
+        let expected = BTreeMap::from([
+            ("create:brass_block".to_owned(), "terracotta_yellow"),
+            ("create:industrial_iron_block".to_owned(), "color_gray"),
+            ("create:weathered_iron_block".to_owned(), "color_gray"),
+            (
+                "create:rose_quartz_block[axis=x]".to_owned(),
+                "terracotta_pink",
+            ),
+            (
+                "create:rose_quartz_block[axis=y]".to_owned(),
+                "terracotta_pink",
+            ),
+            (
+                "create:rose_quartz_block[axis=z]".to_owned(),
+                "terracotta_pink",
+            ),
+            ("create:rose_quartz_tiles".to_owned(), "terracotta_pink"),
+            (
+                "create:small_rose_quartz_tiles".to_owned(),
+                "terracotta_pink",
+            ),
+        ]);
+        let mut actual = BTreeMap::new();
+        let mut blocks = 0;
+        for &(path, ..) in data::BLOCKS {
+            let overrides = special_decor_map_overrides(path, [""]);
+            if !overrides.is_empty() {
+                blocks += 1;
+                assert!(full_palette_map_overrides(path, [""]).is_empty());
+            }
+            for (selector, color) in overrides {
+                assert!(actual.insert(selector, color).is_none());
+            }
+        }
+        for &(path, ..) in data::PILLARS {
+            let overrides = special_decor_map_overrides(path, AXIS_PROPERTIES);
+            if !overrides.is_empty() {
+                blocks += 1;
+                assert!(full_palette_map_overrides(path, AXIS_PROPERTIES).is_empty());
+            }
+            for (selector, color) in overrides {
+                assert!(actual.insert(selector, color).is_none());
+            }
+        }
+        assert_eq!(blocks, 6);
+        assert_eq!(actual.len(), 8);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn unrelated_materials_and_partial_names_have_no_special_map_override() {
+        for path in [
+            "andesite_alloy_block",
+            "brass_bars",
+            "zinc_block",
+            "cut_asurine",
+            "rose_quartz_tiles_slab",
+            "small_rose_quartz_tiles_wall",
+            "rose_quartz_block_stairs",
+            "weathered_iron_window",
+            "create:brass_block",
+        ] {
+            assert!(special_decor_map_overrides(path, [""]).is_empty(), "{path}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod special_decor_physics_tests {
+    use super::{
+        AXIS_PROPERTIES, data, full_palette_hardness_override, special_decor_physics_override,
+    };
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn three_special_decor_blocks_use_exact_disjoint_physics_profiles() {
+        let metal = (3.0, 6.0, true, "minecraft:netherite_block");
+        let rose = (1.5, 1.5, true, "minecraft:deepslate");
+        let expected = BTreeMap::from([
+            ("create:industrial_iron_block".to_owned(), metal),
+            ("create:weathered_iron_block".to_owned(), metal),
+            ("create:rose_quartz_block[axis=x]".to_owned(), rose),
+            ("create:rose_quartz_block[axis=y]".to_owned(), rose),
+            ("create:rose_quartz_block[axis=z]".to_owned(), rose),
+        ]);
+        let mut actual = BTreeMap::new();
+        let mut blocks = 0;
+        for &(path, _, physical, _) in data::BLOCKS {
+            if let Some(profile) = special_decor_physics_override(path, physical).unwrap() {
+                blocks += 1;
+                assert!(
+                    full_palette_hardness_override(path, physical)
+                        .unwrap()
+                        .is_none()
+                );
+                assert!(actual.insert(format!("create:{path}"), profile).is_none());
+            }
+        }
+        for &(path, _, physical, ..) in data::PILLARS {
+            if let Some(profile) = special_decor_physics_override(path, physical).unwrap() {
+                blocks += 1;
+                assert!(
+                    full_palette_hardness_override(path, physical)
+                        .unwrap()
+                        .is_none()
+                );
+                for property in AXIS_PROPERTIES {
+                    assert!(
+                        actual
+                            .insert(format!("create:{path}[{property}]"), profile)
+                            .is_none()
+                    );
+                }
+            }
+        }
+        assert_eq!(blocks, 3);
+        assert_eq!(actual.len(), 5);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn unrelated_special_map_and_partial_paths_keep_their_physics() {
+        for path in [
+            "brass_block",
+            "rose_quartz_tiles",
+            "small_rose_quartz_tiles",
+            "asurine",
+            "cut_asurine",
+            "rose_quartz_block_slab",
+            "industrial_iron_window",
+            "weathered_iron_block_stairs",
+            "create:industrial_iron_block",
+        ] {
+            assert!(
+                special_decor_physics_override(path, "minecraft:iron_block")
+                    .unwrap()
+                    .is_none(),
+                "{path}"
+            );
+        }
+        assert!(
+            special_decor_physics_override("industrial_iron_block", "minecraft:gold_block")
+                .is_err()
+        );
+        assert!(
+            special_decor_physics_override("rose_quartz_block", "minecraft:deepslate").is_err()
+        );
+    }
 }

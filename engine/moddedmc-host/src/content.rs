@@ -333,6 +333,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     entity_ticking,
     state_light_emission,
     bottle_full_beehive,
+    find_tagged_block,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -3594,7 +3595,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         return code::INVALID_DEFINITION;
     }
     if block_id_exists(staging, id) {
-        return code::DUPLICATE_ID;
+        return staging.duplicate_content_block.reject(id);
     }
     let mut registered: Vec<RegisteredState> = Vec::with_capacity(states.len());
     for state in states {
@@ -13229,15 +13230,258 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
     let Some(world) = (unsafe { world(raw) }) else {
         return false;
     };
-    for i in 0..count {
-        // SAFETY: i is in bounds of both caller-provided arrays.
-        unsafe {
-            *out.add(i) = world
-                .get_block_state_id_if_loaded(&block_pos(*pos.add(i)))
-                .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+    if count == 0 {
+        return true;
+    }
+    // SAFETY: Caller guarantees `pos` and `out` cover `count` valid elements.
+    let (positions, outputs) = unsafe {
+        (
+            std::slice::from_raw_parts(pos, count),
+            std::slice::from_raw_parts_mut(out, count),
+        )
+    };
+    if count == 1 {
+        outputs[0] = world
+            .get_block_state_id_if_loaded(&block_pos(positions[0]))
+            .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+        return true;
+    }
+    let mut i = 0;
+    while i < count {
+        let first = positions[i];
+        let chunk_coord = Vector2::new(first.x >> 4, first.z >> 4);
+        let mut run_end = i + 1;
+        while run_end < count
+            && (positions[run_end].x >> 4) == chunk_coord.x
+            && (positions[run_end].z >> 4) == chunk_coord.y
+        {
+            run_end += 1;
         }
+        let hit = world.level.read_chunk_sync(&chunk_coord, |chunk| {
+            let sections = chunk
+                .section
+                .block_sections
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
+            let min_y = chunk.section.min_y;
+            for j in i..run_end {
+                let p = positions[j];
+                let bpos = block_pos(p);
+                outputs[j] = if world.is_in_build_limit(bpos) {
+                    let rel_y = p.y - min_y;
+                    if rel_y < 0 {
+                        abi::UNLOADED_STATE
+                    } else {
+                        let rel_y = rel_y.cast_unsigned() as usize;
+                        sections.get(rel_y >> 4).map_or(abi::UNLOADED_STATE, |s| {
+                            s.get((p.x & 15) as usize, rel_y & 15, (p.z & 15) as usize)
+                                .as_u32()
+                        })
+                    }
+                } else {
+                    abi::UNLOADED_STATE
+                };
+            }
+        });
+        if hit.is_none() {
+            outputs[i..run_end].fill(abi::UNLOADED_STATE);
+        }
+        i = run_end;
     }
     true
+}
+
+#[inline]
+fn min_chunk_chebyshev(origin: Pos, cx: i32, cz: i32) -> i32 {
+    let min_x = cx << 4;
+    let max_x = min_x + 15;
+    let dx = if origin.x < min_x {
+        min_x - origin.x
+    } else if origin.x > max_x {
+        origin.x - max_x
+    } else {
+        0
+    };
+    let min_z = cz << 4;
+    let max_z = min_z + 15;
+    let dz = if origin.z < min_z {
+        min_z - origin.z
+    } else if origin.z > max_z {
+        origin.z - max_z
+    } else {
+        0
+    };
+    dx.max(dz)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn search_tagged_chunk(
+    world: &World,
+    origin: Pos,
+    offsets: &[i32],
+    ids: &crate::tags::BlockIdBitset,
+    cx: i32,
+    cz: i32,
+    bounds: (i32, i32, i32, i32),
+    section_matches: &mut [u8; 64],
+    best: &mut Option<(i32, usize, i32, i32, Pos)>,
+) {
+    let (min_x, max_x, min_z, max_z) = bounds;
+    let chunk_coord = Vector2::new(cx, cz);
+    let x_start = (cx << 4).max(min_x);
+    let x_end = ((cx << 4) + 15).min(max_x);
+    let z_start = (cz << 4).max(min_z);
+    let z_end = ((cz << 4) + 15).min(max_z);
+
+    world.level.read_chunk_sync(&chunk_coord, |chunk| {
+        let sections = chunk
+            .section
+            .block_sections
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        let min_y = chunk.section.min_y;
+        let section_count = sections.len().min(section_matches.len());
+        section_matches[..section_count].fill(0);
+
+        for (offset_idx, &dy) in offsets.iter().enumerate() {
+            let y = origin.y.saturating_add(dy);
+            let rel_y = y - min_y;
+            if rel_y < 0 {
+                continue;
+            }
+            let rel_y_usize = rel_y.cast_unsigned() as usize;
+            let sec_idx = rel_y_usize >> 4;
+            let Some(palette) = sections.get(sec_idx) else {
+                continue;
+            };
+            if sec_idx < section_count {
+                let cached = section_matches[sec_idx];
+                if cached == 1 {
+                    continue;
+                }
+                if cached == 0 {
+                    let any = palette
+                        .any_palette_entry(|state| ids.contains(state.to_block().id.as_u16()));
+                    section_matches[sec_idx] = if any { 2 } else { 1 };
+                    if !any {
+                        continue;
+                    }
+                }
+            } else if !palette.any_palette_entry(|state| ids.contains(state.to_block().id.as_u16()))
+            {
+                continue;
+            }
+            let ly = rel_y_usize & 15;
+            for x in x_start..=x_end {
+                let dx = x - origin.x;
+                let abs_dx = dx.abs();
+                if best.is_some_and(|b| abs_dx > b.0) {
+                    continue;
+                }
+                let lx = (x & 15) as usize;
+                for z in z_start..=z_end {
+                    let dz = z - origin.z;
+                    let cheb = abs_dx.max(dz.abs());
+                    let key = (cheb, offset_idx, dx, dz);
+                    if best.is_some_and(|b| key >= (b.0, b.1, b.2, b.3)) {
+                        continue;
+                    }
+                    let bpos = BlockPos(Vector3::new(x, y, z));
+                    if !world.is_in_build_limit(bpos) {
+                        continue;
+                    }
+                    let state = palette.get(lx, ly, (z & 15) as usize);
+                    if ids.contains(state.to_block().id.as_u16()) {
+                        *best = Some((cheb, offset_idx, dx, dz, Pos { x, y, z }));
+                    }
+                }
+            }
+        }
+    });
+}
+
+unsafe extern "C" fn find_tagged_block(
+    raw: WorldRef,
+    origin: Pos,
+    radius: i32,
+    y_offsets: *const i32,
+    y_offset_count: usize,
+    tag: Str,
+    out: *mut Pos,
+) -> i32 {
+    if !(0..=64).contains(&radius)
+        || !(-30_000_000..=30_000_000).contains(&origin.x)
+        || !(-30_000_000..=30_000_000).contains(&origin.z)
+        || y_offset_count == 0
+        || y_offset_count > 64
+        || y_offsets.is_null()
+        || tag.len == 0
+        || tag.len > 256
+        || tag.ptr.is_null()
+        || out.is_null()
+    {
+        return -1;
+    }
+    // SAFETY: world, y_offsets, tag, and out are live for this synchronous call.
+    let (Some(world), offsets, tag_str) = (
+        unsafe { world(raw) },
+        unsafe { std::slice::from_raw_parts(y_offsets, y_offset_count) },
+        unsafe { tag.str() },
+    ) else {
+        return -1;
+    };
+    let Some(ids) = crate::tags::resolve_block_ids(tag_str) else {
+        return 0;
+    };
+    if ids.is_empty() {
+        return 0;
+    }
+    let min_x = origin.x.saturating_sub(radius);
+    let max_x = origin.x.saturating_add(radius);
+    let min_z = origin.z.saturating_sub(radius);
+    let max_z = origin.z.saturating_add(radius);
+    let min_cx = min_x >> 4;
+    let max_cx = max_x >> 4;
+    let min_cz = min_z >> 4;
+    let max_cz = max_z >> 4;
+
+    let mut chunks = Vec::with_capacity(
+        ((max_cx - min_cx + 1) * (max_cz - min_cz + 1)).cast_unsigned() as usize,
+    );
+    for cx in min_cx..=max_cx {
+        for cz in min_cz..=max_cz {
+            chunks.push((min_chunk_chebyshev(origin, cx, cz), cx, cz));
+        }
+    }
+    chunks.sort_unstable_by_key(|&(dist, cx, cz)| (dist, cx, cz));
+
+    let mut best: Option<(i32, usize, i32, i32, Pos)> = None;
+    let mut section_matches = [0u8; 64]; // 0 = unchecked, 1 = no match, 2 = match
+
+    for (min_dist, cx, cz) in chunks {
+        if best.is_some_and(|b| min_dist > b.0) {
+            break;
+        }
+        search_tagged_chunk(
+            world,
+            origin,
+            offsets,
+            &ids,
+            cx,
+            cz,
+            (min_x, max_x, min_z, max_z),
+            &mut section_matches,
+            &mut best,
+        );
+    }
+
+    if let Some((_, _, _, _, found)) = best {
+        // SAFETY: `out` is non-null and writable for this call.
+        unsafe { *out = found };
+        1
+    } else {
+        0
+    }
 }
 
 /// The server's owning handle for a borrowed world, for engine calls that need an `Arc`.
@@ -14077,7 +14321,7 @@ unsafe extern "C" fn write_entity(raw: WorldRef, pos: Pos, nbt: Str) -> bool {
     entity.set_data(data);
     let mut saved = pumpkin_nbt::compound::NbtCompound::new();
     entity.write_internal(&mut saved);
-    world.add_block_entity_nbt(pos, &saved);
+    world.sync_live_block_entity_nbt(pos, saved);
     true
 }
 

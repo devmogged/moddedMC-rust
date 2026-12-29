@@ -738,6 +738,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NAMED_NATURAL_SPAWNS, 1) => ptr::from_ref(&crate::mobs::NAMED_NATURAL_SPAWNS).cast(),
         (abi::MOB_STORAGE, 1) => ptr::from_ref(&crate::mobs::MOB_STORAGE).cast(),
         (abi::MOB_STORAGE, 2) => ptr::from_ref(&crate::mobs::MOB_STORAGE_V2).cast(),
+        (abi::MOB_STORAGE, 3) => ptr::from_ref(&crate::mobs::MOB_STORAGE_V3).cast(),
         (abi::STRUCTURE_MOBS, 1) => ptr::from_ref(&crate::mobs::STRUCTURE_MOBS).cast(),
         (abi::MOB_HEALTH, 1) => ptr::from_ref(&crate::mobs::MOB_HEALTH).cast(),
         (abi::ATTRIBUTE_MODIFIERS, 1) => ptr::from_ref(&crate::mobs::ATTRIBUTE_MODIFIERS).cast(),

@@ -1,0 +1,44 @@
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexsmobs:skelewag_sword
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_context {"slot":"hand","item":"alexsmobs:skelewag_sword","context":"gui","expected":"alexsmobs:skelewag_sword_inventory","different":"alexsmobs:skelewag_sword_hand"}
+client assert_result {"pointer": "/geometry/sprite", "equals": "alexsmobs:item/skelewag_sword"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:skelewag_sword","context":"ground","expected":"alexsmobs:skelewag_sword_inventory","different":"alexsmobs:skelewag_sword_hand"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:skelewag_sword","context":"fixed","expected":"alexsmobs:skelewag_sword_inventory","different":"alexsmobs:skelewag_sword_hand"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:skelewag_sword","context":"head","expected":"alexsmobs:skelewag_sword_inventory","different":"alexsmobs:skelewag_sword_hand"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:skelewag_sword","context":"firstperson_righthand","expected":"alexsmobs:skelewag_sword_hand","different":"alexsmobs:skelewag_sword_inventory"}
+client assert_result {"pointer": "/geometry/sprite", "equals": "alexsmobs:item/skelewag_sword_model"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:skelewag_sword","context":"firstperson_lefthand","expected":"alexsmobs:skelewag_sword_hand","different":"alexsmobs:skelewag_sword_inventory"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:skelewag_sword","context":"thirdperson_righthand","expected":"alexsmobs:skelewag_sword_hand","different":"alexsmobs:skelewag_sword_inventory"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:skelewag_sword","context":"thirdperson_lefthand","expected":"alexsmobs:skelewag_sword_hand","different":"alexsmobs:skelewag_sword_inventory"}
+client held_item_state {}
+client assert_result {"pointer": "/body_rotation", "equals": [0, -180, -14]}
+client assert_result {"pointer":"/gui_sprites","equals":["alexsmobs:item/skelewag_sword"]}
+client screenshot {"name": "alex-sword-idle", "hide_hud": false}
+client-step 20 use {"phase": "hold", "ticks": 15}
+client held_item_state {}
+client assert_result {"pointer": "/body_rotation", "equals": [110, 20, 126]}
+client assert_result {"pointer":"/gui_sprites","equals":["alexsmobs:item/skelewag_sword"]}
+client screenshot {"name": "alex-sword-hold", "hide_hud": false}
+client-step 20 use {"phase": "release", "ticks": 15}
+client held_item_state {}
+client assert_result {"pointer": "/body_rotation", "equals": [0, -180, -14]}
+client assert_result {"pointer":"/gui_sprites","equals":["alexsmobs:item/skelewag_sword"]}
+client screenshot {"name": "alex-sword-release", "hide_hud": false}
+client assert_no_render_errors
+client disconnect
+stop

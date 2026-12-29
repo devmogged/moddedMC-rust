@@ -235,6 +235,342 @@ impl MachineOutput {
     }
 }
 
+/// Exact ordering and completion policy of the caller's existing item bank.
+/// It is not a recipe matcher, payment or transaction admission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BankFillPolicy {
+    /// Visit all matching occupied slots, even when no units remain. Empty
+    /// slots require both a positive remainder and a positive limit.
+    CompleteScanPositiveLimit,
+    /// Visit all matching occupied slots; the recipe supplies the limit.
+    /// Empty slots stop on a nonpositive remainder.
+    CompleteScan,
+    /// Return as soon as a matching or an empty slot reduces the remainder
+    /// to zero. The caller retains its positive-count/limit admission.
+    StopAtZero,
+}
+
+pub struct BankFillResult {
+    pub remaining: i32,
+    /// StopAtZero reports the original loop's observed completion, rather
+    /// than manufacturing success when no eligible slot was visited.
+    pub completed: bool,
+}
+
+/// The shared two-pass bank fill: matching occupied slots before empty slots.
+/// The owner supplies its original identity, count and rewrite policy and its
+/// already admitted capacity. This mutates only the supplied candidate bank;
+/// the owner still decides simulation, payment, overflow and durable commit.
+pub fn fill_ordered_bank<T: Clone>(
+    bank: &mut [Option<T>],
+    incoming: &T,
+    limit: i32,
+    count: impl Fn(&T) -> i32,
+    same_item: impl Fn(&T, &T) -> bool,
+    set_count: impl Fn(&mut T, i32),
+    policy: BankFillPolicy,
+) -> BankFillResult {
+    let mut remaining = count(incoming);
+    let stop_at_zero = policy == BankFillPolicy::StopAtZero;
+    for slot in bank.iter_mut().flatten() {
+        if same_item(slot, incoming) {
+            let held = count(slot);
+            let moved = remaining.min((limit - held).max(0));
+            set_count(slot, held + moved);
+            remaining -= moved;
+            if stop_at_zero && remaining == 0 {
+                return BankFillResult {
+                    remaining,
+                    completed: true,
+                };
+            }
+        }
+    }
+    for slot in bank.iter_mut().filter(|slot| slot.is_none()) {
+        let stop = match policy {
+            BankFillPolicy::CompleteScanPositiveLimit => remaining <= 0 || limit <= 0,
+            BankFillPolicy::CompleteScan => remaining <= 0,
+            BankFillPolicy::StopAtZero => false,
+        };
+        if stop {
+            break;
+        }
+        let moved = remaining.min(limit);
+        let mut item = incoming.clone();
+        set_count(&mut item, moved);
+        *slot = Some(item);
+        remaining -= moved;
+        if stop_at_zero && remaining == 0 {
+            return BankFillResult {
+                remaining,
+                completed: true,
+            };
+        }
+    }
+    BankFillResult {
+        remaining,
+        completed: !stop_at_zero && remaining == 0,
+    }
+}
+
+/// The existing raw Value count rewrite used by the two Create-family banks.
+/// A non-compound remains unchanged; no identity, range, or payment is inferred.
+pub fn set_compound_count(item: &mut Nbt, count: i32) {
+    if let Nbt::Compound(fields) = item {
+        fields.insert("count".into(), Nbt::Int(count));
+    }
+}
+
+#[cfg(test)]
+mod ordered_bank_tests {
+    use super::*;
+
+    fn count(item: &Nbt) -> i32 {
+        let Nbt::Compound(fields) = item else {
+            return 0;
+        };
+        match fields.get("count") {
+            Some(Nbt::Int(n)) => *n,
+            Some(Nbt::Byte(n)) => i32::from(*n),
+            Some(Nbt::Short(n)) => i32::from(*n),
+            None => 1,
+            _ => 0,
+        }
+    }
+
+    fn with_count(item: &Nbt, count: i32) -> Nbt {
+        let mut item = item.clone();
+        if let Nbt::Compound(fields) = &mut item {
+            fields.insert("count".into(), Nbt::Int(count));
+        }
+        item
+    }
+
+    fn create_before(bank: &mut [Option<Nbt>], product: &Nbt, capacity: i32) -> i32 {
+        let mut remaining = count(product);
+        for slot in bank.iter_mut().flatten() {
+            if with_count(slot, 1) == with_count(product, 1) {
+                let held = count(slot);
+                let moved = remaining.min((capacity - held).max(0));
+                remaining -= moved;
+                *slot = with_count(slot, held + moved);
+            }
+        }
+        for slot in bank.iter_mut().filter(|slot| slot.is_none()) {
+            if remaining <= 0 || capacity <= 0 {
+                break;
+            }
+            let moved = capacity.min(remaining);
+            *slot = Some(with_count(product, moved));
+            remaining -= moved;
+        }
+        remaining
+    }
+
+    fn id(item: &Nbt) -> Option<&str> {
+        let Nbt::Compound(fields) = item else {
+            return None;
+        };
+        let Nbt::String(id) = fields.get("id")? else {
+            return None;
+        };
+        Some(id)
+    }
+
+    fn components(item: &Nbt) -> Option<&Nbt> {
+        let Nbt::Compound(fields) = item else {
+            return None;
+        };
+        fields
+            .get("components")
+            .filter(|value| !matches!(value, Nbt::Compound(map) if map.is_empty()))
+    }
+
+    fn rolling_identity(a: &Nbt, b: &Nbt) -> bool {
+        id(a) == id(b) && components(a) == components(b)
+    }
+
+    fn rolling_before(bank: &mut [Option<Nbt>], item: &Nbt, limit: i32) -> i32 {
+        let mut rest = count(item);
+        for stack in bank.iter_mut().flatten() {
+            if rolling_identity(stack, item) {
+                let amount = rest.min((limit - count(stack)).max(0));
+                *stack = with_count(stack, count(stack) + amount);
+                rest -= amount;
+            }
+        }
+        for slot in bank.iter_mut().filter(|slot| slot.is_none()) {
+            if rest <= 0 {
+                break;
+            }
+            let amount = rest.min(limit);
+            *slot = Some(with_count(item, amount));
+            rest -= amount;
+        }
+        rest
+    }
+
+    fn stack(count: Nbt, mark: Option<i32>, unknown: i32) -> Nbt {
+        let mut fields = ItemTemplate::from([
+            ("id".into(), Nbt::String("minecraft:iron_ingot".into())),
+            ("count".into(), count),
+            ("other_saved_field".into(), Nbt::Int(unknown)),
+        ]);
+        if let Some(mark) = mark {
+            fields.insert(
+                "components".into(),
+                Nbt::Compound(ItemTemplate::from([(
+                    "minecraft:custom_data".into(),
+                    Nbt::Compound(ItemTemplate::from([("mark".into(), Nbt::Int(mark))])),
+                )])),
+            );
+        }
+        Nbt::Compound(fields)
+    }
+
+    #[test]
+    fn ordered_machine_banks_keep_original_identity_remainders_and_zero_rewrites() {
+        let options = [
+            None,
+            Some(stack(Nbt::Byte(3), Some(7), 1)),
+            Some(stack(Nbt::Short(4), Some(7), 1)),
+            Some(stack(Nbt::Int(1), Some(7), 2)),
+            Some(stack(Nbt::Int(1), Some(8), 1)),
+            Some(stack(Nbt::Int(1), None, 1)),
+        ];
+        for i in &options {
+            for j in &options {
+                for k in &options {
+                    let bank = [i.clone(), j.clone(), k.clone()];
+                    for units in [0, 1, 4, 9] {
+                        let incoming = stack(Nbt::Int(units), Some(7), 1);
+                        for limit in [-1, 0, 4] {
+                            let mut old_create = bank.clone();
+                            let mut new_create = bank.clone();
+                            let left = create_before(&mut old_create, &incoming, limit);
+                            let actual = fill_ordered_bank(
+                                &mut new_create,
+                                &incoming,
+                                limit,
+                                count,
+                                |a, b| with_count(a, 1) == with_count(b, 1),
+                                set_compound_count,
+                                BankFillPolicy::CompleteScanPositiveLimit,
+                            );
+                            assert_eq!((actual.remaining, new_create), (left, old_create));
+                            let mut old_rolling = bank.clone();
+                            let mut new_rolling = bank.clone();
+                            let left = rolling_before(&mut old_rolling, &incoming, limit);
+                            let actual = fill_ordered_bank(
+                                &mut new_rolling,
+                                &incoming,
+                                limit,
+                                count,
+                                rolling_identity,
+                                set_compound_count,
+                                BankFillPolicy::CompleteScan,
+                            );
+                            assert_eq!((actual.remaining, new_rolling), (left, old_rolling));
+                        }
+                    }
+                }
+            }
+        }
+        let mut bank = [
+            Some(stack(Nbt::Int(3), Some(7), 1)),
+            Some(stack(Nbt::Short(4), Some(7), 1)),
+        ];
+        let incoming = stack(Nbt::Int(1), Some(7), 1);
+        let actual = fill_ordered_bank(
+            &mut bank,
+            &incoming,
+            4,
+            count,
+            |a, b| with_count(a, 1) == with_count(b, 1),
+            set_compound_count,
+            BankFillPolicy::CompleteScanPositiveLimit,
+        );
+        assert_eq!(actual.remaining, 0);
+        // The former millstone loop still rewrites the later matched zero move.
+        assert_eq!(bank[1], Some(stack(Nbt::Int(4), Some(7), 1)));
+    }
+
+    #[derive(Clone, Debug, PartialEq)]
+    struct TradeStack {
+        fields: Nbt,
+        count: i32,
+    }
+
+    fn trade_identity(a: &TradeStack, b: &TradeStack) -> bool {
+        rolling_identity(&a.fields, &b.fields)
+    }
+
+    fn trader_before(bank: &mut [Option<TradeStack>], incoming: &TradeStack, limit: i32) -> bool {
+        let mut left = incoming.count;
+        for slot in bank.iter_mut().flatten() {
+            if trade_identity(slot, incoming) {
+                let fitted = (limit - slot.count).max(0).min(left);
+                slot.count += fitted;
+                left -= fitted;
+                if left == 0 {
+                    return true;
+                }
+            }
+        }
+        for slot in bank.iter_mut().filter(|slot| slot.is_none()) {
+            let fitted = left.min(limit);
+            *slot = Some(TradeStack {
+                count: fitted,
+                ..incoming.clone()
+            });
+            left -= fitted;
+            if left == 0 {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn ordered_trade_bank_stops_at_the_same_slot_and_does_not_invent_completion() {
+        let item = |count, mark, unknown| TradeStack {
+            fields: stack(Nbt::Int(count), Some(mark), unknown),
+            count,
+        };
+        let options = [
+            None,
+            Some(item(3, 7, 1)),
+            Some(item(4, 7, 2)),
+            Some(item(1, 8, 1)),
+        ];
+        for first in &options {
+            for second in &options {
+                for third in &options {
+                    let bank = [first.clone(), second.clone(), third.clone()];
+                    for count in [0, 1, 4, 9] {
+                        let incoming = item(count, 7, 1);
+                        for limit in [-1, 0, 4] {
+                            let mut old = bank.clone();
+                            let mut new = bank.clone();
+                            let complete = trader_before(&mut old, &incoming, limit);
+                            let actual = fill_ordered_bank(
+                                &mut new,
+                                &incoming,
+                                limit,
+                                |stack| stack.count,
+                                trade_identity,
+                                |stack, n| stack.count = n,
+                                BankFillPolicy::StopAtZero,
+                            );
+                            assert_eq!((actual.completed, new), (complete, old));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn identifier(raw: &str) -> Option<String> {
     let (ns, path) = raw.split_once(':').unwrap_or(("minecraft", raw));
     let allowed = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b);

@@ -1,0 +1,66 @@
+# EntityKomodoDragon.isFood and mobInteract. Only tamed dragons accept breeding
+# food, but the feeder need not be the owner. The saved owner is offline keeper.
+mods target/mods/alexs-mobs.mmc
+start frozen
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1028 1028
+await-cmd 40 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 192 1039 minecraft:air
+botstart tester
+await-all 40 \[bot\] joined as tester && tester joined the game
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 1028.5 185 1026.5 0 0
+await 20 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd clear tester
+cmd summon minecraft:wolf 1027.5 185 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["komodo_young"],data:{moddedmc:{mob:"alexsmobs:komodo_dragon"}}}
+cmd summon minecraft:wolf 1029.5 185 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["komodo_adult"],data:{moddedmc:{mob:"alexsmobs:komodo_dragon"},"alexsmobs:pack5_pet":{Bytes:[B;-76b,-53b,-79b,-125b,-59b,-4b,54b,94b,-95b,81b,-87b,-11b,78b,-72b,-105b,9b,0b,0b]}}}
+cmd tick sprint 4t
+await 40 commands\.tick\.sprint\.report
+await-cmd 12 ^Test passed\. Count: 2$ && execute if entity @e[type=alexsmobs:komodo_dragon]
+bot expect entity-within 20 minecraft:wolf near 1027.5 185 1028.5 within 0.8 count 1
+await 25 ^\[bot\] expect entity ok minecraft:wolf
+bot expect entity-within 20 minecraft:wolf near 1029.5 185 1028.5 within 0.8 count 1
+await 25 ^\[bot\] expect entity ok minecraft:wolf
+cmd data merge entity @e[tag=komodo_young,limit=1] {Age:-10000,ForcedAge:0}
+cmd item replace entity tester hotbar.0 with minecraft:rotten_flesh[minecraft:custom_data={KomodoMeal:77}] 3
+bot hotbar 0
+await-cmd 10 Found 3 matching item && clear tester #alexsmobs:komodo_dragon_breedables 0
+await-cmd 10 KOMODO_READY$ && execute if data entity tester {SelectedItemSlot:0,UUID:[I;-578668020,-1186318689,-1395204654,-2015160306]} if data entity @e[tag=komodo_adult,limit=1] {Age:0,InLove:0} if data entity @e[tag=komodo_young,limit=1] {Age:-10000,ForcedAge:0,InLove:0} run say KOMODO_READY
+
+# Wild juvenile refuses food. Fence both refused clicks with a hotbar change.
+bot use-entity wolf 1027.5 185 1028.5 main
+await 10 \[bot\] did: use-entity wolf
+bot hotbar 1
+await-cmd 10 KOMODO_WILD$ && execute if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:0b,count:3}] if data entity @e[tag=komodo_young,limit=1] {Age:-10000,ForcedAge:0,InLove:0} run say KOMODO_WILD
+
+# Install the saved pet state while frozen, then repeat the exact same click.
+cmd data merge entity @e[tag=komodo_young,limit=1] {data:{"alexsmobs:pack5_pet":{Bytes:[B;-76b,-53b,-79b,-125b,-59b,-4b,54b,94b,-95b,81b,-87b,-11b,78b,-72b,-105b,9b,0b,0b]}}}
+bot hotbar 0
+await-cmd 10 KOMODO_PET$ && execute if data entity tester {SelectedItemSlot:0} if data entity @e[tag=komodo_young,limit=1] data."alexsmobs:pack5_pet".Bytes run say KOMODO_PET
+bot use-entity wolf 1027.5 185 1028.5 main
+await 10 \[bot\] did: use-entity wolf
+await-cmd 10 KOMODO_GROWTH$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:rotten_flesh",count:2,components:{"minecraft:custom_data":{KomodoMeal:77}}}] if data entity @e[tag=komodo_young,limit=1] {Age:-9000,ForcedAge:1000,InLove:0} unless data entity @e[tag=komodo_young,limit=1] LoveCause run say KOMODO_GROWTH
+
+# A guest gets breeding credit on the adult. A second guest click cannot pay again.
+bot use-entity wolf 1029.5 185 1028.5 main
+await 10 \[bot\] did: use-entity wolf
+await-cmd 10 KOMODO_BRED$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:rotten_flesh",count:1,components:{"minecraft:custom_data":{KomodoMeal:77}}}] if data entity @e[tag=komodo_adult,limit=1] {Age:0,InLove:600,LoveCause:[I;-578668020,-1186318689,-1395204654,-2015160306]} run say KOMODO_BRED
+bot use-entity wolf 1029.5 185 1028.5 main
+await 10 \[bot\] did: use-entity wolf
+bot hotbar 1
+await-cmd 10 KOMODO_REPEAT$ && execute if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:0b,id:"minecraft:rotten_flesh",count:1,components:{"minecraft:custom_data":{KomodoMeal:77}}}] if data entity @e[tag=komodo_adult,limit=1] {InLove:600,LoveCause:[I;-578668020,-1186318689,-1395204654,-2015160306]} unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6] run say KOMODO_REPEAT
+await-cmd 10 Found 1 matching item && clear tester minecraft:rotten_flesh 0
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start frozen
+cmd forceload add 1028 1028
+await-cmd 40 ^Test passed && execute if loaded 1028 184 1028
+await-cmd 20 KOMODO_RELOADED$ && execute if data entity @e[type=alexsmobs:komodo_dragon,tag=komodo_young,limit=1] {Age:-9000,ForcedAge:1000,InLove:0} if data entity @e[type=alexsmobs:komodo_dragon,tag=komodo_adult,limit=1] {LoveCause:[I;-578668020,-1186318689,-1395204654,-2015160306]} run say KOMODO_RELOADED
+await-cmd 10 following entity data: [1-6][0-9]{2}$ && data get entity @e[tag=komodo_adult,limit=1] InLove
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop

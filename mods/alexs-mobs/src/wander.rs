@@ -151,6 +151,15 @@ fn feeding_target(
 #[derive(Default)]
 pub(crate) struct BottomFeeder(Bottom);
 
+// EntityLobster's navigator rejects fluid-filled destinations.
+// The native sampler returns only its winner, so a rejected draw ends this attempt.
+fn lobster_land_target(
+    candidate: Option<[f64; 3]>,
+    dry: impl FnOnce(Pos) -> Option<bool>,
+) -> Option<[f64; 3]> {
+    candidate.filter(|&at| dry(Pos::from_coords(at)) == Some(true))
+}
+
 impl StatefulGoal for BottomFeeder {
     fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
         let (Ok(m), Ok(ai)) = (mobs::require(), mob_ai::require()) else {
@@ -179,7 +188,9 @@ impl StatefulGoal for BottomFeeder {
                 |p| seafloor(world, p),
             )
         } else {
-            ai.random_ground_position(mob, 10, 7, false)
+            lobster_land_target(ai.random_ground_position(mob, 10, 7, false), |p| {
+                world.with_fluid_id(p, |id| id == "minecraft:empty")
+            })
         };
         let Some(destination) = destination else {
             return false;
@@ -303,6 +314,22 @@ mod tests {
         assert_eq!(sample(false, true, true), None);
         assert_eq!(sample(true, false, true), None);
         assert_eq!(sample(true, true, false), None);
+    }
+
+    #[test]
+    fn lobster_land_stroll_requires_known_empty_fluid() {
+        let point = [-0.25, 150., 2.5];
+        let check = |id: Option<&str>| {
+            lobster_land_target(Some(point), |p| {
+                assert_eq!((p.x, p.y, p.z), (-1, 150, 2));
+                id.map(|s| s == "minecraft:empty")
+            })
+        };
+        assert_eq!(check(Some("minecraft:empty")), Some(point));
+        assert_eq!(check(Some("minecraft:water")), None);
+        assert_eq!(check(Some("minecraft:lava")), None);
+        assert_eq!(check(None), None);
+        assert_eq!(lobster_land_target(None, |_| unreachable!()), None);
     }
 
     #[test]

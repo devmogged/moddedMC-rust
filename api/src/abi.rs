@@ -2728,6 +2728,18 @@ pub struct BlockWorldV1 {
     /// Its existing occupants are released normally without a raider after payment.
     pub bottle_full_beehive:
         unsafe extern "C" fn(WorldRef, Pos, u32, HiveBottlePayment, *mut std::ffi::c_void) -> bool,
+    /// Find the nearest loaded block matching a block tag within horizontal Chebyshev radius
+    /// across `y_offsets`, ordered by `(radius, offset_idx, dx, dz)`.
+    /// Returns 1 when found (writing `*out`), 0 when absent, or -1 on invalid/unavailable input.
+    pub find_tagged_block: unsafe extern "C" fn(
+        world: WorldRef,
+        origin: Pos,
+        radius: i32,
+        y_offsets: *const i32,
+        y_offset_count: usize,
+        tag: Str,
+        out: *mut Pos,
+    ) -> i32,
 }
 
 /// Synchronous local container payment; false refuses the world action.
@@ -2738,6 +2750,7 @@ fn block_world_entity_ticking_layout() {
     use std::mem::offset_of;
     assert_eq!(offset_of!(BlockWorldV1, ring_bell), 840);
     assert_eq!(offset_of!(BlockWorldV1, entity_ticking), 848);
+    assert_eq!(offset_of!(BlockWorldV1, find_tagged_block), 872);
 }
 
 pub const MAX_SURFACE_MAP_COLORS: usize = 512;
@@ -11774,6 +11787,19 @@ pub struct MobStorageV2 {
     pub restore_archive:
         unsafe extern "C" fn(WorldRef, Str, Str, Vec3, f32, *const OutputArchiveEdit) -> bool,
 }
+
+/// Read-only snapshots of ordinary live, unmounted, storable living roots.
+#[repr(C)]
+pub struct MobStorageV3 {
+    pub base: MobStorageV2,
+    /// Canonical named-root NBT (at most MAX_STACK_BYTES), never player data,
+    /// passengers or a removed entity. No mutation, transfer or restoration.
+    pub snapshot_living_root: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MobStorageV3, snapshot_living_root) == size_of::<MobStorageV2>());
+};
 
 /// Optional per-species opt-out from a fish carrier's dry-ground impulse.
 pub const FISH_GROUND_FLOP: &str = "moddedmc:fish_ground_flop";

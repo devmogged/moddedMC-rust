@@ -17,7 +17,7 @@ const BIOMES: &str = "minecraft:basalt_deltas|biomesoplenty:withered_abyss|incen
 const SPEED: f64 = 0.3_f32 as f64;
 const SPEED_ATTRIBUTE: &str = "minecraft:movement_speed";
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct State {
     launch: Option<u8>,
     see: i32,
@@ -38,10 +38,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn observe(&mut self, visible: bool, distance: f64) {
         if visible != (self.see > 0) {

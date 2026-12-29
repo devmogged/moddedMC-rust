@@ -306,26 +306,30 @@ fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<[u8; 16]> {
     let m = mobs::require().ok()?;
     let at = mob.view()?.position;
     let (min, max) = item_bounds(at);
-    es.entities_in(world, min, max, mob.id())
-        .into_iter()
-        .filter_map(|id| {
-            es.with_entity(world, id, |e| {
-                if !item_ready(e.age()) || !st.entity_stack(e).is_some_and(|raw| dropped_food(&raw))
-                {
-                    return None;
-                }
-                Some((m.uuid(e)?, items::distance(at, e.view()?.position)))
-            })
-            .flatten()
+    es.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_IS_PLAYER,
+    )
+    .into_iter()
+    .filter_map(|id| {
+        es.with_entity(world, id, |e| {
+            if !item_ready(e.age()) || !st.entity_stack(e).is_some_and(|raw| dropped_food(&raw)) {
+                return None;
+            }
+            Some((m.uuid(e)?, items::distance(at, e.view()?.position)))
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(uuid, _)| uuid)
+        .flatten()
+    })
+    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .map(|(uuid, _)| uuid)
 }
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     let m = mobs::require().ok()?;
-    items::nearest(world, mob, 10., |e| {
-        e.registry_id() == "minecraft:player"
-            && living(e)
+    items::nearest_player(world, mob, 10., |e| {
+        living(e)
             && m.game_mode(e) != Some(3)
             && [e.player_selected_slot(), Some(40)]
                 .into_iter()
@@ -379,11 +383,15 @@ pub(super) fn bond(world: World<'_>, raccoon: Entity<'_>, feeder: [u8; 16]) -> b
         return false;
     };
     let mut any = false;
-    for id in es.entities_in(
+    for id in es.entities_matching(
         world,
         body.min.map(|v| v - 48.),
         body.max.map(|v| v + 48.),
         raccoon.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
     ) {
         es.with_entity(world, id, |jay| {
             if m.kind(jay) == Some(KIND) {
@@ -425,11 +433,15 @@ fn highlight(world: World<'_>, mob: Entity<'_>) {
     let (Ok(es), Ok(fx), Some(b)) = (entities::require(), effects::require(), mob.body()) else {
         return;
     };
-    for id in es.entities_in(
+    for id in es.entities_matching(
         world,
         [b.min[0] - 64., -64., b.min[2] - 64.],
         [b.max[0] + 64., 320., b.max[2] + 64.],
         mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
     ) {
         es.with_entity(world, id, |e| {
             if e.is_enemy() == Some(true) {

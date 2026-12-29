@@ -538,35 +538,44 @@ fn tick_beaks(world: World<'_>, events: &[ContentEvent], c: content::Content) {
             beaks.remove(&event.position);
         }
     }
+    static BEAK_STATES: std::sync::OnceLock<HashMap<u32, [u32; 2]>> = std::sync::OnceLock::new();
+    let beak_states = BEAK_STATES.get_or_init(|| {
+        let mut map = HashMap::new();
+        for facing in ["down", "up", "north", "south", "west", "east"] {
+            if let (Some(off), Some(on)) = (
+                c.state(&format!("{BEAK}[facing={facing},powered=false]")),
+                c.state(&format!("{BEAK}[facing={facing},powered=true]")),
+            ) {
+                map.insert(off, [off, on]);
+                map.insert(on, [off, on]);
+            }
+        }
+        map
+    });
     beaks.retain(|&pos, beak| {
         let mut state = [0];
         if !world.read(&[pos], &mut state) {
             return false;
         }
-        let Some(name) = c.describe_state(state[0]) else {
-            return false;
-        };
-        let Some(props) = name
-            .strip_prefix(BEAK)
-            .and_then(|s| s.strip_prefix('['))
-            .and_then(|s| s.strip_suffix(']'))
-        else {
-            return false;
-        };
-        let Some(facing) = props.split(',').find_map(|p| p.strip_prefix("facing=")) else {
+        let Some(&pair) = beak_states.get(&state[0]) else {
             return false;
         };
         let powered = world.has_neighbor_signal(pos);
-        if let Some(next) = c.state(&format!("{BEAK}[facing={facing},powered={powered}]"))
-            && next != state[0]
-        {
+        let next = pair[usize::from(powered)];
+        if next != state[0] {
             world.compare_state(pos, state[0], next);
         }
         if beak.step(powered)
             && let Ok(es) = entities::require()
         {
             let min = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
-            for id in es.entities_in(world, min, min.map(|v| v + 1.), 0) {
+            for id in es.entities_matching(
+                world,
+                min,
+                min.map(|v| v + 1.),
+                0,
+                moddedmc_api::abi::ENTITY_NON_LIVING,
+            ) {
                 es.with_entity(world, id, |entity| {
                     if entity.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0) {
                         entity.hurt("minecraft:generic", 5.);

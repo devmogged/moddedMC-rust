@@ -83,6 +83,19 @@ pub(super) unsafe extern "C" fn fill(
     })
 }
 
+/// Changed-owned cells may be empty only when the registered fluid provider
+/// delivers the entire measure. All existing mixed-positive validation stays.
+fn registered_fluid_cells(
+    count: usize,
+    max_owned: usize,
+    owned_amount: u32,
+    provider_amount: u32,
+    fluid: &str,
+) -> bool {
+    (count == 0 && owned_amount == 0 && provider_amount == 1_000 && fluid == "minecraft:water")
+        || ((1..=max_owned).contains(&count) && owned_amount != 0)
+}
+
 /// A real front strike that draws its blank from a separate opted-in item face.
 pub(super) unsafe extern "C" fn fill_registered(
     raw: WorldRef,
@@ -108,11 +121,9 @@ pub(super) unsafe extern "C" fn fill_registered(
             GameMode::Survival | GameMode::Adventure
         )
         || request.cells.is_null()
-        || !(1..=max_owned).contains(&request.cell_count)
         || request.slot >= abi::MAX_CONTAINER_PAGE_SLOTS
         || provider.insert
         || provider.components.len != 0
-        || request.owned_amount == 0
         || provider.amount == 0
         || provider.amount.checked_add(request.owned_amount) != Some(1_000)
         || provider.fluid.ptr.is_null()
@@ -120,10 +131,21 @@ pub(super) unsafe extern "C" fn fill_registered(
     {
         return false;
     }
-    // SAFETY: the occupied-cell span and fluid identifier are non-null, bounded and lent.
+    // SAFETY: the fluid identifier is non-null, bounded and lent.
+    let fluid = unsafe { provider.fluid.str() };
+    if !registered_fluid_cells(
+        request.cell_count,
+        max_owned,
+        request.owned_amount,
+        provider.amount,
+        fluid,
+    ) {
+        return false;
+    }
+    // SAFETY: the possibly empty cell span is non-null, bounded and lent.
     let (Some(filled), Some(owned)) = (unsafe {
         (
-            content::filled_source_bucket(provider.fluid.str()),
+            content::filled_source_bucket(fluid),
             participants(
                 raw,
                 &request.guards,
@@ -327,4 +349,23 @@ fn participants(
         owned.push(cell);
     }
     Some(owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::registered_fluid_cells;
+
+    #[test]
+    fn whole_registered_measure_needs_no_changed_owned_fluid_cells() {
+        assert!(registered_fluid_cells(0, 4, 0, 1_000, "minecraft:water"));
+        assert!(!registered_fluid_cells(0, 4, 0, 1_000, "minecraft:lava"));
+        assert!(!registered_fluid_cells(0, 4, 1, 999, "minecraft:water"));
+        assert!(!registered_fluid_cells(0, 4, 0, 999, "minecraft:water"));
+        assert!(!registered_fluid_cells(0, 4, 0, 1_001, "minecraft:water"));
+        assert!(!registered_fluid_cells(1, 4, 0, 1_000, "minecraft:water"));
+        assert!(registered_fluid_cells(1, 4, 1, 999, "minecraft:water"));
+        assert!(registered_fluid_cells(1, 4, 1, 999, "minecraft:lava"));
+        assert!(registered_fluid_cells(4, 4, 999, 1, "minecraft:water"));
+        assert!(!registered_fluid_cells(5, 4, 1, 999, "minecraft:water"));
+    }
 }

@@ -228,6 +228,48 @@ class ContextTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate reviewed"):
             self.stage_ray(duplicate=True)
 
+    def test_sword_composes_blocking_only_in_hand(self):
+        def model(pose):
+            return json.dumps({"display": dict.fromkeys(HAND_CONTEXTS, pose)}).encode()
+
+        self.assets.update({
+            "skelewag_sword": model({"translation": [0, 0, 0]}),
+            "skelewag_sword_blocking": model({"rotation": [0, 0, 90], "translation": [1, 2, 3]}),
+            "skelewag_sword_hand": model({"rotation": [0, 0, 15], "translation": [2, 3, 4]}),
+            "skelewag_sword_inventory": b'{"parent":"minecraft:item/generated"}',
+        })
+        receipts = {name: stager.git_blob_id(self.assets[name]) for name in stager.SWORD_MODELS}
+        with (patch.multiple(stager, SWORD_JAVA=(), SWORD_MODELS=receipts),
+              ZipFile(io.BytesIO(self.archive())) as src, ZipFile(io.BytesIO(), "w") as out):
+            stager.stage_sword(src, out, self.root)
+
+            def read(path):
+                return json.loads(out.read(stager.PREFIX + path + ".json"))
+
+            key = "moddedmc/item_definitions/skelewag_sword"
+            selector = read(key)["model"]
+            self.assertEqual(selector["property"], "minecraft:display_context")
+            self.assertEqual(selector["fallback"]["model"], "alexsmobs:item/skelewag_sword_inventory")
+            case, = selector["cases"]
+            self.assertEqual(case["when"], list(HAND_CONTEXTS))
+            condition = case["model"]
+            self.assertEqual(condition["property"], "minecraft:using_item")
+            self.assertEqual(condition["on_false"], read(key + "_hand")["model"])
+            self.assertEqual(condition["on_true"]["model"], "alexsmobs:item/skelewag_sword_raised")
+            raised = read("models/item/skelewag_sword_raised")
+            self.assertEqual(raised["parent"], "alexsmobs:item/skelewag_sword_hand")
+            for ctx in HAND_CONTEXTS:
+                left = ctx.endswith("_lefthand")
+                self.assertEqual(raised["display"][ctx], {
+                    "rotation": [0, 0, 75 if left else 105],
+                    "translation": [-2, 0 if left else 4, 7],
+                })
+            with self.assertRaisesRegex(ValueError, "duplicate reviewed sword asset"):
+                stager.stage_sword(src, out, self.root)
+            receipts["skelewag_sword_blocking"] = "bad"
+            with self.assertRaisesRegex(ValueError, "wrong reviewed item model"):
+                stager.stage_sword(src, out, self.root)
+
     def test_helper_rejects_model_escape_and_alias(self):
         for args in [("n/s", "a", "b"), ("n", "../foo", "b"), ("n", "a", "a")]:
             with self.assertRaises(ValueError):

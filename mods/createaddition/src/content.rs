@@ -73,12 +73,7 @@ impl Mod for CreateAddition {
         let items = ITEM_API.get().ok_or(RegistrationError::InvalidDefinition)?;
         crate::release_item_catalog::register(registry, *items)?;
         // Both release fluids have native world levels and distinct bucket identities.
-        let native_fluids = moddedmc_api::fluid_world::require_native()
-            .map_err(|_| RegistrationError::InvalidDefinition)?;
-        crate::release_fluids::register_bucket_items(registry)?;
-        for fluid in crate::release_fluids::RELEASE_FLUIDS {
-            native_fluids.register(registry, fluid)?;
-        }
+        crate::release_fluids::register_native_fluids(registry)?;
         let sandpaper_defaults = fastnbt::to_bytes(&HashMap::from([
             ("id", fastnbt::Value::String("minecraft:paper".into())),
             (

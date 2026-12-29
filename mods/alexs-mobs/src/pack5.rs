@@ -1385,6 +1385,13 @@ pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
         _ => return UseResult::Pass,
     }
     let state = pet(mob);
+    // EntityKomodoDragon.mobInteract calls Animal first. Any player can feed
+    // a tamed dragon, including a juvenile. Only the fallback requires its owner.
+    let breed =
+        state.is_some() && tags.contains("item", "alexsmobs:komodo_dragon_breedables", item);
+    if breed && mobs.feed_breeding(mob, player, &mut click.stack) {
+        return UseResult::Success;
+    }
     if tags.contains("item", "alexsmobs:komodo_dragon_tameables", item) {
         if state.is_none() {
             let count = click.stack.count();
@@ -1417,7 +1424,7 @@ pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
         // Prevent the provisional wolf's unrelated feeding/taming interaction.
         return UseResult::Consume;
     };
-    if tags.contains("item", "alexsmobs:komodo_dragon_breedables", item) {
+    if breed {
         if !mobs.set_love_ticks(mob, 600) {
             return UseResult::Fail;
         }

@@ -4,6 +4,7 @@ import io
 import json
 import unittest
 import zipfile
+from collections import defaultdict
 from contextlib import redirect_stdout
 from types import SimpleNamespace
 
@@ -11,7 +12,9 @@ import port_checks
 import port_goal_bindings
 import port_goal_checks
 import port_goals as goals
+import port_plan
 import port_targets
+from port_classfile import IndexedReleaseHashes
 from port_test_fixture import JavaFixture
 
 ENTITY = goals.ENTITY
@@ -68,6 +71,143 @@ SOURCES = {
             }
         }""",
 }
+
+
+class DirectGoalShadowTest(unittest.TestCase):
+    def test_numeric_registration_owner_shadow_withholds_all_base_bindings(self):
+        def rows(owner, helper):
+            def use(goal, priority, descriptor):
+                return [("ALOAD_0",), ("GETFIELD", owner, "goalSelector", f"L{goals.SELECTOR};"),
+                        ("INT", str(priority)), ("NEW", goal), ("DUP",), ("ALOAD_0",),
+                        ("INVOKESPECIAL", goal, "<init>", descriptor),
+                        ("INVOKEVIRTUAL", goals.SELECTOR, "addGoal", f"(IL{goals.AI}Goal;)V")]
+
+            navigation = goals.NAVIGATOR + "WaterBoundPathNavigation"
+            return {
+                (owner, "registerGoals", "()V"): [
+                    *use(goals.AI + "FloatGoal", 1, f"({goals.MOB})V"),
+                    *use(helper, 2, f"(L{owner};)V"), ("ALOAD_0",),
+                    ("INVOKESPECIAL", goals.ENTITY + "PathfinderMob", "registerGoals", "()V"),
+                    ("RETURN",)],
+                (owner, "createNavigation",
+                 f"(Lnet/minecraft/world/level/Level;)L{goals.NAVIGATOR}PathNavigation;"): [
+                    ("NEW", navigation), ("DUP",), ("ALOAD_0",), ("ALOAD_1",),
+                    ("INVOKESPECIAL", navigation, "<init>",
+                     f"({goals.MOB}Lnet/minecraft/world/level/Level;)V"), ("ARETURN",)],
+                (owner, "<init>", f"(L{goals.ENTITY}EntityType;Lnet/minecraft/world/level/Level;)V"): [
+                    ("ALOAD_0",), ("NEW", goals.SMOOTH), ("DUP",), ("ALOAD_0",),
+                    ("INT", "20"), ("INT", "30"), ("FLOAT", "1.0"), ("FLOAT", "0.2"), ("INT", "1"),
+                    ("INVOKESPECIAL", goals.SMOOTH, "<init>", f"({goals.MOB}IIFFZ)V"),
+                    ("PUTFIELD", owner, "moveControl", f"L{goals.CONTROL}MoveControl;"), ("RETURN",)],
+                (helper, "<parent>", goals.AI + "Goal"): [],
+                (helper, "<init>", f"(L{owner};)V"): [
+                    ("ALOAD_0",), ("INVOKESPECIAL", goals.AI + "Goal", "<init>", "()V"), ("RETURN",)],
+            }
+
+        owners = {"demo:finch": "demo/Finch", "demo:other": "demo/Other"}
+        methods, hashes = {}, {}
+        helpers = {kind: owner + "Goal" for kind, owner in owners.items()}
+        for kind, owner in owners.items():
+            helper = helpers[kind]
+            methods.update(rows(owner, helper))
+            hashes["class", owner + ".class"] = "a" * 64
+            hashes["class", helper + ".class"] = "b" * 64
+        visitor = SimpleNamespace(paths=set(owners.values()))
+        entities = {kind: {"class": owner} for kind, owner in owners.items()}
+
+        def analyze(extra=()):
+            return goals.goal_classes(visitor, methods, IndexedReleaseHashes(hashes | dict(extra)))
+
+        def direct(kind, *, controls=True):
+            rule = {"class": owners[kind], "goals": ["FloatGoal"]}
+            if controls:
+                rule.update(navigator="WaterBoundPathNavigation", move_control="SmoothSwimmingMoveControl")
+            return {kind: rule}
+
+        def custom(kind):
+            return {kind: {"class": owners[kind], "goals": [
+                dict(bind=helpers[kind], sha256="b" * 64, rust="crate::demo::goal")]}}
+
+        def shared(kind):
+            spec = dict(bind=helpers[kind], descriptor=f"(L{owners[kind]};)V",
+                        sha256="b" * 64, arguments=[], controls=["REDUCED_TICK"], rust="crate::demo::goal",
+                        species=[kind])
+            return {kind: {helpers[kind]: spec}}
+
+        def output(classes, controls, kind, route):
+            policy = custom(kind) if route == "custom" else direct(kind)
+            adapters = shared(kind) if route == "shared" else None
+            return goals.module(goals.select(classes, policy, controls, adapters=adapters), policy)
+
+        def plan(classes, controls):
+            suggestions = goals.suggestions(classes, set(owners), controls, entities)
+            return port_plan.goal_report(dict(classes=classes, controllers=controls,
+                                              suggestions=suggestions, entities={"supported": entities}),
+                                         "demo", defaultdict(lambda: defaultdict(set)), [])
+
+        original_classes, original_controls = analyze()
+        self.assertEqual(original_classes["demo/Finch"][0]["sdk"], {"native": "Swim"})
+        self.assertEqual(original_classes["demo/Finch"][1]["binding"]["controls"], ["REDUCED_TICK"])
+        self.assertEqual(original_controls["demo/Finch"]["navigator"], "WaterBoundPathNavigation")
+        self.assertIn("smooth_swimming", original_controls["demo/Finch"])
+        normal = {(kind, route): output(original_classes, original_controls, kind, route)
+                  for kind in owners for route in ("direct", "custom", "shared")}
+        self.assertIn(b"NativeGoal::Swim", normal["demo:finch", "direct"])
+        self.assertIn(b"crate::demo::goal", normal["demo:finch", "custom"])
+        self.assertIn(b"crate::demo::goal", normal["demo:finch", "shared"])
+        self.assertEqual(plan(original_classes, original_controls)["supported"], 2)
+
+        def extra(path, kind="class"):
+            return [((kind, path), "c" * 64)]
+
+        for path, kind in (
+            ("META-INF/versions/21/demo/Unrelated.class", "class"),
+            ("META-INF/versions/21/demo/Finch$Nested.class", "class"),
+            ("META-INF/versions/21x/demo/Finch.class", "class"),
+            ("META-INF/versions/21/demo/Finch.class.bak", "class"),
+            ("META-INF/versions/21/demo/Finch.class", "other"),
+        ):
+            with self.subTest(path=path, kind=kind):
+                classes, controls = analyze(extra(path, kind))
+                self.assertEqual(classes, original_classes)
+                self.assertEqual(controls, original_controls)
+                for (species, route), rust in normal.items():
+                    self.assertEqual(output(classes, controls, species, route), rust)
+
+        for version in ("9", "21", "01", "0"):
+            with self.subTest(version=version):
+                classes, controls = analyze(extra(f"META-INF/versions/{version}/demo/Finch.class"))
+                self.assertEqual(classes["demo/Other"], original_classes["demo/Other"])
+                self.assertEqual(controls["demo/Other"], original_controls["demo/Other"])
+                for current, previous in zip(classes["demo/Finch"], original_classes["demo/Finch"], strict=True):
+                    self.assertEqual(current["versioned_owner"], "demo/Finch")
+                    self.assertEqual(current.get("base_evidence", {}),
+                                     {key: previous[key] for key in ("sdk", "literal", "binding", "dispatch")
+                                      if key in previous})
+                    self.assertFalse(set(current) & {"sdk", "literal", "binding", "dispatch"})
+                    self.assertIn("versioned shadow", current["review"])
+                    if "review" in previous:
+                        self.assertTrue(current["review"].startswith(previous["review"] + "; "))
+                    restored = {k: v for k, v in current.items()
+                                if k not in {"base_evidence", "versioned_owner", "review"}}
+                    restored.update(current.get("base_evidence", {}))
+                    if "review" in previous:
+                        restored["review"] = previous["review"]
+                    self.assertEqual(restored, previous)
+                self.assertEqual(controls["demo/Finch"]["base_evidence"], original_controls["demo/Finch"])
+                self.assertFalse(set(controls["demo/Finch"]) & {"navigator", "smooth_swimming", "navigation_binding"})
+                report = plan(classes, controls)
+                self.assertEqual(report["supported"], 1)
+                self.assertNotIn("demo:finch", report["suggestions"])
+                self.assertIn("demo:other", report["suggestions"])
+                self.assertTrue(all(use["owner"] != "demo/Finch"
+                                    for group in report["families"] for use in group["uses"]))
+                for route in ("direct", "custom", "shared"):
+                    with self.assertRaisesRegex(ValueError, "demo:finch: review versioned goal registration owner"):
+                        output(classes, controls, "demo:finch", route)
+                    self.assertEqual(output(classes, controls, "demo:other", route), normal["demo:other", route])
+                with self.assertRaisesRegex(ValueError, "review versioned goal registration owner"):
+                    goals.select(classes, direct("demo:finch", controls=False))
 
 
 class GoalTest(JavaFixture):

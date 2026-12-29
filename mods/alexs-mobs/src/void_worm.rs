@@ -29,7 +29,7 @@ enum Mode {
     Rise,
     Fall,
 }
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     mode: Mode,
@@ -49,7 +49,7 @@ struct State {
     still_ticks: u16,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct PortalPlan {
     entry: [f64; 3],
     exit: [f64; 3],
@@ -58,10 +58,10 @@ struct PortalPlan {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn reset_circle(&mut self, roll: u64) {
         self.mode = Mode::Circle;

@@ -784,6 +784,15 @@ impl Parser {
                         file.dest.display()
                     ));
                 }
+                if files.iter().any(|other| {
+                    fixture_destination_prefix(other, &file, cfg!(windows))
+                        || fixture_destination_prefix(&file, other, cfg!(windows))
+                }) {
+                    return Err(format!(
+                        "{verb} has a destination overlapping a staged fixture: {}",
+                        file.dest.display()
+                    ));
+                }
                 files.push(file);
             }
             "properties" => {
@@ -907,6 +916,7 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
             [],
         )
         | ("physics", ["off" | "manual"])
+        | ("menu-mark", [] | ["closed"])
         | ("fly", ["on" | "off"])
         | ("input", ["none"])
         | ("dig", ["finish" | "abort"]) => true,
@@ -1026,7 +1036,9 @@ fn valid_bot_expectation(args: &[&str]) -> bool {
                     && count.parse::<u8>().is_ok()
             };
             match check {
-                ["menu", count] => count.parse::<i16>().is_ok_and(|n| (1..=4096).contains(&n)),
+                ["menu" | "menu-after", count] => {
+                    count.parse::<i16>().is_ok_and(|n| (1..=4096).contains(&n))
+                }
                 ["slot", slot, name, count] => slot_index(slot) && stack(name, count),
                 ["cursor", name, count] => stack(name, count),
                 _ => false,
@@ -1231,13 +1243,37 @@ fn same_fixture_destination(first: &Fixture, second: &Fixture) -> bool {
                     .eq_ignore_ascii_case(second.dest.as_os_str()))
 }
 
+// A staged destination is a regular file, not a directory for another fixture.
+fn fixture_destination_prefix(first: &Fixture, second: &Fixture, ignore_case: bool) -> bool {
+    if first.root != second.root {
+        return false;
+    }
+    let mut suffix = second.dest.components();
+    first.dest.components().all(|component| {
+        suffix.next().is_some_and(|next| {
+            component == next
+                || ignore_case && component.as_os_str().eq_ignore_ascii_case(next.as_os_str())
+        })
+    }) && suffix.next().is_some()
+}
+
 /// A `/`-separated path of plain names that cannot leave the directory it is joined to.
 fn relative_path(text: &str) -> Option<PathBuf> {
     let parts = text.split('/').collect::<Vec<_>>();
     parts
         .iter()
         .all(|part| {
-            !part.is_empty()
+            // Keep the authored destination portable across Windows and
+            // Linux: Win32 reserves device basenames even with extensions.
+            let stem = part.split('.').next().unwrap_or_default();
+            let stem = stem.to_ascii_uppercase();
+            let device_name = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+                || matches!(
+                    stem.as_bytes(),
+                    [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9']
+                );
+            !device_name
+                && !part.is_empty()
                 && !part.ends_with('.')
                 && part
                     .bytes()
@@ -1264,11 +1300,13 @@ fn uncomment(raw: &str) -> (&str, &str) {
             quote = None;
         } else if quote.is_none() {
             // "# note" is a comment; "#minecraft:logs" is a resource tag argument.
-            let ends_word = raw[index + 1..]
-                .chars()
-                .next()
-                .is_none_or(char::is_whitespace);
-            if ch == '#' && whitespace && ends_word {
+            if ch == '#'
+                && whitespace
+                && raw[index + 1..]
+                    .chars()
+                    .next()
+                    .is_none_or(char::is_whitespace)
+            {
                 return (raw[..index].trim(), raw[index + 1..].trim());
             }
             if matches!(ch, '\'' | '"') {
@@ -1282,7 +1320,50 @@ fn uncomment(raw: &str) -> (&str, &str) {
 
 #[cfg(test)]
 mod one_tunnel_scenario_tests {
-    use super::{Action, Path, parse, parse_client};
+    use super::{Action, Path, fixture, fixture_destination_prefix, parse, parse_client};
+
+    #[test]
+    fn unicode_stock_expectations_and_comments_keep_exact_utf8_boundaries() -> Result<(), String> {
+        let source = "area 0 0 0 1 1 1\nstart\nexpect ^× ✓ §$ # exact symbols\nstop";
+        let parsed = parse_client(source)?;
+        let Action::Expect(regex) = &parsed.steps[1].action else {
+            return Err("missing literal Unicode expectation".into());
+        };
+        assert_eq!(regex.as_str(), "^× ✓ §$");
+        assert!(regex.is_match("× ✓ §"));
+        assert!(!regex.is_match("x ✓ §"));
+
+        // The actual multiline book receipt contains unquoted UTF-8 after
+        // literal quotes and escaped regex metacharacters.
+        let expected = r#"^ x1"\}, \{color: "gray", text: " \| 0× \+1$"#;
+        let source = format!("area 0 0 0 1 1 1\nstart\nexpect {expected}\nstop");
+        let parsed = parse_client(&source)?;
+        let Action::Expect(regex) = &parsed.steps[1].action else {
+            return Err("missing actual book receipt expectation".into());
+        };
+        assert_eq!(regex.as_str(), expected);
+        assert!(regex.is_match(r#" x1"}, {color: "gray", text: " | 0× +1"#));
+        assert!(!regex.is_match(r#" x1"}, {color: "gray", text: " | 0x +1"#));
+
+        for (raw, expected) in [
+            ("expect × ✓ §", ("expect × ✓ §", "")),
+            ("expect × # 注释", ("expect ×", "注释")),
+            ("expect ✓ #", ("expect ✓", "")),
+            ("expect §\u{3000}# comment", ("expect §", "comment")),
+            (
+                "cmd test #minecraft:logs × # comment",
+                ("cmd test #minecraft:logs ×", "comment"),
+            ),
+            (
+                r#"expect "× # ✓" # comment"#,
+                (r#"expect "× # ✓""#, "comment"),
+            ),
+            (r"expect × \# ✓ # comment", (r"expect × \# ✓", "comment")),
+        ] {
+            assert_eq!(super::uncomment(raw), expected, "{raw}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn stock_reject_log_is_explicit_and_only_exact_registered_info_is_excluded()
@@ -1536,6 +1617,111 @@ mod one_tunnel_scenario_tests {
     }
 
     #[test]
+    fn staged_fixture_destinations_cannot_be_each_others_parent() -> Result<(), String> {
+        let scenario =
+            |setup: &str| format!("area 0 0 0 1 1 1\n{setup}\nstart\nexpect fixture\nstop");
+        for verb in ["world-file", "config-file", "client-config-file"] {
+            for (first, second) in [("tree", "tree/leaf.toml"), ("tree/leaf.toml", "tree")] {
+                let error = parse_client(&scenario(&format!(
+                    "{verb} first.toml {first}\n{verb} second.toml {second}"
+                )))
+                .err()
+                .unwrap_or_default();
+                assert!(error.contains("overlapping a staged fixture"));
+            }
+            let error = parse_client(&scenario(&format!(
+                "{verb} first.toml tree\n{verb} second.toml tree"
+            )))
+            .err()
+            .unwrap_or_default();
+            assert!(error.contains("duplicate destination"));
+            parse_client(&scenario(&format!(
+                "{verb} first.toml tree/a.toml\n{verb} second.toml tree/b.toml"
+            )))?;
+            parse_client(&scenario(&format!(
+                "{verb} first.toml tree\n{verb} second.toml treehouse/leaf.toml"
+            )))?;
+        }
+        parse_client(&scenario(
+            "world-file first.toml tree\nconfig-file second.toml tree/leaf.toml\nclient-config-file third.toml tree/leaf.toml/other.toml",
+        ))?;
+
+        let upper = fixture("config-file", "first.toml Tree", "config")?;
+        let lower = fixture("config-file", "second.toml tree/leaf.toml", "config")?;
+        assert!(!fixture_destination_prefix(&upper, &lower, false));
+        assert!(fixture_destination_prefix(&upper, &lower, true));
+        let case_variant =
+            scenario("config-file first.toml Tree\nconfig-file second.toml tree/leaf.toml");
+        if cfg!(windows) {
+            assert!(
+                parse_client(&case_variant)
+                    .err()
+                    .is_some_and(|error| error.contains("overlapping a staged fixture"))
+            );
+        } else {
+            parse_client(&case_variant)?;
+        }
+        let update = "area 0 0 0 1 1 1\nconfig-file old.toml tree/leaf.toml\nstart\nconfig-update new.toml tree\nexpect fixture\nstop";
+        assert!(
+            parse_client(update)
+                .err()
+                .is_some_and(|error| error.contains("destination staged by config-file"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn fixture_destinations_are_portable_plain_names() -> Result<(), String> {
+        let scenario = |setup: &str, steps: &str| {
+            format!("area 0 0 0 1 1 1\n{setup}\nstart\n{steps}\nexpect fixture\nstop")
+        };
+        let mut reserved = vec![
+            "CON".to_owned(),
+            "prn.toml".to_owned(),
+            "a/AuX.txt".to_owned(),
+            "NUL.tar.gz".to_owned(),
+        ];
+        for number in 1..=9 {
+            reserved.push(format!("tree/CoM{number}.cfg"));
+            reserved.push(format!("lPt{number}/leaf"));
+        }
+        for dest in reserved {
+            for verb in ["world-file", "config-file", "client-config-file"] {
+                let error = parse_client(&scenario(&format!("{verb} source.toml {dest}"), ""))
+                    .err()
+                    .unwrap_or_default();
+                assert!(error.contains("relative destination"), "{verb} {dest}");
+            }
+            let error = parse_client(&scenario(
+                "config-file old.toml ordinary.toml",
+                &format!("config-update new.toml {dest}"),
+            ))
+            .err()
+            .unwrap_or_default();
+            assert!(
+                error.contains("relative destination"),
+                "config-update {dest}"
+            );
+        }
+        for dest in [
+            "console.toml",
+            ".con",
+            "auxiliary",
+            "nested/COM10.toml",
+            "LPT10/a",
+        ] {
+            for verb in ["world-file", "config-file", "client-config-file"] {
+                parse_client(&scenario(&format!("{verb} source.toml {dest}"), ""))?;
+            }
+            parse_client(&scenario(
+                &format!("config-file old.toml {dest}"),
+                &format!("config-update new.toml {dest}"),
+            ))?;
+        }
+        Ok(())
+    }
+
+    #[test]
     fn config_update_only_replaces_an_existing_server_config() -> Result<(), String> {
         let steps = "start\nconfig-update ../fixtures/new.toml a/main.toml\nexpect fixture\nstop";
         let scenario = |setup: &str| format!("area 0 0 0 1 1 1\n{setup}\n{steps}");
@@ -1581,6 +1767,9 @@ mod one_tunnel_scenario_tests {
         for expectation in [
             "inventory-within 1 menu 90",
             "inventory-within 60 menu 4096",
+            "inventory-within 1 menu-after 1",
+            "inventory-within 12 menu-after 90",
+            "inventory-within 60 menu-after 4096",
             "inventory-within 8 slot 37 refinedstorage:wireless_grid 1",
             "inventory-within 8 slot 38 refinedstorage:wireless_autocrafting_monitor 1",
             "inventory-within 8 slot 4095 minecraft:air 0",
@@ -1599,6 +1788,12 @@ mod one_tunnel_scenario_tests {
             "inventory-within 61 menu 90",
             "inventory-within 8 menu 0",
             "inventory-within 8 menu 4097",
+            "inventory-within 0 menu-after 90",
+            "inventory-within 61 menu-after 90",
+            "inventory-within 8 menu-after 0",
+            "inventory-within 8 menu-after 4097",
+            "inventory-within 8 menu-after",
+            "inventory-within 8 menu-after 90 extra",
             "inventory-within 8 slot -1 minecraft:air 0",
             "inventory-within 8 slot 4096 minecraft:air 0",
             "inventory-within 8 slot 37 minecraft:not_a_real_item 1",
@@ -1615,6 +1810,29 @@ mod one_tunnel_scenario_tests {
                 "{expectation}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn joined_peer_menu_mark_requires_exact_arity() -> Result<(), String> {
+        let scenario = |input: &str| {
+            format!(
+                "area 0 0 0 1 1 1\nstart\nbot join tester\nbot tester {input}\nexpect fixture\nstop"
+            )
+        };
+        for input in ["menu-mark", "menu-mark closed"] {
+            let parsed = parse_client(&scenario(input))?;
+            assert!(matches!(
+                &parsed.steps[2].action,
+                Action::Bot { name, input: action } if name == "tester" && action == input
+            ));
+        }
+        for input in ["menu-mark open", "menu-mark 0", "menu-mark closed extra"] {
+            assert!(parse_client(&scenario(input)).is_err(), "{input}");
+        }
+        assert!(
+            parse_client(&scenario("menu-mark closed").replace("bot join tester\n", "")).is_err()
+        );
         Ok(())
     }
 
