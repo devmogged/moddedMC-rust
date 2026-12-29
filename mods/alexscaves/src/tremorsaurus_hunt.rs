@@ -112,6 +112,16 @@ const fn settings(kind: u8) -> (&'static str, i32, f64) {
     }
 }
 
+// The dedicated player acquisition must retain players in its census. Only
+// the species-specific prey acquisitions can exclude them before evaluation.
+const fn hunt_query_exclusions(kind: u8) -> u32 {
+    if kind == 1 {
+        abi::ENTITY_NON_LIVING
+    } else {
+        abi::ENTITY_NON_LIVING | abi::ENTITY_IS_PLAYER
+    }
+}
+
 #[derive(Default)]
 struct Acquire<const KIND: u8> {
     target: i32,
@@ -171,7 +181,7 @@ impl<const KIND: u8> StatefulGoal for Acquire<KIND> {
             min,
             max,
             mob.id(),
-            abi::ENTITY_NON_LIVING | abi::ENTITY_IS_PLAYER,
+            hunt_query_exclusions(KIND),
         ) {
             entities.with_entity(world, candidate, |victim| {
                 let Some(target) = victim.view() else { return };
@@ -617,6 +627,21 @@ mod tests {
         assert_eq!(settings(2), (LARGE_PREY, 100, 32.0));
         assert_eq!(settings(3), (FLYING_PREY, 50, 32.0));
         assert_eq!(settings(4), (SCAVENGER, 250, 32.0));
+    }
+
+    #[test]
+    fn player_acquisition_retains_players_but_species_prey_scans_do_not() {
+        let player_flags = abi::ENTITY_ALIVE | abi::ENTITY_IS_PLAYER;
+        let living_mob_flags = abi::ENTITY_ALIVE;
+        let non_living_flags = abi::ENTITY_ALIVE | abi::ENTITY_NON_LIVING;
+        assert_eq!(hunt_query_exclusions(1) & player_flags, 0);
+        assert_eq!(hunt_query_exclusions(1) & living_mob_flags, 0);
+        assert_ne!(hunt_query_exclusions(1) & non_living_flags, 0);
+        for kind in [2, 3, 4] {
+            assert_ne!(hunt_query_exclusions(kind) & player_flags, 0);
+            assert_eq!(hunt_query_exclusions(kind) & living_mob_flags, 0);
+            assert_ne!(hunt_query_exclusions(kind) & non_living_flags, 0);
+        }
     }
 
     #[test]
