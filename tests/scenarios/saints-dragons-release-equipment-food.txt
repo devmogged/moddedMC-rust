@@ -50,14 +50,15 @@ await 10 Replaced a slot on tester
 cmd item replace entity tester hotbar.1 with minecraft:coal
 await 10 Replaced a slot on tester
 bot use 1025 200 1027 north main
-wait 1
-bot expect slot 30 saintsdragons:raw_sylvestria_meat 2
+bot expect inventory-within 5 slot 30 saintsdragons:raw_sylvestria_meat 2
+await 10 \[bot\] expect inventory ok slot 30 saintsdragons:raw_sylvestria_meat 2$
 bot inventory-click 30 shift-left
-wait 0.5
-bot expect slot 0 saintsdragons:raw_sylvestria_meat 2
+bot expect inventory-within 5 slot 0 saintsdragons:raw_sylvestria_meat 2
+await 10 \[bot\] expect inventory ok slot 0 saintsdragons:raw_sylvestria_meat 2$
 bot inventory-click 31 shift-left
 await-cmd 35 block data: 2$ && data get block 1025 200 1027 Items[{Slot:2b}].count
-bot expect slot 2 saintsdragons:cooked_sylvestria_meat 2
+bot expect inventory-within 5 slot 2 saintsdragons:cooked_sylvestria_meat 2
+await 10 \[bot\] expect inventory ok slot 2 saintsdragons:cooked_sylvestria_meat 2$
 bot inventory-click 2 shift-left
 await-cmd 10 Found 2 matching item && clear tester saintsdragons:cooked_sylvestria_meat 0
 await-cmd 10 No items were found && clear tester saintsdragons:raw_sylvestria_meat 0
