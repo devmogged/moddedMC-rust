@@ -238,10 +238,10 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> BlockUseResult {
         let network = network(event.world, event.position, &snapshot.nbt);
         if double {
             for slot in 0..36 {
-                deposit(event.world, player, slot, event.position, &network);
+                deposit(event.world, player, slot, event.position, &network, false);
             }
         } else if event.with_item {
-            deposit(event.world, player, hand, event.position, &network);
+            deposit(event.world, player, hand, event.position, &network, true);
         }
         Some(BlockUseResult::Success)
     };
@@ -319,6 +319,7 @@ fn deposit(
     slot: u32,
     origin: Pos,
     network: &[Pos],
+    hand_pair: bool,
 ) -> Option<()> {
     let mut stack = player.player_inventory_stack(slot)?;
     let offered: Compound = fastnbt::from_bytes(&stack).ok()?;
@@ -355,7 +356,7 @@ fn deposit(
             let mut next = cached.or_else(|| load_offer(world, position, &stack));
             while let Some((container, mut inventory)) = next {
                 let known = if route == Route::IntrinsicFilter {
-                    intrinsic_scope(&container, &inventory)
+                    intrinsic_scope(&container, &inventory, hand_pair)
                 } else {
                     eligible(&inventory, item, &offered, &stack, route)
                 };
@@ -389,7 +390,7 @@ fn deposit(
                     stacks,
                     &stack,
                     &offered,
-                    route,
+                    (route, hand_pair),
                 ) else {
                     if route != Route::InputFilter {
                         pending.push((position, (container, inventory)));
@@ -491,8 +492,13 @@ fn eligible(
     }
 }
 
-fn intrinsic_scope(container: &Container, inventory: &crate::inventory::Inventory) -> bool {
-    container.other.is_none()
+fn intrinsic_scope(
+    container: &Container,
+    inventory: &crate::inventory::Inventory,
+    hand_pair: bool,
+) -> bool {
+    (container.other.is_none()
+        || hand_pair && crate::compression::admits_paired_intrinsic(container, inventory))
         && container.shared_bank().is_none()
         && !container.storage.is_limited()
         && !crate::locking::is_locked(inventory.entity_data())
@@ -502,8 +508,9 @@ fn intrinsic_scope(container: &Container, inventory: &crate::inventory::Inventor
         && crate::compression::admits_view(container, inventory)
 }
 
-/// Only a real ordinary unshared Compression family may promote a zero
-/// denomination; its paid quote cannot fall back to a different slot.
+/// The existing automatic route still admits only an ordinary single cell.
+/// A direct player Controller deposit may also admit the separately witnessed
+/// reciprocal pair; neither quote may fall back to an unrelated slot.
 pub(crate) fn quote_intrinsic(
     world: World<'_>,
     container: &Container,
@@ -511,13 +518,38 @@ pub(crate) fn quote_intrinsic(
     base_limit: u32,
     raw: &[u8],
 ) -> Option<(crate::inventory::Inventory, usize, Vec<u8>)> {
-    if !intrinsic_scope(container, inventory)
+    quote_intrinsic_scoped(world, container, inventory, base_limit, raw, false)
+}
+
+fn quote_intrinsic_scoped(
+    world: World<'_>,
+    container: &Container,
+    inventory: &crate::inventory::Inventory,
+    base_limit: u32,
+    raw: &[u8],
+    hand_pair: bool,
+) -> Option<(crate::inventory::Inventory, usize, Vec<u8>)> {
+    if !intrinsic_scope(container, inventory, hand_pair)
         || !shulkers::accepts(container.storage, raw)
         || !filters::allows(inventory, raw, Transfer::Input)
     {
         return None;
     }
     crate::compression::quote_intrinsic_offer(world, inventory, base_limit, raw)
+}
+
+/// Separate native Hopper admission; the caller owns the exact donor and
+/// direct Controller/competitor witnesses. No ordinary port or direct player
+/// policy is widened by this entry point.
+pub(crate) fn quote_paired_intrinsic_hopper(
+    world: World<'_>,
+    container: &Container,
+    inventory: &crate::inventory::Inventory,
+    base_limit: u32,
+    raw: &[u8],
+) -> Option<(crate::inventory::Inventory, usize, Vec<u8>)> {
+    container.other.as_ref()?;
+    quote_intrinsic_scoped(world, container, inventory, base_limit, raw, true)
 }
 
 fn plan(
@@ -527,14 +559,14 @@ fn plan(
     stacks: ItemStacks,
     stack: &[u8],
     offered: &Compound,
-    route: Route,
+    (route, hand_pair): (Route, bool),
 ) -> Option<(usize, Vec<u8>, bool)> {
     let info = stacks.info(stack)?;
     let base_limit = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
     let compressed = crate::compression::has_mode(inventory.entity_data());
     if route == Route::IntrinsicFilter {
         let (trial, slot, remainder) =
-            quote_intrinsic(world, container, inventory, base_limit, stack)?;
+            quote_intrinsic_scoped(world, container, inventory, base_limit, stack, hand_pair)?;
         *inventory = trial;
         return Some((slot, remainder, true));
     }
