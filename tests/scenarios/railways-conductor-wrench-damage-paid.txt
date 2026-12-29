@@ -1,0 +1,246 @@
+# -Seed 20270122
+# Railways 1.7.3 ordinary direct Survival Wrench hit, native armor and paid casing heal.
+mods target/mods/create.mmc target/mods/railways.mmc
+start frozen
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 45 ^Completed overworld game time 6951001: 0 tick\(s\)$ && tick query completed 6951001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 30 \bRailWrenchArena$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[0] unless entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15] run say RailWrenchArena
+cmd fill 0 148 0 15 148 15 minecraft:smooth_stone
+cmd fill 0 149 0 15 157 15 minecraft:air
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6951002: 4 tick\(s\)$ && tick query completed 6951002
+await-cmd 30 ^The game time is 4 tick\(s\)$ && time query gametime
+cmd tp tester 4.5 149 7.5 180 0
+await 15 \[bot\] teleported to .*4\.5.*149(?:\.0)?.*7\.5
+await-cmd 20 ^tester has the following entity data: \[4\.5d,\s*149d,\s*7\.5d\]$ && data get entity @a[name=tester,x=4.5,y=149,z=7.5,distance=..0.02,limit=1] Pos
+cmd item replace entity tester hotbar.0 with create:andesite_casing[minecraft:custom_data={RailWrench:4401}] 1
+cmd item replace entity tester hotbar.1 with railways:blue_conductor_cap[minecraft:custom_data={RailWrench:4402}] 1
+cmd item replace entity tester hotbar.2 with create:wrench[minecraft:custom_data={RailWrench:4403}] 1
+cmd item replace entity tester hotbar.3 with create:andesite_casing[minecraft:custom_data={RailWrench:4404}] 3
+cmd item replace entity tester hotbar.7 with minecraft:stick[minecraft:custom_data={RailWrench:4407}] 1
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bRailWrenchCasingOffer$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:0b,id:"create:andesite_casing",count:1,components:{"minecraft:custom_data":{RailWrench:4401}}}] if data entity tester Inventory[{Slot:1b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{RailWrench:4404}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[4] unless data entity tester Inventory[5] if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone run say RailWrenchCasingOffer
+bot look-at 4.5 148.999 4.5
+await 10 ^\[bot\] did: look-at
+bot use 4 148 4 up main 0.5 0.999 0.5
+await 10 ^\[bot\] did: use
+await-cmd 30 \bRailWrenchCasingPaid$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] if data entity tester Inventory[{Slot:1b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{RailWrench:4404}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[3] unless data entity tester Inventory[4] if block 4 149 4 create:andesite_casing run say RailWrenchCasingPaid
+await-cmd 45 ^Completed overworld game time 6951003: 4 tick\(s\)$ && tick query completed 6951003
+await-cmd 30 ^The game time is 4 tick\(s\)$ && time query gametime
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+bot look-at 4.5 149.5 4.999
+await 10 ^\[bot\] did: look-at
+bot use 4 149 4 south main 0.5 0.5 0.999
+await 10 ^\[bot\] did: use
+await-cmd 30 \bRailWrenchConductorPaid$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if data entity tester {SelectedItemSlot:1} if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchConductorPaid
+await-cmd 45 ^Completed overworld game time 6951004: 4 tick\(s\)$ && tick query completed 6951004
+await-cmd 30 ^The game time is 4 tick\(s\)$ && time query gametime
+cmd tick sprint 20t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6951005: 24 tick\(s\)$ && tick query completed 6951005
+await-cmd 30 ^The game time is 24 tick\(s\)$ && time query gametime
+await-cmd 30 \bRailWrenchFullArmorPreimage$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:1} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchFullArmorPreimage
+await-cmd 20 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 20 has the following entity data: "railways:conductor"$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob
+await-cmd 20 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+await-cmd 20 has the following entity data: \[4\.5d,\s*149d,\s*4\.5d\]$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Pos
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+await-cmd 20 ^tester has the following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 20 has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head
+await-cmd 20 ^The value of attribute Armor for entity .+ is 8(?:\.0)?$ && attribute @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] minecraft:armor get
+await-cmd 20 ^The value of attribute Armor Toughness for entity .+ is 8(?:\.0)?$ && attribute @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] minecraft:armor_toughness get
+await-cmd 20 ^The value of attribute Max Health for entity .+ is 20(?:\.0)?$ && attribute @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] minecraft:max_health get
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 20 ^The value of attribute Attack Damage for entity tester is 1(?:\.0)?$ && attribute tester minecraft:attack_damage get
+bot look-at 4.5 149.85 4.5
+await 10 ^\[bot\] did: look-at
+bot attack minecraft:iron_golem 4.5 149 4.5
+await 10 ^\[bot\] did: attack minecraft:iron_golem 4\.5 149 4\.5$
+await-cmd 30 \bRailWrenchOrdinaryPunch$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:8} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:19.31f} run say RailWrenchOrdinaryPunch
+await-cmd 20 has the following entity data: 19\.31f$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+await-cmd 45 ^Completed overworld game time 6951006: 24 tick\(s\)$ && tick query completed 6951006
+await-cmd 30 ^The game time is 24 tick\(s\)$ && time query gametime
+bot hotbar 3
+await 10 ^\[bot\] did: hotbar 3$
+bot look-at 4.5 149.85 4.5
+await 10 ^\[bot\] did: look-at
+bot interact minecraft:iron_golem 4.5 149 4.5 main
+await 10 ^\[bot\] did: interact minecraft:iron_golem 4\.5 149 4\.5 main$
+await-cmd 30 \bRailWrenchCasingHealsOrdinary$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:3} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchCasingHealsOrdinary
+await-cmd 20 has the following entity data: 20f$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+await-cmd 45 ^Completed overworld game time 6951007: 24 tick\(s\)$ && tick query completed 6951007
+await-cmd 30 ^The game time is 24 tick\(s\)$ && time query gametime
+bot look-at 4.5 149.85 4.5
+await 10 ^\[bot\] did: look-at
+bot interact minecraft:iron_golem 4.5 149 4.5 main
+await 10 ^\[bot\] did: interact minecraft:iron_golem 4\.5 149 4\.5 main$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 30 \bRailWrenchFullHealthRefusal$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:3} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchFullHealthRefusal
+await-cmd 45 ^Completed overworld game time 6951008: 28 tick\(s\)$ && tick query completed 6951008
+await-cmd 30 ^The game time is 28 tick\(s\)$ && time query gametime
+cmd tick sprint 20t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6951009: 48 tick\(s\)$ && tick query completed 6951009
+await-cmd 30 ^The game time is 48 tick\(s\)$ && time query gametime
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 20 ^The value of attribute Attack Damage for entity tester is 1(?:\.0)?$ && attribute tester minecraft:attack_damage get
+await-cmd 30 \bRailWrenchMainOffer$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchMainOffer
+bot look-at 4.5 149.85 4.5
+await 10 ^\[bot\] did: look-at
+bot attack minecraft:iron_golem 4.5 149 4.5
+await 10 ^\[bot\] did: attack minecraft:iron_golem 4\.5 149 4\.5$
+await-cmd 30 \bRailWrenchMainDirectTenBeforeArmor$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:12.200001f} run say RailWrenchMainDirectTenBeforeArmor
+await-cmd 20 has the following entity data: 12\.200001f$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+await-cmd 45 ^Completed overworld game time 6951010: 48 tick\(s\)$ && tick query completed 6951010
+await-cmd 30 ^The game time is 48 tick\(s\)$ && time query gametime
+await-cmd 20 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 20 has the following entity data: "railways:conductor"$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob
+await-cmd 20 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+await-cmd 20 has the following entity data: \[4\.5d,\s*149d,\s*4\.5d\]$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Pos
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+await-cmd 20 ^tester has the following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 20 has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head
+bot quit
+await 20 tester left the game
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 20 ^tester has the following entity data: \[4\.5d,\s*149d,\s*7\.5d\]$ && data get entity @a[name=tester,x=4.5,y=149,z=7.5,distance=..0.02,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 6951011: 48 tick\(s\)$ && tick query completed 6951011
+await-cmd 30 ^The game time is 48 tick\(s\)$ && time query gametime
+await-cmd 20 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 20 has the following entity data: "railways:conductor"$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob
+await-cmd 20 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+await-cmd 20 has the following entity data: \[4\.5d,\s*149d,\s*4\.5d\]$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Pos
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+await-cmd 20 ^tester has the following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 20 has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head
+await-cmd 30 \bRailWrenchColdSameHurt$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:12.200001f} run say RailWrenchColdSameHurt
+await-cmd 20 has the following entity data: 12\.200001f$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+bot hotbar 3
+await 10 ^\[bot\] did: hotbar 3$
+bot look-at 4.5 149.85 4.5
+await 10 ^\[bot\] did: look-at
+bot interact minecraft:iron_golem 4.5 149 4.5 main
+await 10 ^\[bot\] did: interact minecraft:iron_golem 4\.5 149 4\.5 main$
+await-cmd 30 \bRailWrenchCasingHealsWrench$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:1,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:3} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchCasingHealsWrench
+await-cmd 20 has the following entity data: 20f$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+await-cmd 45 ^Completed overworld game time 6951012: 48 tick\(s\)$ && tick query completed 6951012
+await-cmd 30 ^The game time is 48 tick\(s\)$ && time query gametime
+cmd tick sprint 20t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6951013: 68 tick\(s\)$ && tick query completed 6951013
+await-cmd 30 ^The game time is 68 tick\(s\)$ && time query gametime
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+bot swap-hands
+await 10 ^\[bot\] did: swap-hands$
+cmd tick sprint 2t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6951014: 70 tick\(s\)$ && tick query completed 6951014
+await-cmd 30 ^The game time is 70 tick\(s\)$ && time query gametime
+await-cmd 30 \bRailWrenchOffhandOffer$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:-106b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:1,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchOffhandOffer
+await-cmd 20 ^The value of attribute Attack Damage for entity tester is 1(?:\.0)?$ && attribute tester minecraft:attack_damage get
+bot look-at 4.5 149.85 4.5
+await 10 ^\[bot\] did: look-at
+bot attack minecraft:iron_golem 4.5 149 4.5
+await 10 ^\[bot\] did: attack minecraft:iron_golem 4\.5 149 4\.5$
+await-cmd 30 \bRailWrenchOffhandOrdinaryPunch$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:-106b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity tester Inventory[{Slot:3b,id:"create:andesite_casing",count:1,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:19.31f} run say RailWrenchOffhandOrdinaryPunch
+await-cmd 20 has the following entity data: 19\.31f$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+await-cmd 45 ^Completed overworld game time 6951015: 70 tick\(s\)$ && tick query completed 6951015
+await-cmd 30 ^The game time is 70 tick\(s\)$ && time query gametime
+bot hotbar 3
+await 10 ^\[bot\] did: hotbar 3$
+bot look-at 4.5 149.85 4.5
+await 10 ^\[bot\] did: look-at
+bot interact minecraft:iron_golem 4.5 149 4.5 main
+await 10 ^\[bot\] did: interact minecraft:iron_golem 4\.5 149 4\.5 main$
+await-cmd 30 \bRailWrenchFinalPaidHeal$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:-106b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[1] unless data entity tester Inventory[2] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:3} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchFinalPaidHeal
+await-cmd 20 has the following entity data: 20f$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+await-cmd 45 ^Completed overworld game time 6951016: 70 tick\(s\)$ && tick query completed 6951016
+await-cmd 30 ^The game time is 70 tick\(s\)$ && time query gametime
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+bot swap-hands
+await 10 ^\[bot\] did: swap-hands$
+cmd tick sprint 2t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6951017: 72 tick\(s\)$ && tick query completed 6951017
+await-cmd 30 ^The game time is 72 tick\(s\)$ && time query gametime
+await-cmd 30 \bRailWrenchReturnedOriginalTool$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[1] unless data entity tester Inventory[2] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchReturnedOriginalTool
+await-cmd 20 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 20 has the following entity data: "railways:conductor"$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob
+await-cmd 20 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+await-cmd 20 has the following entity data: \[4\.5d,\s*149d,\s*4\.5d\]$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Pos
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+await-cmd 20 ^tester has the following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 20 has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head
+bot quit
+await 20 tester left the game
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 20 ^tester has the following entity data: \[4\.5d,\s*149d,\s*7\.5d\]$ && data get entity @a[name=tester,x=4.5,y=149,z=7.5,distance=..0.02,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 6951018: 72 tick\(s\)$ && tick query completed 6951018
+await-cmd 30 ^The game time is 72 tick\(s\)$ && time query gametime
+await-cmd 20 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 20 has the following entity data: "railways:conductor"$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob
+await-cmd 20 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+await-cmd 20 has the following entity data: \[4\.5d,\s*149d,\s*4\.5d\]$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Pos
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+await-cmd 20 ^tester has the following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 20 has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head
+await-cmd 30 \bRailWrenchColdFinalConductor$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[1] unless data entity tester Inventory[2] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity tester {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchColdFinalConductor
+await-cmd 20 has the following entity data: 20f$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+# Independent ordinary vanilla NoAI control: administrative setup only, not a paid Conductor creation.
+cmd summon minecraft:iron_golem 10.5 149 4.5 {NoAI:1b,PersistenceRequired:1b}
+cmd tp tester 10.5 149 7.5 180 0
+await 15 \[bot\] teleported to .*10\.5.*149(?:\.0)?.*7\.5
+await-cmd 20 ^tester has the following entity data: \[10\.5d,\s*149d,\s*7\.5d\]$ && data get entity @a[name=tester,x=10.5,y=149,z=7.5,distance=..0.02,limit=1] Pos
+cmd tick sprint 20t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6951019: 92 tick\(s\)$ && tick query completed 6951019
+await-cmd 30 ^The game time is 92 tick\(s\)$ && time query gametime
+await-cmd 30 \bRailWrenchVanillaControlPreimage$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[1] unless data entity tester Inventory[2] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} if entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] unless data entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head if data entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] {NoAI:1b} if data entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:100f} if data entity tester {SelectedItemSlot:2} unless data entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob run say RailWrenchVanillaControlPreimage
+await-cmd 20 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+await-cmd 20 ^The value of attribute Armor for entity .+ is 0(?:\.0)?$ && attribute @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] minecraft:armor get
+await-cmd 20 ^The value of attribute Armor Toughness for entity .+ is 0(?:\.0)?$ && attribute @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] minecraft:armor_toughness get
+await-cmd 20 ^The value of attribute Attack Damage for entity tester is 1(?:\.0)?$ && attribute tester minecraft:attack_damage get
+bot look-at 10.5 149.85 4.5
+await 10 ^\[bot\] did: look-at
+bot attack minecraft:iron_golem 10.5 149 4.5
+await 10 ^\[bot\] did: attack minecraft:iron_golem 10\.5 149 4\.5$
+await-cmd 30 \bRailWrenchVanillaCarrierOrdinary$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[1] unless data entity tester Inventory[2] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} if data entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:99f} if data entity tester {SelectedItemSlot:2} unless data entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob run say RailWrenchVanillaCarrierOrdinary
+await-cmd 20 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+await-cmd 20 has the following entity data: 99f$ && data get entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+await-cmd 20 has the following entity data: 20f$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+await-cmd 45 ^Completed overworld game time 6951020: 92 tick\(s\)$ && tick query completed 6951020
+await-cmd 30 ^The game time is 92 tick\(s\)$ && time query gametime
+await-cmd 20 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 20 has the following entity data: "railways:conductor"$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob
+await-cmd 20 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+await-cmd 20 has the following entity data: \[4\.5d,\s*149d,\s*4\.5d\]$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Pos
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+await-cmd 20 ^tester has the following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 20 has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error:
+bot quit
+await 20 tester left the game
+stop

@@ -1,0 +1,14 @@
+# Redstone Link startup range – opt-in native acceptance
+
+This three-boot scene is deliberately not an ordinary CI or whole-mod proof. Run with a fresh disposable world, the exact packaged Create mod, and the matching host and test bot in harness mode. Keep the default regression in `tests/scenarios/create-bearing-mounted-redstone-link.txt` unchanged; this scene uses its proven coordinates, frequency-slot gestures, and rotation controls instead of a guessed moving contraption. Do not run multiple scenes against the same server or world.
+
+| Stage | Expected observation |
+| --- | --- |
+| Range 5, stationary | The iron/gold transmitter at (2791, 281, 2790) powers the original receiver at (2793, 281, 2793): squared distance 13 < 25. The independent iron/gold witness also turns on. |
+| Carried across save/restart | Both receivers lose power when the link leaves the world network, while the bearing retains both frequency displays. This does not assert transmission from the virtual link. |
+| Rejoined at (2790, 281, 2789) | The real transmitter powers the witness two blocks away but not the receiver exactly five away (3² + 4² = 25), or its lamp. Recheck after a delay. The original hard-coded range of 256 would also power the edge receiver. |
+| Still on range 5 | While boot two is running, stage range 6 and force a new power-off/on cycle. The old startup value must still govern both receivers. |
+| Cold boot with range 6 | Without replacing links, reseeding, or assigning new frequencies, both receivers and the lamp turn on; the same saved five-block separation now qualifies. Removing the source turns the lamp off. |
+| Held controller | Use a fresh empty-frequency controller and two receivers unrelated to the stationary iron/gold pair. From the player's verified block position (2810, 281, 2790), the receiver five blocks away must turn on and the one exactly six away must not. Releasing the key clears both. The sound packet and the nearer positive witness distinguish a working button from a refusal caused by a missing controller. |
+
+For a release decision retain exact candidate and baseline commit, engine pin, host/bot/package hashes, console and bot logs, phase results, and actual stop/save receipts. Baseline should reach `LINK_RANGE_INITIAL_BOTH_ON` and the carried/rejoined controls, then fail specifically at `LINK_RANGE_FIVE_NEAR_ONLY` with the raw far-receiver `Receive` output and `LINK_RANGE_FIVE_OBSERVED_LAMP_ON` (the expected candidate marker is `LINK_RANGE_FIVE_OBSERVED_LAMP_OFF`). A setup failure, missing state, timeout without observed wrong output, or failed stop is not proof of the targeted old behavior. Candidate must pass every phase. No such paired run is claimed here. Other callers of the shared predicate (including schedules/conductors) are not directly tested by this scene.

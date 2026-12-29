@@ -1,0 +1,131 @@
+# Explicit configured range; stationary, carried, rejoined and player-origin controls.
+mods target/mods/create.mmc
+config-file five.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+cmd gamemode creative tester
+cmd tp tester 2791.5 281 2792.5 180 0
+await-cmd 20 ^Test passed$ && execute if loaded 2787 279 2786 if loaded 2795 286 2795
+cmd fill 2787 280 2786 2795 286 2795 minecraft:air
+cmd fill 2787 280 2786 2795 280 2795 minecraft:stone
+cmd setblock 2790 279 2790 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2790 279 2790
+cmd kinetics 2790 279 2790 0
+await-cmd 8 Speed=0 && kinetics 2790 279 2790
+cmd setblock 2790 280 2790 create:mechanical_bearing[facing=up]
+cmd setblock 2790 281 2790 minecraft:stone
+cmd setblock 2791 281 2790 create:redstone_link[facing=east,receiver=false,powered=false]
+cmd setblock 2793 281 2793 create:redstone_link[facing=up,receiver=true,powered=false]
+cmd setblock 2794 281 2793 minecraft:redstone_lamp
+wait 1
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+bot hotbar 0
+bot use 2791 281 2790 east main 1 0.656 0.5
+bot use 2793 281 2793 up main 0.5 1 0.656
+await-cmd 8 minecraft:iron_ingot && data get block 2791 281 2790 FrequencyFirst.id
+await-cmd 8 minecraft:iron_ingot && data get block 2793 281 2793 FrequencyFirst.id
+cmd item replace entity tester hotbar.0 with minecraft:gold_ingot
+bot use 2791 281 2790 east main 1 0.344 0.5
+bot use 2793 281 2793 up main 0.5 1 0.344
+await-cmd 8 minecraft:gold_ingot && data get block 2791 281 2790 FrequencyLast.id
+await-cmd 8 minecraft:gold_ingot && data get block 2793 281 2793 FrequencyLast.id
+# A separate receiver makes a live same-frequency positive witness at the exact edge.
+cmd setblock 2788 281 2789 create:redstone_link[facing=up,receiver=true,powered=false]
+cmd tp tester 2788.5 281 2791.5 180 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,x=2788.5,y=281,z=2791.5,distance=..0.1]
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+bot use 2788 281 2789 up main 0.5 1 0.656
+await-cmd 8 minecraft:iron_ingot && data get block 2788 281 2789 FrequencyFirst.id
+cmd item replace entity tester hotbar.0 with minecraft:gold_ingot
+bot use 2788 281 2789 up main 0.5 1 0.344
+await-cmd 8 minecraft:gold_ingot && data get block 2788 281 2789 FrequencyLast.id
+cmd setblock 2792 281 2790 minecraft:redstone_block
+await-cmd 12 \b(?-i:LINK_RANGE_INITIAL_BOTH_ON)$ && execute if block 2791 281 2790 create:redstone_link[receiver=false,powered=true] if block 2788 281 2789 create:redstone_link[facing=up,receiver=true,powered=true] if block 2793 281 2793 create:redstone_link[facing=up,receiver=true,powered=true] if block 2794 281 2793 minecraft:redstone_lamp[lit=true] run say LINK_RANGE_INITIAL_BOTH_ON
+cmd kinetics 2790 279 2790 1
+await-cmd 12 \b(?-i:LINK_RANGE_VIRTUAL_OFF)$ && execute if block 2791 281 2790 minecraft:air if block 2788 281 2789 create:redstone_link[facing=up,receiver=true,powered=false] if block 2793 281 2793 create:redstone_link[facing=up,receiver=true,powered=false] if block 2794 281 2793 minecraft:redstone_lamp[lit=false] run say LINK_RANGE_VIRTUAL_OFF
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:iron_ingot"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:gold_ingot"}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2790.5,y=281.5,z=2790.5,distance=..4]
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 ^Test passed$ && execute if block 2794 281 2793 minecraft:redstone_lamp[lit=false]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:iron_ingot"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:gold_ingot"}}]
+cmd kinetics 2790 279 2790 5
+await-cmd 12 block data: [5-8][0-9](?:\.[0-9]+)?f$ && data get block 2790 280 2790 Bearing.Angle
+cmd kinetics 2790 279 2790 0
+await-cmd 8 ^Test passed$ && execute if block 2790 281 2789 create:redstone_link[facing=north,receiver=false,powered=false] if block 2794 281 2793 minecraft:redstone_lamp[lit=false]
+await-cmd 8 minecraft:iron_ingot && data get block 2790 281 2789 FrequencyFirst.id
+await-cmd 8 minecraft:gold_ingot && data get block 2790 281 2789 FrequencyLast.id
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:iron_ingot"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:gold_ingot"}}]
+cmd setblock 2790 281 2788 minecraft:redstone_block
+# Do not let a wrong baseline look like an arbitrary timeout. First wait for the independent live transmitter/witness, then print the raw boundary state from the same settled run.
+await-cmd 12 ^Test passed$ && execute if block 2790 281 2789 create:redstone_link[receiver=false,powered=true] if block 2788 281 2789 create:redstone_link[receiver=true,powered=true]
+wait 1
+cmd data get block 2790 281 2789 Transmit
+cmd data get block 2788 281 2789 Receive
+cmd data get block 2793 281 2793 Receive
+cmd execute if block 2794 281 2793 minecraft:redstone_lamp[lit=true] run say LINK_RANGE_FIVE_OBSERVED_LAMP_ON
+cmd execute if block 2794 281 2793 minecraft:redstone_lamp[lit=false] run say LINK_RANGE_FIVE_OBSERVED_LAMP_OFF
+await-cmd 12 \b(?-i:LINK_RANGE_FIVE_NEAR_ONLY)$ && execute if block 2790 281 2789 create:redstone_link[receiver=false,powered=true] if block 2788 281 2789 create:redstone_link[facing=up,receiver=true,powered=true] if block 2793 281 2793 create:redstone_link[facing=up,receiver=true,powered=false] if block 2794 281 2793 minecraft:redstone_lamp[lit=false] run say LINK_RANGE_FIVE_NEAR_ONLY
+wait 1
+await-cmd 12 \b(?-i:LINK_RANGE_FIVE_STILL_NEAR_ONLY)$ && execute if block 2790 281 2789 create:redstone_link[receiver=false,powered=true] if block 2788 281 2789 create:redstone_link[facing=up,receiver=true,powered=true] if block 2793 281 2793 create:redstone_link[facing=up,receiver=true,powered=false] if block 2794 281 2793 minecraft:redstone_lamp[lit=false] run say LINK_RANGE_FIVE_STILL_NEAR_ONLY
+# Change only the pending startup file and force an off/on edge before the cold boot.
+config-update six.toml create/server.toml
+cmd setblock 2790 281 2788 minecraft:air
+await-cmd 12 \b(?-i:LINK_RANGE_LIVE_RESET)$ && execute if block 2790 281 2789 create:redstone_link[receiver=false,powered=false] if block 2788 281 2789 create:redstone_link[facing=up,receiver=true,powered=false] if block 2793 281 2793 create:redstone_link[facing=up,receiver=true,powered=false] run say LINK_RANGE_LIVE_RESET
+cmd setblock 2790 281 2788 minecraft:redstone_block
+await-cmd 12 \b(?-i:LINK_RANGE_NOT_HOT_RELOADED)$ && execute if block 2790 281 2789 create:redstone_link[receiver=false,powered=true] if block 2788 281 2789 create:redstone_link[facing=up,receiver=true,powered=true] if block 2793 281 2793 create:redstone_link[facing=up,receiver=true,powered=false] if block 2794 281 2793 minecraft:redstone_lamp[lit=false] run say LINK_RANGE_NOT_HOT_RELOADED
+wait 1
+await-cmd 12 \b(?-i:LINK_RANGE_NOT_HOT_RELOADED_STABLE)$ && execute if block 2790 281 2789 create:redstone_link[receiver=false,powered=true] if block 2788 281 2789 create:redstone_link[facing=up,receiver=true,powered=true] if block 2793 281 2793 create:redstone_link[facing=up,receiver=true,powered=false] if block 2794 281 2793 minecraft:redstone_lamp[lit=false] run say LINK_RANGE_NOT_HOT_RELOADED_STABLE
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 12 \b(?-i:LINK_RANGE_SIX_COLD_BOTH_ON)$ && execute if block 2790 281 2789 create:redstone_link[receiver=false,powered=true] if block 2788 281 2789 create:redstone_link[facing=up,receiver=true,powered=true] if block 2793 281 2793 create:redstone_link[facing=up,receiver=true,powered=true] if block 2794 281 2793 minecraft:redstone_lamp[lit=true] run say LINK_RANGE_SIX_COLD_BOTH_ON
+await-cmd 8 minecraft:gold_ingot && data get block 2790 281 2789 FrequencyLast.id
+cmd setblock 2790 281 2788 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2790 281 2789 create:redstone_link[powered=false] if block 2794 281 2793 minecraft:redstone_lamp[lit=false]
+# New isolated empty-frequency pair for the real held-controller input path (distinct from iron/gold).
+cmd tp tester 2810.5 285 2790.5
+await-cmd 25 ^Test passed && execute if loaded 2803 280 2788 if loaded 2816 284 2792
+cmd fill 2803 281 2788 2816 284 2792 minecraft:air
+cmd fill 2803 280 2788 2816 280 2792 minecraft:stone
+cmd setblock 2815 281 2790 create:redstone_link[facing=up,receiver=true,powered=false]
+cmd setblock 2804 281 2790 create:redstone_link[facing=up,receiver=true,powered=false]
+cmd tp tester 2810.5 281 2790.5
+await-cmd 12 ^Test passed && execute if entity @a[name=tester,x=2810.5,y=281,z=2790.5,distance=..0.1]
+cmd item replace entity tester hotbar.0 with create:linked_controller
+bot hotbar 0
+await-cmd 12 \b(?-i:LINK_RANGE_CONTROLLER_ARMED)$ && execute if entity @a[name=tester,x=2810.5,y=281,z=2790.5,distance=..0.1] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:linked_controller"}]} if block 2815 281 2790 create:redstone_link[facing=up,receiver=true,powered=false] if block 2804 281 2790 create:redstone_link[facing=up,receiver=true,powered=false] run say LINK_RANGE_CONTROLLER_ARMED
+bot use-item main
+wait 0.25
+bot action create:controller_forward pressed
+await 2 \[bot\] sound: entity.item_frame.add_item
+await-cmd 2 \b(?-i:LINK_RANGE_CONTROLLER_FIVE_NOT_SIX)$ && execute if block 2815 281 2790 create:redstone_link[facing=up,receiver=true,powered=true] if block 2804 281 2790 create:redstone_link[facing=up,receiver=true,powered=false] run say LINK_RANGE_CONTROLLER_FIVE_NOT_SIX
+bot action create:controller_forward released
+await 2 \[bot\] sound: entity.item_frame.add_item
+await-cmd 12 \b(?-i:LINK_RANGE_CONTROLLER_RELEASED)$ && execute if block 2815 281 2790 create:redstone_link[facing=up,receiver=true,powered=false] if block 2804 281 2790 create:redstone_link[facing=up,receiver=true,powered=false] run say LINK_RANGE_CONTROLLER_RELEASED
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
