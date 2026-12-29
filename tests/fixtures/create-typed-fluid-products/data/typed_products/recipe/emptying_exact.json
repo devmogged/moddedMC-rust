@@ -1,0 +1,30 @@
+{
+  "type": "create:emptying",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:paper",
+      "components": {
+        "minecraft:custom_data": {
+          "FluidInput": 921
+        }
+      },
+      "strict": true
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:water",
+      "amount": 250
+    },
+    {
+      "id": "minecraft:emerald",
+      "count": 1,
+      "components": {
+        "minecraft:custom_data": {
+          "FluidProduct": 932
+        }
+      }
+    }
+  ]
+}

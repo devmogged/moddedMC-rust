@@ -34,6 +34,40 @@ class NativeBiomeMatrixTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     matrix.validate_receipt(log, seed, with_mod, require)
 
+    def test_native_storage_errors_refuse_otherwise_valid_mod_and_no_mod_receipts(self):
+        stock = "Seed: [12345]\n"
+        receipt = stock + "native biome fixture: observed seed=12345\n" + matrix.OVERLAP_LINE + "\n"
+        for valid, with_mod, require_overlap in ((receipt, True, True), (stock, False, False)):
+            matrix.validate_receipt(valid, 12345, with_mod, require_overlap)
+            for line in (
+                "Failed to save dimension during shutdown: error",
+                "Failed to save maps during shutdown: error",
+                "Failed to save level.dat: error",
+                "Failed to join map save task during shutdown: error",
+                "Failed flushing chunk data: error",
+                "Failed flushing entity data: error",
+                "Failed flushing due regions: error",
+                "Failed syncing idle regions: error",
+                "Failed writing Chunk to disk error",
+                "Failed writing region file: error",
+            ):
+                with self.subTest(line=line, with_mod=with_mod):
+                    with self.assertRaisesRegex(ValueError, "Native storage failure"):
+                        matrix.validate_receipt(valid + "[ERROR] " + line + "\n", 12345, with_mod, require_overlap)
+            for line in (
+                "Failed to flush packets for client 1: error",
+                "Failed to flush socket: error",
+                "Failed to write chunk data id: error",
+                "Failed to write chunk data: error",
+                "Failed to write region: error",
+                "failed writing region file: error",
+                "Flushing chunk and entity data to disk",
+                "Saved the game",
+                "[scenario] normal-stop exit-code=0",
+            ):
+                with self.subTest(line=line, with_mod=with_mod):
+                    matrix.validate_receipt(valid + line + "\n", 12345, with_mod, require_overlap)
+
     def test_launcher_uses_repo_relative_run_and_exact_mod_scope(self):
         repo = Path("/repo")
         run = repo / "run/matrix/east-first"
@@ -82,6 +116,12 @@ class NativeBiomeMatrixTests(unittest.TestCase):
             self.assertEqual(matrix.verify_case(
                 run, server, server_sha, package, package_sha, 12345, True, True
             ), matrix.digest(log))
+            valid_log = log.read_text(encoding="utf-8")
+            log.write_text(valid_log + "[ERROR] Failed to save dimension during shutdown: error\n"
+                           "[scenario] normal-stop exit-code=0\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Native storage failure"):
+                matrix.verify_case(run, server, server_sha, package, package_sha, 12345, True, True)
+            log.write_text(valid_log, encoding="utf-8")
             staged.write_bytes(b"different archive")
             with self.assertRaises(ValueError):
                 matrix.verify_case(run, server, server_sha, package, package_sha, 12345, True, True)

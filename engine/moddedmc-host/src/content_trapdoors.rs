@@ -229,5 +229,9 @@ fn play_toggle(world: &World, pos: &BlockPos, open: bool, source_entity: Option<
     let pitch = Xoroshiro::from_seed(get_seed()).next_f32() * 0.1 + 0.9;
     let center = pos.to_centered_f64();
     world.play_sound_fine(sound, SoundCategory::Blocks, &center, 1.0, pitch);
-    world.emit_game_event_with_context(event.name(), center, &GameEventContext { source_entity });
+    world.emit_game_event_with_context(
+        event.name(),
+        center,
+        &GameEventContext::new(source_entity, None),
+    );
 }

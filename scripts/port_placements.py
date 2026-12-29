@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 
+from port_classfile import class_members
 from port_entities import CATEGORY, ENTITY, HOLDERS, JAVA_SUPPLIER, TYPE, EntityMethods, catalog, declarations
 from port_items import method_groups
 from port_jar import Release
@@ -102,6 +103,7 @@ def water_rule(body):
 
 
 def analyze(release, methods, entities):
+    shadows = class_members(release.hashes).numeric_shadows
     holders = {field: kind for kind, field, _ in declarations(methods)}
     parents = {owner: desc for owner, name, desc in methods if name == "<parent>"}
     placements = defaultdict(list)
@@ -110,6 +112,10 @@ def analyze(release, methods, entities):
         event = key[2][2:-3]
         if event not in (FORGE, NEO) or key[2] != f"(L{event};)V":
             continue
+        shadowed_event = key[0] in shadows
+        if shadowed_event:
+            # The base handler cannot establish the complete registration set.
+            unresolved.append(dict(event=key, reason="version-specific spawn event"))
         if (code[-1:] != [("RETURN",)] or any(op[0].startswith("IF") or op[0] in
                 ("GOTO", "GOTO_W", "TABLESWITCH", "LOOKUPSWITCH", "ATHROW", "RETURN")
                 for op in code[:-1])):
@@ -131,6 +137,10 @@ def analyze(release, methods, entities):
             try:
                 location, fn, operation = registration(event, code, index)
                 row.update(location=location, operation=operation)
+                if shadowed_event:
+                    raise ValueError("version-specific spawn event")
+                if fn[0] in shadows:
+                    raise ValueError("version-specific spawn predicate")
                 entity = entities.get(mob)
                 if not entity:
                     raise ValueError("unresolved entity properties")

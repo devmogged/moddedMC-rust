@@ -106,6 +106,7 @@ def finisher_rows(release, policy):
                 key, pattern = value["key"], value["pattern"]
                 if (not isinstance(key, dict) or not isinstance(pattern, list) or not 1 <= len(pattern) <= 3
                         or not all(isinstance(r,str) and 1 <= len(r) <= 3 for r in pattern)
+                        or len({len(r) for r in pattern}) != 1
                         or set(key) != set("".join(pattern)) - {" "}
                         or not all(isinstance(v, str) and item(v.removeprefix("#")) for v in key.values())):
                     raise ValueError("review next-tier ingredient selection")

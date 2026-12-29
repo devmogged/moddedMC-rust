@@ -3,6 +3,16 @@ use fastnbt::Value;
 use moddedmc_api::stacks::PotionEffect;
 use std::collections::HashMap;
 
+/// A placed Feeding Upgrade queries the players whose current bounding boxes
+/// intersect the one-block AABB inflated by the released range of three.
+/// An edge touching without positive overlap is not a target.
+pub fn placed_feeding_in_range(body: moddedmc_api::abi::EntityBody, block: [i32; 3]) -> bool {
+    (0..3).all(|axis| {
+        let b = f64::from(block[axis]);
+        body.max[axis] > b - 3.0 && body.min[axis] < b + 4.0
+    })
+}
+
 /// Release Alchemy uses Entity activity for fire/sprint, but only a real
 /// player's active destruction state can satisfy its Mining condition.
 pub struct LivingActivity {
@@ -160,6 +170,36 @@ fn remove(raw: &Value) -> Option<ConsumeEffect> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn placed_feeding_uses_strict_body_intersection_not_feet_or_center() {
+        let block = [4, 150, 4];
+        let body = |min, max| moddedmc_api::abi::EntityBody {
+            min,
+            max,
+            input: [0.0; 3],
+        };
+        assert!(placed_feeding_in_range(
+            body([7.825, 150.0, 4.2], [8.425, 151.8, 4.8]),
+            block,
+        ));
+        assert!(!placed_feeding_in_range(
+            body([8.2, 150.0, 4.2], [8.8, 151.8, 4.8]),
+            block,
+        ));
+        assert!(!placed_feeding_in_range(
+            body([6.2, 154.0, 4.2], [6.8, 155.8, 4.8]),
+            block,
+        ));
+        assert!(!placed_feeding_in_range(
+            body([0.4, 150.0, 4.2], [1.0, 151.8, 4.8]),
+            block,
+        ));
+        assert!(placed_feeding_in_range(
+            body([4.2, 146.5, 4.2], [4.8, 148.3, 4.8]),
+            block,
+        ));
+    }
 
     fn component(actions: Vec<Value>) -> Result<Vec<u8>, fastnbt::error::Error> {
         let value = Value::Compound(HashMap::from([(

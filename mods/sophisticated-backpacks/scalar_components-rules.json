@@ -12,5 +12,10 @@
       "kind": "int",
       "dialect": "deferred_supplier"
     }
+  },
+  "native_stack_bindings": {
+    "sleeping_bag_color": {
+      "write": "ensure_revive"
+    }
   }
 }

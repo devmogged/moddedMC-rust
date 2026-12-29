@@ -80,6 +80,7 @@ mod gum_worm;
 mod gumbeeper;
 mod gummy_bear;
 mod heart;
+mod hologram_projector;
 mod hullbreaker;
 mod ink_bombs;
 mod lanternfish_school;
@@ -119,6 +120,8 @@ mod raycat;
 mod raygun;
 mod release_block_defaults;
 mod release_block_landings;
+mod release_block_shapes;
+mod release_block_strengths;
 mod release_book;
 mod release_damage_keys;
 mod release_diets;
@@ -130,6 +133,7 @@ mod release_goals;
 mod release_ground_routes;
 mod release_item_catalog;
 mod release_item_maps;
+mod release_item_stack_limits;
 mod release_layouts;
 mod release_machine_owners;
 mod release_machine_recipes;
@@ -218,6 +222,7 @@ impl Mod for AlexsCaves {
         content.require_axe_stripping()?;
         cave_signs::require(content)?;
         cave_devices::require(content)?;
+        hologram_projector::require(content)?;
         confection_oven::require(content)?;
         gobthumper::require(content)?;
         candy_cane_hook::require(content)?;
@@ -272,6 +277,7 @@ impl Mod for AlexsCaves {
         gummy_bear::require(content)?;
         aquatic_life::require(content)?;
         actor_catalog::require()?;
+        abyssal_waves::require_ortholance()?;
         mine_guardian::require(content)?;
         vessels::require()?;
         submarine::require()?;
@@ -389,6 +395,7 @@ impl Mod for AlexsCaves {
         discovery::register(items, registry)?;
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
+        hologram_projector::register(registry)?;
         drain::register(registry)?;
         abyssal_altar::register(registry)?;
         workstations::register(registry)?;
@@ -427,6 +434,7 @@ impl Mod for AlexsCaves {
         confection_oven::register(registry)?;
         aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
+        abyssal_waves::register_ortholance(registry)?;
         mine_guardian::register(registry)?;
         vessels::register(registry)?;
         volcanic_core::register(registry)?;
@@ -438,6 +446,7 @@ impl Mod for AlexsCaves {
                 amber_monolith::ID,
                 confection_oven::ID,
                 gobthumper::ID,
+                hologram_projector::ID,
                 worldgen::abyssal_ruins::PENDING_WRECK,
             ],
             tick_active_block_entity,
@@ -491,6 +500,8 @@ fn tick_active_block_entity(
         confection_oven::tick(world, pos, state, incarnation);
     } else if gobthumper::is_thumper(state) {
         gobthumper::tick(world, now, pos, state, incarnation);
+    } else if hologram_projector::is_projector(state) {
+        hologram_projector::tick(world, pos, state, incarnation);
     } else {
         amber_monolith::tick(world, now, pos, state, incarnation);
     }
@@ -505,6 +516,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     relicheirus::publish_ready(world);
     atlatitan::stomp::publish_ready(world);
     terrain_actor::settle_ready(world);
+    confection_oven::expire_ready(world);
     barrels::ginger::publish_ready(world);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
@@ -524,6 +536,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
     discovery::spelunkery::use_block(args)
         .or_else(|| paintings::carve(args))
+        .or_else(|| hologram_projector::use_block(args))
         .or_else(|| abyssal_altar::use_block(args))
         .or_else(|| licowitch::crucible::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))

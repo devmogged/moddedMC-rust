@@ -23,7 +23,7 @@ const DAY: u32 = 24000;
 const BIOMES: &str = "#minecraft:is_overworld&#forge:is_snowy&#forge:is_wasteland|#minecraft:is_overworld&#forge:is_snowy&#minecraft:is_taiga|minecraft:snowy_plains|minecraft:ice_spikes|minecraft:snowy_taiga|biomesoplenty:snowy_coniferous_forest|biomesoplenty:snowy_fir_clearing|minecraft:snowy_maple_woods|terralith:alpine_grove|terralith:snowy_badlands|terralith:snowy_maple_forest|terralith:snowy_shield|terralith:wintry_forest|terralith:wintry_lowlands|terralith:gravel_desert|terralith:skylands_winter|biomesoplenty:snowblossom_grove";
 type Identity = (i32, [u8; 16]);
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     antlered: bool,
@@ -69,18 +69,14 @@ impl State {
         self.tempt_cooldown = self.tempt_cooldown.saturating_sub(1);
     }
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_else(|| Self {
-                antler_ticks: antler_delay(true, random(3) as u32),
-                cooldown: 100 + random(40) as u32,
-                ..Default::default()
-            })
+        crate::load_mob_state_cached_or(mob, || Self {
+            antler_ticks: antler_delay(true, random(3) as u32),
+            cooldown: 100 + random(40) as u32,
+            ..Default::default()
+        })
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     // EntityMoose.java:206-218. Returns true only when the antler is shed.
     fn advance_antlers(&mut self, roll: u32) -> bool {
@@ -273,6 +269,30 @@ fn push(e: Entity<'_>, from: [f64; 3], strength: f64, vertical: f64) {
         });
     }
 }
+// MooseAIJostle computes the horizontal squared-sum in float precision.
+#[derive(Debug, PartialEq)]
+enum JostleMotion {
+    Approach,
+    BackOff,
+    Strafe(f32),
+}
+
+fn jostle_motion(dx: f64, dz: f64, direction: bool) -> Option<JostleMotion> {
+    let dx = dx as f32;
+    let dz = dz as f32;
+    let distance = f64::from(dx * dx + dz * dz).sqrt();
+    if distance.is_nan() {
+        return None;
+    }
+    Some(if distance < 4.0 {
+        JostleMotion::BackOff
+    } else if distance > 4.5 {
+        JostleMotion::Approach
+    } else {
+        JostleMotion::Strafe(if direction { -0.2 } else { 0.2 })
+    })
+}
+
 fn eligible(mob: Entity<'_>, s: &State) -> bool {
     !baby(mob)
         && s.jostle_ready()
@@ -456,36 +476,19 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     return false;
                 };
                 if phase == goal_phase::TICK {
-                    // MooseAIJostle.java:77-132. Navigation substitutes for native MoveControl.strafe.
                     ai.look_at(mob, t.position);
                     let dx = v.position[0] - t.position[0];
                     let dz = v.position[2] - t.position[2];
-                    let d = dx.hypot(dz);
-                    if d > 4.5 {
-                        ai.walk_to(mob, t.position, 1.);
-                    } else if d > 0. {
-                        ai.stop(mob);
-                        if d < 4. {
-                            ai.walk_to(
-                                mob,
-                                [
-                                    v.position[0] + dx / d,
-                                    v.position[1],
-                                    v.position[2] + dz / d,
-                                ],
-                                0.5,
-                            );
-                        } else {
-                            let side = if s.direction { -1. } else { 1. };
-                            ai.walk_to(
-                                mob,
-                                [
-                                    v.position[0] - dz / d * side,
-                                    v.position[1],
-                                    v.position[2] + dx / d * side,
-                                ],
-                                0.2,
-                            );
+                    match jostle_motion(dx, dz, s.direction) {
+                        Some(JostleMotion::Approach) => {
+                            ai.walk_to(mob, t.position, 1.);
+                        }
+                        Some(JostleMotion::BackOff) => {
+                            ai.stop(mob);
+                            ai.strafe(mob, -0.5, 0.);
+                        }
+                        Some(JostleMotion::Strafe(side)) => {
+                            ai.strafe(mob, 0., side);
                             if random(55) == 0 && v.on_ground {
                                 push(mob, t.position, 0.2, 0.3);
                             }
@@ -520,6 +523,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                                 }
                             }
                         }
+                        None => {}
                     }
                 }
                 true
@@ -848,4 +852,26 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:moose_hurt",
         "minecraft:entity.cow.step",
     )
+}
+
+#[cfg(test)]
+mod jostle_motion_tests {
+    use super::{JostleMotion, jostle_motion};
+
+    #[test]
+    fn jostle_uses_source_float_boundaries_and_local_sides() {
+        for (dx, dz, direction, expected) in [
+            (0.0, 0.0, false, JostleMotion::BackOff),
+            (-3.9, 0.0, true, JostleMotion::BackOff),
+            (4.0, 0.0, false, JostleMotion::Strafe(0.2)),
+            (0.0, -4.5, true, JostleMotion::Strafe(-0.2)),
+            (4.0 - 1e-8, 0.0, true, JostleMotion::Strafe(-0.2)),
+            (4.5 + 1e-8, 0.0, false, JostleMotion::Strafe(0.2)),
+            (4.500_1, 0.0, false, JostleMotion::Approach),
+            (3.0, 4.0, true, JostleMotion::Approach),
+        ] {
+            assert_eq!(jostle_motion(dx, dz, direction), Some(expected));
+        }
+        assert_eq!(jostle_motion(f64::NAN, 0.0, false), None);
+    }
 }

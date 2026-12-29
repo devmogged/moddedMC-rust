@@ -1,0 +1,30 @@
+{
+  "type": "createaddition:charging",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:recovery_compass",
+      "components": {
+        "minecraft:custom_data": {
+          "TypedMachineInput": 7201
+        }
+      },
+      "strict": true
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:iron_nugget",
+      "count": 1,
+      "components": {
+        "minecraft:custom_data": {
+          "TypedMachineOutput": 7211
+        },
+        "minecraft:enchantment_glint_override": false,
+        "!minecraft:rarity": {}
+      }
+    }
+  ],
+  "energy": 100,
+  "max_charge_rate": 50
+}

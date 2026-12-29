@@ -10,3 +10,22 @@ pub(crate) const HOLD_PLAYER: [[u16; 3]; 6] = [
 pub(crate) fn hold_slot(i: u8) -> (u16, u16) {
     (8 + u16::from(i % 9) * 18, 18 + u16::from(i / 9) * 18)
 }
+
+use moddedmc_api::native_screen::{Role, Slot};
+
+pub(crate) fn hold_native_slots(count: usize) -> Option<([u16; 3], Vec<Slot>)> {
+    let rows = count.div_ceil(9);
+    let &inventory = HOLD_PLAYER.get(rows.checked_sub(1)?)?;
+    let slots = (0..count as u8)
+        .map(|index| {
+            let (x, y) = hold_slot(index);
+            Slot {
+                index,
+                role: Role::Storage,
+                x,
+                y,
+            }
+        })
+        .collect();
+    Some((inventory, slots))
+}

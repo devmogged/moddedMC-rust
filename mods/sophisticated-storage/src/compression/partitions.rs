@@ -27,7 +27,7 @@ impl Layout {
         data: &Compound,
         slots: &[Option<Compound>],
         primary: usize,
-        ordinary_workstations: bool,
+        ordinary_auxiliaries: bool,
     ) -> Option<Self> {
         let mut parts = match data.get(PHYSICAL_MODE) {
             Some(Value::Byte(1)) if !data.contains_key(PARTS) => {
@@ -46,7 +46,7 @@ impl Layout {
                 }]
             }
             Some(Value::Byte(2)) if !data.contains_key(BANK_SIZE) => {
-                super::floor::paid_ranges(data, slots, primary, ordinary_workstations)?
+                super::floor::paid_ranges(data, slots, primary, ordinary_auxiliaries)?
                     .into_iter()
                     .map(|(owner, range)| Part {
                         owner,

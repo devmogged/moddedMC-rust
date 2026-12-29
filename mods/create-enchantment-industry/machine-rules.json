@@ -28,5 +28,14 @@
         "recipe": "plus/dragons/createenchantmentindustry/common/kinetics/grindstone/GrindingRecipe"
       }
     }
+  },
+  "native_envelope_bindings": {
+    "root": {
+      "mode": "legacy_printing_single"
+    },
+    "grinding": {
+      "mode": "legacy_single_fluid_result",
+      "fluid": "create_enchantment_industry:experience"
+    }
   }
 }

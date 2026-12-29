@@ -1,16 +1,17 @@
 use std::{
     fs::{File, Metadata},
-    io::{self, BufRead, BufReader, Read, Write},
+    io::{self, BufRead, BufReader, BufWriter, Read, Seek, Write},
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
 };
 
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use sha2::Sha256;
 use tempfile::NamedTempFile;
 
-use super::{Pack, hex};
+use super::{HashedPackFile, Pack, hex};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Archive {
@@ -27,17 +28,40 @@ impl Archive {
         cache.join(format!("resource-pack-{}.zip", hex(&self.sha1)))
     }
 
+    #[cfg(all(test, windows))]
     pub fn prepare(pack: &Pack, cache: &Path) -> io::Result<(Self, bool)> {
+        let cloned = Pack {
+            files: pack.files.clone(),
+            ..Pack::default()
+        };
+        let (archive, reused, _) = Self::prepare_and_hash(cloned, cache)?;
+        Ok((archive, reused))
+    }
+
+    /// Computes per-file SHA-256 digests once in parallel (reused for both the ZIP reuse key and
+    /// the companion asset catalog), streams the merged ZIP directly to disk without buffering the
+    /// full archive in RAM, and drops uncompressed file bytes as soon as each chunk is compressed.
+    pub fn prepare_and_hash(
+        pack: Pack,
+        cache: &Path,
+    ) -> io::Result<(Self, bool, Vec<HashedPackFile>)> {
+        let files: Vec<(String, Vec<u8>)> = pack.files.into_iter().collect();
+        let per_file: Vec<([u8; 32], usize)> = files
+            .par_iter()
+            .map(|(_, bytes)| (Sha256::digest(bytes).into(), bytes.len()))
+            .collect();
+
         let mut digest = Sha256::new();
-        // Bump when changing ZIP options. Frame both fields so file boundaries affect the key.
-        digest.update(b"moddedmc-resource-zip-v2");
-        for (name, bytes) in &pack.files {
+        // Bump when changing ZIP options or input digest framing.
+        digest.update(b"moddedmc-resource-zip-v3");
+        for ((name, _), (file_sha256, size)) in files.iter().zip(&per_file) {
             digest.update((name.len() as u64).to_le_bytes());
             digest.update(name.as_bytes());
-            digest.update((bytes.len() as u64).to_le_bytes());
-            digest.update(bytes);
+            digest.update((*size as u64).to_le_bytes());
+            digest.update(file_sha256);
         }
-        let inputs = digest.finalize().into();
+        let inputs: [u8; 32] = digest.finalize().into();
+
         let index = cache.join("resource-pack-index.json");
         if let Some(saved) = File::open(&index)
             .ok()
@@ -45,22 +69,26 @@ impl Archive {
             && saved.inputs == inputs
             && saved.is_intact(cache)
         {
-            return Ok((saved, true));
+            let hashed = files
+                .into_iter()
+                .zip(per_file)
+                .map(|((path, _bytes), (digest, size))| HashedPackFile { path, digest, size })
+                .collect();
+            return Ok((saved, true, hashed));
         }
 
-        let zip_bytes = pack.write_zip(io::Cursor::new(Vec::new()))?.into_inner();
-        let size = zip_bytes.len() as u64;
         let mut temp = NamedTempFile::new_in(cache)?;
-        let (write_res, (sha1, sha256)) = rayon::join(
-            || temp.as_file_mut().write_all(&zip_bytes),
-            || {
-                rayon::join(
-                    || -> [u8; 20] { Sha1::digest(&zip_bytes).into() },
-                    || -> [u8; 32] { Sha256::digest(&zip_bytes).into() },
-                )
-            },
-        );
-        write_res?;
+        let hashed = {
+            let writer = BufWriter::with_capacity(256 * 1024, temp.as_file_mut());
+            let (mut writer, hashed) = Pack::write_zip_consuming(files, per_file, writer)?;
+            writer.flush()?;
+            hashed
+        };
+        let file = temp.as_file_mut();
+        let size = file.stream_position()?;
+        file.rewind()?;
+        let (sha1, sha256) = Self::hashes(file)?;
+
         let mut archive = Self {
             inputs,
             sha1,
@@ -81,7 +109,7 @@ impl Archive {
         if let Err(error) = save() {
             tracing::warn!("moddedmc: cannot save resource pack index: {error}");
         }
-        Ok((archive, false))
+        Ok((archive, false, hashed))
     }
 
     /// Verifies that the persisted archive still exists with the recorded size.

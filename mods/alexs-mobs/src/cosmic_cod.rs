@@ -30,7 +30,7 @@ const ATTRIBUTES: &[(&str, f64)] = &[
     ("minecraft:attack_damage", 2.),
 ];
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct Circle {
     center: [f64; 3],
     time: u16,
@@ -61,7 +61,7 @@ impl Circle {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     leader: Option<[u8; 16]>,
@@ -91,10 +91,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn join(&mut self, uuid: [u8; 16]) -> bool {
         if self.leader.is_some()
@@ -155,11 +155,15 @@ fn nearby(world: World<'_>, mob: Entity<'_>, radius: f64) -> Vec<i32> {
     let (Ok(es), Some(v)) = (entities::require(), mob.view()) else {
         return Vec::new();
     };
-    es.entities_in(
+    es.entities_matching(
         world,
         v.position.map(|x| x - radius),
         v.position.map(|x| x + radius),
         mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
     )
 }
 fn leader(world: World<'_>, s: &State) -> Option<([f64; 3], Option<Circle>)> {
@@ -173,23 +177,58 @@ fn leader(world: World<'_>, s: &State) -> Option<([f64; 3], Option<Circle>)> {
     })
     .flatten()
 }
+// A stale school UUID may now resolve to a different registered kind.
+// Never decode or write that entity's opaque species payload.
+fn unlink_follower(
+    kind: Option<&str>,
+    own: [u8; 16],
+    load: impl FnOnce() -> State,
+    save: impl FnOnce(&State),
+) {
+    if kind != Some(KIND) {
+        return;
+    }
+    let mut other = load();
+    other.followers.retain(|u| *u != own);
+    save(&other);
+}
+
 fn leave(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     if let (Some(uuid), Ok(m), Ok(es)) = (s.leader.take(), mobs::require(), entities::require())
         && let (Some(id), Some(own)) = (m.by_uuid(world, &uuid), m.uuid(mob))
     {
         es.with_entity(world, id, |e| {
-            let mut other = State::load(e);
-            other.followers.retain(|u| *u != own);
-            other.save(e);
+            unlink_follower(m.kind(e), own, || State::load(e), |other| other.save(e));
         });
     }
 }
+fn school_candidates(
+    bounds: Option<([f64; 3], [f64; 3])>,
+    cod: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let Some((min, max)) = bounds else {
+        return Vec::new();
+    };
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    let min = min.map(|v| v - 8.0);
+    let max = max.map(|v| v + 8.0);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, cod, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 fn school(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
         return;
     };
     let Some(own) = m.uuid(mob) else { return };
-    let ids = nearby(world, mob, 8.);
+    let bounds = mob.body().map(|body| (body.min, body.max));
+    let query = |min, max, except, exclude| es.entities_matching(world, min, max, except, exclude);
+    let ids = school_candidates(bounds, mob.id(), query);
     // A lone fish prefers an existing school with room.
     for &id in &ids {
         let found = es
@@ -696,4 +735,99 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn stale_foreign_leader_never_reads_or_writes_species_state() {
+        for kind in [
+            None,
+            Some("minecraft:bat"),
+            Some("alexsmobs:blobfish"),
+            Some("fixture:cod"),
+        ] {
+            let reads = Cell::new(0);
+            let writes = Cell::new(0);
+            unlink_follower(
+                kind,
+                [1; 16],
+                || {
+                    reads.set(reads.get() + 1);
+                    State::default()
+                },
+                |_| writes.set(writes.get() + 1),
+            );
+            assert_eq!((reads.get(), writes.get()), (0, 0), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn exact_school_leader_removes_only_the_departing_follower() {
+        let own = [1; 16];
+        let other = [2; 16];
+        let mut saved = None;
+        unlink_follower(
+            Some(KIND),
+            own,
+            || State {
+                followers: vec![own, other, own],
+                baitball: 42,
+                search: 73,
+                from_bucket: true,
+                ..State::default()
+            },
+            |state| {
+                saved = Some((
+                    state.followers.clone(),
+                    state.baitball,
+                    state.search,
+                    state.from_bucket,
+                ));
+            },
+        );
+        assert_eq!(saved, Some((vec![other], 42, 73, true)));
+    }
+}
+
+#[cfg(test)]
+mod school_query_tests {
+    use super::school_candidates;
+
+    #[test]
+    fn school_query_uses_body_bounds_and_keeps_candidate_order() {
+        let ids = school_candidates(
+            Some(([10.0, 20.0, 30.0], [14.0, 24.0, 34.0])),
+            701,
+            |min, max, except, exclude| {
+                assert_eq!(min, [2.0, 12.0, 22.0]);
+                assert_eq!(max, [22.0, 32.0, 42.0]);
+                assert_eq!(except, 701);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                (1..=300).collect()
+            },
+        );
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn missing_or_malformed_school_bounds_never_query() {
+        for bounds in [
+            None,
+            Some(([f64::NAN, 0.0, 0.0], [1.0; 3])),
+            Some(([0.0; 3], [1.0, f64::INFINITY, 1.0])),
+            Some(([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3])),
+            Some(([0.0, 2.0, 0.0], [1.0; 3])),
+        ] {
+            assert!(
+                school_candidates(bounds, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
+    }
 }

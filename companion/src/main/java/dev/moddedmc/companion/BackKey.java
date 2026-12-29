@@ -45,7 +45,7 @@ public final class BackKey {
         for (String key : BUTTONS) {
             String label = I18n.get(key);
             for (var child : screen.children()) {
-                if (child instanceof Button button && button.active && button.visible
+                if (child instanceof Button button && button.active && button.isVisible()
                         && button.getMessage().getString().equals(label)) {
                     button.onPress(input);
                     return true;

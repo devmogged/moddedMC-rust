@@ -27,9 +27,10 @@ const BREED: &str = "alexsmobs:mantis_shrimp_breedables";
 const WHITE: &str = "#alexsmobs:spawns_white_mantis_shrimp";
 const TARGETS: &str = "alexsmobs:mantis_shrimp_targets";
 const MAX_MOISTURE: i32 = 60000;
+const CARRIER_AIR: i32 = 300;
 const FRYABLE: &str = "alexsmobs:shrimp_rice_fryables";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Work {
     target: Option<[i32; 3]>,
     delay: u32,
@@ -39,7 +40,7 @@ struct Work {
     max_stay: i32,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct State {
     owner: Option<[u8; 16]>,
     command: u8,
@@ -90,15 +91,18 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn bucket(&self) -> bool {
         self.held.as_deref().and_then(items::item).as_deref() == Some("minecraft:water_bucket")
     }
-    fn moisture_tick(&mut self, wet: bool) -> bool {
+    fn moisture_tick(&mut self, wet: bool, no_ai: bool) -> bool {
+        if no_ai {
+            return false;
+        }
         if wet || self.bucket() {
             self.moisture = MAX_MOISTURE;
             return false;
@@ -544,7 +548,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         || moddedmc_api::equipment::require().is_ok_and(|equipment| {
             equipment.living_held_item(mob, true).as_deref() == Some("minecraft:water_bucket")
         });
-    if s.moisture_tick(hydrated) && random(2) == 0 {
+    // The axolotl carrier otherwise deals a second dry-out at the end of its air clock.
+    // This species breathes underwater and dehydrates only through its own moisture.
+    mob.set_air_supply(CARRIER_AIR);
+    let no_ai = mobs::require_lifecycle().is_ok_and(|lifecycle| lifecycle.no_ai(mob) == Some(true));
+    if s.moisture_tick(hydrated, no_ai) && random(2) == 0 {
         mob.hurt("minecraft:dry_out", 1.);
     }
     if effects::require().is_ok_and(|e| e.has_effect(mob, "minecraft:levitation") == Some(true)) {
@@ -1025,7 +1033,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if phase == goal_phase::CAN_START && !s.can_start_temptation() {
                 return false;
             }
-            let near = items::nearest(world, mob, 10., |p| LURE.attracts(p));
+            let near = items::nearest_player(world, mob, 10., |p| LURE.attracts(p));
             match phase {
                 goal_phase::CAN_START | goal_phase::CONTINUE => near.is_some(),
                 goal_phase::TICK => {
@@ -1219,4 +1227,28 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_ai_preserves_moisture_and_dry_out_resumes_after_reenable() {
+        let mut state = State {
+            moisture: 1,
+            command: 2,
+            ..State::default()
+        };
+        assert!(!state.moisture_tick(false, true));
+        assert!(!state.moisture_tick(true, true));
+        assert_eq!((state.moisture, state.command, state.dry_delay), (1, 2, 0));
+
+        assert!(state.moisture_tick(false, false));
+        assert_eq!((state.moisture, state.command, state.dry_delay), (0, 0, 20));
+        assert!(!state.moisture_tick(false, false));
+        assert_eq!(state.dry_delay, 19);
+        assert!(!state.moisture_tick(true, false));
+        assert_eq!(state.moisture, MAX_MOISTURE);
+    }
 }

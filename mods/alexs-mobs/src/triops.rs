@@ -7,7 +7,6 @@ use moddedmc_api::{
     entities::{self, Entity},
     equipment,
     interaction::{self, UseMob, UseResult},
-    items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks,
@@ -379,6 +378,53 @@ fn laying_site(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
 pub fn owns(key: u64) -> bool {
     matches!(key, BREED | FOOD | LAY)
 }
+// A saved partner UUID is not proof of the currently resolved actor's
+// logical species or identity. Admit the borrowed entity before touching
+// its opaque state, movement, or the driver's pregnancy.
+fn with_partner_identity<T>(
+    kind: Option<&str>,
+    actual_uuid: Option<[u8; 16]>,
+    expected_uuid: [u8; 16],
+    visit: impl FnOnce() -> T,
+) -> Option<T> {
+    (kind == Some(KIND) && actual_uuid == Some(expected_uuid)).then(visit)
+}
+
+fn with_breeding_partner<T>(
+    world: World<'_>,
+    mobs: mobs::Mobs,
+    entities: entities::Entities,
+    partner: Option<[u8; 16]>,
+    visit: impl FnOnce(Entity<'_>) -> T,
+) -> Option<T> {
+    let uuid = partner?;
+    entities
+        .with_entity(world, mobs.by_uuid(world, &uuid)?, |other| {
+            with_partner_identity(mobs.kind(other), mobs.uuid(other), uuid, || visit(other))
+        })
+        .flatten()
+}
+
+fn breeding_candidates(
+    bounds: Option<([f64; 3], [f64; 3])>,
+    triops: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let Some((min, max)) = bounds else {
+        return Vec::new();
+    };
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    let extent = [10.0, 8.0, 10.0];
+    let min = std::array::from_fn(|i| min[i] - extent[i]);
+    let max = std::array::from_fn(|i| max[i] + extent[i]);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, triops, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (
         mobs::require(),
@@ -398,12 +444,11 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                 } else {
                     s.delay = 50 + random(50) as u32;
                     let mut best = None;
-                    for id in es.entities_in(
-                        w,
-                        [v.position[0] - 10., v.position[1] - 8., v.position[2] - 10.],
-                        [v.position[0] + 10., v.position[1] + 8., v.position[2] + 10.],
-                        e.id(),
-                    ) {
+                    let bounds = e.body().map(|body| (body.min, body.max));
+                    let query = |min, max, except, exclude| {
+                        es.entities_matching(w, min, max, except, exclude)
+                    };
+                    for id in breeding_candidates(bounds, e.id(), query) {
                         if let Some(Some((d, uuid))) = es.with_entity(w, id, |o| {
                             let t = o.view()?;
                             (m.kind(o) == Some(KIND)
@@ -436,7 +481,15 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                 let mut best = None;
                 if let Ok(st) = stacks::require() {
                     let (min, max) = item_bounds(v.position);
-                    for id in es.entities_in(w, min, max, e.id()) {
+                    for id in es.entities_matching(
+                        w,
+                        min,
+                        max,
+                        e.id(),
+                        entities::ENTITY_HANGING
+                            | entities::ENTITY_PUSH_IGNORED
+                            | entities::ENTITY_IS_PLAYER,
+                    ) {
                         if let Some(Some((d, uuid))) = es.with_entity(w, id, |o| {
                             let b = st.entity_stack(o)?;
                             let id = food_items::item(&b)?;
@@ -459,10 +512,10 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
             BREED => {
                 s.driver
                     && s.ready(wet(w, e))
-                    && s.partner.and_then(|u| m.by_uuid(w, &u)).is_some_and(|id| {
-                        es.with_entity(w, id, |o| State::load(m, o).ready(wet(w, o)))
-                            .unwrap_or(false)
+                    && with_breeding_partner(w, m, es, s.partner, |o| {
+                        State::load(m, o).ready(wet(w, o))
                     })
+                    .unwrap_or(false)
             }
             FOOD => {
                 ai.navigating(e)
@@ -490,10 +543,8 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                     }
                 });
             }
-            if key == BREED
-                && let Some(id) = s.partner.and_then(|u| m.by_uuid(w, &u))
-            {
-                es.with_entity(w, id, |o| {
+            if key == BREED {
+                with_breeding_partner(w, m, es, s.partner, |o| {
                     let mut other = State::load(m, o);
                     other.partner = m.uuid(e);
                     other.save(m, o);
@@ -506,20 +557,18 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         }
         goal_phase::TICK => {
             if key == BREED {
-                if let Some(id) = s.partner.and_then(|u| m.by_uuid(w, &u)) {
-                    es.with_entity(w, id, |o| {
-                        if let Some(t) = o.view() {
-                            ai.walk_to(e, t.position, 1.);
-                            ai.walk_to(o, v.position, 1.);
-                            if dist(v.position, t.position) < 1.2_f64.powi(2) {
-                                s.pregnant = true;
-                                if let Ok(fx) = effects::require() {
-                                    fx.particles(w, "minecraft:heart", v.position, [0.2; 3], 0., 1);
-                                }
+                with_breeding_partner(w, m, es, s.partner, |o| {
+                    if let Some(t) = o.view() {
+                        ai.walk_to(e, t.position, 1.);
+                        ai.walk_to(o, v.position, 1.);
+                        if dist(v.position, t.position) < 1.2_f64.powi(2) {
+                            s.pregnant = true;
+                            if let Ok(fx) = effects::require() {
+                                fx.particles(w, "minecraft:heart", v.position, [0.2; 3], 0., 1);
                             }
                         }
-                    });
-                }
+                    }
+                });
             } else if key == FOOD {
                 if let (Some(id), Ok(st)) = (
                     s.item_target.and_then(|uuid| m.by_uuid(w, &uuid)),
@@ -578,15 +627,13 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         }
         goal_phase::STOP => {
             if key == BREED {
-                if let Some(id) = s.partner.and_then(|u| m.by_uuid(w, &u)) {
-                    es.with_entity(w, id, |o| {
-                        let mut other = State::load(m, o);
-                        if other.partner == m.uuid(e) {
-                            other.partner = None;
-                            other.save(m, o);
-                        }
-                    });
-                }
+                with_breeding_partner(w, m, es, s.partner, |o| {
+                    let mut other = State::load(m, o);
+                    if other.partner == m.uuid(e) {
+                        other.partner = None;
+                        other.save(m, o);
+                    }
+                });
                 s.finish(random(3600));
             }
             if key == FOOD {
@@ -696,15 +743,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_tick),
         None,
     )?;
-    items::require().map_err(missing)?.add_item(
-        reg,
-        &Item {
-            id: BUCKET,
-            display_name: "Bucket of Triops",
-            carrier: "minecraft:cod_bucket",
-            model: "minecraft:item/cod_bucket",
-        },
-    )?;
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Triops")?;
     mobs::require_fish_buckets()
         .map_err(missing)?
         .bind(reg, BUCKET, KIND)?;
@@ -736,7 +775,40 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Pos, laying_column};
+    use super::{KIND, Pos, laying_column, with_partner_identity};
+
+    #[test]
+    fn breeding_partner_callbacks_require_exact_live_species_and_uuid() {
+        let expected = [1; 16];
+        for (kind, observed_uuid) in [
+            (None, Some(expected)),
+            (Some("minecraft:cod"), Some(expected)),
+            (Some("alexsmobs:flying_fish"), Some(expected)),
+            (Some("fixture:triops"), Some(expected)),
+            (Some(KIND), None),
+            (Some(KIND), Some([2; 16])),
+        ] {
+            let mut called = false;
+            assert_eq!(
+                with_partner_identity(kind, observed_uuid, expected, || {
+                    called = true;
+                    7
+                }),
+                None
+            );
+            assert!(!called, "{kind:?} {observed_uuid:?}");
+        }
+
+        let mut called = false;
+        assert_eq!(
+            with_partner_identity(Some(KIND), Some(expected), expected, || {
+                called = true;
+                7
+            }),
+            Some(7)
+        );
+        assert!(called);
+    }
 
     #[test]
     fn egg_site_descent_reaches_water_below_the_old_overworld_floor() {
@@ -794,5 +866,44 @@ mod tests {
             ),
             None
         );
+    }
+}
+
+#[cfg(test)]
+mod breeding_query_tests {
+    use super::breeding_candidates;
+
+    #[test]
+    fn breeding_query_uses_anisotropic_body_bounds_and_keeps_candidate_order() {
+        let ids = breeding_candidates(
+            Some(([10.0, 20.0, 30.0], [14.0, 24.0, 34.0])),
+            701,
+            |min, max, except, exclude| {
+                assert_eq!(min, [0.0, 12.0, 20.0]);
+                assert_eq!(max, [24.0, 32.0, 44.0]);
+                assert_eq!(except, 701);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                (1..=300).collect()
+            },
+        );
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn missing_or_malformed_breeding_bounds_never_query() {
+        for bounds in [
+            None,
+            Some(([f64::NAN, 0.0, 0.0], [1.0; 3])),
+            Some(([0.0; 3], [1.0, f64::INFINITY, 1.0])),
+            Some(([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3])),
+            Some(([0.0, 2.0, 0.0], [1.0; 3])),
+        ] {
+            assert!(
+                breeding_candidates(bounds, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
     }
 }
