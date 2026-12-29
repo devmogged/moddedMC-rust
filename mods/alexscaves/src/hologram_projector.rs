@@ -93,7 +93,10 @@ fn insert_capture(stack: &mut Nbt, kind: &str, id: [u8; 16], mut saved: Nbt) -> 
     };
     saved.insert("id".into(), Value::String(kind.into()));
     saved.insert("UUID".into(), Value::IntArray(crate::gum_worm::words(id)));
-    data.insert(BOUND_UUID.into(), Value::IntArray(crate::gum_worm::words(id)));
+    data.insert(
+        BOUND_UUID.into(),
+        Value::IntArray(crate::gum_worm::words(id)),
+    );
     data.insert(BOUND_TAG.into(), Value::Compound(saved));
     Some(())
 }
@@ -208,7 +211,10 @@ fn source_selection(stack: &Nbt, player: [u8; 16]) -> (String, Nbt) {
     // The released unbound case records the clicking player's identity, not a
     // spawned entity or carrier. Player type is kept outside the tag.
     let mut tag = Nbt::new();
-    tag.insert("UUID".into(), Value::IntArray(crate::gum_worm::words(player)));
+    tag.insert(
+        "UUID".into(),
+        Value::IntArray(crate::gum_worm::words(player)),
+    );
     (PLAYER.into(), tag)
 }
 
@@ -284,7 +290,10 @@ fn advance(data: &mut Nbt, signal: u8) -> Option<bool> {
         && let Some(tag) = compound(data, ENTITY_TAG)
         && let Some(id) = uuid(tag, "UUID")
     {
-        data.insert(PLAYER_UUID.into(), Value::IntArray(crate::gum_worm::words(id)));
+        data.insert(
+            PLAYER_UUID.into(),
+            Value::IntArray(crate::gum_worm::words(id)),
+        );
         changed = true;
     }
     if signal > 0 {
@@ -358,7 +367,10 @@ mod tests {
     fn unbound_player_replaces_old_projection_and_rotates_by_strength() {
         let (kind, tag) = source_selection(&coder(), OWNER);
         let mut data = Nbt::new();
-        data.insert(PLAYER_UUID.into(), Value::IntArray(crate::gum_worm::words(TARGET)));
+        data.insert(
+            PLAYER_UUID.into(),
+            Value::IntArray(crate::gum_worm::words(TARGET)),
+        );
         set_selection(&mut data, kind, tag, 30.);
         assert!(!data.contains_key(PLAYER_UUID));
         assert_eq!(advance(&mut data, 0), Some(true));
