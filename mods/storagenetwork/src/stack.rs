@@ -2,6 +2,7 @@
 //! include every component; two swords with different damage or enchantments never merge.
 
 use fastnbt::Value;
+use moddedmc_block_components::stack_images::ItemGroups;
 use std::collections::HashMap;
 
 type Compound = HashMap<String, Value>;
@@ -100,19 +101,20 @@ impl Sort {
 pub fn aggregate(stacks: impl IntoIterator<Item = (Stack, u64)>) -> Vec<Request> {
     // Different item IDs can never match, so avoid a global quadratic scan for a catalogue
     // spanning many modded item types. Compare component NBT only inside the matching ID bucket.
-    let mut by_id: HashMap<String, Vec<Request>> = HashMap::new();
-    for (stack, available) in stacks {
-        let bucket = by_id.entry(stack.id.clone()).or_default();
-        if let Some(entry) = bucket.iter_mut().find(|e| e.sample.same_item(&stack)) {
-            entry.total = entry.total.saturating_add(available);
-        } else {
-            bucket.push(Request {
+    let mut groups = ItemGroups::<Request>::default();
+    for entry in stacks {
+        groups.merge_or_insert(
+            entry,
+            |(stack, _)| stack.id.as_str(),
+            |group, (stack, _)| group.sample.same_item(stack),
+            |(stack, available)| Request {
                 total: available,
                 sample: stack,
-            });
-        }
+            },
+            |group, (_, available)| group.total = group.total.saturating_add(available),
+        );
     }
-    let mut result: Vec<Request> = by_id.into_values().flatten().collect();
+    let mut result = groups.into_groups();
     result.sort_by(|left, right| {
         left.sample
             .id
