@@ -241,6 +241,56 @@ pub fn save(world: World<'_>, pos: Pos, tank: &TankInventory) -> bool {
     true
 }
 
+/// Serialize the already-virtual default only for a truly bare ordinary singleton.
+fn fresh_singleton_tag(data: TankTag, pos: Pos, tank: &TankInventory) -> Option<TankTag> {
+    if data.len() != 4
+        || !matches!(data.get("id"), Some(Value::String(id)) if id == ID)
+        || data.get("x") != Some(&Value::Int(pos.x))
+        || data.get("y") != Some(&Value::Int(pos.y))
+        || data.get("z") != Some(&Value::Int(pos.z))
+        || tank.family() != ID
+        || tank.width() != 1
+        || tank.height() != 1
+        || !tank.window()
+        || tank.fluid().is_some()
+    {
+        return None;
+    }
+    Some(controller_tag(data, tank))
+}
+
+/// Persist released constructor fields for an unformed, empty ordinary default controller.
+/// A changed cell, existing/custom payload, malformed tag or unavailable snapshot is untouched.
+pub(super) fn initialize_idle_singleton(world: World<'_>, pos: Pos, state: u32) {
+    let Some(default_state) = CONTENT
+        .get()
+        .and_then(|content| content.state("create:fluid_tank[bottom=true,shape=window,top=true]"))
+    else {
+        return;
+    };
+    if state != default_state {
+        return;
+    }
+    let Some(snapshot) = world
+        .entity_snapshot(pos)
+        .filter(|snapshot| snapshot.state == default_state)
+    else {
+        return;
+    };
+    let Ok(data) = fastnbt::from_bytes(&snapshot.nbt) else {
+        return;
+    };
+    let Some(tank) = new_tank(false) else {
+        return;
+    };
+    let Some(replacement) = fresh_singleton_tag(data, pos, &tank) else {
+        return;
+    };
+    if let Ok(bytes) = fastnbt::to_bytes(&replacement) {
+        world.compare_entity(pos, &snapshot, &bytes);
+    }
+}
+
 pub(crate) fn comparator_output(world: World<'_>, pos: Pos) -> u8 {
     canonical(world, pos).map_or(0, |(_, tank)| {
         crate::release_comparators::controller_signal(tank.amount(), tank.capacity())
@@ -595,5 +645,90 @@ fn exchange_creative(
         tank.set_contained_fluid(previous);
         save(context.world, owner, &tank);
         BlockUseResult::Fail
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bare(pos: Pos) -> TankTag {
+        HashMap::from([
+            ("id".into(), Value::String(ID.into())),
+            ("x".into(), Value::Int(pos.x)),
+            ("y".into(), Value::Int(pos.y)),
+            ("z".into(), Value::Int(pos.z)),
+        ])
+    }
+
+    #[test]
+    fn idle_ordinary_singleton_persists_released_defaults_once() {
+        let pos = Pos {
+            x: 4,
+            y: 149,
+            z: 4,
+        };
+        let tank = TankInventory::new(7_400, 16).unwrap();
+        let initial = bare(pos);
+        let saved = fresh_singleton_tag(initial.clone(), pos, &tank).unwrap();
+        assert!(
+            initial
+                .iter()
+                .all(|(key, value)| saved.get(key) == Some(value))
+        );
+        assert_eq!(saved.get("Size"), Some(&Value::Int(1)));
+        assert_eq!(saved.get("Height"), Some(&Value::Int(1)));
+        assert_eq!(saved.get("Window"), Some(&Value::Byte(1)));
+        assert_eq!(
+            saved.get("TankContent"),
+            Some(&Value::Compound(HashMap::new()))
+        );
+        assert!(!saved.contains_key("Controller"));
+
+        let mut restored = TankInventory::new(7_400, 16).unwrap();
+        restored.read_controller_nbt(&saved).unwrap();
+        assert_eq!(restored.capacity(), 7_400);
+        assert_eq!(restored.amount(), 0);
+        assert!(restored.window());
+        assert!(fresh_singleton_tag(saved, pos, &tank).is_none());
+    }
+
+    #[test]
+    fn idle_singleton_initialization_refuses_nonbare_or_other_controller_data() {
+        let pos = Pos {
+            x: 4,
+            y: 149,
+            z: 4,
+        };
+        let tank = TankInventory::new(8_000, 32).unwrap();
+        for (key, value) in [
+            ("Size", Value::Int(1)),
+            ("Height", Value::Int(1)),
+            ("Window", Value::Byte(0)),
+            ("TankContent", Value::Compound(HashMap::new())),
+            (
+                "Controller",
+                Value::IntArray(IntArray::new(vec![4, 148, 4])),
+            ),
+            ("Boiler", Value::Compound(HashMap::new())),
+            ("CustomField", Value::Int(7)),
+        ] {
+            let mut tag = bare(pos);
+            tag.insert(key.into(), value);
+            assert!(fresh_singleton_tag(tag, pos, &tank).is_none(), "{key}");
+        }
+        for id in [CREATIVE_ID, "other:fluid_tank"] {
+            let mut tag = bare(pos);
+            tag.insert("id".into(), Value::String(id.into()));
+            assert!(fresh_singleton_tag(tag, pos, &tank).is_none());
+        }
+        assert!(fresh_singleton_tag(bare(Pos { x: 5, ..pos }), pos, &tank).is_none());
+        assert!(fresh_singleton_tag(bare(pos), pos, &tank.clone().creative(true)).is_none());
+        let mut formed = tank.clone();
+        formed.resize(1, 2).unwrap();
+        assert!(fresh_singleton_tag(bare(pos), pos, &formed).is_none());
+        formed.resize(1, 1).unwrap();
+        formed.set_window(false);
+        assert!(fresh_singleton_tag(bare(pos), pos, &formed).is_none());
     }
 }
