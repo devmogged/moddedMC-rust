@@ -322,19 +322,28 @@ pub(crate) fn offer(
     })
 }
 
+fn ordered_stash_callbacks(inventory: &Inventory, storage: &Storage, local_carried: bool) -> bool {
+    crate::compacting::active(inventory)
+        && (slot_overflow_enabled(inventory, storage)
+            || (local_carried
+                && !installed(inventory)
+                && !crate::locking::is_locked(inventory.entity_data())))
+}
+
 /// The ordinary stash offer and canonical carried stash pay the same trial.
-/// Slot Overflow must observe the contents left by each paid compactor callback,
-/// not the matching partial stack that existed at the beginning of the offer.
+/// Slot Overflow must observe the contents left by each paid compactor callback.
+/// For an unlocked local carrier with no Void wrapper, a paid callback can
+/// also free the ordinary slot needed for the rest of the very same offer.
 pub(crate) fn offer_stash(
     world: Option<World<'_>>,
     inventory: &mut Inventory,
     storage: &Storage,
     bytes: &[u8],
     limit: u32,
+    local_carried: bool,
 ) -> Option<(Option<usize>, i32)> {
     if let Some(world) = world
-        && slot_overflow_enabled(inventory, storage)
-        && crate::compacting::active(inventory)
+        && ordered_stash_callbacks(inventory, storage, local_carried)
     {
         return quote_offer(inventory, storage, bytes, limit, |inventory, _| {
             inventory.insert_ordered(
@@ -416,6 +425,74 @@ mod tests {
         settings.insert("match_durability".into(), Value::Byte(1));
         settings.insert("match_components".into(), Value::Byte(0));
         assert!(empty_hotbar_tracker_match(&settings, || false, || true));
+    }
+
+    #[test]
+    fn ordered_plain_carried_compactor_does_not_change_other_stash_guards() {
+        let storage = crate::blocks::STORAGE
+            .iter()
+            .find(|storage| storage.id == "sophisticatedstorage:iron_shulker_box")
+            .unwrap();
+        let compact = fastnbt::nbt!({
+            "id": "sophisticatedstorage:compacting_upgrade",
+            "count": 1i32
+        });
+        let make = |upgrades: Vec<Value>, locked| {
+            let data = Compound::from([
+                ("UpgradeItems".into(), Value::List(upgrades)),
+                ("locked".into(), Value::Byte(i8::from(locked))),
+            ]);
+            Inventory::read(&fastnbt::to_bytes(&data).unwrap(), 54).unwrap()
+        };
+        let plain = make(vec![compact.clone()], false);
+        assert!(ordered_stash_callbacks(&plain, storage, true));
+        assert!(!ordered_stash_callbacks(&plain, storage, false));
+        assert!(!ordered_stash_callbacks(
+            &make(vec![compact.clone()], true),
+            storage,
+            true
+        ));
+        assert!(!ordered_stash_callbacks(
+            &make(vec![], false),
+            storage,
+            true
+        ));
+        let disabled = fastnbt::nbt!({
+            "id": "sophisticatedstorage:compacting_upgrade",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {
+                "sophisticatedstorage:filter_settings": {"enabled": 0i8}
+            }}
+        });
+        assert!(!ordered_stash_callbacks(
+            &make(vec![disabled], false),
+            storage,
+            true
+        ));
+        let always = fastnbt::nbt!({
+            "id": "sophisticatedstorage:advanced_void_upgrade",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {
+                "sophisticatedstorage:filter_settings": {"void_type": "always"}
+            }}
+        });
+        assert!(!ordered_stash_callbacks(
+            &make(vec![compact.clone(), always], false),
+            storage,
+            true
+        ));
+        let overflow = fastnbt::nbt!({
+            "id": "sophisticatedstorage:advanced_void_upgrade",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {
+                "sophisticatedstorage:filter_settings": {"void_type": "slot_overflow"}
+            }}
+        });
+        assert!(ordered_stash_callbacks(
+            &make(vec![compact, overflow], true),
+            storage,
+            false
+        ));
     }
 
     #[test]
