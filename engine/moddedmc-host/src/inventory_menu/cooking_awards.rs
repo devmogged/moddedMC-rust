@@ -521,13 +521,7 @@ mod tests {
             &manager,
         )?;
 
-        check_prepared_commit_and_invalid(
-            &transaction,
-            after,
-            recipes,
-            legacy_recipe,
-            &manager,
-        )
+        check_prepared_commit_and_invalid(&transaction, after, recipes, legacy_recipe, &manager)
     }
 
     #[test]
