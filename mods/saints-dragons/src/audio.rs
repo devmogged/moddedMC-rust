@@ -197,6 +197,10 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
     if name != Some("stegonaut") {
         eating_particles(world, dragon, food);
     }
+    eat_sound(world, dragon, name);
+}
+
+pub(crate) fn eat_sound(world: World<'_>, dragon: Entity<'_>, name: Option<&str>) {
     if cfg!(feature = "original-assets")
         && let Some(name) = name
         && ambient_profile(name).is_some()

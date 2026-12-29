@@ -38,6 +38,7 @@ mod dragon_loot;
 mod dragon_variants;
 mod eggs;
 mod family;
+mod feeding_bowl;
 mod flight;
 mod flight_route;
 mod hitboxes;
@@ -183,6 +184,7 @@ impl Mod for SaintsDragons {
         content.require_comparator_output()?;
         content.require_block_material()?;
         content.require_state_map_color()?;
+        content.require_replaced()?;
         content.require_bred_entities()?;
         let _ = CONTENT.set(content);
         combat_volitans::require_burrow_visuals()?;
@@ -372,6 +374,9 @@ impl Mod for SaintsDragons {
         CONTENT.get().ok_or(missing)?.on_tick(registry, tick)?;
         let interaction = INTERACTION.get().ok_or(missing)?;
         interaction.on_use_block(registry, |click| {
+            if let Some(result) = feeding_bowl::use_block(click) {
+                return result;
+            }
             let result = eggs::stack_clutch(click);
             if matches!(result, interaction::BlockUseResult::Pass) {
                 crucible::use_block(click)
@@ -699,6 +704,7 @@ fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) 
     combat::heat_tick(world);
     ivy::trade_resume_tick(world);
     player_moves::tick(world, now);
+    feeding_bowl::tick(world, events);
     crucible::tick(world, events);
     nucleus::tick(world, time, events);
     eggs::tick(world, events);

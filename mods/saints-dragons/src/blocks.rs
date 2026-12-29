@@ -181,14 +181,14 @@ fn register_feeding_bowl(
     content: Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    const ID: &str = "saintsdragons:dragon_feeding_bowl";
+    use crate::feeding_bowl::{CAPACITY, ID};
     const TRAY: &[ShapeBox] = &[ShapeBox {
         min: [-8, 0, -8],
         max: [24, 10, 24],
     }];
     let original = cfg!(feature = "original-assets");
     // DragonFeedingBowlBlock has one model and stores 0..=24 meals in the state.
-    let properties: [String; 25] = std::array::from_fn(|meals| format!("meals={meals}"));
+    let properties: [String; CAPACITY + 1] = std::array::from_fn(|meals| format!("meals={meals}"));
     let states = properties.each_ref().map(|properties| State {
         properties,
         physical: "minecraft:oak_slab",
@@ -218,7 +218,7 @@ fn register_feeding_bowl(
         },
         None,
     )?;
-    content.skip_tick_events(registry, ID)?;
+    content.on_replaced(registry, crate::feeding_bowl::replaced)?;
     block_physics::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .set(registry, ID, 1.0, 1.0, false, "minecraft:oak_planks")?;
