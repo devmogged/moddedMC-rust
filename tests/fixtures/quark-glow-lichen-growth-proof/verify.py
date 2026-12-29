@@ -19,7 +19,7 @@ MARKERS = (
     "LG_FINAL_PAID", "LG_FINAL_UNSUPPORTED",
 )
 FORBIDDEN = re.compile(
-    r"panicked|(?<!INFO moddedmc: registered content block quark:)trapped|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|\[bot\] error", re.IGNORECASE
+    r"panicked|^(?!(?-i:[0-9]{2}:[0-9]{2}:[0-9]{2}  INFO moddedmc: registered content block quark:trapped_[a-z0-9_]+_chest \(24 states\))$).*trapped|failed to register|\[bot\] error", re.IGNORECASE
 )
 
 

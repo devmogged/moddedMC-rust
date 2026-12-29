@@ -37,6 +37,10 @@ class GlowLichenGrowthReceipt(unittest.TestCase):
         normal = "12:20:46  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)"
         failures = (
             "runtime trapped",
+            "ERROR diagnostic quotes " + normal,
+            normal.replace("INFO", "info"),
+            normal.replace("trapped_acacia", "TRAPPED_ACACIA"),
+            "prefix " + normal,
             "trapped before " + normal,
             normal + " trapped after",
             normal.replace("INFO", "ERROR"),
