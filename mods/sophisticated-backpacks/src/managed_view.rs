@@ -442,6 +442,9 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = tank::index(ctx.page) {
+        if !tank::linked_guest_visible(&store, ctx, index) {
+            return;
+        }
         let Some(bag) = store.recipe_bag_mut(ctx) else {
             return;
         };
@@ -459,8 +462,10 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
                 .all(|(a, b)| same_stack(a, b))
             || slots.iter().enumerate().any(|(i, s)| {
                 !same_stack(s, &state.slots[i])
-                    && s.as_deref()
-                        .is_some_and(|raw| !state.accepts_change(i, raw, state.slots[i].as_deref()))
+                    && s.as_deref().is_some_and(|raw| {
+                        !tank::linked_guest_container(ctx, raw)
+                            || !state.accepts_change(i, raw, state.slots[i].as_deref())
+                    })
             })
         {
             return;
@@ -470,10 +475,13 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
             return;
         };
         *raw = replacement;
+        let snapshot = guest_linked_child(ctx).then(|| bag.clone());
         if let Some(&key) = KEY.get()
             && let Some(bytes) = store.encode()
+            && event.change.commit(key, &bytes)
+            && let Some(snapshot) = snapshot
         {
-            event.change.commit(key, &bytes);
+            tank::refresh_linked_guest_view(ctx, snapshot, &slots);
         }
         return;
     }
