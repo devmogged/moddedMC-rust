@@ -25,7 +25,7 @@ pub const TEMPT: u64 = 64805;
 pub const WANDER: u64 = 64806;
 pub const ITEMS: u64 = 64807;
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     owner: Option<[u8; 16]>,
@@ -43,10 +43,10 @@ struct State {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn begin_bite(&mut self) {
         if self.attack_ticks == 0 && self.bite == 0 {

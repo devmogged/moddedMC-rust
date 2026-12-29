@@ -64,6 +64,7 @@ cmd save-all flush
 await 30 \b(?-i:Saved the game)$
 bot quit
 stop
+expect ^\[scenario\] normal-stop exit-code=0$
 
 # Same saved world/player, no new grant or block mutation.
 start
@@ -78,5 +79,6 @@ await 12 ^\[bot\] expect inventory ok slot 36 bone_meal 2$
 await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:bone_meal 0
 bot quit
 stop
+expect ^\[scenario\] normal-stop exit-code=0$
 reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error
-reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))

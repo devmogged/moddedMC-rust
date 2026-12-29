@@ -183,6 +183,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                     tick: now,
                 },
             );
+        HAS_IMPACTS.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 
@@ -275,7 +276,12 @@ fn impact(world: World<'_>, mob: Entity<'_>, api: mobs::Mobs) {
     }
 }
 
+static HAS_IMPACTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn publish_ready(world: World<'_>) {
+    if !HAS_IMPACTS.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let (Some(dimension), Some(now), Ok(entities), Ok(api)) = (
         world.dimension_id(),
         world.game_time(),
@@ -284,11 +290,16 @@ pub fn publish_ready(world: World<'_>) {
     ) else {
         return;
     };
-    let impacts = IMPACTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .extract_if(|(dim, _), _| *dim == dimension)
-        .collect::<Vec<_>>();
+    let impacts = {
+        let mut map = IMPACTS.lock().unwrap_or_else(PoisonError::into_inner);
+        let impacts = map
+            .extract_if(|(dim, _), _| *dim == dimension)
+            .collect::<Vec<_>>();
+        if map.is_empty() {
+            HAS_IMPACTS.store(false, std::sync::atomic::Ordering::Release);
+        }
+        impacts
+    };
     for (key, pending) in impacts {
         if now.saturating_sub(pending.tick) > 1 {
             continue;

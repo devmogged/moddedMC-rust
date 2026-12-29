@@ -50,9 +50,15 @@ struct Interfaces {
 
 static INTERFACES: OnceLock<Interfaces> = OnceLock::new();
 static JOURNAL: OnceLock<Key> = OnceLock::new();
+#[derive(Clone, Copy)]
+struct MagnetEntry {
+    next: u64,
+    item_radius: Option<f64>,
+}
+
 #[derive(Default)]
 struct Schedule {
-    magnets: HashMap<Pos, u64>,
+    magnets: HashMap<Pos, MagnetEntry>,
     contacts: HashSet<Pos>,
 }
 static SCHEDULE: LazyLock<Mutex<HashMap<usize, Schedule>>> =
@@ -184,31 +190,36 @@ fn active(data: &Compound) -> impl Iterator<Item = (f64, usize, &Compound)> {
     })
 }
 
+fn item_magnets_data(data: &Compound) -> impl Iterator<Item = (f64, usize, &Compound)> {
+    active(data).filter(|(_, _, settings)| settings.get(PICKUP_ITEMS) != Some(&Value::Byte(0)))
+}
+
 fn item_magnets(inventory: &Inventory) -> impl Iterator<Item = (f64, usize, &Compound)> {
-    active(inventory.entity_data())
-        .filter(|(_, _, settings)| settings.get(PICKUP_ITEMS) != Some(&Value::Byte(0)))
+    item_magnets_data(inventory.entity_data())
+}
+
+fn contact_upgrades_data(data: &Compound) -> impl Iterator<Item = (usize, &Compound)> {
+    stack_upgrades::installed(data).iter().filter_map(|entry| {
+        let Value::Compound(upgrade) = entry else {
+            return None;
+        };
+        let id = filters::item_id(upgrade)?;
+        let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
+        // Magnet upgrades also respond to physical item contact. The
+        // remote-movement restriction applies to the periodic scan,
+        // not this pickup response. The host still rejects infinite
+        // pickup delay in its journaled debit (platform request #2770).
+        let accepts_contact = pickup_label(id).is_some()
+            || (label(id).is_some() && settings.get(PICKUP_ITEMS) != Some(&Value::Byte(0)));
+        (accepts_contact && settings.get("enabled") != Some(&Value::Byte(0))).then_some((
+            filters::item_slots(filters::slot_count(id)?, settings),
+            settings,
+        ))
+    })
 }
 
 fn contact_upgrades(inventory: &Inventory) -> impl Iterator<Item = (usize, &Compound)> {
-    stack_upgrades::installed(inventory.entity_data())
-        .iter()
-        .filter_map(|entry| {
-            let Value::Compound(upgrade) = entry else {
-                return None;
-            };
-            let id = filters::item_id(upgrade)?;
-            let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
-            // Magnet upgrades also respond to physical item contact. The
-            // remote-movement restriction applies to the periodic scan,
-            // not this pickup response. The host still rejects infinite
-            // pickup delay in its journaled debit (platform request #2770).
-            let accepts_contact = pickup_label(id).is_some()
-                || (label(id).is_some() && settings.get(PICKUP_ITEMS) != Some(&Value::Byte(0)));
-            (accepts_contact && settings.get("enabled") != Some(&Value::Byte(0))).then_some((
-                filters::item_slots(filters::slot_count(id)?, settings),
-                settings,
-            ))
-        })
+    contact_upgrades_data(inventory.entity_data())
 }
 
 pub(crate) fn xp_radius(data: &Compound) -> Option<f64> {
@@ -242,7 +253,11 @@ pub(crate) fn linked_changed(world: World<'_>, position: Pos, owned: Option<&Com
             .or_default()
             .magnets
             .entry(position)
-            .or_insert(0);
+            .and_modify(|entry| entry.item_radius = None)
+            .or_insert(MagnetEntry {
+                next: 0,
+                item_radius: None,
+            });
         HAS_SCHEDULE.store(true, Ordering::Release);
     } else if let Some(schedule) = all.get_mut(&world.id())
         && schedule.magnets.remove(&position).is_some()
@@ -257,6 +272,36 @@ pub(crate) fn linked_changed(world: World<'_>, position: Pos, owned: Option<&Com
 
 pub(crate) fn changed(world: World<'_>, position: Pos) {
     let container = Container::load(world, position);
+    let data = container
+        .as_ref()
+        .filter(|c| c.is_tick_owner())
+        .and_then(|c| fastnbt::from_bytes::<Compound>(c.data()).ok());
+    reconcile_loaded(world, position, container.as_ref(), data.as_ref());
+}
+
+pub(crate) fn unload(world: World<'_>, position: Pos) {
+    if !HAS_SCHEDULE.load(Ordering::Acquire) {
+        return;
+    }
+    if let Ok(mut all) = SCHEDULE.lock() {
+        if let Some(schedule) = all.get_mut(&world.id()) {
+            schedule.magnets.remove(&position);
+            schedule.contacts.remove(&position);
+        }
+        HAS_SCHEDULE.store(
+            all.values()
+                .any(|schedule| !schedule.magnets.is_empty() || !schedule.contacts.is_empty()),
+            Ordering::Release,
+        );
+    }
+}
+
+pub(crate) fn reconcile_loaded(
+    world: World<'_>,
+    position: Pos,
+    container: Option<&Container>,
+    data: Option<&Compound>,
+) {
     let Some(mut all) = SCHEDULE.lock().ok() else {
         return;
     };
@@ -266,26 +311,33 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
         if container.position != position {
             schedule.magnets.remove(&position);
         }
-        let inventory = container
-            .is_tick_owner()
-            .then(|| container.inventory())
-            .flatten();
-        if inventory
-            .as_ref()
-            .is_some_and(|inventory| contact_upgrades(inventory).next().is_some())
-        {
+        let owner_data = container.is_tick_owner().then_some(data).flatten();
+        if owner_data.is_some_and(|data| contact_upgrades_data(data).next().is_some()) {
             schedule.contacts.insert(position);
         }
-        if inventory
-            .as_ref()
-            .is_some_and(|inventory| item_magnets(inventory).next().is_some())
-        {
-            schedule.magnets.entry(container.position).or_insert(0);
+        let max_radius =
+            owner_data.and_then(|data| item_magnets_data(data).map(|(r, ..)| r).reduce(f64::max));
+        if let Some(radius) = max_radius {
+            schedule
+                .magnets
+                .entry(container.position)
+                .and_modify(|entry| entry.item_radius = Some(radius))
+                .or_insert(MagnetEntry {
+                    next: 0,
+                    item_radius: Some(radius),
+                });
         } else {
             schedule.magnets.remove(&container.position);
         }
     } else if tanks::magnet_radius(world, position).is_some() {
-        schedule.magnets.entry(position).or_insert(0);
+        schedule
+            .magnets
+            .entry(position)
+            .and_modify(|entry| entry.item_radius = None)
+            .or_insert(MagnetEntry {
+                next: 0,
+                item_radius: None,
+            });
     } else {
         schedule.magnets.remove(&position);
     }
@@ -296,26 +348,15 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
     );
 }
 
-pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
+pub(crate) fn tick_scheduled(world: World<'_>, now: u64, events: &[ContentEvent]) {
     for event in events {
+        if storage(event.state).is_some() || storage(event.previous).is_some() {
+            continue;
+        }
         if event.reason == content::UNLOADED {
-            if HAS_SCHEDULE.load(Ordering::Acquire)
-                && let Ok(mut all) = SCHEDULE.lock()
-            {
-                if let Some(schedule) = all.get_mut(&world.id()) {
-                    schedule.magnets.remove(&event.position);
-                    schedule.contacts.remove(&event.position);
-                }
-                HAS_SCHEDULE.store(
-                    all.values().any(|schedule| {
-                        !schedule.magnets.is_empty() || !schedule.contacts.is_empty()
-                    }),
-                    Ordering::Release,
-                );
-            }
-        } else if [event.state, event.previous]
-            .into_iter()
-            .any(|state| storage(state).is_some() || tanks::is_state(state))
+            unload(world, event.position);
+        } else if event.reason != content::NEIGHBOR_CHANGED
+            && (tanks::is_state(event.state) || tanks::is_state(event.previous))
         {
             changed(world, event.position);
         }
@@ -331,18 +372,39 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             let due = schedule
                 .magnets
                 .iter_mut()
-                .filter_map(|(&position, next)| {
-                    if *next > now {
+                .filter_map(|(&position, entry)| {
+                    if entry.next > now {
                         return None;
                     }
-                    *next = now.saturating_add(COOLDOWN_TICKS);
-                    Some(position)
+                    entry.next = now.saturating_add(COOLDOWN_TICKS);
+                    Some((position, entry.item_radius))
                 })
                 .collect::<Vec<_>>();
             Some((due, schedule.contacts.iter().copied().collect::<Vec<_>>()))
         })
         .unwrap_or_default();
-    for position in due {
+    for (position, item_radius) in due {
+        if let Some(radius) = item_radius
+            && let Some(api) = INTERFACES.get()
+        {
+            let origin = [
+                f64::from(position.x),
+                f64::from(position.y),
+                f64::from(position.z),
+            ];
+            if api
+                .ground
+                .query(
+                    world,
+                    origin.map(|coord| coord - radius),
+                    origin.map(|coord| coord + 1.0 + radius),
+                    false,
+                )
+                .is_empty()
+            {
+                continue;
+            }
+        }
         let collected = match tanks::magnet_radius(world, position) {
             Some(radius) => collect_xp(world, position, radius),
             None => collect_items(world, position),
@@ -351,11 +413,11 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             None => changed(world, position),
             Some(false) => {
                 if let Ok(mut all) = SCHEDULE.lock()
-                    && let Some(next) = all
+                    && let Some(entry) = all
                         .get_mut(&world.id())
                         .and_then(|schedule| schedule.magnets.get_mut(&position))
                 {
-                    *next = now.saturating_add(FULL_COOLDOWN_TICKS);
+                    entry.next = now.saturating_add(FULL_COOLDOWN_TICKS);
                 }
             }
             Some(true) => {}

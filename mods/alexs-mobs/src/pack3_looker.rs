@@ -98,19 +98,21 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         };
         let mut eyes = view.position;
         eyes[1] += eye_height;
+        let min = body.min.map(|v| v - 20.);
+        let max = body.max.map(|v| v + 20.);
         let candidate =
             entities
-                .entities_in(
-                    world,
-                    body.min.map(|v| v - 20.),
-                    body.max.map(|v| v + 20.),
-                    mob.id(),
-                )
+                .players(world)
                 .into_iter()
                 .filter_map(|id| {
+                    if id == mob.id() {
+                        return None;
+                    }
                     entities
                         .with_entity(world, id, |player| {
-                            if player.registry_id() != "minecraft:player"
+                            let pb = player.body()?;
+                            if !(0..3).all(|i| pb.max[i] > min[i] && pb.min[i] < max[i])
+                                || player.registry_id() != "minecraft:player"
                                 || mobs.game_mode(player) == Some(3)
                             {
                                 return None;

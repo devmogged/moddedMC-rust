@@ -171,7 +171,8 @@ class ColonyBonemealFixtureTest(unittest.TestCase):
         self.assertIsNone(command)
         matches(saved, "Saved the game", "Saving the game", "Saved the game extra")
         self.assertEqual(steps[save + 2:stop], ["bot quit"])
-        self.assertLess(stop, cold)
+        self.assertEqual(steps[stop + 1], r"expect ^\[scenario\] normal-stop exit-code=0$")
+        self.assertEqual(cold, stop + 2)
         self.assertLess(cold, positions["Cold"])
         self.assertLess(positions["Cold"] + 5, end)
         self.assertEqual(steps[positions["Cold"] + 6:end], ["bot quit"])
@@ -181,16 +182,21 @@ class ColonyBonemealFixtureTest(unittest.TestCase):
         )
         self.assertFalse(any(step.startswith(("bot use ", "bot hotbar ")) for step in steps[cold:end]))
         self.assertEqual(
-            steps[-3:],
-            ["stop", r"reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error",
-             r"reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)"],
+            steps[-4:],
+            ["stop", r"expect ^\[scenario\] normal-stop exit-code=0$",
+             r"reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error",
+             r"reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))"],
         )
         self.assertEqual(fast_scenario._trailing_reject_start(steps), len(steps) - 2)
         failures = fast_scenario._compile_rx(steps[-1].split(None, 1)[1])
-        for line in ("Failed to save server data", "Failed to flush player data",
-                     "Failed to write chunk", "Failed to write region"):
+        for line in ("Failed to save server data", "Failed flushing chunk data",
+                     "Failed flushing entity data", "Failed flushing due regions",
+                     "Failed syncing idle regions", "Failed writing Chunk to disk",
+                     "Failed writing region file", "Failed to join map save task: cancelled",
+                     "Failed to join map save task during shutdown: cancelled"):
             self.assertIsNotNone(failures.search(line))
         self.assertIsNone(failures.search("Saved the game"))
+        self.assertIsNone(failures.search("Failed to flush client connection"))
 
 
 if __name__ == "__main__":

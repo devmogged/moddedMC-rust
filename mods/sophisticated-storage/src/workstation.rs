@@ -282,11 +282,19 @@ impl State {
     }
 }
 
-// The new local portable layout must not mistake a different workstation's
-// own saved payload or an old vanilla container for the current Crafting grid.
+// The local portable layout must not mistake a different workstation's
+// own saved payload or an old vanilla container for the current editor.
 // Preserve every unrelated annotation and use the existing State decoder.
 pub(crate) fn valid_local_crafting_wrapper(upgrade: &Compound) -> bool {
-    if filters::item_id(upgrade).and_then(Kind::of) != Some(Kind::Crafting) {
+    valid_local_wrapper(upgrade, Kind::Crafting, Kind::Stonecutter)
+}
+
+pub(crate) fn valid_local_stonecutter_wrapper(upgrade: &Compound) -> bool {
+    valid_local_wrapper(upgrade, Kind::Stonecutter, Kind::Crafting)
+}
+
+fn valid_local_wrapper(upgrade: &Compound, kind: Kind, other: Kind) -> bool {
+    if filters::item_id(upgrade).and_then(Kind::of) != Some(kind) {
         return false;
     }
     let custom = match upgrade.get("components") {
@@ -315,10 +323,10 @@ pub(crate) fn valid_local_crafting_wrapper(upgrade: &Compound) -> bool {
         _ => return false,
     };
     if let Some(custom) = custom {
-        if custom.contains_key(Kind::Stonecutter.key()) {
+        if custom.contains_key(other.key()) {
             return false;
         }
-        if let Some(state) = custom.get(Kind::Crafting.key()) {
+        if let Some(state) = custom.get(kind.key()) {
             let Value::Compound(state) = state else {
                 return false;
             };
@@ -330,7 +338,7 @@ pub(crate) fn valid_local_crafting_wrapper(upgrade: &Compound) -> bool {
             }
         }
     }
-    State::read(upgrade, Kind::Crafting).is_some()
+    State::read(upgrade, kind).is_some()
 }
 
 // Refill the real recipe input from one logical storage slot. A projected
@@ -493,8 +501,14 @@ fn session(id: u64) -> Option<Session> {
 fn compressed_editor_authority(container: &Container, inventory: &Inventory, kind: Kind) -> bool {
     (crate::compression::ordinary_auxiliaries(container)
         && crate::compression::admits_view(container, inventory))
-        || (kind == Kind::Crafting
-            && crate::compression::admits_ordinary_shulker_crafting(container, inventory))
+        || match kind {
+            Kind::Crafting => {
+                crate::compression::admits_ordinary_shulker_crafting(container, inventory)
+            }
+            Kind::Stonecutter => {
+                crate::compression::admits_ordinary_shulker_stonecutter(container, inventory)
+            }
+        }
 }
 
 fn load(

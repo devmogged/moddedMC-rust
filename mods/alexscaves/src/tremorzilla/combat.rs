@@ -541,11 +541,12 @@ fn hit(
         return;
     };
     let owner = api.pet_owner(mob);
-    for id in entities.entities_in(
+    for id in entities.entities_matching(
         world,
         location.map(|axis| axis - radius),
         location.map(|axis| axis + radius),
         mob.id(),
+        moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         entities.with_entity(world, id, |other| {
             let Some(target) = other.view() else { return };
