@@ -29,7 +29,7 @@ $assets = 'assets/saintsdragons'
 $copies = [ordered]@{}
 $textureFrames = [ordered]@{}
 $files = [ordered]@{
-    'pack.mcmeta' = '{"pack":{"description":"Saint''s Dragons by Leon Saint","min_format":[97,1],"max_format":[97,1]}}'
+    'pack.mcmeta' = '{"pack":{"description":"Saint''s Dragons by Leon Saint","min_format":[104,0],"max_format":[104,0]}}'
 }
 $species = @('cindervane')
 if ($AllDragons) {

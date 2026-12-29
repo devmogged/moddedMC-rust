@@ -55,12 +55,10 @@ impl State {
         !in_love
     }
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(bytes)) = (mobs::require(), serde_json::to_vec(&self)) {
-            m.set_state(mob, &bytes);
-        }
+        crate::save_mob_state_cached(mob, &self);
     }
     fn sleep_tick(&mut self, day: bool, hurt: bool, age: i32, roll: u64) {
         if day && !hurt && !self.begging {
@@ -85,9 +83,8 @@ fn beg_food(id: &str, tagged: impl Fn(&str, &str) -> bool) -> bool {
 }
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     let goals = mob_ai::require_goal_control().ok()?;
-    let (id, pos) = super::pack2_items::nearest(world, mob, 32., |e| {
-        e.registry_id() == "minecraft:player"
-            && mobs::require().ok().and_then(|m| m.game_mode(e)) != Some(3)
+    let (id, pos) = super::pack2_items::nearest_player(world, mob, 32., |e| {
+        mobs::require().ok().and_then(|m| m.game_mode(e)) != Some(3)
             && e.flags() & entities::ENTITY_ALIVE != 0
             && goals.target_predicates(mob, e.id()) & mob_ai::native_target_predicate::LINE_OF_SIGHT
                 != 0
@@ -615,17 +612,36 @@ fn death(_: World<'_>, mob: Entity<'_>) {
     }
 }
 
+fn spawn_environment(sky_visible: bool, brightness: impl FnOnce() -> Option<u8>) -> bool {
+    sky_visible && brightness().is_some_and(|light| light <= 4)
+}
+
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     let above = Pos {
         y: check.position.y + 1,
         ..check.position
     };
-    // EntityJerboa.canJerboaSpawn requires sky visibility and raw light <= 4;
-    // AMConfig.jerboaSpawnRolls defaults to 2.
-    world.can_see_sky(above)
-        && world
+    // EntityJerboa.canJerboaSpawn requires sky visibility and raw light <= 4.
+    // The common spawn rule applies the configurable chance once.
+    spawn_environment(world.can_see_sky(above), || {
+        world
             .sky_darken()
             .and_then(|dark| world.raw_brightness(check.position, dark))
-            .is_some_and(|light| light <= 4)
-        && super::random(2) == 0
+    })
+}
+
+#[cfg(test)]
+mod spawn_environment_tests {
+    use super::spawn_environment;
+
+    #[test]
+    fn jerboa_spawn_environment_retains_sky_and_light_limits() {
+        assert!(spawn_environment(true, || Some(0)));
+        assert!(spawn_environment(true, || Some(4)));
+        assert!(!spawn_environment(true, || Some(5)));
+        assert!(!spawn_environment(true, || None));
+        assert!(!spawn_environment(false, || panic!(
+            "unexpected light query"
+        )));
+    }
 }

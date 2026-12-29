@@ -473,7 +473,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             goal_phase::STOP => {
                 s.charging = false;
                 s.save(e);
-                ai.stop(e);
                 false
             }
             _ => false,
@@ -524,6 +523,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::MonsterSpawnDark)?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
+    mobs::require_policies()?;
+    mobs::require_environment()?;
     effects::require()?.require_mob_sounds()?;
     Ok(())
 }
@@ -545,6 +546,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ],
         },
     )?;
+    // Match this registered species, not its Drowned network carrier.
+    let policies = mobs::require_policies().map_err(missing)?;
+    policies.set_base_experience_reward(reg, KIND, 10)?;
+    policies.set_daylight_burning(reg, KIND, false)?;
+    mobs::require_environment()
+        .map_err(missing)?
+        .set_pushed_by_fluids(reg, KIND, false)?;
     entities::require()
         .map_err(missing)?
         .mob_geometry(reg, KIND, [2., 1.2, 1.02], false, "")?;
@@ -567,14 +575,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     m.on_spawned(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
-    for (key, priority) in [(ATTACK, 2), (SWIM, 3)] {
+    // The released goal uses default cadence and claims no exclusive controls.
+    for (key, priority, controls) in [
+        (ATTACK, 2, goal_control::REDUCED_TICK),
+        (SWIM, 3, goal_control::MOVE),
+    ] {
         ai.add_goal(
             reg,
             &Goal {
                 kind: KIND,
                 key,
                 priority,
-                controls: goal_control::MOVE,
+                controls,
             },
         )?;
     }

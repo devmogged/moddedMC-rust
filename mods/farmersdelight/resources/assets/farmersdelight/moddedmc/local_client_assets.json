@@ -1,4 +1,5 @@
 {
+    "brewing_stand_mining_blocks": ["cooking_pot"],
     "translations": [
         "tooltip.farmersdelight.dog_food.when_feeding",
         "tooltip.farmersdelight.horse_feed.when_feeding",

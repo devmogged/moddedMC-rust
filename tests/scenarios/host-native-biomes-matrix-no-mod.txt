@@ -1,0 +1,17 @@
+# Run with seed 12345 and no loaded mods, but the same datapack dimensions.
+# Merely registering a datapack biome must not turn it into a selector.
+datapack tests/fixtures/host-native-biomes/datapack native-biomes
+start
+cmd datapack enable "file/native-biomes" last
+await 20 Loaded datapack 'native-biomes'
+stop
+start
+await-cmd 10 Seed: \[12345\]$ && execute in abi_biomes:target run seed
+steps host-native-biomes-matrix-negative
+stop
+start
+await-cmd 10 Seed: \[12345\]$ && execute in abi_biomes:target run seed
+await-cmd 45 Test passed && execute in abi_biomes:target if loaded 24 -59 8 unless biome 24 -59 8 abi_biomes:marker unless biome 24 -59 8 abi_biomes:alternate unless block 24 -59 8 minecraft:gold_block unless block 24 -59 8 minecraft:iron_block if block 24 -64 8 minecraft:bedrock
+stop
+reject-log (?i)panicked|failed to register|could not install native
+reject-log (?i)moddedmc: loaded (?:abi_biomes|[1-9][0-9]* mods)

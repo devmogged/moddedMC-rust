@@ -1,0 +1,8 @@
+name = "farmersdelight-basket-hopper"
+mods = ["farmersdelight"]
+
+[hopper]
+pos = [1025, 300, 1027]
+block = "farmersdelight:wooden_basket"
+item = "minecraft:amethyst_shard"
+marker = 602

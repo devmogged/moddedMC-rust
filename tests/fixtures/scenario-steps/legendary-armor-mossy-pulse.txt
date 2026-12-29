@@ -1,0 +1,12 @@
+# One independently applied, verified poison pulse during the frozen interval.
+cmd effect clear smith minecraft:poison
+await-cmd 8 ^Test passed && execute if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:poison"}]}]
+cmd effect give smith minecraft:poison 121
+await-cmd 8 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}]
+cmd tick sprint 1t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if entity @a[name=smith,gamemode=survival]
+cmd execute if entity @a[name=smith,gamemode=survival] run scoreboard players add #armor_trials armor_cures 1
+cmd execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}] run scoreboard players add #armor_misses armor_cures 1
+cmd effect clear smith minecraft:poison
+await-cmd 8 ^Test passed && execute if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:poison"}]}]

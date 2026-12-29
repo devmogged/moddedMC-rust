@@ -367,9 +367,43 @@ fn hit_sound(host: &Host, world: World<'_>, position: [f64; 3]) {
     );
 }
 
+fn splash_velocity(samples: [f32; 3]) -> [f64; 3] {
+    let scale = f64::from(0.1_f32);
+    let [x, y, z] = samples.map(|sample| (2.0 * f64::from(sample) - 1.0) * scale);
+    [x, y + scale, z]
+}
+
 fn impact(host: &Host, world: World<'_>, position: [f64; 3]) {
-    let [x, y, z] = position;
-    host.effects
-        .item_stack_particles(world, &host.item, [x, y + 0.1, z], [0.1; 3], 0.1, 12, None);
+    let mut random = rand::rng();
+    for _ in 0..12 {
+        // Count zero encodes one particle with explicit signed velocity.
+        host.effects.item_stack_particles(
+            world,
+            &host.item,
+            position,
+            splash_velocity(random.random()),
+            1.0,
+            0,
+            None,
+        );
+    }
     hit_sound(host, world, position);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::splash_velocity;
+
+    #[test]
+    fn impact_velocity_uses_independent_signed_axes_and_upward_bias() {
+        let scale = f64::from(0.1_f32);
+        assert_eq!(
+            splash_velocity([0.0, 0.5, 0.75]),
+            [-scale, scale, scale / 2.0]
+        );
+        assert_eq!(
+            splash_velocity([0.75, 0.0, 0.0]),
+            [scale / 2.0, 0.0, -scale]
+        );
+    }
 }

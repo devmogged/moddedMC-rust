@@ -206,7 +206,8 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             },
             Some(crate::place_block),
         )?;
-        physics.set(reg, id, 1.0, 3.0, false, "minecraft:oak_fence")?;
+        // Both blocks override the oak copy with strength(1), including blast resistance.
+        physics.set(reg, id, 1.0, 1.0, false, "minecraft:oak_fence")?;
         for variant in variants {
             content.set_state_shapes(
                 reg,
@@ -301,7 +302,9 @@ pub(super) fn place(context: Placement<'_>) -> Option<u32> {
 }
 
 fn neighbor_shape(query: NeighborShape<'_>) -> Option<u32> {
-    if let Some(state) = crate::crops::ropes::neighbor_shape(&query) {
+    if let Some(state) = crate::crops::ropes::neighbor_shape(&query)
+        .or_else(|| crate::tatami::neighbor_shape(&query))
+    {
         return Some(state);
     }
     let side = SIDES
@@ -421,6 +424,36 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
                 }
             }
             _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rope_gate_outline_and_collision_match_release_shapes() {
+        for bits in 0..32 {
+            let gate = Variant::Gate(bits);
+            let (min, max_x, max_z) = if bits & 1 == 0 {
+                ([0.0, 0.0, 7.0 / 16.0], 1.0, 9.0 / 16.0)
+            } else {
+                ([7.0 / 16.0, 0.0, 0.0], 9.0 / 16.0, 1.0)
+            };
+            let outline = gate.shape(true);
+            assert_eq!(outline.len(), 1);
+            assert_eq!(outline[0].min, min);
+            assert_eq!(outline[0].max, [max_x, 14.0 / 16.0, max_z]);
+
+            let collision = gate.shape(false);
+            if bits & OPEN != 0 {
+                assert!(collision.is_empty());
+            } else {
+                assert_eq!(collision.len(), 1);
+                assert_eq!(collision[0].min, min);
+                assert_eq!(collision[0].max, [max_x, 24.0 / 16.0, max_z]);
+            }
         }
     }
 }

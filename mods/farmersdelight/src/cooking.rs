@@ -1,4 +1,7 @@
-use std::sync::{PoisonError, RwLock};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, PoisonError, RwLock},
+};
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry, content::World, effects::Effects, items::ItemDefaults,
@@ -51,7 +54,16 @@ const fn default_campfire_time() -> u32 {
     600
 }
 
-static CAMPFIRE: RwLock<(u64, Vec<CampfireRecipe>)> = RwLock::new((0, Vec::new()));
+const MAX_CAMPFIRE_MATCH_CACHE: usize = 512;
+
+#[derive(Default)]
+struct CampfireCache {
+    generation: u64,
+    recipes: Vec<CampfireRecipe>,
+    by_item: HashMap<String, Option<usize>>,
+}
+
+static CAMPFIRE: LazyLock<RwLock<CampfireCache>> = LazyLock::new(RwLock::default);
 
 pub(crate) fn campfire_recipe(
     resources: Resources,
@@ -59,25 +71,16 @@ pub(crate) fn campfire_recipe(
     item: &str,
 ) -> Option<CampfireRecipe> {
     let generation = resources.generation();
-    let recipes = CAMPFIRE.read().unwrap_or_else(PoisonError::into_inner);
-    let find = |recipes: &[CampfireRecipe]| {
-        recipes
-            .iter()
-            .find(|recipe| {
-                recipe.ingredient.matches(
-                    item,
-                    &|id, tag| tags.contains("item", tag, id),
-                    &|_, _| false,
-                )
-            })
-            .cloned()
-    };
-    if recipes.0 == generation {
-        return find(&recipes.1);
+    {
+        let cache = CAMPFIRE.read().unwrap_or_else(PoisonError::into_inner);
+        if cache.generation == generation
+            && let Some(&matched) = cache.by_item.get(item)
+        {
+            return matched.and_then(|index| cache.recipes.get(index).cloned());
+        }
     }
-    drop(recipes);
-    let mut recipes = CAMPFIRE.write().unwrap_or_else(PoisonError::into_inner);
-    if recipes.0 != generation {
+    let mut cache = CAMPFIRE.write().unwrap_or_else(PoisonError::into_inner);
+    if cache.generation != generation {
         let loaded = resources
             .list("recipe")?
             .into_iter()
@@ -102,9 +105,25 @@ pub(crate) fn campfire_recipe(
                 .then_some(file.recipe)
             })
             .collect();
-        *recipes = (generation, loaded);
+        cache.generation = generation;
+        cache.recipes = loaded;
+        cache.by_item.clear();
     }
-    find(&recipes.1)
+    if let Some(&matched) = cache.by_item.get(item) {
+        return matched.and_then(|index| cache.recipes.get(index).cloned());
+    }
+    let matched = cache.recipes.iter().position(|recipe| {
+        recipe
+            .ingredient
+            .matches(item, &|id, tag| tags.contains("item", tag, id), &|_, _| {
+                false
+            })
+    });
+    if cache.by_item.len() >= MAX_CAMPFIRE_MATCH_CACHE {
+        cache.by_item.clear();
+    }
+    cache.by_item.insert(item.to_owned(), matched);
+    matched.and_then(|index| cache.recipes.get(index).cloned())
 }
 
 pub(super) fn register_foods(
@@ -272,4 +291,45 @@ fn assign(candidates: &[u8], used: u8) -> bool {
         available &= !option;
     }
     false
+}
+
+#[cfg(test)]
+mod recipe_match_tests {
+    use super::CookingRecipe;
+
+    #[test]
+    fn vegetable_noodles_does_not_double_spend_overlapping_ingredients() {
+        let recipe = CookingRecipe::read(include_bytes!(
+            "../resources/data/farmersdelight/recipe/cooking/vegetable_noodles.json"
+        ))
+        .expect("shipped vegetable noodles recipe");
+        let has_tag = |item: &str, tag: &str| match tag {
+            "c:crops/carrot" => item == "minecraft:carrot",
+            "c:mushrooms" => item == "minecraft:brown_mushroom",
+            "c:foods/pasta" => item == "farmersdelight:raw_pasta",
+            "c:foods/leafy_green" => matches!(item, "demo:both_tags" | "demo:leaf_only"),
+            "c:foods/vegetable" => matches!(item, "demo:both_tags" | "minecraft:melon_slice"),
+            _ => false,
+        };
+        let attempt = |first, second| {
+            recipe.matches(
+                &[
+                    first,
+                    second,
+                    "minecraft:carrot",
+                    "minecraft:brown_mushroom",
+                    "farmersdelight:raw_pasta",
+                ],
+                |ingredient, item| ingredient.matches(item, &has_tag, &|_, _| false),
+            )
+        };
+
+        // The first slot can satisfy either tag; reserve it for the vegetable.
+        assert!(attempt("demo:both_tags", "demo:leaf_only"));
+        assert!(attempt("demo:leaf_only", "demo:both_tags"));
+        assert!(!attempt("demo:both_tags", "minecraft:stone"));
+        assert!(!attempt("minecraft:melon_slice", "demo:leaf_only"));
+        assert_eq!(recipe.result.id, "farmersdelight:vegetable_noodles");
+        assert_eq!(recipe.result.count, 1);
+    }
 }

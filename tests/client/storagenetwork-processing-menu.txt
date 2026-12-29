@@ -1,3 +1,4 @@
+# pack-screen: storagenetwork:processing
 # #47: configure an ordinary processing recipe in the real client menu and
 # verify the saved ingredient/output ghosts plus the queued machine result.
 seed 47
@@ -33,7 +34,7 @@ cmd item replace entity TestClient hotbar.0 with minecraft:air
 cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot 1
 client hotbar_select {"slot":8}
 client-step 12 use {"ticks":1}
-client read_screen
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen"}
 client assert_result {"pointer":"/slots/82/item","equals":"minecraft:iron_ingot"}
 client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client read_screen

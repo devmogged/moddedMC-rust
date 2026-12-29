@@ -212,6 +212,24 @@ fn notify_player(world: World<'_>, player: [u8; 16], message: &str) {
     }
 }
 
+fn return_unreachable_recipient(
+    recipient: [u8; 16],
+    delivery: Delivery,
+    commit: impl FnOnce(Mission) -> bool,
+    notify: impl FnOnce(&str),
+) {
+    // Preserve the delivery while returning to the owner. Announce only a
+    // committed transition, as with the other messenger return notices.
+    if commit(Mission::Messenger {
+        recipient,
+        delivery,
+        seconds: 300,
+        phase: MessengerPhase::Returning,
+    }) {
+        notify("Messenger could not reach the recipient. Returning.");
+    }
+}
+
 pub(crate) fn answer(
     ctx: &UseMob<'_>,
     expected: &[u8],
@@ -703,13 +721,14 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
             if !is_player && other.is_none() {
                 return;
             }
-            let target_owner = if is_player {
+            let team = if is_player {
                 mobs.uuid(e)
+                    .and_then(|uuid| factions.get()?.as_ref()?.team_of(uuid).map(str::to_owned))
             } else {
-                other.as_ref().and_then(|r| r.owner)
+                // ScoutEntity groups remaining visible recruits by the troop's
+                // own team, even after that troop was released from its owner.
+                mobs.team(e)
             };
-            let team = target_owner
-                .and_then(|uuid| factions.get()?.as_ref()?.team_of(uuid).map(str::to_owned));
             if other.as_ref().is_some_and(|r| {
                 r.owner == Some(owner) || (state.group.is_some() && state.group == r.group)
             }) {
@@ -848,7 +867,14 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                     },
                 });
                 if mobs.set_state(mob, &state.encode()) && seconds <= 1 {
-                    notify_player(world, owner, "Messenger received no response");
+                    // Arrived without opening and opened without a reply are distinct
+                    // outcomes in MessengerEntity. Neither consumes the held parcel.
+                    let notice = if phase == MessengerPhase::Answering {
+                        "Messenger is returning: the recipient opened the delivery but did not reply."
+                    } else {
+                        "Messenger is returning: the recipient did not open the delivery."
+                    };
+                    notify_player(world, owner, notice);
                 }
                 return;
             }
@@ -857,13 +883,15 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
             } else if let Some(p) = position {
                 p
             } else {
-                state.mission = Some(Mission::Messenger {
+                return_unreachable_recipient(
                     recipient,
                     delivery,
-                    seconds: 300,
-                    phase: MessengerPhase::Returning,
-                });
-                let _ = mobs.set_state(mob, &state.encode());
+                    |mission| {
+                        state.mission = Some(mission);
+                        mobs.set_state(mob, &state.encode())
+                    },
+                    |notice| notify_player(world, owner, notice),
+                );
                 return;
             };
             let arrived =
@@ -969,5 +997,59 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
             let _ = mobs.set_state(mob, &state.encode());
         }
         None => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::{Delivery, MessengerPhase, Mission, return_unreachable_recipient};
+
+    #[test]
+    fn unreachable_recipient_keeps_delivery_and_notifies_only_after_commit() {
+        let recipient = [7; 16];
+        for delivery in [
+            Delivery::Message("parcel note".to_owned()),
+            Delivery::Treaty {
+                hours: 2,
+                from: "blue".to_owned(),
+                to: "red".to_owned(),
+            },
+        ] {
+            for success in [false, true] {
+                let commit_called = Cell::new(false);
+                let notified = Cell::new(false);
+                return_unreachable_recipient(
+                    recipient,
+                    delivery.clone(),
+                    |mission| {
+                        assert_eq!(
+                            mission,
+                            Mission::Messenger {
+                                recipient,
+                                delivery: delivery.clone(),
+                                seconds: 300,
+                                phase: MessengerPhase::Returning,
+                            }
+                        );
+                        assert!(!notified.get());
+                        commit_called.set(true);
+                        success
+                    },
+                    |notice| {
+                        assert!(commit_called.get());
+                        assert!(success);
+                        assert_eq!(
+                            notice,
+                            "Messenger could not reach the recipient. Returning."
+                        );
+                        notified.set(true);
+                    },
+                );
+                assert!(commit_called.get());
+                assert_eq!(notified.get(), success);
+            }
+        }
     }
 }

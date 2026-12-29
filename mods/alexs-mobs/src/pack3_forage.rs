@@ -54,6 +54,9 @@ pub(super) fn find_tagged(
     tag: &str,
     height_offsets: &[i32],
 ) -> Option<Pos> {
+    if let Some(found) = world.find_tagged_block(origin, 32, height_offsets, tag) {
+        return found;
+    }
     let (content, tags) = (content::require().ok()?, tags::require().ok()?);
     let mut eligible = HashMap::new();
     for radius in 0..=32 {

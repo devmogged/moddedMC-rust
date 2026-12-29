@@ -1,0 +1,57 @@
+# 0.9.88 IvyTheDragonMerchant.heal and reviveFromDowned.
+# Seed only the recruited owner. Exercise real lethal damage and Instant Health.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 40 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+await 10 Set minecraft:overworld to 6000
+cmd tp tester 1034.5 100 1029.5
+cmd forceload add 1013 1013 1037 1037
+await-cmd 45 ^Test passed && execute if loaded 1013 100 1013 if loaded 1013 100 1037 if loaded 1037 100 1013 if loaded 1037 100 1037
+cmd fill 1013 99 1013 1037 99 1037 minecraft:bedrock
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd tick freeze
+await 10 The game is frozen
+cmd saintsdragons spawn ivy_oleander 1025 100 1025
+await 30 saintsdragons:ivy_oleander: spawned
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},x=1025,y=100,z=1025,distance=..5,limit=1] add ivy_revive
+await 10 Added tag
+cmd tick sprint 3t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 20(?:\.0)?f$ && data get entity @e[tag=ivy_revive,limit=1] Health
+cmd data modify entity @e[tag=ivy_revive,limit=1] data.moddedmc.state set value [B;1b,0b,0b,1b,2b,3b,4b,5b,6b,7b,8b,9b,10b,11b,12b,13b,14b,15b,16b]
+await-cmd 10 following entity data: \[B; 1b, 0b, 0b, 1b, 2b, 3b, 4b, 5b, 6b, 7b, 8b, 9b, 10b, 11b, 12b, 13b, 14b, 15b, 16b\] && data get entity @e[tag=ivy_revive,limit=1] data.moddedmc.state
+cmd damage @e[tag=ivy_revive,limit=1] 100 minecraft:generic
+cmd tick sprint 3t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 1(?:\.0)?f$ && data get entity @e[tag=ivy_revive,limit=1] Health
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=ivy_revive,limit=1] data."saintsdragons:ivy_downed".Downed
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=ivy_revive,limit=1] data."saintsdragons:ivy_downed".HitPending
+# Neither long effect can naturally expire in the 31 ticks below.
+cmd effect give @e[tag=ivy_revive,limit=1] minecraft:night_vision 120 0 true
+cmd effect give @e[tag=ivy_revive,limit=1] minecraft:slowness 120 1 true
+await-cmd 10 ^Test passed && execute if data entity @e[tag=ivy_revive,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[tag=ivy_revive,limit=1] active_effects[{id:"minecraft:slowness"}]
+cmd effect give @e[tag=ivy_revive,limit=1] minecraft:instant_health 1 0 true
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+# No duplicate heal: 35% of 20 is 7, not an ordinary 1 + 4 or a stacked 7 + 4.
+await-cmd 10 following entity data: 7(?:\.0)?f$ && data get entity @e[tag=ivy_revive,limit=1] Health
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=ivy_revive,limit=1] data."saintsdragons:ivy_downed".Downed
+await-cmd 10 following entity data: (?:29|30)$ && data get entity @e[tag=ivy_revive,limit=1] data."saintsdragons:ivy_downed".Arise
+await-cmd 10 ^Test passed && execute if data entity @e[tag=ivy_revive,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[tag=ivy_revive,limit=1] active_effects[{id:"minecraft:slowness"}]
+cmd tick sprint 30t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 0$ && data get entity @e[tag=ivy_revive,limit=1] data."saintsdragons:ivy_downed".Arise
+await-cmd 10 following entity data: 7(?:\.0)?f$ && data get entity @e[tag=ivy_revive,limit=1] Health
+await-cmd 10 ^Test passed && execute if data entity @e[tag=ivy_revive,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[tag=ivy_revive,limit=1] active_effects[{id:"minecraft:slowness"}]
+cmd tick unfreeze
+await 10 The game is running normally
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

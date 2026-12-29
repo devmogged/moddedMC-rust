@@ -153,12 +153,20 @@ fn swim_lookahead(
             }
         }
     }
-    while route.points.len() > 1
-        && route
-            .points
-            .front()
-            .is_some_and(|&p| distance(at, p) <= reached)
-    {
+    // A wide swimmer reaches a corner's radius before its body clears
+    // the divider. Keep steering toward the bend until the outgoing
+    // corridor is usable. Bound the probe even on a long shortcut.
+    while route.points.len() > 1 && distance(at, route.points[0]) <= reached {
+        let next = route.points[1];
+        let length = distance(at, next);
+        let toward = if length > lookahead {
+            add(at, scale(offset(next, at), lookahead / length))
+        } else {
+            next
+        };
+        if !clear(toward) {
+            return route.points.front().copied();
+        }
         if let Some(point) = route.points.pop_front() {
             route.anchor = point;
             remember_path_node(&mut route.history, point);
@@ -177,10 +185,8 @@ fn swim_lookahead(
             remember_path_node(&mut route.history, point);
         }
     }
-    if route
-        .points
-        .front()
-        .is_some_and(|&point| distance(at, point) < arrival)
+    if route.points.len() == 1
+        && distance(at, route.points[0]) < arrival
         && let Some(point) = route.points.pop_front()
     {
         route.anchor = point;
@@ -2013,4 +2019,44 @@ fn advance(
         }
     }
     planner.elapsed += started.elapsed();
+}
+
+#[cfg(test)]
+mod swim_tests {
+    use super::{Route, swim_lookahead};
+    use std::collections::VecDeque;
+
+    #[test]
+    fn reaching_a_bend_does_not_authorize_a_diagonal_through_the_wall() {
+        let corner = [0.0, 0.0, 5.0];
+        let end = [13.0, 0.0, 5.0];
+        let mut route = Route {
+            anchor: [0.0; 3],
+            history: VecDeque::new(),
+            points: VecDeque::from([corner, end]),
+            reached: true,
+            direct: false,
+        };
+        // Both the node radius and the arrival radius include this point.
+        let near = [0.0, 0.0, 4.0];
+        let mut probes = 0;
+        let kept = swim_lookahead(&mut route, near, 3.5, 7.0, 2.5, |p| {
+            probes += 1;
+            assert!(p[0] <= 7.0);
+            p[0] == 0.0
+        });
+        assert_eq!(kept, Some(corner));
+        assert!(probes > 0);
+        assert!(route.history.is_empty());
+        assert_eq!(
+            swim_lookahead(&mut route, corner, 3.5, 7.0, 2.5, |_| true),
+            Some(end)
+        );
+        assert_eq!(route.anchor, corner);
+        assert_eq!(
+            swim_lookahead(&mut route, end, 3.5, 7.0, 2.5, |_| true),
+            None
+        );
+        assert_eq!(route.history, VecDeque::from([corner, end]));
+    }
 }

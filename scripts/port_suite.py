@@ -2,6 +2,8 @@
 """Generate isolated native projects from releases and verify each supported subset."""
 
 import argparse
+import copy
+import threading
 import hashlib
 import json
 import re
@@ -16,6 +18,7 @@ from pathlib import Path
 
 import port_art
 import port_batch
+import port_capacity
 import port_catalog
 import port_creatures
 import port_effects
@@ -429,23 +432,38 @@ def run(args):
     results = []
     start = time.monotonic()
     print(f"Output {root}", flush=True)
-    for first in range(0, len(entries), port_native.MAX_BATCH):
-        for entry, pair in analyze(entries[first:first + port_native.MAX_BATCH], args.basin_bucket, providers):
-            row = dict(entry, attempts=[])
+    fields = ("items", "foods", "blocks", "crops", "mobs", "recipes", "guarded", "inactive", "player_recipes", "unlocks", "tag_members",
+              "java_files", "review")
+    summary_lock = threading.Lock()
+    totals = Counter()
+
+    def _run_one(item, port):
+        entry, pair = item
+        row = dict(entry, attempts=[])
+        worker_args = copy.copy(args)
+        worker_args.port_number = port
+        try:
+            if not isinstance(pair, Exception):
+                port_creatures.attach(pair, creatures)
+            attempt(root, row, pair, worker_args, native_pins=providers.native_pins)
+        except ERRORS as error:
+            row.update(status="failed", error=str(error)[:1024])
+        detail = row["error"] if "error" in row else " ".join(f"{k}={row[k]}" for k in fields)
+        with summary_lock:
             results.append(row)
-            try:
-                if not isinstance(pair, Exception):
-                    port_creatures.attach(pair, creatures)
-                attempt(root, row, pair, args, native_pins=providers.native_pins)
-            except ERRORS as error:
-                row.update(status="failed", error=str(error)[:1024])
-            fields = ("items", "foods", "blocks", "crops", "mobs", "recipes", "guarded", "inactive", "player_recipes", "unlocks", "tag_members",
-                      "java_files", "review")
-            detail = row["error"] if "error" in row else " ".join(f"{k}={row[k]}" for k in fields)
             print(f"{row['status']}: {row.get('package', row['jar'])} {detail}", flush=True)
-            totals = Counter(r["status"] for r in results)
+            totals.clear()
+            totals.update(r["status"] for r in results)
             save(root / "summary.json", dict(releases=results, totals=totals,
                                               seconds=round(time.monotonic() - start, 2)))
+
+    for first in range(0, len(entries), port_native.MAX_BATCH):
+        batch = list(analyze(entries[first:first + port_native.MAX_BATCH], args.basin_bucket, providers))
+        live = args.verify or args.verify_installed
+        default = 1 if live or args.write else "auto"
+        with port_capacity.batch_workers(args, len(batch), "native" if live else "modules", root, default=default) as jobs:
+            base = getattr(args, "port_number", 25565)
+            port_capacity.run_on_ports(batch, jobs, base, 4, _run_one)
     follow_up(root, results)
     print(f"{len(results)} releases, {dict(totals)}. See {root / 'summary.json'} for exceptions.")
     drift = not args.write and any(r.get("project", {}).get("changes") for r in results)
@@ -478,6 +496,8 @@ def main(argv=None):
     asset_options(parser)
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
     parser.add_argument("--port-number", type=int, default=25565)
+    parser.add_argument("-j", "--jobs", type=port_capacity.jobs,
+                        help="workers or auto (default auto for generation, 1 for live checks)")
     args = parser.parse_args(argv)
     if args.probe_mixed_repeats and not (args.verify or args.verify_installed):
         parser.error("--probe-mixed-repeats requires --verify or --verify-installed")
@@ -498,4 +518,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import port_audit
+    sys.exit(port_audit.run(main, "suite"))

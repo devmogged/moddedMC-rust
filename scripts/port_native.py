@@ -18,6 +18,7 @@ import port_effects
 import port_items
 import port_registrate
 import port_spawns
+from port_classfile import reuse_registration_process
 from port_items import ITEM, MAX_REGISTRATION_BYTES, PROPS, Registrations, analyze, item_label, method_groups
 from port_jar import MAX_ENTRIES, Release, changed_files, decode, identifier, local_data, safe_path, scaffold, write_files
 
@@ -132,6 +133,7 @@ def recipe_materials(recipe):
         shape, keys = recipe.get("pattern"), recipe.get("key")
         if (not isinstance(shape, list) or not 1 <= len(shape) <= 3
                 or not all(isinstance(row, str) and 1 <= len(row) <= 3 for row in shape)
+                or len({len(row) for row in shape}) != 1
                 or not isinstance(keys, dict)):
             raise ValueError("invalid shaped matrix")
         symbols = set("".join(shape)) - {" "}
@@ -187,7 +189,7 @@ def crafting_material_module(root, path):
         if release.sha256 != digest:
             raise ValueError(f"{ns}: crafting material release does not match its pin")
         methods = visitor.methods()
-        resolved, _ = analyze(visitor, methods)
+        resolved, _ = analyze(visitor, methods, hashes=release.hashes)
         for recipe in recipes:
             if not isinstance(recipe, str) or not all(map(identifier, recipe.split("/"))):
                 raise ValueError("invalid recipe path")
@@ -529,28 +531,32 @@ moddedmc_api::export_mod!(Port);
 
 
 def extract(path, selection, blocks=False):
-    reg = port_blocks.BlockRegistrations() if blocks else Registrations()
-    release = Release(path, reg)
-    supported, skipped = port_blocks.analyze(reg, reg.methods(), release) if blocks else analyze(reg, reg.methods())
-    all_ids = supported.keys() | skipped.keys()
-    chosen = set()
-    for pattern in selection:
-        matches = fnmatch.filter(all_ids, pattern)
-        if not matches:
-            raise ValueError(f"no declarations matched {pattern!r}")
-        chosen.update(matches)
-    if selection:
-        supported = {key: value for key, value in supported.items() if key in chosen}
-        skipped = {key: value for key, value in skipped.items() if key in chosen}
-    return release, supported, skipped
+    with reuse_registration_process():
+        reg = port_blocks.BlockRegistrations() if blocks else Registrations()
+        release = Release(path, reg)
+        supported, skipped = (port_blocks.analyze(reg, reg.methods(), release) if blocks
+                              else analyze(reg, reg.methods(), hashes=release.hashes))
+        all_ids = supported.keys() | skipped.keys()
+        chosen = set()
+        for pattern in selection:
+            matches = fnmatch.filter(all_ids, pattern)
+            if not matches:
+                raise ValueError(f"no declarations matched {pattern!r}")
+            chosen.update(matches)
+        if selection:
+            supported = {key: value for key, value in supported.items() if key in chosen}
+            skipped = {key: value for key, value in skipped.items() if key in chosen}
+        return release, supported, skipped
 
 
-def registration_batches(paths, blocks, factory=Registrations, *, basin_bucket=None):
+def registration_batches(paths, blocks, factory=Registrations, *, basin_bucket=None, preloaded=None):
     pending = []
     size = entries = 0
-    for path in paths:
-        reg = port_blocks.BlockRegistrations() if blocks else factory()
-        release = Release(path, reg, basin_bucket=basin_bucket)
+    items = (preloaded if preloaded is not None else
+             ((Release(path, reg, basin_bucket=basin_bucket), reg)
+              for path in paths
+              for reg in (port_blocks.BlockRegistrations() if blocks else factory(),)))
+    for release, reg in items:
         # Bound retained data as well as the bytecode passed to the JDK.
         weight = len(reg.classes) + reg.lang_bytes + sum(len(raw) for _, raw in release.data.values())
         if blocks:
@@ -567,25 +573,44 @@ def registration_batches(paths, blocks, factory=Registrations, *, basin_bucket=N
         yield pending
 
 
-def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
+def analyze_many(paths, kinds, *, basin_bucket=None, providers=None, preloaded=None):
     """Share the registration index across checks. Only opaque registry loops need a second pass."""
+    if "factory_strength" in kinds and "blocks" not in kinds:
+        raise ValueError("factory strength checks require block declarations")
     if "crops" in kinds and not {"items", "blocks"}.issubset(kinds):
         raise ValueError("crop generation needs both item and block declarations")
-    for batch in registration_batches(paths, "blocks" in kinds, basin_bucket=basin_bucket):
-        groups = method_groups([reg for _, reg in batch])
-        for (release, reg), methods in zip(batch, groups, strict=True):
-            result = {}
-            holders = None
-            if "items" in kinds:
-                holders = port_effects.bindings(providers, release) if providers else None
-                drinks = port_effects.drink_bindings(providers, release)
-                result["items"] = analyze(reg, methods, holders, drinks=drinks)
-            if "blocks" in kinds:
-                result["blocks"] = port_blocks.analyze(
-                    reg, methods, release, provider_properties=port_effects.plain_property_bindings(providers, release))
-            if "crops" in kinds:
-                port_crops.attach(reg, methods, release, result, holders)
-            yield release, result
+    with reuse_registration_process():
+        for batch in registration_batches(paths, "blocks" in kinds, basin_bucket=basin_bucket, preloaded=preloaded):
+            registries = [reg for _, reg in batch]
+            groups = method_groups(registries)
+            if "factory_strength" in kinds:
+                strength_groups = method_groups(registries, "--factory-strength")
+                indexed = zip(batch, groups, strength_groups, strict=True)
+            else:
+                indexed = ((entry, methods, None) for entry, methods in zip(batch, groups, strict=True))
+            for (release, reg), methods, strength_methods in indexed:
+                result = {}
+                holders = None
+                if "items" in kinds:
+                    holders = port_effects.bindings(providers, release) if providers else None
+                    drinks = port_effects.drink_bindings(providers, release)
+                    result["items"] = analyze(reg, methods, holders, drinks=drinks, hashes=release.hashes)
+                if "blocks" in kinds:
+                    result["blocks"] = port_blocks.analyze(
+                        reg, methods, release, provider_properties=port_effects.plain_property_bindings(providers, release))
+                if strength_methods is not None:
+                    # A separate, narrowly versioned Fabric declaration reader is
+                    # used only when ordinary block analysis has no known rows.
+                    if not any(result["blocks"]) and ("other", "fabric.mod.json") in release.hashes:
+                        import port_fabric_strength
+                        result["factory_strength"] = port_fabric_strength.analyze(release)
+                    else:
+                        import port_factory_strength
+                        result["factory_strength"] = port_factory_strength.analyze(
+                            strength_methods, result["blocks"][1])
+                if "crops" in kinds:
+                    port_crops.attach(reg, methods, release, result, holders)
+                yield release, result
 
 
 def declaration_delta(supported, old):
@@ -601,9 +626,9 @@ def declaration_delta(supported, old):
     }
 
 
-def release_pairs(entries, kinds, *, basin_bucket=None, providers=None):
+def release_pairs(entries, kinds, *, basin_bucket=None, providers=None, preloaded=None):
     paths = (entry[key] for entry in entries for key in ("jar", "against") if key in entry)
-    results = analyze_many(paths, kinds, basin_bucket=basin_bucket, providers=providers)
+    results = analyze_many(paths, kinds, basin_bucket=basin_bucket, providers=providers, preloaded=preloaded)
     for entry in entries:
         release, current = next(results)
         metadata, updates = {}, {}

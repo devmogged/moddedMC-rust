@@ -1,0 +1,86 @@
+# Stock Saints 0.9.88 materials: actual server-native hardness, resistance and loaded map color.
+# Real immutable test-only probe, not a rendered model/GUI or arbitrary table lookup.
+mods target/mods/saints-dragons.mmc target/mods/saints-material-probe.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1040 1032
+await-cmd 60 ^Test passed$ && execute if loaded 1039 300 1029
+cmd fill 1024 299 1022 1040 299 1030 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 300 1022 1040 319 1030 minecraft:air
+await 20 Successfully filled|No blocks were filled
+await-cmd 15 Changed the block && setblock 1025 300 1025 saintsdragons:dragonheart_alloy_block
+await-cmd 15 Changed the block && setblock 1025 300 1027 minecraft:netherite_block
+await-cmd 15 Changed the block && setblock 1025 300 1029 minecraft:red_wool
+await-cmd 15 Changed the block && setblock 1026 300 1025 saintsdragons:dragonheart_block
+await-cmd 15 Changed the block && setblock 1026 300 1027 minecraft:netherite_block
+await-cmd 15 Changed the block && setblock 1026 300 1029 minecraft:red_wool
+await-cmd 15 Changed the block && setblock 1027 300 1025 saintsdragons:deepslate_worldroot_ore
+await-cmd 15 Changed the block && setblock 1027 300 1027 minecraft:deepslate_diamond_ore
+await-cmd 15 Changed the block && setblock 1027 300 1029 minecraft:light_blue_wool
+await-cmd 15 Changed the block && setblock 1028 300 1025 saintsdragons:dragonheart_ore
+await-cmd 15 Changed the block && setblock 1028 300 1027 minecraft:end_stone
+await-cmd 15 Changed the block && setblock 1028 300 1029 minecraft:yellow_wool
+await-cmd 15 Changed the block && setblock 1029 300 1025 saintsdragons:worldroot_block
+await-cmd 15 Changed the block && setblock 1029 300 1027 minecraft:iron_block
+await-cmd 15 Changed the block && setblock 1029 300 1029 minecraft:brown_wool
+await-cmd 15 Changed the block && setblock 1030 300 1025 saintsdragons:raw_worldroot_block
+await-cmd 15 Changed the block && setblock 1030 300 1027 minecraft:raw_iron_block
+await-cmd 15 Changed the block && setblock 1030 300 1029 minecraft:brown_wool
+await-cmd 15 Changed the block && setblock 1031 300 1025 saintsdragons:draconian_pellucida
+await-cmd 15 Changed the block && setblock 1031 300 1027 minecraft:slime_block
+await-cmd 15 Changed the block && setblock 1031 300 1029 minecraft:purple_wool
+await-cmd 15 Changed the block && setblock 1032 300 1025 saintsdragons:ignivorus_incubator_block
+await-cmd 15 Changed the block && setblock 1032 300 1027 minecraft:raw_iron_block
+await-cmd 15 Changed the block && setblock 1032 300 1029 minecraft:red_wool
+await-cmd 15 Changed the block && setblock 1033 300 1025 saintsdragons:ignivorus_egg
+await-cmd 15 Changed the block && setblock 1033 300 1027 minecraft:turtle_egg
+await-cmd 15 Changed the block && setblock 1033 300 1029 minecraft:red_wool
+await-cmd 15 Changed the block && setblock 1034 300 1025 saintsdragons:stegonaut_egg
+await-cmd 15 Changed the block && setblock 1034 300 1027 minecraft:turtle_egg
+await-cmd 15 Changed the block && setblock 1034 300 1029 minecraft:brown_terracotta
+await-cmd 15 Changed the block && setblock 1035 300 1025 saintsdragons:varasuchus_egg
+await-cmd 15 Changed the block && setblock 1035 300 1027 minecraft:turtle_egg
+await-cmd 15 Changed the block && setblock 1035 300 1029 minecraft:black_wool
+await-cmd 15 Changed the block && setblock 1036 300 1025 saintsdragons:atroxiia_egg
+await-cmd 15 Changed the block && setblock 1036 300 1027 minecraft:turtle_egg
+await-cmd 15 Changed the block && setblock 1036 300 1029 minecraft:light_blue_wool
+await-cmd 15 Changed the block && setblock 1037 300 1025 saintsdragons:volitans_egg
+await-cmd 15 Changed the block && setblock 1037 300 1027 minecraft:turtle_egg
+await-cmd 15 Changed the block && setblock 1037 300 1029 minecraft:light_blue_wool
+await-cmd 15 Changed the block && setblock 1038 300 1025 saintsdragons:cindervane_egg
+await-cmd 15 Changed the block && setblock 1038 300 1027 minecraft:turtle_egg
+await-cmd 15 Changed the block && setblock 1038 300 1029 minecraft:orange_wool
+await-cmd 15 Changed the block && setblock 1039 300 1025 saintsdragons:raevyx_egg
+await-cmd 15 Changed the block && setblock 1039 300 1027 minecraft:turtle_egg
+await-cmd 15 Changed the block && setblock 1039 300 1029 minecraft:black_wool
+cmd saintsmaterialprobe inspect
+await-all 30 material dragonheart_alloy_block hardness=12 resistance=1200 template_hardness=50 template_resistance=1200 same_hardness=false same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material dragonheart_block hardness=12 resistance=1200 template_hardness=50 template_resistance=1200 same_hardness=false same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material deepslate_worldroot_ore hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material dragonheart_ore hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material worldroot_block hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material raw_worldroot_block hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material draconian_pellucida hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material ignivorus_incubator_block hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material ignivorus_egg hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material stegonaut_egg hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material varasuchus_egg hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material atroxiia_egg hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material volitans_egg hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material cindervane_egg hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$ && material raevyx_egg hardness=[0-9]+(?:\.\d+)? resistance=[0-9]+(?:\.\d+)? template_hardness=[0-9]+(?:\.\d+)? template_resistance=[0-9]+(?:\.\d+)? same_hardness=true same_resistance=true color=[0-9a-f]{6} reference=[0-9a-f]{6} same_color=true$
+# One actual Survival mining control: netherite pickaxe at a witnessed 55-tick window.
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 300 1023.5 0 29
+await 10 Teleported tester
+bot hotbar 0
+bot look 0 29
+cmd item replace entity tester hotbar.0 with minecraft:netherite_pickaxe
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=survival] if block 1025 300 1025 saintsdragons:dragonheart_alloy_block
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:netherite_pickaxe",count:1}]}]
+cmd tick freeze
+await 10 The game is frozen
+bot dig start 1025 300 1025 north
+await 10 \[bot\] did: dig start 1025 300 1025 north
+cmd tick sprint 55t
+await 40 commands\.tick\.sprint\.report
+bot dig finish
+await 10 \[bot\] did: dig finish
+cmd tick sprint 3t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed$ && execute if block 1025 300 1025 minecraft:air
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"saintsdragons:dragonheart_alloy_block",count:1}},x=1025.5,y=300,z=1025.5,distance=..4,limit=1]
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

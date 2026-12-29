@@ -1,0 +1,405 @@
+# Ordinary paid Iron Shulker + passive Stonecutter, actual carried fine/marked stash and cold return.
+# -Seed 2131
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6801001: [0-9]+ tick\(s\)$ && tick query completed 6801001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6801002: [0-9]+ tick\(s\)$ && tick query completed 6801002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+await-cmd 30 \bPSH_ARENA_LOADED$ && execute if loaded 4 150 4 if loaded 9 150 4 if block 4 149 4 minecraft:smooth_stone if block 9 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 9 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_ARENA_LOADED
+botstart ShulkKeeper
+await 30 \[bot\] joined as ShulkKeeper
+bot physics manual
+cmd gamemode survival ShulkKeeper
+cmd tp ShulkKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ShulkKeeper has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity ShulkKeeper Pos
+await-cmd 30 ShulkKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ShulkKeeper UUID
+cmd item replace entity ShulkKeeper hotbar.0 with sophisticatedstorage:iron_shulker_box 1
+cmd item replace entity ShulkKeeper hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={PassiveCarry:6801}] 1
+cmd item replace entity ShulkKeeper hotbar.2 with sophisticatedstorage:stonecutter_upgrade[minecraft:custom_data={PassiveCarry:6802}] 1
+cmd item replace entity ShulkKeeper hotbar.3 with minecraft:iron_block 1
+cmd item replace entity ShulkKeeper hotbar.4 with minecraft:emerald[minecraft:custom_data={PassiveCarry:6803}] 3
+cmd item replace entity ShulkKeeper hotbar.5 with minecraft:iron_ingot 10
+cmd item replace entity ShulkKeeper hotbar.6 with minecraft:diamond[minecraft:custom_data={PassiveCarry:6804}] 2
+cmd item replace entity ShulkKeeper hotbar.7 with minecraft:netherite_pickaxe 1
+await-cmd 30 \bPSH_REAL_FUNDING$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}] if data entity ShulkKeeper Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] if data entity ShulkKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data entity ShulkKeeper Inventory[{Slot:3b,id:"minecraft:iron_block",count:1}] if data entity ShulkKeeper Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] if data entity ShulkKeeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:10}] if data entity ShulkKeeper Inventory[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] if data entity ShulkKeeper Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1}] unless data entity ShulkKeeper Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_REAL_FUNDING
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bPSH_REAL_SHELL_PLACED$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data entity ShulkKeeper Inventory[{Slot:0b}] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_REAL_SHELL_PLACED
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 83 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 sophisticatedstorage:stonecutter_upgrade 1$
+bot expect inventory-within 12 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
+bot inventory-click 83 left
+await 15 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:stonecutter_upgrade 1$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:stonecutter_upgrade 1$
+await-cmd 30 \bPSH_STONE_FIRST_PAID$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] unless data block 4 150 4 UpgradeItems[1] unless data entity ShulkKeeper Inventory[{Slot:2b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_STONE_FIRST_PAID
+bot expect inventory-within 12 slot 84 minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:iron_block 1$
+bot inventory-click 84 left
+await 15 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_block 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_block 1$
+bot expect inventory-within 12 slot 85 minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:emerald 3$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 3$
+bot inventory-click 6 left
+await 15 ^\[bot\] did: inventory-click 6 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:emerald 3$
+await-cmd 30 \bPSH_REAL_PLACED_CARGO_PAID$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 4 150 4 Items[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] unless data block 4 150 4 Items[2] unless data entity ShulkKeeper Inventory[{Slot:3b}] unless data entity ShulkKeeper Inventory[{Slot:4b}] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_REAL_PLACED_CARGO_PAID
+bot expect inventory-within 12 slot 82 sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 sophisticatedstorage:compression_upgrade 1$
+bot inventory-click 82 left
+await 15 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:compression_upgrade 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 46 left
+await 15 ^\[bot\] did: inventory-click 46 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_block 1$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 9$
+bot expect inventory-within 12 slot 6 minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:emerald 3$
+await-cmd 30 \bPSH_COMPRESSION_SECOND_PAID$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 4 150 4 Items[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] unless data block 4 150 4 Items[2] unless data entity ShulkKeeper Inventory[{Slot:1b}] unless data entity ShulkKeeper Inventory[{Slot:2b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {storageInventorySlots:54,storageUpgradeSlots:2b} run say PSH_COMPRESSION_SECOND_PAID
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 45 ^Completed overworld game time 6801003: [0-9]+ tick\(s\)$ && tick query completed 6801003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+bot look-at 4.5 150.9 4.03
+await 15 ^\[bot\] did: look-at 4\.5 150\.9 4\.03$
+bot dig start 4 150 4 north
+await 15 ^\[bot\] did: dig start 4 150 4 north$
+cmd tick sprint 70t
+await 45 commands\.tick\.sprint\.report
+bot dig finish
+await 15 ^\[bot\] did: dig finish$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6801004: [0-9]+ tick\(s\)$ && tick query completed 6801004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=4.5,y=150.5,z=4.5,distance=..2,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",storageInventorySlots:54,storageUpgradeSlots:2b,"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,Items:[{Slot:0b,id:"minecraft:iron_block",count:1},{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}},{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}]}}}}}]
+await-cmd 30 \bPSH_EXACT_REAL_DROP$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if entity @e[type=minecraft:item,x=4.5,y=150.5,z=4.5,distance=..2,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",storageInventorySlots:54,storageUpgradeSlots:2b,"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,Items:[{Slot:0b,id:"minecraft:iron_block",count:1},{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}},{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}]}}}}}] unless data entity ShulkKeeper Inventory[{id:"sophisticatedstorage:iron_shulker_box"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"sophisticatedstorage:stonecutter_upgrade"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:iron_block"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:emerald"}}] if data entity ShulkKeeper Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] run say PSH_EXACT_REAL_DROP
+cmd tp ShulkKeeper 4.5 150 4.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 4.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ShulkKeeper has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity ShulkKeeper Pos
+cmd tick sprint 30t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6801005: [0-9]+ tick\(s\)$ && tick query completed 6801005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPSH_REAL_PICKUP$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",storageInventorySlots:54,storageUpgradeSlots:2b,"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,Items:[{Slot:0b,id:"minecraft:iron_block",count:1},{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}},{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}]}}}}] unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[2] unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[2] unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".controllerPos unless data entity ShulkKeeper Inventory[{Slot:1b}] unless data entity ShulkKeeper Inventory[{Slot:2b}] unless data entity ShulkKeeper Inventory[{Slot:3b}] unless data entity ShulkKeeper Inventory[{Slot:4b}] if data entity ShulkKeeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:10}] if data entity ShulkKeeper Inventory[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity ShulkKeeper Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity ShulkKeeper Inventory[4] run say PSH_REAL_PICKUP
+await-cmd 30 ShulkKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity ShulkKeeper Inventory
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 36 sophisticatedstorage:iron_shulker_box 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 sophisticatedstorage:iron_shulker_box 1$
+bot expect inventory-within 12 slot 41 minecraft:iron_ingot 10
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:iron_ingot 10$
+bot inventory-click 41 left
+await 15 ^\[bot\] did: inventory-click 41 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_ingot 10
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_ingot 10$
+bot inventory-click 36 right
+await 15 ^\[bot\] did: inventory-click 36 right$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 36 sophisticatedstorage:iron_shulker_box 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 sophisticatedstorage:iron_shulker_box 1$
+bot expect inventory-within 12 slot 41 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:air 0$
+await-cmd 30 \bPSH_CARRIED_FINE_PAID$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",storageInventorySlots:54,storageUpgradeSlots:2b,"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,Items:[{Slot:0b,id:"minecraft:iron_block",count:2},{Slot:1b,id:"minecraft:iron_ingot",count:1},{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}},{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}]}}}}] unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[3] unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[2] unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".controllerPos unless data entity ShulkKeeper Inventory[{Slot:5b}] if data entity ShulkKeeper Inventory[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity ShulkKeeper Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity ShulkKeeper Inventory[3] run say PSH_CARRIED_FINE_PAID
+await-cmd 30 ShulkKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity ShulkKeeper Inventory
+bot expect inventory-within 12 slot 36 sophisticatedstorage:iron_shulker_box 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 sophisticatedstorage:iron_shulker_box 1$
+bot inventory-click 36 left
+await 15 ^\[bot\] did: inventory-click 36 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor sophisticatedstorage:iron_shulker_box 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:iron_shulker_box 1$
+bot expect inventory-within 12 slot 42 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 42 minecraft:diamond 2$
+bot inventory-click 42 right
+await 15 ^\[bot\] did: inventory-click 42 right$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor sophisticatedstorage:iron_shulker_box 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:iron_shulker_box 1$
+bot expect inventory-within 12 slot 42 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 42 minecraft:air 0$
+bot expect inventory-within 12 slot 36 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:air 0$
+bot inventory-click 36 left
+await 15 ^\[bot\] did: inventory-click 36 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 36 sophisticatedstorage:iron_shulker_box 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 36 sophisticatedstorage:iron_shulker_box 1$
+await-cmd 45 ^Completed overworld game time 6801006: [0-9]+ tick\(s\)$ && tick query completed 6801006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPSH_CARRIED_MARKED_PAID$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",storageInventorySlots:54,storageUpgradeSlots:2b,"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,Items:[{Slot:0b,id:"minecraft:iron_block",count:2},{Slot:1b,id:"minecraft:iron_ingot",count:1},{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}},{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}},{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}]}}}}] unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[4] unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[2] unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".controllerPos unless data entity ShulkKeeper Inventory[{Slot:1b}] unless data entity ShulkKeeper Inventory[{Slot:2b}] unless data entity ShulkKeeper Inventory[{Slot:3b}] unless data entity ShulkKeeper Inventory[{Slot:4b}] unless data entity ShulkKeeper Inventory[{Slot:5b}] unless data entity ShulkKeeper Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity ShulkKeeper Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity ShulkKeeper Inventory[2] run say PSH_CARRIED_MARKED_PAID
+await-cmd 30 ShulkKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity ShulkKeeper Inventory
+await-cmd 30 ShulkKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ShulkKeeper UUID
+reject-log (?i)panicked|trapped|failed to register|failed.*recovery|\[bot\] error:
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6801007: [0-9]+ tick\(s\)$ && tick query completed 6801007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6801008: [0-9]+ tick\(s\)$ && tick query completed 6801008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 4 150 4 if loaded 9 150 4
+botstart ShulkKeeper
+await 30 \[bot\] joined as ShulkKeeper
+bot physics manual
+await-cmd 30 ShulkKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ShulkKeeper UUID
+await-cmd 30 \bPSH_COLD_CARRIED_NO_COPY$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if block 9 150 4 minecraft:air if data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",storageInventorySlots:54,storageUpgradeSlots:2b,"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,Items:[{Slot:0b,id:"minecraft:iron_block",count:2},{Slot:1b,id:"minecraft:iron_ingot",count:1},{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}},{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}},{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}]}}}}] unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[4] unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[2] unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity ShulkKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".controllerPos unless data entity ShulkKeeper Inventory[{Slot:1b}] unless data entity ShulkKeeper Inventory[{Slot:2b}] unless data entity ShulkKeeper Inventory[{Slot:3b}] unless data entity ShulkKeeper Inventory[{Slot:4b}] unless data entity ShulkKeeper Inventory[{Slot:5b}] unless data entity ShulkKeeper Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity ShulkKeeper Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity ShulkKeeper Inventory[2] run say PSH_COLD_CARRIED_NO_COPY
+await-cmd 30 ShulkKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity ShulkKeeper Inventory
+cmd tp ShulkKeeper 9.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 9.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ShulkKeeper has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity ShulkKeeper Pos
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 9.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 9\.5 149\.99 4\.5$
+bot place 9 149 4 up
+await 15 ^\[bot\] did: place 9 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bPSH_COLD_REAL_REPLACEMENT$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:2}] if data block 9 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] if data block 9 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] unless data block 9 150 4 Items[4] unless data entity ShulkKeeper Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity ShulkKeeper Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity ShulkKeeper Inventory[1] run say PSH_COLD_REAL_REPLACEMENT
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:iron_block 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_block 2$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 19
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 19$
+bot expect inventory-within 12 slot 5 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:diamond 2$
+bot expect inventory-within 12 slot 6 minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:emerald 3$
+bot expect inventory-within 12 slot 84 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_ingot 19
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_ingot 19$
+bot inventory-click 84 left
+await 15 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 84 minecraft:iron_ingot 19
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:iron_ingot 19$
+bot expect inventory-within 12 slot 86 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 86 minecraft:air 0$
+bot inventory-click 5 left
+await 15 ^\[bot\] did: inventory-click 5 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 2$
+bot inventory-click 86 left
+await 15 ^\[bot\] did: inventory-click 86 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 86 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 86 minecraft:diamond 2$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot inventory-click 6 left
+await 15 ^\[bot\] did: inventory-click 6 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 3$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:emerald 3$
+await-cmd 30 \bPSH_COLD_REAL_CARGO_RETURN$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] unless data block 9 150 4 Items[0] if data entity ShulkKeeper Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:19}] if data entity ShulkKeeper Inventory[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] if data entity ShulkKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_COLD_REAL_CARGO_RETURN
+bot expect inventory-within 12 slot 83 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:air 0$
+bot inventory-click 45 swap-2
+await 15 ^\[bot\] did: inventory-click 45 swap-2$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 83 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 sophisticatedstorage:stonecutter_upgrade 1$
+await-cmd 30 \bPSH_PASSIVE_WRAPPER_REAL_RETURN$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] unless data block 9 150 4 UpgradeItems[{Slot:0b}] if data entity ShulkKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] unless data block 9 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_PASSIVE_WRAPPER_REAL_RETURN
+bot expect inventory-within 12 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
+bot inventory-click 45 swap-2
+await 15 ^\[bot\] did: inventory-click 45 swap-2$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:stonecutter_upgrade 1$
+await-cmd 30 \bPSH_COMPRESSION_FIRST_STONE_SECOND_PAID$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] unless data block 9 150 4 UpgradeItems[2] unless data entity ShulkKeeper Inventory[{Slot:2b}] unless data block 9 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_COMPRESSION_FIRST_STONE_SECOND_PAID
+bot expect inventory-within 12 slot 83 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:air 0$
+bot inventory-click 45 swap-2
+await 15 ^\[bot\] did: inventory-click 45 swap-2$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 83 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 sophisticatedstorage:stonecutter_upgrade 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot inventory-click 46 swap-1
+await 15 ^\[bot\] did: inventory-click 46 swap-1$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 45 ^Completed overworld game time 6801009: [0-9]+ tick\(s\)$ && tick query completed 6801009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPSH_FINAL_WRAPPERS_RETURN$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos unless data block 9 150 4 "sophisticatedstorage:compression_physical_v1" unless data block 9 150 4 "sophisticatedstorage:compression_bank_size" unless data block 9 150 4 UpgradeItems[0] unless data block 9 150 4 Items[0] unless data entity ShulkKeeper Inventory[{Slot:0b}] if data entity ShulkKeeper Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] if data entity ShulkKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data entity ShulkKeeper Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:19}] if data entity ShulkKeeper Inventory[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] if data entity ShulkKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity ShulkKeeper Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity ShulkKeeper Inventory[6] unless data entity ShulkKeeper Inventory[{id:"sophisticatedstorage:iron_shulker_box"}] unless data entity ShulkKeeper Inventory[{id:"minecraft:iron_block"}] unless data entity ShulkKeeper Inventory[{id:"minecraft:iron_nugget"}] run say PSH_FINAL_WRAPPERS_RETURN
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 ShulkKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity ShulkKeeper Inventory
+await-cmd 30 ShulkKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ShulkKeeper UUID
+reject-log (?i)panicked|trapped|failed to register|failed.*recovery|\[bot\] error:
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6801010: [0-9]+ tick\(s\)$ && tick query completed 6801010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6801011: [0-9]+ tick\(s\)$ && tick query completed 6801011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 4 150 4 if loaded 9 150 4
+botstart ShulkKeeper
+await 30 \[bot\] joined as ShulkKeeper
+bot physics manual
+await-cmd 30 ShulkKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ShulkKeeper UUID
+await-cmd 30 \bPSH_FINAL_COLD_NO_COPY$ && execute if entity @a[name=ShulkKeeper,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:compression_physical_v1" unless data block 9 150 4 "sophisticatedstorage:compression_bank_size" unless data block 9 150 4 UpgradeItems[0] unless data block 9 150 4 Items[0] unless data entity ShulkKeeper Inventory[{Slot:0b}] if data entity ShulkKeeper Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] if data entity ShulkKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data entity ShulkKeeper Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:19}] if data entity ShulkKeeper Inventory[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] if data entity ShulkKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity ShulkKeeper Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity ShulkKeeper Inventory[6] unless data entity ShulkKeeper Inventory[{id:"sophisticatedstorage:iron_shulker_box"}] unless data entity ShulkKeeper Inventory[{id:"minecraft:iron_block"}] unless data entity ShulkKeeper Inventory[{id:"minecraft:iron_nugget"}] run say PSH_FINAL_COLD_NO_COPY
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 ShulkKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity ShulkKeeper Inventory
+reject-log (?i)panicked|trapped|failed to register|failed.*recovery|\[bot\] error:
+bot quit
+stop

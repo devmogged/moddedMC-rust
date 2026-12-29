@@ -193,11 +193,12 @@ impl StatefulGoal for Revenge {
             return;
         }
         let [x, y, z] = origin.position;
-        for other in es.entities_in(
+        for other in es.entities_matching(
             world,
             [x - range, y - 10., z - range],
             [x + range + 1., y + 11., z + range + 1.],
             mob.id(),
+            moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
         ) {
             es.with_entity(world, other, |ally| {
                 if logical_entity_id(ally) == ID

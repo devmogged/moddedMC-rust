@@ -1,0 +1,183 @@
+# Run only with host-opaque-leaf-carriers and a matching real Companion/testkit.
+# The generated ZIP and persisted carrier assignment must also pass the catalog verifier.
+# The exact native receipt assigned opaque Jungle leaf wire 352 (distance 1, persistent)
+# and conflicting Jungle leaf wire 354 (distance 1, non-persistent). Use the same-family
+# ordinary distance-7 leaf as the adjacency control; assert the actual stock block type.
+# Two isolated logical cubes, a same-wire pair, a stock-stone neighbor and ordinary leaves.
+seed 2904
+area -12 145 -12 12 162 12
+properties gamemode=creative
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -12 150 -12 12 160 12 minecraft:air
+cmd fill -12 149 -12 12 149 12 minecraft:smooth_stone
+cmd setblock -6 153 0 abi_opaque_leaves:opaque
+cmd setblock -2 153 0 abi_opaque_leaves:opaque
+cmd setblock -1 153 0 abi_opaque_leaves:opaque
+cmd setblock 2 153 0 abi_opaque_leaves:opaque
+cmd setblock 3 153 0 minecraft:stone
+cmd setblock 6 153 0 abi_opaque_leaves:opaque
+cmd setblock 7 153 0 minecraft:jungle_leaves[distance=7,persistent=true,waterlogged=false]
+cmd setblock -6 153 5 abi_opaque_leaves:conflict[mode=opaque]
+cmd setblock -3 153 5 abi_opaque_leaves:conflict[mode=clear]
+cmd setblock 6 150 5 minecraft:white_carpet
+# Two sealed stone light corridors, identical apart from the opaque gate.
+cmd fill -11 154 8 -4 156 10 minecraft:stone
+cmd fill -10 155 9 -5 155 9 minecraft:air
+cmd setblock -10 155 9 minecraft:glowstone
+cmd setblock -9 155 9 abi_opaque_leaves:opaque
+cmd setblock -7 155 9 minecraft:jungle_leaves[distance=7,persistent=true,waterlogged=false]
+cmd fill 1 154 8 8 156 10 minecraft:stone
+cmd fill 2 155 9 7 155 9 minecraft:air
+cmd setblock 2 155 9 minecraft:glowstone
+cmd setblock 5 155 9 minecraft:jungle_leaves[distance=7,persistent=true,waterlogged=false]
+tick 20
+cmd execute if block -6 153 0 abi_opaque_leaves:opaque if block -2 153 0 abi_opaque_leaves:opaque if block -1 153 0 abi_opaque_leaves:opaque if block 2 153 0 abi_opaque_leaves:opaque if block 3 153 0 minecraft:stone
+expect ^Test passed$
+cmd execute if block 6 153 0 abi_opaque_leaves:opaque if block 7 153 0 minecraft:jungle_leaves if block -6 153 5 abi_opaque_leaves:conflict[mode=opaque] if block -3 153 5 abi_opaque_leaves:conflict[mode=clear] if block 6 150 5 minecraft:white_carpet
+expect ^Test passed$
+cmd execute if block -10 155 9 minecraft:glowstone if block -9 155 9 abi_opaque_leaves:opaque if block -7 155 9 minecraft:jungle_leaves if block 2 155 9 minecraft:glowstone if block 3 155 9 minecraft:air if block 5 155 9 minecraft:jungle_leaves
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,155,-8.5],"yaw":0,"pitch":8}
+client wait_chunks {"timeout_ms":60000}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-6,153,0],"expected":"minecraft:block/stone","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_result {"pointer":"/terrain_quads","equals":6}
+client assert_model {"pos":[-2,153,0],"expected":"minecraft:block/stone","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[-1,153,0],"expected":"minecraft:block/stone","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[2,153,0],"expected":"minecraft:block/stone","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[3,153,0],"expected":"minecraft:block/stone","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:stone"}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[6,153,0],"expected":"minecraft:block/stone","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_result {"pointer":"/terrain_quads","equals":6}
+client assert_model {"pos":[7,153,0],"expected":"minecraft:block/jungle_leaves","lighting":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":1}
+client assert_model {"pos":[-6,153,5],"expected":"minecraft:block/dirt","lighting":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":1}
+client assert_model {"pos":[-3,153,5],"expected":"minecraft:block/dirt","lighting":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":1}
+client assert_model {"pos":[6,150,5],"expected":"minecraft:block/white_carpet","lighting":true}
+client assert_result {"pointer":"/block","equals":"minecraft:white_carpet"}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":0}
+client assert_model {"pos":[-7,155,9],"expected":"minecraft:block/jungle_leaves","lighting":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":1}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[5,155,9],"expected":"minecraft:block/jungle_leaves","lighting":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":1}
+client assert_result {"pointer":"/block_light","equals":12}
+client screenshot {"name":"opaque-reserved-leaves","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+tick 20
+cmd execute if block -6 153 0 abi_opaque_leaves:opaque if block -2 153 0 abi_opaque_leaves:opaque if block -1 153 0 abi_opaque_leaves:opaque if block 2 153 0 abi_opaque_leaves:opaque if block 3 153 0 minecraft:stone
+expect ^Test passed$
+cmd execute if block 6 153 0 abi_opaque_leaves:opaque if block 7 153 0 minecraft:jungle_leaves if block -6 153 5 abi_opaque_leaves:conflict[mode=opaque] if block -3 153 5 abi_opaque_leaves:conflict[mode=clear] if block 6 150 5 minecraft:white_carpet
+expect ^Test passed$
+cmd execute if block -10 155 9 minecraft:glowstone if block -9 155 9 abi_opaque_leaves:opaque if block -7 155 9 minecraft:jungle_leaves if block 2 155 9 minecraft:glowstone if block 3 155 9 minecraft:air if block 5 155 9 minecraft:jungle_leaves
+expect ^Test passed$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,155,-8.5],"yaw":0,"pitch":8}
+client wait_chunks {"timeout_ms":60000}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-6,153,0],"expected":"minecraft:block/stone","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_result {"pointer":"/terrain_quads","equals":6}
+client assert_model {"pos":[-2,153,0],"expected":"minecraft:block/stone","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[-1,153,0],"expected":"minecraft:block/stone","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[2,153,0],"expected":"minecraft:block/stone","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[3,153,0],"expected":"minecraft:block/stone","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:stone"}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[6,153,0],"expected":"minecraft:block/stone","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_result {"pointer":"/terrain_quads","equals":6}
+client assert_model {"pos":[7,153,0],"expected":"minecraft:block/jungle_leaves","lighting":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":1}
+client assert_model {"pos":[-6,153,5],"expected":"minecraft:block/dirt","lighting":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":1}
+client assert_model {"pos":[-3,153,5],"expected":"minecraft:block/dirt","lighting":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":1}
+client assert_model {"pos":[6,150,5],"expected":"minecraft:block/white_carpet","lighting":true}
+client assert_result {"pointer":"/block","equals":"minecraft:white_carpet"}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":0}
+client assert_model {"pos":[-7,155,9],"expected":"minecraft:block/jungle_leaves","lighting":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":1}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[5,155,9],"expected":"minecraft:block/jungle_leaves","lighting":true}
+client assert_result {"pointer":"/block","equals":"minecraft:jungle_leaves"}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":1}
+client assert_result {"pointer":"/block_light","equals":12}
+client screenshot {"name":"opaque-reserved-leaves-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

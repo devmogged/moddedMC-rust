@@ -25,6 +25,28 @@
   },
   "guard": "isController",
   "profiles": {
+    "analog_lever": {
+      "owner": "com/simibubi/create/content/redstone/analogLever/AnalogLeverBlockEntity",
+      "read": [
+        "read",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+      ],
+      "write": [
+        "write",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+      ],
+      "map": "serde",
+      "fields": {
+        "state": {
+          "name": "strength",
+          "missing": "zero"
+        },
+        "lastChange": {
+          "name": "timer",
+          "missing": "zero"
+        }
+      }
+    },
     "gauge": {
       "owner": "com/simibubi/create/content/kinetics/gauge/GaugeBlockEntity",
       "read": [

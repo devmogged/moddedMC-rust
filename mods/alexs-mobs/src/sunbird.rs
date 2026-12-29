@@ -263,8 +263,7 @@ fn wander_waypoint(
     let radius = -9.45 - random(24) as f64;
     let sign = if random(2) == 0 { -1. } else { 1. };
     let angle = f64::from(yaw.to_radians()) + 3.15 + rand_fraction() * sign;
-    let x = (from[0] + radius * (std::f64::consts::PI + angle).sin()).floor() as i32;
-    let z = (from[2] + radius * angle.cos()).floor() as i32;
+    let [x, z] = wander_column(from, radius, angle);
     let ground = world.surface_height(x, z, heightmap::MOTION_BLOCKING_NO_LEAVES)?;
     let y = from[1] as i32;
     let roll = random(if y - ground > 16 { 40 } else { 16 }) as i32;
@@ -275,6 +274,14 @@ fn wander_waypoint(
     (distance_squared(from, target) > 6.
         && world.raycast(eye, target, Some(bird.id()))?.0.is_none())
     .then_some(point)
+}
+
+// The released AMBlockPos.fromCoords uses Java's truncating double-to-int cast.
+fn wander_column(from: [f64; 3], radius: f64, angle: f64) -> [i32; 2] {
+    [
+        (from[0] + radius * (std::f64::consts::PI + angle).sin()) as i32,
+        (from[2] + radius * angle.cos()) as i32,
+    ]
 }
 
 fn rand_fraction() -> f64 {
@@ -305,4 +312,17 @@ fn block_center(point: [i32; 3]) -> [f64; 3] {
 
 fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| (a[i] - b[i]).powi(2)).sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wander_column;
+
+    #[test]
+    fn wander_column_matches_release_signed_coordinates() {
+        assert_eq!(wander_column([-2.75, 64., 2.25], 2., 0.), [-2, 4]);
+        assert_eq!(wander_column([2.25, 64., -2.75], -2., 0.), [2, -4]);
+        assert_eq!(wander_column([-0.9, 64., 0.9], 0., 0.), [0, 0]);
+        assert_eq!(wander_column([-3., 64., 2.], 0., 0.), [-3, 2]);
+    }
 }

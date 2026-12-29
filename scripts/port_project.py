@@ -52,7 +52,7 @@ class Selection:
 def identity(entry, release):
     metadata = {"fabric.mod.json", "META-INF/neoforge.mods.toml", "META-INF/mods.toml"}
     if any(path in metadata for _, path in release.hashes):
-        return {"mods": sorted(port_probe.java_ids(entry["jar"]))}
+        return {"mods": sorted(port_probe.java_ids(entry["jar"], hashes=release.hashes))}
     return {"namespaces": sorted({p.split("/")[0] for p in release.data} - {"minecraft", "c", "forge"})}
 
 

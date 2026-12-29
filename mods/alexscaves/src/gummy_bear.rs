@@ -1,4 +1,6 @@
 //! Gummy Bear potion -> sleeping digestion -> Licoroot scratch -> edible effect drops.
+pub(super) mod combat;
+
 use std::{
     collections::BTreeMap,
     sync::{Mutex, OnceLock, PoisonError},
@@ -117,11 +119,13 @@ fn jellybean(potion: &str) -> Option<Vec<u8>> {
     .ok()
 }
 
-pub(crate) fn require(_: Content) -> Result<(), InterfaceUnavailable> {
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    combat::require(content)?;
     interaction::require()?.require_extension(InteractionExtension::MobUse)?;
     interaction::require_mob_hand_transaction()?.require_entity_edits()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
+    mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
     mobs::require_lifecycle()?;
     mobs::require_physics()?;
     mob_ai::require_stateful_goals()?;
@@ -133,6 +137,7 @@ pub(crate) fn require(_: Content) -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    combat::register(registry)?;
     let missing = |_| RegistrationError::InvalidDefinition;
     interaction::require().map_err(missing)?.on_use_mob(
         registry,
@@ -146,6 +151,11 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         Some(crate::mob_catalog::tick),
         None,
     )?;
+    // The released ordinary BreedGoal is priority five. Keep the existing
+    // sleep/scratch and combat controls ahead of it.
+    mobs::require()
+        .map_err(missing)?
+        .add_breeding_goal(registry, ID, 5, 1.0)?;
     let goals = mob_ai::require_stateful_goals().map_err(missing)?;
     goals.add::<Sleep>(
         registry,
@@ -167,7 +177,30 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     )
 }
 
-pub(crate) fn feed(ctx: &UseMob<'_>) -> UseResult {
+fn offer_breeding_fish(ctx: &mut UseMob<'_>) -> Option<UseResult> {
+    let (Some(bear), Some(player), Ok(native)) = (ctx.mob, ctx.player, mobs::require()) else {
+        return None;
+    };
+    let bytes = ctx.stack.read()?;
+    let held: BTreeMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
+    let Some(Value::String(item)) = held.get("id") else {
+        return None;
+    };
+    let matches = crate::candy_spawns::gummy_food(bear, item)?;
+    // Validate the released color before native age, love and real payment.
+    // A different color or unavailable native feeding is an ordinary pass,
+    // as is the carrier Polar Bear's own non-food interaction.
+    if matches && native.feed_breeding(bear, player, &mut ctx.stack) {
+        Some(UseResult::Success)
+    } else {
+        Some(UseResult::Pass)
+    }
+}
+
+pub(crate) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
+    if let Some(result) = offer_breeding_fish(ctx) {
+        return result;
+    }
     let result = (|| {
         let bear = ctx.mob?;
         let mobs = mobs::require().ok()?;
@@ -296,6 +329,7 @@ struct Site {
 
 type ReadyScratch = BTreeMap<(&'static str, [u8; 16]), Site>;
 static READY: Mutex<ReadyScratch> = Mutex::new(BTreeMap::new());
+static HAS_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn ready(world: World<'_>, mob: Entity<'_>, site: Site) {
     let (Some(dimension), Some(uuid)) = (
@@ -308,11 +342,15 @@ fn ready(world: World<'_>, mob: Entity<'_>, site: Site) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert((dimension, uuid), site);
+    HAS_READY.store(true, std::sync::atomic::Ordering::Release);
 }
 
 // The ordinary mob goal owns a shared entity-tick fence. The serial world
 // callback can take the exclusive checkpoint for the same, still-loaded bear.
 pub(crate) fn publish_ready(world: World<'_>) {
+    if !HAS_READY.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -327,6 +365,9 @@ pub(crate) fn publish_ready(world: World<'_>) {
                 true
             }
         });
+        if queued.is_empty() {
+            HAS_READY.store(false, std::sync::atomic::Ordering::Release);
+        }
         ready
     };
     if ready.is_empty() {

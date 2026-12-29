@@ -1,0 +1,249 @@
+# Issue #3111 — isolated stock native 3x3 crafting with a full Survival inventory.
+# Both players begin with all 36 main slots occupied, including exactly one recipe.
+# The crowded case uses a real dropped 8-netherrack item after the grid frees two slots.
+# This is not the historical 33-mod save or a real graphical Java reference.
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1024 120 1024
+cmd fill 1025 119 1024 1038 119 1038 minecraft:stone
+cmd fill 1025 120 1024 1038 125 1038 minecraft:air
+cmd setblock 1027 120 1028 minecraft:crafting_table
+cmd setblock 1035 120 1036 minecraft:crafting_table
+await-cmd 10 \bcraft_tables_ready$ && execute if block 1027 120 1028 minecraft:crafting_table if block 1035 120 1036 minecraft:crafting_table run say craft_tables_ready
+
+# clean: identical full inventory and ordinary crafting-table input.
+botstart clean
+await 30 \[bot\] joined as clean at Vector3
+cmd gamemode survival clean
+cmd tp clean 1027.5 120 1026.5 0 25
+await-cmd 10 \bclean_positioned$ && execute positioned 1027.5 120 1026.5 if entity @a[name=clean,distance=..0.5] run say clean_positioned
+cmd clear clean
+cmd give clean minecraft:dirt 2304
+cmd item replace entity clean hotbar.0 with minecraft:cobblestone 3
+cmd item replace entity clean hotbar.1 with minecraft:stick 2
+await-cmd 10 \bclean_paid_inputs$ && execute if entity @a[name=clean,nbt={Inventory:[{Slot:0b,id:"minecraft:cobblestone",count:3},{Slot:1b,id:"minecraft:stick",count:2}]}] unless entity @a[name=clean,nbt={Inventory:[{id:"minecraft:netherrack"}]}] unless entity @a[name=clean,nbt={Inventory:[{id:"minecraft:stone_pickaxe"}]}] unless entity @a[name=clean,nbt={Inventory:[{Slot:-106b}]}] run say clean_paid_inputs
+await-cmd 10 ^Found 2176 matching item\(s\) on player clean$ && clear clean minecraft:dirt 0
+await-cmd 10 \bclean_no_loose_start$ && execute positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..6] run say clean_no_loose_start
+bot look 0 25
+await 20 \[bot\] did: look 0 25$
+bot use 1027 120 1028 north
+await 20 \[bot\] did: use 1027 120 1028 north$
+bot expect inventory-within 12 slot 37 minecraft:cobblestone 3
+await 20 \[bot\] did: expect inventory-within 12 slot 37 minecraft:cobblestone 3$
+bot expect inventory-within 12 slot 38 minecraft:stick 2
+await 20 \[bot\] did: expect inventory-within 12 slot 38 minecraft:stick 2$
+bot inventory-click 37 left
+await 20 \[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 cursor minecraft:cobblestone 3
+await 20 \[bot\] did: expect inventory-within 12 cursor minecraft:cobblestone 3$
+bot inventory-click 1 right
+await 20 \[bot\] did: inventory-click 1 right$
+bot expect inventory-within 12 slot 1 minecraft:cobblestone 1
+await 20 \[bot\] did: expect inventory-within 12 slot 1 minecraft:cobblestone 1$
+bot inventory-click 2 right
+await 20 \[bot\] did: inventory-click 2 right$
+bot expect inventory-within 12 slot 2 minecraft:cobblestone 1
+await 20 \[bot\] did: expect inventory-within 12 slot 2 minecraft:cobblestone 1$
+bot inventory-click 3 right
+await 20 \[bot\] did: inventory-click 3 right$
+bot expect inventory-within 12 slot 3 minecraft:cobblestone 1
+await 20 \[bot\] did: expect inventory-within 12 slot 3 minecraft:cobblestone 1$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 37 minecraft:air 0$
+bot inventory-click 38 left
+await 20 \[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 cursor minecraft:stick 2
+await 20 \[bot\] did: expect inventory-within 12 cursor minecraft:stick 2$
+bot inventory-click 5 right
+await 20 \[bot\] did: inventory-click 5 right$
+bot expect inventory-within 12 slot 5 minecraft:stick 1
+await 20 \[bot\] did: expect inventory-within 12 slot 5 minecraft:stick 1$
+bot inventory-click 8 right
+await 20 \[bot\] did: inventory-click 8 right$
+bot expect inventory-within 12 slot 8 minecraft:stick 1
+await 20 \[bot\] did: expect inventory-within 12 slot 8 minecraft:stick 1$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:stone_pickaxe 1
+await 20 \[bot\] did: expect inventory-within 12 slot 0 minecraft:stone_pickaxe 1$
+await-cmd 10 \bclean_sources_vacated$ && execute if entity @a[name=clean] unless entity @a[name=clean,nbt={Inventory:[{Slot:0b}]}] unless entity @a[name=clean,nbt={Inventory:[{Slot:1b}]}] run say clean_sources_vacated
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 37 minecraft:air 0$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+await-cmd 10 \bclean_destination_empty$ && execute if entity @a[name=clean] unless entity @a[name=clean,nbt={Inventory:[{Slot:0b}]}] unless entity @a[name=clean,nbt={Inventory:[{Slot:1b}]}] run say clean_destination_empty
+# Prove the take itself returns the recipe output before the destination click.
+bot expect inventory-within 12 slot 0 minecraft:stone_pickaxe 1
+await 20 \[bot\] did: expect inventory-within 12 slot 0 minecraft:stone_pickaxe 1$
+bot inventory-click 0 left
+await 20 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:stone_pickaxe 1
+await 20 \[bot\] did: expect inventory-within 12 cursor minecraft:stone_pickaxe 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 8 minecraft:air 0$
+bot inventory-click 37 left
+await 20 \[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 slot 37 minecraft:stone_pickaxe 1
+await 20 \[bot\] did: expect inventory-within 12 slot 37 minecraft:stone_pickaxe 1$
+await-cmd 10 \bclean_pick_committed$ && execute if entity @a[name=clean,nbt={Inventory:[{Slot:0b,id:"minecraft:stone_pickaxe",count:1}]}] unless entity @a[name=clean,nbt={Inventory:[{Slot:1b}]}] run say clean_pick_committed
+# Same click on the second vacant slot; the server inventory, not local cursor prediction, settles custody.
+bot inventory-click 38 left
+await 20 \[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+await-cmd 10 \bclean_materialized$ && execute if entity @a[name=clean,nbt={Inventory:[{Slot:0b,id:"minecraft:stone_pickaxe",count:1}]}] unless entity @a[name=clean,nbt={Inventory:[{id:"minecraft:cobblestone"}]}] unless entity @a[name=clean,nbt={Inventory:[{id:"minecraft:stick"}]}] unless entity @a[name=clean,nbt={Inventory:[{Slot:1b}]}] unless entity @a[name=clean,nbt={Inventory:[{id:"minecraft:netherrack"}]}] run say clean_materialized
+await-cmd 10 ^Found 1 matching item\(s\) on player clean$ && clear clean minecraft:stone_pickaxe 0
+await-cmd 10 ^Found 2176 matching item\(s\) on player clean$ && clear clean minecraft:dirt 0
+bot inventory-close
+await 20 \[bot\] did: inventory-close$
+await-cmd 10 \bclean_closed_custody$ && execute if entity @a[name=clean,nbt={Inventory:[{Slot:0b,id:"minecraft:stone_pickaxe",count:1}]}] unless entity @a[name=clean,nbt={Inventory:[{id:"minecraft:cobblestone"}]}] unless entity @a[name=clean,nbt={Inventory:[{id:"minecraft:stick"}]}] unless entity @a[name=clean,nbt={Inventory:[{Slot:1b}]}] unless entity @a[name=clean,nbt={Inventory:[{id:"minecraft:netherrack"}]}] run say clean_closed_custody
+await-cmd 10 \bclean_no_loose_final$ && execute positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..6] run say clean_no_loose_final
+bot quit
+
+# crowded: identical full inventory and ordinary crafting-table input.
+botstart crowded
+await 30 \[bot\] joined as crowded at Vector3
+cmd gamemode survival crowded
+cmd tp crowded 1035.5 120 1034.5 0 25
+await-cmd 10 \bcrowded_positioned$ && execute positioned 1035.5 120 1034.5 if entity @a[name=crowded,distance=..0.5] run say crowded_positioned
+cmd clear crowded
+cmd give crowded minecraft:dirt 2304
+cmd item replace entity crowded hotbar.0 with minecraft:cobblestone 3
+cmd item replace entity crowded hotbar.1 with minecraft:stick 2
+await-cmd 10 \bcrowded_paid_inputs$ && execute if entity @a[name=crowded,nbt={Inventory:[{Slot:0b,id:"minecraft:cobblestone",count:3},{Slot:1b,id:"minecraft:stick",count:2}]}] unless entity @a[name=crowded,nbt={Inventory:[{id:"minecraft:netherrack"}]}] unless entity @a[name=crowded,nbt={Inventory:[{id:"minecraft:stone_pickaxe"}]}] unless entity @a[name=crowded,nbt={Inventory:[{Slot:-106b}]}] run say crowded_paid_inputs
+await-cmd 10 ^Found 2176 matching item\(s\) on player crowded$ && clear crowded minecraft:dirt 0
+await-cmd 10 \bcrowded_no_loose_start$ && execute positioned 1035.5 120 1034.5 unless entity @e[type=minecraft:item,distance=..6] run say crowded_no_loose_start
+bot look 0 25
+await 20 \[bot\] did: look 0 25$
+bot use 1035 120 1036 north
+await 20 \[bot\] did: use 1035 120 1036 north$
+bot expect inventory-within 12 slot 37 minecraft:cobblestone 3
+await 20 \[bot\] did: expect inventory-within 12 slot 37 minecraft:cobblestone 3$
+bot expect inventory-within 12 slot 38 minecraft:stick 2
+await 20 \[bot\] did: expect inventory-within 12 slot 38 minecraft:stick 2$
+bot inventory-click 37 left
+await 20 \[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 cursor minecraft:cobblestone 3
+await 20 \[bot\] did: expect inventory-within 12 cursor minecraft:cobblestone 3$
+bot inventory-click 1 right
+await 20 \[bot\] did: inventory-click 1 right$
+bot expect inventory-within 12 slot 1 minecraft:cobblestone 1
+await 20 \[bot\] did: expect inventory-within 12 slot 1 minecraft:cobblestone 1$
+bot inventory-click 2 right
+await 20 \[bot\] did: inventory-click 2 right$
+bot expect inventory-within 12 slot 2 minecraft:cobblestone 1
+await 20 \[bot\] did: expect inventory-within 12 slot 2 minecraft:cobblestone 1$
+bot inventory-click 3 right
+await 20 \[bot\] did: inventory-click 3 right$
+bot expect inventory-within 12 slot 3 minecraft:cobblestone 1
+await 20 \[bot\] did: expect inventory-within 12 slot 3 minecraft:cobblestone 1$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 37 minecraft:air 0$
+bot inventory-click 38 left
+await 20 \[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 cursor minecraft:stick 2
+await 20 \[bot\] did: expect inventory-within 12 cursor minecraft:stick 2$
+bot inventory-click 5 right
+await 20 \[bot\] did: inventory-click 5 right$
+bot expect inventory-within 12 slot 5 minecraft:stick 1
+await 20 \[bot\] did: expect inventory-within 12 slot 5 minecraft:stick 1$
+bot inventory-click 8 right
+await 20 \[bot\] did: inventory-click 8 right$
+bot expect inventory-within 12 slot 8 minecraft:stick 1
+await 20 \[bot\] did: expect inventory-within 12 slot 8 minecraft:stick 1$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:stone_pickaxe 1
+await 20 \[bot\] did: expect inventory-within 12 slot 0 minecraft:stone_pickaxe 1$
+await-cmd 10 \bcrowded_sources_vacated$ && execute if entity @a[name=crowded] unless entity @a[name=crowded,nbt={Inventory:[{Slot:0b}]}] unless entity @a[name=crowded,nbt={Inventory:[{Slot:1b}]}] run say crowded_sources_vacated
+# Actual normal pickup while the crafting table remains open.
+cmd execute at crowded run summon minecraft:item ~ ~ ~ {Item:{id:"minecraft:netherrack",count:8},PickupDelay:0s}
+await-cmd 10 \bcrowded_pickup_server$ && execute if entity @a[name=crowded,nbt={Inventory:[{Slot:0b,id:"minecraft:netherrack",count:8}]}] unless entity @a[name=crowded,nbt={Inventory:[{Slot:1b}]}] run say crowded_pickup_server
+await-cmd 10 ^Found 8 matching item\(s\) on player crowded$ && clear crowded minecraft:netherrack 0
+bot expect inventory-within 12 slot 37 minecraft:netherrack 8
+await 20 \[bot\] did: expect inventory-within 12 slot 37 minecraft:netherrack 8$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+await-cmd 10 \bcrowded_pickup_removed$ && execute positioned 1035.5 120 1034.5 unless entity @e[type=minecraft:item,distance=..6] run say crowded_pickup_removed
+# Prove the take itself returns the recipe output before the destination click.
+bot expect inventory-within 12 slot 0 minecraft:stone_pickaxe 1
+await 20 \[bot\] did: expect inventory-within 12 slot 0 minecraft:stone_pickaxe 1$
+bot inventory-click 0 left
+await 20 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:stone_pickaxe 1
+await 20 \[bot\] did: expect inventory-within 12 cursor minecraft:stone_pickaxe 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 8 minecraft:air 0$
+bot inventory-click 37 left
+await 20 \[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 slot 37 minecraft:stone_pickaxe 1
+await 20 \[bot\] did: expect inventory-within 12 slot 37 minecraft:stone_pickaxe 1$
+await-cmd 10 \bcrowded_pick_committed$ && execute if entity @a[name=crowded,nbt={Inventory:[{Slot:0b,id:"minecraft:stone_pickaxe",count:1}]}] unless entity @a[name=crowded,nbt={Inventory:[{Slot:1b}]}] run say crowded_pick_committed
+bot expect inventory-within 12 cursor minecraft:netherrack 8
+await 20 \[bot\] did: expect inventory-within 12 cursor minecraft:netherrack 8$
+# Same click on the second vacant slot; the server inventory, not local cursor prediction, settles custody.
+bot inventory-click 38 left
+await 20 \[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 slot 38 minecraft:netherrack 8
+await 20 \[bot\] did: expect inventory-within 12 slot 38 minecraft:netherrack 8$
+await-cmd 10 \bcrowded_materialized$ && execute if entity @a[name=crowded,nbt={Inventory:[{Slot:0b,id:"minecraft:stone_pickaxe",count:1},{Slot:1b,id:"minecraft:netherrack",count:8}]}] unless entity @a[name=crowded,nbt={Inventory:[{id:"minecraft:cobblestone"}]}] unless entity @a[name=crowded,nbt={Inventory:[{id:"minecraft:stick"}]}] run say crowded_materialized
+await-cmd 10 ^Found 8 matching item\(s\) on player crowded$ && clear crowded minecraft:netherrack 0
+await-cmd 10 ^Found 1 matching item\(s\) on player crowded$ && clear crowded minecraft:stone_pickaxe 0
+await-cmd 10 ^Found 2176 matching item\(s\) on player crowded$ && clear crowded minecraft:dirt 0
+bot inventory-close
+await 20 \[bot\] did: inventory-close$
+await-cmd 10 \bcrowded_closed_custody$ && execute if entity @a[name=crowded,nbt={Inventory:[{Slot:0b,id:"minecraft:stone_pickaxe",count:1},{Slot:1b,id:"minecraft:netherrack",count:8}]}] unless entity @a[name=crowded,nbt={Inventory:[{id:"minecraft:cobblestone"}]}] unless entity @a[name=crowded,nbt={Inventory:[{id:"minecraft:stick"}]}] run say crowded_closed_custody
+await-cmd 10 \bcrowded_no_loose_final$ && execute positioned 1035.5 120 1034.5 unless entity @e[type=minecraft:item,distance=..6] run say crowded_no_loose_final
+bot quit
+stop
+start
+
+# Cold authoritative save and base inventory packet: clean.
+botstart clean
+await 30 \[bot\] joined as clean at Vector3
+await-cmd 10 \bclean_cold$ && execute if entity @a[name=clean,nbt={Inventory:[{Slot:0b,id:"minecraft:stone_pickaxe",count:1}]}] unless entity @a[name=clean,nbt={Inventory:[{id:"minecraft:cobblestone"}]}] unless entity @a[name=clean,nbt={Inventory:[{id:"minecraft:stick"}]}] unless entity @a[name=clean,nbt={Inventory:[{Slot:1b}]}] unless entity @a[name=clean,nbt={Inventory:[{id:"minecraft:netherrack"}]}] run say clean_cold
+await-cmd 10 ^Found 1 matching item\(s\) on player clean$ && clear clean minecraft:stone_pickaxe 0
+await-cmd 10 ^Found 2176 matching item\(s\) on player clean$ && clear clean minecraft:dirt 0
+bot expect inventory-within 12 slot 36 minecraft:stone_pickaxe 1
+await 20 \[bot\] did: expect inventory-within 12 slot 36 minecraft:stone_pickaxe 1$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 20 \[bot\] did: expect inventory-within 12 slot 37 minecraft:air 0$
+await-cmd 10 \bclean_cold_no_loose$ && execute positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..6] run say clean_cold_no_loose
+bot quit
+
+# Cold authoritative save and base inventory packet: crowded.
+botstart crowded
+await 30 \[bot\] joined as crowded at Vector3
+await-cmd 10 \bcrowded_cold$ && execute if entity @a[name=crowded,nbt={Inventory:[{Slot:0b,id:"minecraft:stone_pickaxe",count:1},{Slot:1b,id:"minecraft:netherrack",count:8}]}] unless entity @a[name=crowded,nbt={Inventory:[{id:"minecraft:cobblestone"}]}] unless entity @a[name=crowded,nbt={Inventory:[{id:"minecraft:stick"}]}] run say crowded_cold
+await-cmd 10 ^Found 1 matching item\(s\) on player crowded$ && clear crowded minecraft:stone_pickaxe 0
+await-cmd 10 ^Found 2176 matching item\(s\) on player crowded$ && clear crowded minecraft:dirt 0
+await-cmd 10 ^Found 8 matching item\(s\) on player crowded$ && clear crowded minecraft:netherrack 0
+bot expect inventory-within 12 slot 36 minecraft:stone_pickaxe 1
+await 20 \[bot\] did: expect inventory-within 12 slot 36 minecraft:stone_pickaxe 1$
+bot expect inventory-within 12 slot 37 minecraft:netherrack 8
+await 20 \[bot\] did: expect inventory-within 12 slot 37 minecraft:netherrack 8$
+await-cmd 10 \bcrowded_cold_no_loose$ && execute positioned 1035.5 120 1034.5 unless entity @e[type=minecraft:item,distance=..6] run say crowded_cold_no_loose
+bot quit
+stop
+reject-log (?i)\bpanic(?:ked)?\b|\btrapped\b|failed to register|\[bot\] error|moddedmc: loaded [1-9][0-9]* mods in 

@@ -238,13 +238,7 @@ impl Slope {
     ];
 
     pub const fn name(self) -> &'static str {
-        match self {
-            Self::Horizontal => "horizontal",
-            Self::Upward => "upward",
-            Self::Downward => "downward",
-            Self::Vertical => "vertical",
-            Self::Sideways => "sideways",
-        }
+        crate::release_block_defaults::BELT_SLOPE[self as usize]
     }
 
     pub const fn diagonal(self) -> bool {
@@ -265,13 +259,21 @@ impl Part {
     pub const ALL: [Self; 4] = [Self::Start, Self::Middle, Self::End, Self::Pulley];
 
     pub const fn name(self) -> &'static str {
-        match self {
-            Self::Start => "start",
-            Self::Middle => "middle",
-            Self::End => "end",
-            Self::Pulley => "pulley",
-        }
+        crate::release_block_defaults::BELT_PART[self as usize]
     }
+}
+
+#[cfg(test)]
+#[test]
+fn released_belt_state_names_keep_native_variant_order() {
+    assert_eq!(
+        Slope::ALL.map(Slope::name),
+        ["horizontal", "upward", "downward", "vertical", "sideways"]
+    );
+    assert_eq!(
+        Part::ALL.map(Part::name),
+        ["start", "middle", "end", "pulley"]
+    );
 }
 
 /// A belt segment's `HORIZONTAL_FACING`, `SLOPE` and `PART`.

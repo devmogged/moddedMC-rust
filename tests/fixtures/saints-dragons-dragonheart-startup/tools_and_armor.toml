@@ -1,0 +1,16 @@
+[worldroot_tools]
+worldrootSwordAttackDamage = 18.5
+bloodTempestKatanaAttackDamage = 999
+dragonlordSwordAttackDamage = 999
+
+[blood_tempest]
+bloodTempestKatanaAttackDamage = 6.5
+bloodTempestKatanaAttackSpeed = 2
+bloodTempestKatanaEntityReach = 2.5
+dragonlordSwordAttackDamage = 999
+
+[dragonlord]
+dragonlordSwordAttackDamage = 11.25
+dragonlordSwordAttackSpeed = 2.25
+dragonlordSwordEntityReach = 10.5
+bloodTempestKatanaAttackDamage = 999

@@ -221,6 +221,10 @@ pub fn register(
             "minecraft:potion",
             potion_defaults(potion),
         )?;
+        // Every entry in this table is a verified 0.9.88 FixedPotionItem. Other items retain normal stack-selected potion contents.
+        if let Ok(policy) = moddedmc_api::items::require_fixed_potion_finish() {
+            policy.register(registry, &format!("saintsdragons:{}", potion.name))?;
+        }
     }
     Ok(())
 }

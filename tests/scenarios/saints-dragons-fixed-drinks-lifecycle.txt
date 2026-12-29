@@ -1,0 +1,114 @@
+# Functional contrasts: real use and cancellation, actual inventory + applied-effect records.
+mods target/mods/saints-dragons.mmc
+start
+botstart drinkqa
+await 60 \[bot\] joined as drinkqa
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamemode survival drinkqa
+cmd clear drinkqa
+cmd item replace entity drinkqa hotbar.0 with saintsdragons:potion_of_tideguard
+cmd item replace entity drinkqa hotbar.1 with minecraft:stone 2
+bot hotbar 0
+wait 0.6
+# Early hand release does not consume.
+bot use-item main
+wait 0.22
+bot release-item
+wait 2.1
+await-cmd 8 Found 1 matching item && clear drinkqa saintsdragons:potion_of_tideguard 0
+await-cmd 8 ^Test passed && execute unless data entity drinkqa active_effects[{id:"minecraft:water_breathing"}] unless data entity drinkqa active_effects[{id:"minecraft:dolphins_grace"}] unless data entity drinkqa active_effects[{id:"minecraft:poison"}]
+await-cmd 8 No items were found && clear drinkqa minecraft:glass_bottle 0
+await-cmd 6 has the following entity data: \{(?!.*"?2:\d+"?:) && data get entity drinkqa Statistics
+# Changing held slot cancels without touching replacement.
+bot use-item main
+wait 0.22
+bot hotbar 1
+wait 2.1
+await-cmd 8 Found 1 matching item && clear drinkqa saintsdragons:potion_of_tideguard 0
+await-cmd 8 ^Test passed && execute unless data entity drinkqa active_effects[{id:"minecraft:water_breathing"}] unless data entity drinkqa active_effects[{id:"minecraft:dolphins_grace"}] unless data entity drinkqa active_effects[{id:"minecraft:poison"}]
+await-cmd 8 Found 2 matching item && clear drinkqa minecraft:stone 0
+await-cmd 6 has the following entity data: \{(?!.*"?2:\d+"?:) && data get entity drinkqa Statistics
+bot hotbar 0
+wait 0.3
+bot use-item main
+wait 0.2
+cmd item replace entity drinkqa hotbar.0 with minecraft:feather 4
+wait 2.2
+await-cmd 6 Found 4 matching item && clear drinkqa minecraft:feather 0
+await-cmd 6 Found 2 matching item && clear drinkqa minecraft:stone 0
+await-cmd 6 No items were found && clear drinkqa minecraft:glass_bottle 0
+await-cmd 6 ^Test passed && execute unless data entity drinkqa active_effects[{id:"minecraft:water_breathing"}] unless data entity drinkqa active_effects[{id:"minecraft:dolphins_grace"}] unless data entity drinkqa active_effects[{id:"minecraft:poison"}]
+cmd item replace entity drinkqa hotbar.0 with saintsdragons:potion_of_tideguard
+await-cmd 6 has the following entity data: \{(?!.*"?2:\d+"?:) && data get entity drinkqa Statistics
+# Survival normal: complete once, no bottle.
+bot hotbar 0
+wait 0.3
+bot use-item main
+await-cmd 9 has the following entity data: (?=.*minecraft:water_breathing)(?=.*minecraft:dolphins_grace)(?!.*minecraft:poison) && data get entity drinkqa active_effects
+await-cmd 6 (?:11\d\d|1200)$ && data get entity drinkqa active_effects[{id:"minecraft:water_breathing"}].duration
+await-cmd 6 (?:11\d\d|1200)$ && data get entity drinkqa active_effects[{id:"minecraft:dolphins_grace"}].duration
+await-cmd 8 No items were found && clear drinkqa saintsdragons:potion_of_tideguard 0
+await-cmd 8 No items were found && clear drinkqa minecraft:glass_bottle 0
+cmd effect clear drinkqa
+wait 0.25
+await-cmd 8 ^Test passed && execute unless data entity drinkqa active_effects[{id:"minecraft:water_breathing"}] unless data entity drinkqa active_effects[{id:"minecraft:dolphins_grace"}] unless data entity drinkqa active_effects[{id:"minecraft:poison"}]
+await-cmd 6 has the following entity data: (?=.*"?2:\d+"?: 1(?=[,}])) && data get entity drinkqa Statistics
+# Creative altered: fixed effects without writing the registered template over the real held stack.
+cmd gamemode creative drinkqa
+await 10 Set|Already
+cmd item replace entity drinkqa hotbar.0 with saintsdragons:potion_of_tideguard[minecraft:potion_contents={potion:"minecraft:poison"}]
+await-cmd 8 minecraft:poison && data get entity drinkqa Inventory[{Slot:0b}].components."minecraft:potion_contents"
+wait 0.3
+bot use-item main
+await-cmd 9 has the following entity data: (?=.*minecraft:water_breathing)(?=.*minecraft:dolphins_grace)(?!.*minecraft:poison) && data get entity drinkqa active_effects
+await-cmd 8 Found 1 matching item && clear drinkqa saintsdragons:potion_of_tideguard 0
+await-cmd 8 No items were found && clear drinkqa minecraft:glass_bottle 0
+await-cmd 8 minecraft:poison && data get entity drinkqa Inventory[{Slot:0b}].components."minecraft:potion_contents"
+cmd effect clear drinkqa
+wait 0.25
+await-cmd 8 ^Test passed && execute unless data entity drinkqa active_effects[{id:"minecraft:water_breathing"}] unless data entity drinkqa active_effects[{id:"minecraft:dolphins_grace"}] unless data entity drinkqa active_effects[{id:"minecraft:poison"}]
+await-cmd 6 has the following entity data: (?=.*"?2:\d+"?: 2(?=[,}])) && data get entity drinkqa Statistics
+# Survival altered: only potion contents are fixed. A separate stack component must still apply Luck.
+cmd gamemode survival drinkqa
+await 10 Set|Already
+cmd item replace entity drinkqa hotbar.0 with saintsdragons:potion_of_tideguard[minecraft:potion_contents={potion:"minecraft:poison"},minecraft:suspicious_stew_effects=[{id:"minecraft:luck",duration:600}]]
+await-cmd 8 minecraft:poison && data get entity drinkqa Inventory[{Slot:0b}].components."minecraft:potion_contents"
+await-cmd 8 minecraft:luck && data get entity drinkqa Inventory[{Slot:0b}].components."minecraft:suspicious_stew_effects"
+bot use-item main
+await-cmd 9 has the following entity data: (?=.*minecraft:water_breathing)(?=.*minecraft:dolphins_grace)(?=.*minecraft:luck)(?!.*minecraft:poison) && data get entity drinkqa active_effects
+await-cmd 6 (?:11\d\d|1200)$ && data get entity drinkqa active_effects[{id:"minecraft:water_breathing"}].duration
+await-cmd 6 (?:11\d\d|1200)$ && data get entity drinkqa active_effects[{id:"minecraft:dolphins_grace"}].duration
+await-cmd 8 No items were found && clear drinkqa saintsdragons:potion_of_tideguard 0
+await-cmd 8 No items were found && clear drinkqa minecraft:glass_bottle 0
+await-cmd 6 has the following entity data: (?=.*"?2:\d+"?: 3(?=[,}])) && data get entity drinkqa Statistics
+# Matched ordinary potion controls: this item's own default receipt is a glass bottle, effect stays stack-selected.
+cmd effect clear drinkqa
+cmd clear drinkqa
+cmd item replace entity drinkqa hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:poison"},minecraft:suspicious_stew_effects=[{id:"minecraft:luck",duration:600}]]
+await-cmd 8 minecraft:poison && data get entity drinkqa Inventory[{Slot:0b}].components."minecraft:potion_contents"
+await-cmd 8 minecraft:luck && data get entity drinkqa Inventory[{Slot:0b}].components."minecraft:suspicious_stew_effects"
+bot use-item main
+await-cmd 9 has the following entity data: (?=.*minecraft:poison)(?=.*minecraft:luck)(?!.*minecraft:water_breathing)(?!.*minecraft:dolphins_grace) && data get entity drinkqa active_effects
+await-cmd 8 Found 1 matching item && clear drinkqa minecraft:glass_bottle 0
+await-cmd 8 No items were found && clear drinkqa minecraft:potion 0
+await-cmd 6 has the following entity data: (?=.*"?2:\d+"?: 3(?=[,}])) && data get entity drinkqa Statistics
+await-cmd 6 has the following entity data: (?=.*"?2:\d+"?: 1(?=[,}])) && data get entity drinkqa Statistics
+# Original 0.9.88 Searing uses the same fixed-drink class; it must use its own template, not Tideguard or stack Poison.
+cmd effect clear drinkqa
+cmd clear drinkqa
+cmd item replace entity drinkqa hotbar.0 with saintsdragons:potion_of_searing[minecraft:potion_contents={potion:"minecraft:poison"}]
+await-cmd 8 minecraft:poison && data get entity drinkqa Inventory[{Slot:0b}].components."minecraft:potion_contents"
+bot use-item main
+await-cmd 9 has the following entity data: (?=.*minecraft:strength)(?=.*minecraft:fire_resistance)(?!.*minecraft:poison)(?!.*minecraft:water_breathing)(?!.*minecraft:dolphins_grace) && data get entity drinkqa active_effects
+await-cmd 6 2[bB]?$ && data get entity drinkqa active_effects[{id:"minecraft:strength"}].amplifier
+await-cmd 6 (?:9[45]\d\d|9600)$ && data get entity drinkqa active_effects[{id:"minecraft:strength"}].duration
+await-cmd 6 (?:9[45]\d\d|9600)$ && data get entity drinkqa active_effects[{id:"minecraft:fire_resistance"}].duration
+await-cmd 8 No items were found && clear drinkqa saintsdragons:potion_of_searing 0
+await-cmd 8 No items were found && clear drinkqa minecraft:glass_bottle 0
+await-cmd 6 has the following entity data: (?=.*"?2:\d+"?: 3(?=[,}])) && data get entity drinkqa Statistics
+await-cmd 6 has the following entity data: (?=.*"?2:\d+"?: 1(?=[,}])) && data get entity drinkqa Statistics
+await-cmd 6 has the following entity data: (?=.*"?2:\d+"?: 1(?=[,}]).*"?2:\d+"?: 1(?=[,}])) && data get entity drinkqa Statistics
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

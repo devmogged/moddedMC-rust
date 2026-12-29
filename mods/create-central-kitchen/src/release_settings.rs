@@ -2,3 +2,22 @@
 pub(crate) const ADD_TREE_BARK_TO_SAWING_RECIPES: bool = true;
 pub(crate) const CONVERT_CUTTING_BOARD_RECIPES_TO_DEPLOYING_RECIPES: bool = true;
 pub(crate) const CONVERT_CUTTING_BOARD_RECIPES_TO_SAWING_RECIPES: bool = true;
+
+#[derive(serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct JsonRecipeConfig {
+    pub(crate) add_tree_bark_to_sawing_recipes: bool,
+    pub(crate) convert_cutting_board_recipes_to_sawing_recipes: bool,
+    pub(crate) convert_cutting_board_recipes_to_deploying_recipes: bool,
+}
+
+#[rustfmt::skip]
+impl Default for JsonRecipeConfig {
+    fn default() -> Self {
+        Self {
+            add_tree_bark_to_sawing_recipes: ADD_TREE_BARK_TO_SAWING_RECIPES,
+            convert_cutting_board_recipes_to_sawing_recipes: CONVERT_CUTTING_BOARD_RECIPES_TO_SAWING_RECIPES,
+            convert_cutting_board_recipes_to_deploying_recipes: CONVERT_CUTTING_BOARD_RECIPES_TO_DEPLOYING_RECIPES,
+        }
+    }
+}

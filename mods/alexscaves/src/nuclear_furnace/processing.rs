@@ -81,19 +81,16 @@ struct Furnace {
 impl Furnace {
     fn load(bytes: &[u8]) -> Option<Self> {
         let mut nbt: Stack = fastnbt::from_bytes(bytes).ok()?;
-        let bank = crate::release_layouts::FURNACE_SAVED_ITEMS;
-        let slots = match nbt.remove(bank.key()) {
-            Some(Value::List(items)) => bank.read_rows(items, |fields| {
-                Some(normalize_stack(fields.into_iter().collect()))
-            }),
-            _ => Slots::default(),
-        };
+        let bank = crate::release_layouts::FURNACE_SAVED_ITEMS_FIXED;
+        let slots = bank.read_owned_rows_or_empty(nbt.remove(bank.key()), |fields| {
+            Some(normalize_stack(fields.into_iter().collect()))
+        });
         Some(Self { nbt, slots })
     }
 
     fn bytes(&self) -> Option<Vec<u8>> {
         let mut nbt = self.nbt.clone();
-        let bank = crate::release_layouts::FURNACE_SAVED_ITEMS;
+        let bank = crate::release_layouts::FURNACE_SAVED_ITEMS_FIXED;
         let items = bank.encode(&self.slots, |fields| {
             Some(fields.clone().into_iter().collect())
         })?;
@@ -172,17 +169,14 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         && let Ok(screens) = moddedmc_api::native_screen::require()
         && screens.available(&player)
     {
-        use crate::release_layouts::{FURNACE_PLAYER, FURNACE_SLOTS};
-        use moddedmc_api::native_screen::{Layout, Role, Slot, State, Texture, TextureRegion};
-        let slots = FURNACE_SLOTS.map(|(index, x, y)| Slot {
-            index,
-            role: if ACCESS[usize::from(index)].insert {
+        use crate::release_layouts::{FURNACE_PLAYER, furnace_native_slots};
+        use moddedmc_api::native_screen::{Layout, Role, State, Texture, TextureRegion};
+        let slots = furnace_native_slots(|index| {
+            if ACCESS[usize::from(index)].insert {
                 Role::Input
             } else {
                 Role::Result
-            },
-            x,
-            y,
+            }
         });
         screens.show_textured(
             &player,
@@ -590,4 +584,115 @@ fn drops(drop: NativeBlockDrop<'_>) -> Option<Vec<Vec<u8>>> {
         items.push(fastnbt::to_bytes(&item).ok()?);
     }
     Some(items)
+}
+
+#[cfg(test)]
+mod fixed_saved_bank_tests {
+    use super::*;
+    use crate::release_layouts::FURNACE_SAVED_ITEMS;
+
+    fn row(index: i8, marker: i32) -> Value {
+        Value::Compound(std::collections::HashMap::from([
+            ("Slot".into(), Value::Byte(index)),
+            ("id".into(), Value::String("minecraft:iron_ingot".into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(std::collections::HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(std::collections::HashMap::from([(
+                        "FurnaceBankCase".into(),
+                        Value::Int(marker),
+                    )])),
+                )])),
+            ),
+        ]))
+    }
+
+    #[test]
+    fn generated_furnace_bank_preserves_fixed_native_rows_and_legacy_default()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let bank = FURNACE_SAVED_ITEMS;
+        let values = [
+            None,
+            Some(Value::Int(17)),
+            Some(Value::List(vec![
+                row(4, 1),
+                row(5, 99),
+                row(-1, 99),
+                row(1, 2),
+                row(4, 3),
+            ])),
+        ];
+        for value in values {
+            let mut data = Stack::from([("Unrelated".into(), Value::Int(37))]);
+            if let Some(value) = value {
+                data.insert(bank.key().into(), value);
+            }
+            let raw = fastnbt::to_bytes(&data)?;
+            let mut expected = data;
+            let old_slots: Slots = match expected.remove(bank.key()) {
+                Some(Value::List(items)) => bank.read_rows(items, |fields| {
+                    Some(normalize_stack(fields.into_iter().collect()))
+                }),
+                _ => Slots::default(),
+            };
+            let machine = Furnace::load(&raw).ok_or("furnace load")?;
+            assert_eq!(machine.slots, old_slots);
+            let encoded = bank
+                .encode(&old_slots, |fields| {
+                    Some(fields.clone().into_iter().collect())
+                })
+                .ok_or("furnace rows")?;
+            expected.insert(bank.key().into(), encoded);
+            let saved = machine.bytes().ok_or("furnace save")?;
+            assert_eq!(fastnbt::from_bytes::<Stack>(&saved)?, expected);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod native_screen_tests {
+    use super::ACCESS;
+    use crate::release_layouts::{FURNACE_PLAYER, FURNACE_SLOTS, furnace_native_slots};
+    use moddedmc_api::native_screen::{Role, Slot};
+
+    fn fields(slot: Slot) -> (u8, u16, u16, u8) {
+        (slot.index, slot.x, slot.y, slot.role as u8)
+    }
+
+    #[test]
+    fn generated_native_furnace_screen_preserves_caller_roles_and_visible_slots() {
+        let previous = FURNACE_SLOTS.map(|(index, x, y)| Slot {
+            index,
+            role: if ACCESS[usize::from(index)].insert {
+                Role::Input
+            } else {
+                Role::Result
+            },
+            x,
+            y,
+        });
+        let generated = furnace_native_slots(|index| {
+            if ACCESS[usize::from(index)].insert {
+                Role::Input
+            } else {
+                Role::Result
+            }
+        });
+        assert_eq!(generated.map(fields), previous.map(fields));
+        assert_eq!(generated.map(|slot| slot.index), [0, 1, 2, 3, 4]);
+        assert_eq!(
+            generated.map(|slot| slot.role as u8),
+            [
+                Role::Input as u8,
+                Role::Input as u8,
+                Role::Input as u8,
+                Role::Result as u8,
+                Role::Result as u8,
+            ]
+        );
+        assert_eq!(FURNACE_PLAYER, [8, 84, 142]);
+    }
 }

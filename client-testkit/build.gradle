@@ -2,6 +2,58 @@ plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
+// Opt in to the original approved 26.4.1 version metadata, not the mutable
+// global version-manifest row (which can change libraries and assetIndex).
+// Loom's customMinecraftMetadata uses minecraft_info_<URL.hashCode()>.json.
+// The preseeded exact old official JSON is required before any resolution;
+// no arbitrary URL/path, generated manifest, or silent default override.
+def stockMetadataPin = providers.environmentVariable('MMC_CLIENT_MINECRAFT_METADATA_SHA256').orNull
+if (stockMetadataPin != null) {
+    def expected = '357e97fcea9159ae972397c8dcc6936b54725a203f9058f92cff145f87b4fcf2'
+    def url = 'https://piston-meta.mojang.com/v1/packages/2e78ccd27d8b41f8450ba452a9d47689ee544578/26.4.1.json'
+    def home = gradle.gradleUserHomeDir.toPath()
+    def ambient = System.getenv().keySet().any { name ->
+        name.toUpperCase(java.util.Locale.ROOT).startsWith('ORG_GRADLE_PROJECT_') ||
+            name in ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS', 'JAVA_OPTS', 'GRADLE_OPTS']
+    }
+    def autoDownloadKey = 'org.gradle.java.installations.auto-download'
+    def projectArgs = gradle.startParameter.getProjectProperties()
+    def exactToolchainArgs = projectArgs.size() == 1 &&
+            projectArgs.get(autoDownloadKey) == 'false' &&
+            gradle.startParameter.getSystemPropertiesArgs().get(autoDownloadKey) == 'false'
+    if (stockMetadataPin != expected || minecraft_version != '26.4.1' ||
+            System.getProperty('os.name') != 'Linux' ||
+            !(System.getProperty('os.arch') in ['amd64', 'x86_64']) ||
+            gradle.gradleVersion != '9.9.1' || System.getProperty('java.specification.version') != '25' ||
+            !home.isAbsolute() || home != home.normalize() || home.toRealPath() != home ||
+            !java.nio.file.Files.isDirectory(home, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+            ['gradle.properties', 'init.gradle', 'init.gradle.kts', 'init.d'].any {
+                java.nio.file.Files.exists(home.resolve(it), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+            } || ambient || !gradle.startParameter.allInitScripts.isEmpty() ||
+            !exactToolchainArgs || !gradle.startParameter.includedBuilds.isEmpty() ||
+            System.getProperties().stringPropertyNames().any { it.startsWith('org.gradle.project.') }) {
+        throw new GradleException('Use original pinned Minecraft 26.4.1 metadata in the clean Gradle/JDK context')
+    }
+    def filename = 'minecraft_info_' + Integer.toHexString(url.hashCode()) + '.json'
+    def info = home.resolve('caches/fabric-loom/26.4.1').resolve(filename)
+    def noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+    if (!java.nio.file.Files.isRegularFile(info, noFollow) || info.toRealPath() != info ||
+            java.nio.file.Files.getAttribute(info, 'unix:nlink', noFollow) != 1 ||
+            java.nio.file.Files.size(info) != 47944) {
+        throw new GradleException('Missing or changed original pinned Minecraft 26.4.1 metadata')
+    }
+    byte[] original = java.nio.file.Files.readAllBytes(info)
+    if (original.length != 47944 ||
+            java.security.MessageDigest.getInstance('SHA-1').digest(original).encodeHex().toString() !=
+                '2e78ccd27d8b41f8450ba452a9d47689ee544578' ||
+            java.security.MessageDigest.getInstance('SHA-256').digest(original).encodeHex().toString() != expected) {
+        throw new GradleException('Changed exact original Minecraft 26.4.1 metadata digest')
+    }
+    loom.getCustomMinecraftMetadata().set(url)
+    loom.getCustomMinecraftMetadata().disallowChanges()
+    logger.lifecycle('[stock-runtime] original-minecraft-metadata-sha256=' + expected)
+}
+
 repositories {
     // Loom adds this repository before the normal Minecraft/Maven Central fallbacks.
     // Keep Fabric's own modules and the installer mirrors used by the pinned loader;
@@ -29,7 +81,9 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${loader_version}"
     implementation fabricApi.module('fabric-client-gametest-api-v1', fabric_api_version)
     implementation fabricApi.module('fabric-lifecycle-events-v1', fabric_api_version)
-    compileOnly 'mezz.jei:jei-26.3-fabric-api:31.25.0.136'
+    compileOnly 'mezz.jei:jei-26.4.1-fabric-api:32.5.0.18'
+    testImplementation "net.fabricmc:fabric-loader-junit:${loader_version}"
+    testRuntimeOnly files('../companion/build/libs/moddedmc-companion-0.1.0.jar')
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 }
@@ -38,6 +92,32 @@ dependencies {
 def companionJar = providers.environmentVariable('MODDEDMC_TESTKIT_COMPANION_JAR')
 if (companionJar.present) {
     dependencies { runtimeOnly files(companionJar.get()) }
+}
+
+// The prebuilt option runs this same reviewed Loom runtime configuration in a
+// fresh source-free copy of this project. It never points Gradle at the bundle's
+// build scripts or compiles the source of a different client checkout.
+def prebuiltKit = providers.environmentVariable('MODDEDMC_TESTKIT_PREBUILT_JAR')
+if (prebuiltKit.present) {
+    if (stockMetadataPin != null) {
+        throw new GradleException('Original pinned Minecraft metadata requires the ordinary source-based Stock launcher')
+    }
+    def runRoot = providers.environmentVariable('MODDEDMC_TESTKIT_RUN_DIR').orNull
+    if (runRoot == null || projectDir.canonicalFile != new File(runRoot, 'prebuilt-client').canonicalFile ||
+            file('src').exists() || !companionJar.present ||
+            file(prebuiltKit.get()).canonicalFile != new File(runRoot, 'client-bundle/testkit.jar').canonicalFile ||
+            file(companionJar.get()).canonicalFile != new File(runRoot, 'client-bundle/companion.jar').canonicalFile) {
+        throw new GradleException('Prebuilt client requires the isolated source-free harness launch project and staged jars')
+    }
+    if (providers.environmentVariable('MODDEDMC_TESTKIT_RIGS').orNull == '1' ||
+            providers.environmentVariable('MODDEDMC_TESTKIT_EXTRA_MODS').present) {
+        throw new GradleException('Prebuilt stock client v1 does not support additional client mods')
+    }
+    sourceSets.main {
+        java.setSrcDirs([])
+        resources.setSrcDirs([])
+    }
+    dependencies { runtimeOnly files(prebuiltKit.get()) }
 }
 
 // Supply optional client dependencies only for scenarios that exercise them.
@@ -68,7 +148,14 @@ loom.runs.named('clientGameTest') {
         runDir(new File(root.get(), 'game').absolutePath)
     }
     programArgs '--width', '1280', '--height', '720'
+    // 26.4 skips CPU Vulkan devices. Select the software backend before renderer startup.
+    if (System.getProperty('os.name') == 'Linux' && providers.environmentVariable('LIBGL_ALWAYS_SOFTWARE').orNull == '1') {
+        programArgs '--graphicsBackend', 'opengl'
+    }
     vmArg '-Dfabric.client.gametest.modid=moddedmc_testkit'
+    if (providers.environmentVariable('MMC_CLIENT_FULL_JIT').orNull != '1') {
+        vmArg '-XX:TieredStopAtLevel=1'
+    }
 }
 
 tasks.named('runClientGameTest') {
@@ -79,5 +166,118 @@ tasks.named('runClientGameTest') {
         }
     }
 }
+if (prebuiltKit.present) {
+    def verifyRuntime = {
+        if (!sourceSets.main.allSource.files.empty ||
+                sourceSets.main.output.files.any { it.isFile() || (it.isDirectory() && !fileTree(it).files.empty) }) {
+            throw new GradleException('Prebuilt client launch project has source or compiled project output')
+        }
+        def runtimeClasspath = tasks.named('runClientGameTest').get().classpath.files.collect { it.canonicalFile }
+        if (!runtimeClasspath.contains(file(prebuiltKit.get()).canonicalFile) ||
+                !runtimeClasspath.contains(file(companionJar.get()).canonicalFile)) {
+            throw new GradleException('Prebuilt jars are missing from the actual Loom client runtime classpath')
+        }
+        logger.lifecycle('Verified source-free Loom client runtime contains both staged prebuilt jars.')
+    }
+    // Resolve the actual runtime classpath without starting a graphical client.
+    tasks.register('verifyPrebuiltClient') {
+        doLast { verifyRuntime() }
+    }
+    tasks.named('runClientGameTest') {
+        doFirst { verifyRuntime() }
+    }
+} else {
+    // Restored worktrees can have different bytes with identical file sizes and
+    // timestamps. A mixed testkit can link at startup and crash much later.
+    def sources = sourceSets.main.java
+    def classes = tasks.named('compileJava', JavaCompile).flatMap { it.destinationDirectory }
+    def receipt = layout.buildDirectory.file('testkit-classes.sha256').get().asFile
+    def fingerprint = { files ->
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        files.files.sort { it.path }.each { entry ->
+            digest.update(relativePath(entry).getBytes('UTF-8'))
+            digest.update((byte) 0)
+            def content = java.security.MessageDigest.getInstance('SHA-256')
+            entry.eachByte(65536) { bytes, size -> content.update(bytes, 0, size) }
+            digest.update(content.digest())
+        }
+        digest.digest().encodeHex().toString()
+    }
+    def compiled = { classes.get().asFileTree.matching { include '**/*.class' } }
+    def current = {
+        receipt.isFile() && receipt.length() == 129 &&
+            receipt.getText('US-ASCII') == fingerprint(sources) + ':' + fingerprint(compiled())
+    }
+    tasks.named('compileJava', JavaCompile) {
+        // Reuse the complete verified set, or compile the small testkit together.
+        options.incremental = false
+        outputs.file(receipt)
+        outputs.upToDateWhen { current() }
+        def before
+        doFirst {
+            before = fingerprint(sources)
+            // Gradle only removes its recorded outputs. A restored nested class
+            // can otherwise survive even a non-incremental compile.
+            def destination = new File(projectDir, 'build/classes/java/main').toPath()
+            compiled().each { output ->
+                def path = output.toPath()
+                if (!path.startsWith(destination) || path.toRealPath() != path) {
+                    throw new GradleException('Unexpected testkit class output path')
+                }
+                java.nio.file.Files.delete(path)
+            }
+        }
+        doLast {
+            if (before != fingerprint(sources)) {
+                throw new GradleException('Testkit sources changed during compilation')
+            }
+            receipt.setText(before + ':' + fingerprint(compiled()), 'US-ASCII')
+        }
+    }
+    tasks.named('runClientGameTest') {
+        doFirst {
+            if (!current()) throw new GradleException('Testkit sources or classes changed before client launch')
+        }
+    }
+}
 tasks.withType(JavaCompile).configureEach { options.release = 25 }
 test { useJUnitPlatform() }
+
+// Resolve real offline artifacts, not a metadata-only dependencies report.
+// This task has no dependency on the game, source compilation or assets tasks.
+tasks.register('verifyStockRuntimeArtifacts') {
+    doLast {
+        if (!gradle.startParameter.offline) {
+            throw new GradleException('Stock runtime artifact verification requires --offline')
+        }
+        def pins = gradle.ext.has('mmcLinuxNativePins') ? gradle.ext.mmcLinuxNativePins : [:]
+        def seen = [] as Set
+        def artifacts = configurations.runtimeClasspath.incoming.artifactView {
+            lenient(false)
+        }.artifacts.artifacts
+        if (artifacts.empty) throw new GradleException('Empty stock runtime classpath')
+        artifacts.each { artifact ->
+            def source = artifact.file
+            if (!source.isFile()) throw new GradleException('Missing actual stock runtime artifact: ' + source.name)
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            long size = 0
+            source.withInputStream { stream ->
+                byte[] buffer = new byte[65536]
+                int count
+                while ((count = stream.read(buffer)) != -1) {
+                    size += count
+                    digest.update(buffer, 0, count)
+                }
+            }
+            def sha = digest.digest().encodeHex().toString()
+            def pin = pins[source.name]
+            if (pin != null && (size != pin.size || sha != pin.sha256 || !seen.add(source.name))) {
+                throw new GradleException('Changed or duplicate selected Linux runtime classifier: ' + source.name)
+            }
+            logger.lifecycle('stock-runtime-artifact ' + sha + ' ' + size + ' ' + source.name)
+        }
+        if (seen != pins.keySet()) throw new GradleException('Missing selected Linux runtime classifier')
+        logger.lifecycle('Verified offline stock runtime artifacts: ' + artifacts.size() +
+                '; exact Linux native classifiers: ' + seen.size())
+    }
+}

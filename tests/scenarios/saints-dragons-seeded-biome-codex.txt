@@ -1,0 +1,54 @@
+# -Seed 7526. Seeded quart = (256,20,257); raw quart = (257,20,257).
+# Native appearance selection uses the same loaded-biome API as custom spawn eligibility.
+# Read the same owned Stegonaut through the stock Draconic Codex before/after changing its exact neighboring quart.
+# Does not test natural spawn odds.
+mods target/mods/saints-dragons.mmc
+datapack tests/fixtures/steghatch-border two_cells
+start
+botstart edgeqa
+await 90 \[bot\] joined as edgeqa
+cmd gamemode creative edgeqa
+cmd gamerule minecraft:spawn_mobs false
+cmd tp edgeqa 1036 85 1036
+await 20 Teleported edgeqa
+cmd forceload add 1024 1024 1039 1039
+await-cmd 90 ^Test passed && execute if loaded 1024 76 1024 if loaded 1039 90 1039
+cmd fill 1024 79 1024 1039 79 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 80 1024 1039 88 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd tp edgeqa 1028.5 80 1030.5
+await 15 Teleported edgeqa
+cmd fillbiome 1024 76 1024 1039 87 1039 minecraft:plains
+await 20 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1024 80 1028 1027 83 1031 minecraft:lush_caves
+await 20 biome entry/entries set|biomes set|biome entries set
+cmd saintsdragons spawn stegonaut 1028 80 1028
+await 15 saintsdragons:stegonaut: spawned
+# The native initialization tick assigns the appearance after the summon acknowledgement.
+# Do not rewrite the actor's NBT until the original unmodified appearance is observable.
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:ravager,x=1028,y=80,z=1028,distance=..3,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"},"saintsdragons:appearance":{custom_variant:"zzzbiometest:cave"}}}]
+cmd data merge entity @e[type=minecraft:ravager,x=1028,y=80,z=1028,distance=..4,limit=1] {NoAI:1b,CustomName:"BiomeProbe",Tags:["codex_biome_probe"]}
+await-cmd 20 ^Test passed && execute if entity @e[tag=codex_biome_probe,nbt={data:{"saintsdragons:appearance":{custom_variant:"zzzbiometest:cave"}}}]
+cmd item replace entity edgeqa hotbar.0 with saintsdragons:creative_dragon_tame_meal
+bot expect entity-within 20 minecraft:ravager near 1028.5 80 1028.5 within 2 count 1
+await 25 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1028.5 80 1028.5 main
+await 20 Dragon tamed
+cmd item replace entity edgeqa hotbar.0 with saintsdragons:draconic_codex
+wait 0.5
+bot use-entity ravager 1028.5 80 1028.5 main
+await 25 \[bot\] dialog: (?=.*Draconic Codex)(?=.*BiomeProbe)
+bot click-match saintsdragons:codex/ /select/0
+await 25 \[bot\] dialog: (?=.*Physiology)(?=.*BiomeProbe)(?=.*Biome: minecraft:lush_caves)
+cmd fillbiome 1024 76 1024 1039 87 1039 minecraft:lush_caves
+await 20 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1024 80 1028 1027 83 1031 minecraft:plains
+await 20 biome entry/entries set|biomes set|biome entries set
+bot use-entity ravager 1028.5 80 1028.5 main
+await 25 \[bot\] dialog: (?=.*Draconic Codex)(?=.*BiomeProbe)
+bot click-match saintsdragons:codex/ /select/0
+await 25 \[bot\] dialog: (?=.*Physiology)(?=.*BiomeProbe)(?=.*Biome: minecraft:plains)
+await-cmd 20 ^Test passed && execute if entity @e[tag=codex_biome_probe,nbt={data:{"saintsdragons:appearance":{custom_variant:"zzzbiometest:cave"}}}]
+bot quit
+stop

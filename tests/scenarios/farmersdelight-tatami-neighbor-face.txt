@@ -1,0 +1,50 @@
+# Authored orphan fixtures isolate which neighboring face may change paired states.
+# Actual unloaded chunks are not inferred from a synthetic orphan; that is a separate gate.
+mods target\mods\farmersdelight.mmc
+start
+await 30 registered content block farmersdelight:tatami
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 2048 2048
+await-cmd 30 ^Test passed$ && execute if loaded 2051 300 2051 if loaded 2059 300 2051
+cmd fill 2048 299 2048 2063 299 2063 minecraft:stone
+cmd fill 2048 300 2048 2063 304 2063 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2051 299 2051 minecraft:stone if block 2059 299 2051 minecraft:stone if block 2052 300 2051 minecraft:air if block 2058 300 2051 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 2055.5 308 2055.5
+await 15 \[bot\] teleported to .*2055\.5.*2055\.5
+wait 0.5
+cmd tick freeze
+# Strict writes intentionally bypass neighbor shape resolution to author the exact starting states.
+cmd setblock 2051 300 2051 farmersdelight:tatami[facing=east,paired=true] strict
+cmd setblock 2059 300 2051 farmersdelight:full_tatami_mat[facing=east,part=head] strict
+await-cmd 8 ^Test passed$ && execute if block 2051 300 2051 farmersdelight:tatami[facing=east,paired=true] if block 2059 300 2051 farmersdelight:full_tatami_mat[facing=east,part=head] if block 2052 300 2051 minecraft:air if block 2058 300 2051 minecraft:air if block 2051 300 2050 minecraft:air if block 2059 300 2050 minecraft:air
+cmd summon minecraft:item 2055.5 301 2058.5 {Item:{id:"minecraft:stone",count:1},Age:0s,PickupDelay:32767s,NoGravity:1b}
+await-cmd 8 following entity data: 0s$ && data get entity @e[type=minecraft:item,x=2055.5,y=301,z=2058.5,distance=..2,limit=1,nbt={Item:{id:"minecraft:stone"}}] Age
+# Both north-neighbor changes are unrelated to the east/west partner directions.
+cmd setblock 2051 300 2050 minecraft:glass
+cmd setblock 2059 300 2050 minecraft:glass
+await-cmd 8 ^Test passed$ && execute if block 2051 300 2050 minecraft:glass if block 2059 300 2050 minecraft:glass
+cmd tick step 10t
+# Positively witness ten real entity ticks (not just elapsed wall time).
+await-cmd 15 following entity data: 10s$ && data get entity @e[type=minecraft:item,x=2055.5,y=301,z=2058.5,distance=..2,limit=1,nbt={Item:{id:"minecraft:stone"}}] Age
+# SIDE_OUTCOME: only the old deferred code treats the absent partner as proof on any face.
+await-cmd 8 ^Test passed$ && execute if block 2051 300 2051 farmersdelight:tatami[facing=east,paired=true] if block 2059 300 2051 farmersdelight:full_tatami_mat[facing=east,part=head] if block 2052 300 2051 minecraft:air if block 2058 300 2051 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2059.5,y=300.5,z=2051.5,distance=..3,nbt={Item:{id:"farmersdelight:full_tatami_mat"}}]
+# Now actually mutate both partner faces. Only this evidence permits unpair/break.
+cmd setblock 2052 300 2051 minecraft:stone
+cmd setblock 2058 300 2051 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 2052 300 2051 minecraft:stone if block 2058 300 2051 minecraft:stone
+cmd tick step 10t
+await-cmd 15 following entity data: 20s$ && data get entity @e[type=minecraft:item,x=2055.5,y=301,z=2058.5,distance=..2,limit=1,nbt={Item:{id:"minecraft:stone"}}] Age
+await-cmd 8 ^Test passed$ && execute if block 2051 300 2051 farmersdelight:tatami[facing=east,paired=false] if block 2059 300 2051 minecraft:air
+await-cmd 8 Test passed\. Count: 1 && execute if entity @e[type=minecraft:item,x=2059.5,y=300.5,z=2051.5,distance=..3,nbt={Item:{id:"farmersdelight:full_tatami_mat",count:1}}]
+# No duplicate drop with continued ticks.
+cmd tick step 10t
+await-cmd 15 following entity data: 30s$ && data get entity @e[type=minecraft:item,x=2055.5,y=301,z=2058.5,distance=..2,limit=1,nbt={Item:{id:"minecraft:stone"}}] Age
+await-cmd 8 Test passed\. Count: 1 && execute if entity @e[type=minecraft:item,x=2059.5,y=300.5,z=2051.5,distance=..3,nbt={Item:{id:"farmersdelight:full_tatami_mat",count:1}}]
+cmd tick unfreeze
+bot quit
+stop
+reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error

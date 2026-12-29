@@ -1,0 +1,59 @@
+//! Read-only registry check. A physical flag alone does not verify placement behavior.
+use moddedmc_api::{
+    Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
+    content::{self, WorldExtension, state_properties},
+};
+
+struct Probe;
+
+impl Mod for Probe {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        content::require()?.require_extension(WorldExtension::DescribeState)?;
+        state_properties::require().map(|_| ())
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        registry.add_command(
+            "port_check_placement",
+            "Inspect native block-state flags",
+            0,
+        )
+    }
+
+    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+        if command.player.is_some() {
+            return 0;
+        }
+        let (Ok(api), Ok(props)) = (content::require(), state_properties::require()) else {
+            return 0;
+        };
+        let mut answers = String::new();
+        for selector in include_str!("placement.tsv").lines() {
+            let measure = || {
+                let Some(state) = api.state(selector) else {
+                    return Some('M');
+                };
+                let resolved = api.describe_state(state)?;
+                // Never silently treat a partial or invalid selector as the default.
+                if resolved != selector && resolved.split('[').next()? != selector {
+                    return Some('M');
+                }
+                Some(if props.get(state)?.replaceable {
+                    'Y'
+                } else {
+                    'N'
+                })
+            };
+            answers.push(measure().unwrap_or('U'));
+        }
+        for (index, chunk) in answers.as_bytes().chunks(256).enumerate() {
+            command.reply(&format!(
+                "port_placement {index} {}",
+                String::from_utf8_lossy(chunk)
+            ));
+        }
+        1
+    }
+}
+
+moddedmc_api::export_mod!(Probe);

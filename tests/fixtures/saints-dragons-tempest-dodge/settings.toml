@@ -1,0 +1,5 @@
+[blood_tempest]
+bloodTempestDodgeEnabled = true
+bloodTempestDodgeCooldownTicks = 12
+bloodTempestForwardDodgeSpeed = 1.25
+bloodTempestSideBackDodgeSpeed = 0.5

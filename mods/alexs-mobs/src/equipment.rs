@@ -296,11 +296,12 @@ fn tick_rocky(world: World<'_>, player: Entity<'_>, worn: bool, now: i64) {
             moddedmc_api::mobs::require(),
             player.body(),
         ) {
-            for id in es.entities_in(
+            for id in es.entities_matching(
                 world,
                 body.min.map(|x| x - 1.),
                 body.max.map(|x| x + 1.),
                 player.id(),
+                moddedmc_api::abi::ENTITY_NON_LIVING,
             ) {
                 es.with_entity(world, id, |other| {
                     if other.view().is_some_and(|v| {
@@ -358,7 +359,12 @@ fn sand_below(
     unreachable!()
 }
 
-fn tick_boots(world: World<'_>, player: Entity<'_>, worn: bool, now: u64) {
+// ServerEvents expires the bonus on this player's own tick counter.
+fn boots_expiry_due(age: Option<i32>) -> bool {
+    age.is_some_and(|age| age.rem_euclid(25) == 0)
+}
+
+fn tick_boots(world: World<'_>, player: Entity<'_>, worn: bool) {
     let (Ok(modifiers), Ok(content), Ok(tags)) = (
         mobs::require_attribute_modifiers(),
         content::require(),
@@ -398,8 +404,7 @@ fn tick_boots(world: World<'_>, player: Entity<'_>, worn: bool, now: u64) {
             Some(false) => {}
         }
     }
-    // shortcut: world cadence substitutes for the unexposed player tickCount.
-    if now.is_multiple_of(25) {
+    if boots_expiry_due(player.age()) {
         modifiers.remove(player, SPEED_ATTRIBUTE, SAND_SPEED_MODIFIER);
     }
 }
@@ -443,7 +448,7 @@ pub fn tick_shells(
             let Some(armor) = equipment.living_armor(player) else {
                 return;
             };
-            tick_boots(world, player, armor[3] == BOOTS, now);
+            tick_boots(world, player, armor[3] == BOOTS);
             tick_frontier_cap(player, &armor[0]);
             tick_rocky(world, player, armor[1] == ROCKY, now as i64);
             if armor[0] == SHELL
@@ -798,4 +803,22 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
     );
     context.cooldown(3);
     UseResult::Success
+}
+
+#[cfg(test)]
+mod tests {
+    use super::boots_expiry_due;
+
+    #[test]
+    fn roadrunner_bonus_expires_on_each_wearers_age() {
+        // Both ages can be observed on a single world tick, but the
+        // release checks each wearer's own clock.
+        assert_eq!([Some(35), Some(15)].map(boots_expiry_due), [false, false]);
+        assert_eq!([Some(25), Some(5)].map(boots_expiry_due), [true, false]);
+        assert_eq!([Some(45), Some(25)].map(boots_expiry_due), [false, true]);
+        assert!(!boots_expiry_due(Some(24)));
+        assert!(!boots_expiry_due(Some(26)));
+        assert!(boots_expiry_due(Some(50)));
+        assert!(!boots_expiry_due(None));
+    }
 }

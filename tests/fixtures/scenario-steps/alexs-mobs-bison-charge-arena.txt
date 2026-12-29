@@ -1,0 +1,9 @@
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1028 150 1028 if loaded 1048 150 1028
+cmd tp tester 1033 154 1028
+cmd fill 1024 149 1024 1055 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1055 156 1039 minecraft:air

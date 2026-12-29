@@ -1,0 +1,11 @@
+# Seed 7526, same recognized eligible cave and player; independent startup config gates.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-stegonaut-spawn-admission/disabled.toml saints-dragons/server/spawning.toml
+datapack tests/fixtures/saints-spawner-edge/observer gate_observer
+start
+steps saints-stegonaut-spawn-admission
+steps saints-stegonaut-spawn-admission-negative
+cmd gamemode spectator gateqa
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

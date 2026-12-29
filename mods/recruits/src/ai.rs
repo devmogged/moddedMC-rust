@@ -4,9 +4,19 @@
 //! The original NeoForge target selector and formation code are far larger;
 //! host capabilities are described in INTEGRATION.md.
 
+mod fire;
+mod float;
+mod owner_hit;
+mod watch;
+
+pub(crate) use owner_hit::clear as clear_owner_hit;
+
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, PoisonError},
+    sync::{
+        LazyLock, Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -15,7 +25,7 @@ use moddedmc_api::{
     entities::{
         ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
-    mob_ai::{Goal, MobAi, goal_control, goal_phase},
+    mob_ai::{self, Goal, MobAi, StatefulGoal, goal_control, goal_phase},
     tick_count,
 };
 
@@ -37,6 +47,39 @@ const SHIELD: u64 = 9;
 const PROVISION_HORSE: u64 = 10;
 const UPKEEP: u64 = 11;
 const NOBLE_REST: u64 = 12;
+const FLEE_FIRE: u64 = 13;
+const FLOAT: u64 = 14;
+const WATCH_PLAYER: u64 = 16;
+const LOOK_AROUND: u64 = 17;
+const PRESENCE: u64 = 18;
+
+static LIVE_RECRUITS: AtomicUsize = AtomicUsize::new(0);
+static PRESENCE_TRACKED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn has_live_recruits() -> bool {
+    !PRESENCE_TRACKED.load(Ordering::Acquire) || LIVE_RECRUITS.load(Ordering::Acquire) > 0
+}
+
+struct RecruitPresence;
+
+impl Default for RecruitPresence {
+    fn default() -> Self {
+        LIVE_RECRUITS.fetch_add(1, Ordering::Release);
+        Self
+    }
+}
+
+impl Drop for RecruitPresence {
+    fn drop(&mut self) {
+        LIVE_RECRUITS.fetch_sub(1, Ordering::Release);
+    }
+}
+
+impl StatefulGoal for RecruitPresence {
+    fn can_start(&mut self, _world: World<'_>, _mob: Entity<'_>) -> bool {
+        false
+    }
+}
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -52,6 +95,9 @@ const MELEE_TARGET_RETENTION: f64 = 36.0;
 
 #[derive(Default)]
 struct RecruitAiRuntime {
+    fleeing: bool,
+    last_float_check: i64,
+    owner_hit: owner_hit::Cursor,
     next_attack: Option<u64>,
     melee_pathing: u64,
     bow_draw: Option<BowDraw>,
@@ -61,6 +107,7 @@ struct RecruitAiRuntime {
     move_retry: u64,
     follow_retry: u64,
     face_rotation: Option<FaceRotation>,
+    look: Option<watch::Look>,
     cavalry_charge: Option<ChargeRun>,
     dismount_cooldown: Option<DismountCooldown>,
 }
@@ -317,6 +364,17 @@ fn standable(
 }
 
 pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
+    // AbstractRecruitEntity registers door interaction at priority 6. Reuse
+    // native wooden-door handling; this does not implement the original's
+    // fence-gate or neighboring-door behavior.
+    ai.add_navigation_goal(
+        reg,
+        kind,
+        moddedmc_api::mob_ai::native_goal_kind::OPEN_DOOR,
+        6,
+        1.0,
+    )?;
+
     if matches!(Class::from_id(kind), Some(Class::Horseman | Class::Nomad)) {
         ai.add_goal(
             reg,
@@ -340,7 +398,9 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
         )?;
     }
     for (key, priority, controls) in [
+        (FLOAT, 0, goal_control::JUMP),
         (GUARD_TARGET, 1, goal_control::TARGET),
+        (FLEE_FIRE, 1, goal_control::REDUCED_TICK),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
         (SHIELD, 2, 0),
         (UPKEEP, 3, goal_control::MOVE | goal_control::LOOK),
@@ -350,6 +410,12 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
         (PATROL, 3, goal_control::MOVE),
         (FOLLOW, 4, goal_control::MOVE),
         (WANDER, 8, goal_control::MOVE),
+        (
+            WATCH_PLAYER,
+            11,
+            goal_control::LOOK | goal_control::REDUCED_TICK,
+        ),
+        (LOOK_AROUND, 12, goal_control::MOVE | goal_control::LOOK),
     ] {
         ai.add_goal(
             reg,
@@ -360,6 +426,18 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
                 controls,
             },
         )?;
+    }
+    if let Ok(stateful) = mob_ai::require_stateful_goals() {
+        stateful.add::<RecruitPresence>(
+            reg,
+            &Goal {
+                kind,
+                key: PRESENCE,
+                priority: 15,
+                controls: 0,
+            },
+        )?;
+        PRESENCE_TRACKED.store(true, Ordering::Release);
     }
     Ok(())
 }
@@ -580,7 +658,7 @@ fn formation_position(owner: [f64; 3], uuid: [u8; 16], group: Option<[u8; 16]>) 
 }
 
 pub(crate) fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
-    owner_pose(world, owner).map(|(position, _)| position)
+    owner_pose(world, owner).map(|(position, _, _)| position)
 }
 
 pub(crate) fn mounted_destination(world: World<'_>, state: &Recruit) -> Option<[f64; 3]> {
@@ -601,14 +679,14 @@ pub(crate) fn mounted_destination(world: World<'_>, state: &Recruit) -> Option<[
         })
 }
 
-fn owner_pose(world: World<'_>, owner: [u8; 16]) -> Option<([f64; 3], f32)> {
+fn owner_pose(world: World<'_>, owner: [u8; 16]) -> Option<([f64; 3], f32, i32)> {
     let mobs = MOBS.get()?;
     let entities = ENTITIES.get()?;
     entities.with_entity(world, mobs.by_uuid(world, &owner)?, |e| {
         if e.flags() & ENTITY_ALIVE == 0 || mobs.game_mode(e) == Some(3) {
             return None;
         }
-        e.view().map(|view| (view.position, view.yaw))
+        e.view().map(|view| (view.position, view.yaw, e.id()))
     })?
 }
 
@@ -665,6 +743,15 @@ fn can_attack_recruit(
         && (state.owner.is_some() || source_team.is_some())
         && (other.owner.is_some() || target_team.is_some())
         && !(state.owner.is_some() && state.owner == other.owner)
+        // RecruitEvents.canAttackRecruit protects units escorting the same
+        // living subject, even when their owners or roster groups differ.
+        && !matches!(
+            (state.target_order, other.target_order),
+            (
+                Some(crate::orders::TargetOrder::Protect(a)),
+                Some(crate::orders::TargetOrder::Protect(b)),
+            ) if a == b
+        )
         && factions.can_harm_factions(
             source_team,
             target_team,
@@ -1104,16 +1191,43 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         Some(crate::orders::TargetOrder::Protect(target)) => Some(target),
         _ => state.owner,
     };
-    if let Some(owner) = protected
-        && let Some(mobs) = MOBS.get()
-        && let Some(owner_id) = mobs.by_uuid(world, &owner)
-        && let Some(attacker) = entities
-            .with_entity(world, owner_id, |e| ai.last_hurt_by(e).map(|(id, _)| id))
-            .flatten()
-        && target_allowed(state, world, mob, attacker, true, &factions)
-        && visible_target(world, mob, state, attacker)
-    {
-        return Some(attacker);
+    if let Some(mobs) = MOBS.get() {
+        // Usually the protectee is the owner: read both relations under the
+        // same entity lookup. Protecting a different living subject must not
+        // give that subject the owner's authority to designate an opponent.
+        let relations = protected.and_then(|uuid| {
+            entities.with_entity(world, mobs.by_uuid(world, &uuid)?, |entity| {
+                (
+                    ai.last_hurt_by(entity).map(|(id, _)| id),
+                    (state.owner == Some(uuid))
+                        .then(|| owner_hit::read(*mobs, entity, uuid))
+                        .flatten(),
+                )
+            })
+        });
+        if let Some(attacker) = relations.and_then(|(incoming, _)| incoming)
+            && target_allowed(state, world, mob, attacker, true, &factions)
+            && visible_target(world, mob, state, attacker)
+        {
+            return Some(attacker);
+        }
+        let outgoing = if protected == state.owner {
+            relations.and_then(|(_, outgoing)| outgoing)
+        } else {
+            state.owner.and_then(|uuid| {
+                entities
+                    .with_entity(world, mobs.by_uuid(world, &uuid)?, |player| {
+                        owner_hit::read(*mobs, player, uuid)
+                    })
+                    .flatten()
+            })
+        };
+        if let Some(target) = owner_hit::candidate(world, mob, state, outgoing)
+            && target_allowed(state, world, mob, target, true, &factions)
+            && visible_target(world, mob, state, target)
+        {
+            return Some(target);
+        }
     }
     if state.village_guard
         && state.owner.is_none()
@@ -1131,7 +1245,15 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         .map_or((center, center), |body| (body.min, body.max));
     let (min, max) = target_search_bounds(body_min, body_max);
     let candidates = entities
-        .entities_in(world, min, max, mob.id())
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
+        )
         .into_iter()
         .filter(|id| target_allowed(state, world, mob, *id, false, &factions))
         .filter_map(|id| {
@@ -1228,6 +1350,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START => {
+            owner_hit::start(world, mob, state);
             if state.spawn_bonuses != [0.; 4]
                 && let Ok(attributes) = moddedmc_api::mobs::require_attribute_modifiers()
             {
@@ -1331,6 +1454,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     Some(crate::special::Mission::Messenger { .. })
                 )
             {
+                owner_hit::pause(mob);
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }
@@ -1595,7 +1719,7 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     } else {
         None
     };
-    let Some((owner_pos, yaw)) = owner_pose(world, follow_target) else {
+    let Some((owner_pos, yaw, observed_owner)) = owner_pose(world, follow_target) else {
         return false;
     };
     let patrol_slot = companion.as_ref().and_then(|leader| {
@@ -1705,7 +1829,27 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         }
         goal_phase::START | goal_phase::TICK => {
             if follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START) {
-                ai.look_at(mob, owner_pos);
+                // Preserve existing mounted and assigned-leader steering. This change
+                // is only for an on-foot recruit following its own living player.
+                if follow_target != owner || companion.is_some() || mob.vehicle().is_some() {
+                    ai.look_at(mob, owner_pos);
+                } else if let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get())
+                    && let Some(eyes) = entities
+                        .with_entity(world, observed_owner, |player| {
+                            if player.flags() & ENTITY_ALIVE == 0
+                                || mobs.game_mode(player).is_none_or(|mode| mode == 3)
+                                || mobs.uuid(player) != Some(owner)
+                            {
+                                return None;
+                            }
+                            let mut at = player.view()?.position;
+                            at[1] += player.eye_height()?;
+                            Some(at)
+                        })
+                        .flatten()
+                {
+                    ai.look_at(mob, eyes);
+                }
                 let _ = ai.walk_to(mob, target, 1.05);
             }
             false
@@ -2812,6 +2956,15 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if matches!(key, WATCH_PLAYER | LOOK_AROUND) {
+        return watch::goal(key, phase, world, mob);
+    }
+    if key == FLOAT {
+        return float::goal(phase, world, mob);
+    }
+    if key == FLEE_FIRE {
+        return fire::goal(phase, world, mob);
+    }
     if let Some(result) = crate::pillagers::goal(key, phase, world, mob) {
         return result;
     }
@@ -2821,6 +2974,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(mut state) = state(mob) else {
         return false;
     };
+    // The release checks the transient fleeing flag on both Hold and Follow.
+    // Do not let a held-post STOP cancel the escape navigation just issued.
+    if (key == WANDER || (key == FOLLOW && state.order == Order::Follow))
+        && runtime().get(&mob.id()).is_some_and(|rt| rt.fleeing)
+    {
+        return false;
+    }
     if key == GUARD_TARGET && phase == goal_phase::TICK {
         tick_dismount(mob, &state);
         if matches!(state.class, Class::Horseman | Class::Nomad) && mob.vehicle().is_some() {

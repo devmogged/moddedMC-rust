@@ -524,6 +524,14 @@ fn play(world: World<'_>, at: [f64; 3], sound: &str, volume: f32) {
 }
 
 fn death(world: World<'_>, mob: Entity<'_>) {
+    use moddedmc_api::entities::{EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_YAW};
+
+    // Only Frostbitten Golem faces a fixed direction during its death animation.
+    mob.change(&EntityChange {
+        mask: SET_YAW | SET_HEAD_YAW | SET_BODY_YAW,
+        ..EntityChange::default()
+    });
+    mob.set_pitch(0.0);
     shed_ice(world, mob);
     if let Some(health) = HEALTH.get() {
         health.set_death_animation_ticks(mob, DEATH_TICKS);

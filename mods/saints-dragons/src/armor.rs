@@ -326,7 +326,13 @@ fn blocked_damage(
     } else if in_tag("minecraft:is_fire") && fire_resistance >= 100.0 {
         Some(BlockedDamage::Fire)
     } else if in_tag("minecraft:is_explosion") && blast_resistance >= 100.0 {
-        Some(BlockedDamage::Explosion)
+        // Either resistance can veto a source bearing both tags; the release
+        // clears fire on a blocked fire-tagged source independently.
+        Some(if in_tag("minecraft:is_fire") {
+            BlockedDamage::Fire
+        } else {
+            BlockedDamage::Explosion
+        })
     } else {
         None
     }
@@ -375,4 +381,36 @@ pub fn worn_hurt(
         None => return amount,
     }
     -1.0
+}
+
+#[cfg(test)]
+mod resistance_tests {
+    use super::*;
+    fn blocked(tags: &[&str], fall: f32, fire: f64, blast: f64) -> Option<BlockedDamage> {
+        blocked_damage(fall, fire, blast, |tag| tags.contains(&tag))
+    }
+
+    #[test]
+    fn explosion_immunity_also_extinguishes_a_dual_tagged_fire_source() {
+        let tags = &["minecraft:is_fire", "minecraft:is_explosion"];
+        assert_eq!(blocked(tags, 20.0, 99.0, 100.0), Some(BlockedDamage::Fire));
+        assert_eq!(blocked(tags, 20.0, 100.0, 0.0), Some(BlockedDamage::Fire));
+        assert_eq!(blocked(tags, 20.0, 99.0, 99.0), None);
+    }
+
+    #[test]
+    fn short_fall_precedes_extinguishing_and_nonfire_does_not_extinguish() {
+        let tags = &[
+            "minecraft:is_fall",
+            "minecraft:is_fire",
+            "minecraft:is_explosion",
+        ];
+        assert_eq!(blocked(tags, 16.0, 99.0, 100.0), Some(BlockedDamage::Fall));
+        assert_eq!(blocked(tags, 16.01, 99.0, 100.0), Some(BlockedDamage::Fire));
+        assert_eq!(
+            blocked(&["minecraft:is_explosion"], 20.0, 0.0, 100.0),
+            Some(BlockedDamage::Explosion)
+        );
+        assert_eq!(blocked(&["minecraft:is_fire"], 20.0, 99.0, 100.0), None);
+    }
 }

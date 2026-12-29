@@ -1,0 +1,82 @@
+# Discrete Mossy Chestplate tick cadence control for Legendary Monsters 2.2.4.
+# The old five-tick gate can miss a single world tick; measure twelve independently
+# applied pulses, rather than assume a particular player-age phase.
+# The old/new proof changes only the final allowed miss count. This is not
+# intra-tick ordering, graphical, or original-art validation.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart smith
+await 20 \[bot\] joined as smith
+cmd gamemode creative smith
+cmd tp smith 1024.5 160 1024.5
+await 20 \[bot\] teleported to .*1024\.5.*160\.0.*1024\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1020 159 1020 if loaded 1030 159 1020 if loaded 1020 159 1030 if loaded 1030 159 1030
+cmd fill 1020 159 1020 1030 159 1030 minecraft:stone
+cmd fill 1020 160 1020 1030 166 1030 minecraft:air
+cmd gamemode survival smith
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 30t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd tick freeze
+# Carrying Mossy Chestplate alone must not clear the effect.
+cmd item replace entity smith hotbar.0 with legendary_monsters:mossy_chestplate
+cmd effect give smith minecraft:poison 121
+await-cmd 8 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}]
+cmd tick sprint 1t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}]
+cmd effect clear smith minecraft:poison
+cmd item replace entity smith armor.chest with legendary_monsters:mossy_chestplate
+await-cmd 8 ^Test passed$ && execute if data entity smith Inventory[{Slot:102b,id:"legendary_monsters:mossy_chestplate"}]
+cmd scoreboard objectives add armor_cures dummy
+cmd scoreboard players set #armor_trials armor_cures 0
+cmd scoreboard players set #armor_misses armor_cures 0
+# Independent vanilla pig effect clock: frozen commands do not consume it.
+cmd summon minecraft:pig 1029.5 160 1029.5 {NoAI:1b,NoGravity:1b,Invulnerable:1b,Tags:["armor_tick_clock"]}
+cmd effect give @e[tag=armor_tick_clock,limit=1] minecraft:glowing 20 0 true
+await-cmd 8 following entity data: 400$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+# Both products must still cure a longer equipped pulse. Without this control,
+# an inactive callback could look like an old five-tick delay.
+cmd effect clear smith minecraft:poison
+cmd effect give smith minecraft:poison 121
+await-cmd 8 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}]
+cmd tick sprint 6t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 394$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+await-cmd 8 ^Test passed && execute if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:poison"}]}]
+steps legendary-armor-mossy-pulse
+await-cmd 8 following entity data: 393$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-pulse
+await-cmd 8 following entity data: 392$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-pulse
+await-cmd 8 following entity data: 391$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-pulse
+await-cmd 8 following entity data: 390$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-pulse
+await-cmd 8 following entity data: 389$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-pulse
+await-cmd 8 following entity data: 388$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-pulse
+await-cmd 8 following entity data: 387$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-pulse
+await-cmd 8 following entity data: 386$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-pulse
+await-cmd 8 following entity data: 385$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-pulse
+await-cmd 8 following entity data: 384$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-pulse
+await-cmd 8 following entity data: 383$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-pulse
+await-cmd 8 following entity data: 382$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+# All twelve real observations happened on the connected Survival player.
+await-cmd 8 ^Test passed$ && execute if data entity smith Inventory[{Slot:102b,id:"legendary_monsters:mossy_chestplate"}]
+await-cmd 8 #armor_trials has 12 (?:\[armor_cures\]|armor_cures)$ && scoreboard players get #armor_trials armor_cures
+# Corrected native behavior: every one-world-tick pulse was cured.
+await-cmd 8 #armor_misses has 0 (?:\[armor_cures\]|armor_cures)$ && scoreboard players get #armor_misses armor_cures
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item

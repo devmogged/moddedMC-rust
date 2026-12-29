@@ -1,0 +1,44 @@
+# Server-side registered cooking-pot mining and source-water restoration.
+# Actual Survival bot dig packets; not a graphical mining progress or sound test.
+mods target/mods/farmersdelight.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 FD4502_LOADED$ && execute if loaded 1035 150 1030 run say FD4502_LOADED
+cmd fill 1024 149 1024 1039 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1039 154 1039 minecraft:air
+botstart PotMiner
+await 40 \[bot\] joined as PotMiner
+bot physics manual
+cmd gamemode survival PotMiner
+cmd tp PotMiner 1027.5 150 1026.5 0 0
+await 15 \[bot\] teleported to .*1027\.5.*1026\.5
+cmd setblock 1027 150 1029 farmersdelight:cooking_pot[facing=north,support=none,waterlogged=false]
+cmd setblock 1035 150 1029 farmersdelight:cooking_pot[facing=east,support=none,waterlogged=true]
+cmd item replace entity PotMiner hotbar.0 with minecraft:air
+bot hotbar 0
+wait 0.4
+bot dig start 1027 150 1029 north
+bot dig abort
+await-cmd 10 FD4502_ABORTED$ && execute if block 1027 150 1029 farmersdelight:cooking_pot if block 1035 150 1029 farmersdelight:cooking_pot[waterlogged=true] unless entity @e[type=minecraft:item,nbt={Item:{id:"farmersdelight:cooking_pot"}}] run say FD4502_ABORTED
+bot dig start 1027 150 1029 north
+wait 3.7
+bot dig finish
+await-cmd 15 FD4502_DRY_GONE$ && execute if block 1027 150 1029 minecraft:air if block 1035 150 1029 farmersdelight:cooking_pot[waterlogged=true] run say FD4502_DRY_GONE
+cmd tp PotMiner 1027.5 150 1029.5
+await-cmd 12 Found 1 matching item && clear PotMiner farmersdelight:cooking_pot 0
+cmd clear PotMiner farmersdelight:cooking_pot
+cmd tp PotMiner 1035.5 150 1026.5 0 0
+await 15 \[bot\] teleported to .*1035\.5.*1026\.5
+cmd item replace entity PotMiner hotbar.1 with minecraft:diamond_pickaxe[minecraft:damage=11,minecraft:custom_data={PotTrial:4502}]
+bot hotbar 1
+wait 0.5
+bot dig start 1035 150 1029 north
+wait 1
+bot dig finish
+await-cmd 12 FD4502_SOURCE$ && execute if block 1035 150 1029 minecraft:water[level=0] if data entity PotMiner Inventory[{Slot:1b,id:"minecraft:diamond_pickaxe",components:{"minecraft:damage":12,"minecraft:custom_data":{PotTrial:4502}}}] run say FD4502_SOURCE
+cmd tp @e[type=minecraft:item,nbt={Item:{id:"farmersdelight:cooking_pot"}}] PotMiner
+await-cmd 12 Found 1 matching item && clear PotMiner farmersdelight:cooking_pot 0
+reject-log panicked|trapped|\[bot\] error
+bot quit
+stop

@@ -3,10 +3,12 @@
 import json
 import zipfile
 from types import SimpleNamespace
+import unittest
 
 import port_goals
 import port_mob_sounds as voices
 import port_plan
+from port_classfile import IndexedReleaseHashes
 from port_test_fixture import JavaFixture
 
 
@@ -69,6 +71,183 @@ SOURCES = {
 }
 
 
+class VoiceAliasMetadataTest(unittest.TestCase):
+    def setUp(self):
+        # Only frozen membership markers; no audio data is read or decoded.
+        self.hashes = {
+            ("assets", "assets/demo/sounds/bird.ogg"): "verified member",
+            ("assets", "assets/demo/sounds/other.ogg"): "verified member",
+            ("assets", "assets/supplied/sounds/voice.ogg"): "verified member",
+            ("assets", "assets/demo/sounds/../bad.ogg"): "unsafe fixture member",
+        }
+
+    @staticmethod
+    def alias(name):
+        return {"type": "event", "name": name}
+
+    def test_direct_and_complete_same_namespace_aliases(self):
+        catalog = {
+            "demo:root": {"sounds": [self.alias("demo:left"), self.alias("demo:right"), "demo:other"]},
+            "demo:left": {"sounds": [self.alias("demo:leaf")]},
+            "demo:right": {"sounds": [self.alias("demo:leaf")]},
+            "demo:leaf": {"sounds": ["demo:bird", {"name": "supplied:voice"}]},
+        }
+        self.assertTrue(voices.available("demo:leaf", catalog, self.hashes))
+        self.assertTrue(voices.available("demo:root", catalog, self.hashes))
+        self.assertFalse(voices.available("demo:root", catalog, {
+            key: value for key, value in self.hashes.items() if key[1] != "assets/demo/sounds/bird.ogg"
+        }))
+
+    def test_direct_versioned_voice_owner_withholds_metadata_without_audio_reads(self):
+        # Actual normalized registration and getter operands; the existing
+        # test fixture has only a synthetic membership marker, not audio bytes.
+        owner, owl, frog = "demo/Voices", "demo/Owl", "demo/Frog"
+        register, holder = voices.NEO + "DeferredRegister", voices.NEO + "DeferredHolder"
+        field = (owner, "CALL", f"L{holder};")
+        registry = (owner, "EVENTS", f"L{register};")
+        helper = (owner, "register", f"({voices.STRING})L{holder};")
+        factory = (owner, "event", f"({voices.STRING})L{voices.SOUND};")
+        methods = {
+            (owner, "<clinit>", "()V"): [
+                ("GETSTATIC", "net/minecraft/core/registries/BuiltInRegistries", "SOUND_EVENT",
+                 "Lnet/minecraft/core/Registry;"), ("STRING", "demo"),
+                ("INVOKESTATIC", register, "create", f"(Lnet/minecraft/core/Registry;{voices.STRING})L{register};"),
+                ("PUTSTATIC", *registry), ("STRING", "owl_call"), ("INVOKESTATIC", *helper),
+                ("PUTSTATIC", *field), ("RETURN",)],
+            (owner, "<holder>", "CALL"): [],
+            helper: [
+                ("GETSTATIC", *registry), ("ALOAD_0",), ("ALOAD_0",), ("PATH_SUPPLIER", *factory),
+                ("INVOKEVIRTUAL", register, "register",
+                 f"({voices.STRING}Ljava/util/function/Supplier;)L{holder};"), ("ARETURN",)],
+            factory: [
+                ("STRING", "demo"), ("ALOAD_0",),
+                ("INVOKESTATIC", voices.LOCATION, "fromNamespaceAndPath",
+                 f"({voices.STRING}{voices.STRING})L{voices.LOCATION};"),
+                ("INVOKESTATIC", voices.SOUND, "createVariableRangeEvent",
+                 f"(L{voices.LOCATION};)L{voices.SOUND};"), ("ARETURN",)],
+            (owl, "getAmbientSound", f"()L{voices.SOUND};"): [
+                ("GETSTATIC", *field), ("INVOKEVIRTUAL", holder, "get", "()Ljava/lang/Object;"),
+                ("CHECKCAST", voices.SOUND), ("ARETURN",)],
+            (owl, "getHurtSound", f"({voices.DAMAGE})L{voices.SOUND};"): [("ACONST_NULL",), ("ARETURN",)],
+            (owl, "getDeathSound", f"()L{voices.SOUND};"): [("CONTROL_FLOW",)],
+            (owl, "getSoundVolume", "()F"): [("FLOAT", "1.5"), ("FRETURN",)],
+            (frog, "getAmbientSound", f"()L{voices.SOUND};"): [("ACONST_NULL",), ("ARETURN",)],
+            (frog, "getSoundVolume", "()F"): [("FLOAT", "0.5"), ("FRETURN",)],
+        }
+        visitor = SimpleNamespace(paths={owl, frog}, invalid={}, events={"demo:owl_call": {"sounds": ["demo:bird"]}})
+        hashes = self.hashes | {("class", f"{name}.class"): "base" for name in (owner, owl, frog)}
+        rules = {"demo:owl": {"class": owl, "events": ["ambient", "hurt", "volume"]},
+                 "demo:frog": {"class": frog, "events": ["ambient", "volume"]}}
+        entities = {key: {"class": rule["class"]} for key, rule in rules.items()}
+
+        def analyze(extra=()):
+            release = SimpleNamespace(hashes=IndexedReleaseHashes(hashes | dict(extra)))
+            return voices.analyze(visitor, release, methods)
+
+        def selection(profiles, key, *, catalog=False):
+            selected = {key: dict(rules[key], catalog_only=True)} if catalog else {key: rules[key]}
+            chosen = voices.select(profiles, selected)
+            return chosen, voices.module(chosen, selected)
+
+        def member(path, kind="class"):
+            return [((kind, path), "versioned")]
+
+        baseline = analyze()
+        self.assertEqual(baseline[owl]["supported"], {"ambient": "demo:owl_call", "hurt": "", "volume": 1.5})
+        self.assertEqual(baseline[owl]["review"], {"death": "conditional or unresolved sound"})
+        self.assertEqual(baseline[frog]["supported"], {"ambient": "", "volume": 0.5})
+        normal = {key: selection(baseline, key) for key in rules}
+        self.assertIn(b'Some("demo:owl_call")', normal["demo:owl"][1])
+        self.assertIsNone(selection(baseline, "demo:owl", catalog=True)[1])
+        self.assertEqual(set(voices.suggestions(baseline, set(rules), entities)), set(rules))
+
+        for path, kind in (
+            ("META-INF/versions/21/demo/Other.class", "class"),
+            ("META-INF/versions/21/demo/Owl$Nested.class", "class"),
+            ("META-INF/versions/21x/demo/Owl.class", "class"),
+            ("META-INF/versions/21/demo/Owl.class.bak", "class"),
+            ("META-INF/versions/21/demo/Owl.class", "other"),
+        ):
+            with self.subTest(path=path, kind=kind):
+                profiles = analyze(member(path, kind))
+                self.assertEqual(profiles, baseline)
+                for key, expected in normal.items():
+                    self.assertEqual(selection(profiles, key), expected)
+
+        for version in ("9", "21", "01", "0"):
+            with self.subTest(version=version):
+                profiles = analyze(member(f"META-INF/versions/{version}/demo/Owl.class"))
+                blocked = profiles[owl]
+                self.assertEqual(blocked["versioned_owner"], owl)
+                self.assertEqual(blocked["base_supported"], baseline[owl]["supported"])
+                self.assertEqual(blocked["supported"], {})
+                self.assertEqual(blocked["review"]["death"], baseline[owl]["review"]["death"])
+                for role in baseline[owl]["supported"]:
+                    self.assertIn("versioned shadow of direct voice owner", blocked["review"][role])
+                self.assertEqual(profiles[frog], baseline[frog])
+                self.assertEqual(set(voices.suggestions(profiles, set(rules), entities)), {"demo:frog"})
+                for catalog in (False, True):
+                    with self.assertRaisesRegex(ValueError, "demo:owl: review versioned voice owner demo/Owl"):
+                        selection(profiles, "demo:owl", catalog=catalog)
+                self.assertEqual(selection(profiles, "demo:frog"), normal["demo:frog"])
+
+    def test_rejects_incomplete_cyclic_unknown_or_external_event_closures(self):
+        cases = (
+            {"demo:root": {"sounds": ["demo:bird", self.alias("demo:root")]}},
+            {"demo:root": {"sounds": [self.alias("demo:leaf")]},
+             "demo:leaf": {"sounds": ["demo:bird", self.alias("demo:root")]}},
+            {"demo:root": {"sounds": [self.alias("demo:missing")]}},
+            {"demo:root": {"sounds": [self.alias("demo:empty")]}, "demo:empty": {"sounds": []}},
+            {"demo:root": {"sounds": [self.alias("demo:broken")]}, "demo:broken": "bad definition"},
+            {"demo:root": {"sounds": [self.alias("supplied:voice")]},
+             "supplied:voice": {"sounds": ["supplied:voice"]}},
+            {"demo:root": {"sounds": [{"type": "unknown", "name": "demo:bird"}]}},
+            {"demo:root": {"sounds": [self.alias("bird")]}},
+            {"demo:root": {"sounds": ["minecraft:unprovided"]}},
+            {"demo:root": {"sounds": ["demo:../bad"]}},
+        )
+        for catalog in cases:
+            with self.subTest(catalog=catalog):
+                self.assertFalse(voices.available("demo:root", catalog, self.hashes))
+        self.assertFalse(voices.available("demo:../root", {
+            "demo:../root": {"sounds": ["demo:bird"]}
+        }, self.hashes))
+
+    def test_bounded_event_and_reference_counts(self):
+        root = {"sounds": [self.alias(f"demo:voice{i}") for i in range(voices.MAX_SOUND_ALIAS_EVENTS - 1)]}
+        catalog = {"demo:root": root, **{
+            entry["name"]: {"sounds": ["demo:bird"]} for entry in root["sounds"]
+        }}
+        self.assertTrue(voices.available("demo:root", catalog, self.hashes))
+        root["sounds"].append(self.alias("demo:extra"))
+        catalog["demo:extra"] = {"sounds": ["demo:bird"]}
+        self.assertFalse(voices.available("demo:root", catalog, self.hashes))
+        leaf = {"demo:root": {"sounds": ["demo:bird"] * voices.MAX_SOUND_ALIAS_REFS}}
+        self.assertTrue(voices.available("demo:root", leaf, self.hashes))
+        leaf["demo:root"]["sounds"].append("demo:bird")
+        self.assertFalse(voices.available("demo:root", leaf, self.hashes))
+
+    def test_depth_bound_including_shared_verified_subtrees(self):
+        depth = voices.MAX_SOUND_ALIAS_HOPS
+        # Shared descendants are checked once, not expanded exponentially.
+        catalog = {f"demo:n{i}": {"sounds": [self.alias(f"demo:n{i + 1}")] * 2}
+                   for i in range(depth)}
+        catalog[f"demo:n{depth}"] = {"sounds": ["demo:bird"]}
+        self.assertTrue(voices.available("demo:n0", catalog, self.hashes))
+        catalog[f"demo:n{depth}"] = {"sounds": [self.alias("demo:extra")]}
+        catalog["demo:extra"] = {"sounds": ["demo:bird"]}
+        self.assertFalse(voices.available("demo:n0", catalog, self.hashes))
+
+        # A subtree memoized on a short path must not permit a deeper path.
+        shared = {"demo:root": {"sounds": [self.alias("demo:shared0"), self.alias("demo:long0")]}}
+        for i in range(depth // 2):
+            shared[f"demo:shared{i}"] = {"sounds": [self.alias(f"demo:shared{i + 1}")]}
+            next_key = f"demo:long{i + 1}" if i + 1 < depth // 2 else "demo:shared0"
+            shared[f"demo:long{i}"] = {"sounds": [self.alias(next_key)]}
+        shared[f"demo:shared{depth // 2}"] = {"sounds": ["demo:bird"]}
+        self.assertFalse(voices.available("demo:root", shared, self.hashes))
+
+
 class MobSoundsTest(JavaFixture):
     def test_static_getters_files_and_regeneration(self):
         self.compile_fixture(SOURCES)
@@ -118,6 +297,37 @@ class MobSoundsTest(JavaFixture):
         self.assertEqual(json.loads(catalog.read_bytes()), ["custom"])
         rules["demo:owl"]["catalog_only"] = True
         self.assertIsNone(voices.module(chosen, rules))
+
+    def test_compiled_voice_getter_accepts_only_a_complete_same_namespace_event_graph(self):
+        self.compile_fixture(SOURCES)
+        jar = self.root / "alias.jar"
+        with zipfile.ZipFile(jar, "w") as z:
+            for file in self.root.joinpath("demo").glob("*.class"):
+                z.write(file, "demo/" + file.name)
+            z.writestr("assets/demo/lang/en_us.json", '{"entity.demo.owl": "Owl"}')
+            z.writestr("assets/demo/sounds.json", json.dumps({
+                "bird.call": {"sounds": [{"type": "event", "name": "demo:sub.call"}]},
+                "sub.call": {"sounds": [{"type": "event", "name": "demo:bird.file"}]},
+                "bird.file": {"sounds": [{"name": "demo:bird"}]},
+                "missing": {"sounds": [{"type": "event", "name": "demo:missing_child"}]},
+            }))
+            z.writestr("assets/demo/sounds/bird.ogg", b"synthetic membership marker")
+        row, = port_goals.batch([{"jar": str(jar)}], with_sounds=True)["releases"]
+        report = row["sounds"]
+        self.assertEqual(voices.select(report["classes"], report["suggestions"]), {
+            "demo:owl": {"hurt": "demo:bird.call", "death": "", "volume": 2.5}})
+        self.assertEqual(set(report["classes"]["demo/OwlEntity"]["review"]), {"ambient"})
+        self.assertFalse(report["classes"]["demo/BadEntity"]["supported"])
+        # The generated selector is still the original event key. The native
+        # pack resolves its definitions; the importer never emits audio bytes.
+        policy = self.root / "sound-rules.json"
+        policy.write_text(json.dumps(report["suggestions"]))
+        (self.root / "Cargo.toml").touch()
+        args = SimpleNamespace(jar=jar, mob_sounds=policy, json=False, port=self.root, check=False,
+                               write=True, against=None, scenario=None, client_scenario=None, eat=False)
+        voices.run(args)
+        catalog = self.root / "resources/assets/demo/moddedmc/local_sounds.json"
+        self.assertEqual(json.loads(catalog.read_bytes()), ["bird.call"])
 
     def test_malformed_audio_does_not_hide_unrelated_registrations(self):
         visitor = voices.VoiceMethods(goals=True)

@@ -61,6 +61,7 @@ mod maned_wolf;
 mod mantis_shrimp;
 mod mimic_octopus;
 mod mimicube;
+mod mob_type;
 mod moose;
 mod mud_ball;
 mod mudskipper;
@@ -136,6 +137,7 @@ mod tendon_whip;
 mod terrapin;
 mod tiger;
 mod toucan;
+mod trade_spawns;
 mod transmutation;
 mod triops;
 mod tusklin;
@@ -1243,6 +1245,7 @@ impl Mod for AlexsMobs {
         moddedmc_api::resources::require()?;
         items::require()?;
         items::require_defaults()?;
+        items::require_defaults_with_removals()?;
         moddedmc_api::block_light::require()?;
         moddedmc_api::block_path::require()?;
         let content = content::require()?;
@@ -1802,10 +1805,46 @@ fn mob_state_shard(
     &shards[(entity_id as usize) & (MOB_STATE_SHARDS - 1)]
 }
 
+pub(crate) fn resource_generation() -> u64 {
+    moddedmc_api::resources::require()
+        .ok()
+        .map_or(0, moddedmc_api::resources::Resources::generation)
+}
+
+pub(crate) fn has_cached_mob_state<T: 'static>(mob: Entity<'_>) -> bool {
+    let id = mob.id();
+    let tid = std::any::TypeId::of::<T>();
+    id != 0
+        && mob_state_shard(id)
+            .lock()
+            .ok()
+            .is_some_and(|shard| shard.get(&id).is_some_and(|entry| entry.type_id == tid))
+}
+
 pub(crate) fn load_mob_state_cached<
     T: serde::de::DeserializeOwned + Default + Clone + Send + 'static,
 >(
     mob: Entity<'_>,
+) -> T {
+    load_mob_state_cached_or(mob, T::default)
+}
+
+pub(crate) fn load_mob_state_cached_or<T: serde::de::DeserializeOwned + Clone + Send + 'static>(
+    mob: Entity<'_>,
+    default: impl FnOnce() -> T,
+) -> T {
+    load_mob_state_cached_custom(mob, |mob| {
+        mobs::require()
+            .ok()
+            .and_then(|m| m.state(mob))
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_else(default)
+    })
+}
+
+pub(crate) fn load_mob_state_cached_custom<T: Clone + Send + 'static>(
+    mob: Entity<'_>,
+    load: impl FnOnce(Entity<'_>) -> T,
 ) -> T {
     let id = mob.id();
     let tid = std::any::TypeId::of::<T>();
@@ -1817,11 +1856,7 @@ pub(crate) fn load_mob_state_cached<
     {
         return val.clone();
     }
-    let val: T = mobs::require()
-        .ok()
-        .and_then(|m| m.state(mob))
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default();
+    let val = load(mob);
     if id != 0
         && let Ok(mut shard) = mob_state_shard(id).lock()
     {
@@ -1839,9 +1874,37 @@ pub(crate) fn load_mob_state_cached<
     val
 }
 
+pub(crate) fn update_mob_state_cache<T: Clone + Send + 'static>(mob: Entity<'_>, state: &T) {
+    let id = mob.id();
+    if id != 0
+        && let Ok(mut shard) = mob_state_shard(id).lock()
+    {
+        if shard.len() >= MOB_STATE_SHARD_CAP && !shard.contains_key(&id) {
+            shard.clear();
+        }
+        shard.insert(
+            id,
+            CachedMobState {
+                type_id: std::any::TypeId::of::<T>(),
+                value: Box::new(state.clone()),
+            },
+        );
+    }
+}
+
 pub(crate) fn save_mob_state_cached<T: serde::Serialize + Clone + PartialEq + Send + 'static>(
     mob: Entity<'_>,
     state: &T,
+) -> bool {
+    save_mob_state_cached_custom(mob, state, |mob, state| {
+        mobs::require().is_ok_and(|m| serde_json::to_vec(state).is_ok_and(|b| m.set_state(mob, &b)))
+    })
+}
+
+pub(crate) fn save_mob_state_cached_custom<T: Clone + PartialEq + Send + 'static>(
+    mob: Entity<'_>,
+    state: &T,
+    save: impl FnOnce(Entity<'_>, &T) -> bool,
 ) -> bool {
     let id = mob.id();
     let tid = std::any::TypeId::of::<T>();
@@ -1854,8 +1917,7 @@ pub(crate) fn save_mob_state_cached<T: serde::Serialize + Clone + PartialEq + Se
     {
         return true;
     }
-    let ok = mobs::require()
-        .is_ok_and(|m| serde_json::to_vec(state).is_ok_and(|b| m.set_state(mob, &b)));
+    let ok = save(mob, state);
     if ok
         && id != 0
         && let Ok(mut shard) = mob_state_shard(id).lock()
@@ -1872,16 +1934,4 @@ pub(crate) fn save_mob_state_cached<T: serde::Serialize + Clone + PartialEq + Se
         );
     }
     ok
-}
-
-pub(crate) fn load_mob_state<T: serde::de::DeserializeOwned + Default>(mob: Entity<'_>) -> T {
-    mobs::require()
-        .ok()
-        .and_then(|m| m.state(mob))
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
-}
-
-pub(crate) fn save_mob_state<T: serde::Serialize>(mob: Entity<'_>, state: &T) -> bool {
-    mobs::require().is_ok_and(|m| serde_json::to_vec(state).is_ok_and(|b| m.set_state(mob, &b)))
 }

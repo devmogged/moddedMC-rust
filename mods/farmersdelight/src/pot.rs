@@ -1,5 +1,6 @@
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, hash_map::DefaultHasher},
+    hash::{Hash, Hasher},
     sync::{
         LazyLock, Mutex, OnceLock, PoisonError, RwLock,
         atomic::{AtomicBool, Ordering},
@@ -110,7 +111,34 @@ type LoadedPots = HashMap<&'static str, HashMap<Pos, bool>>;
 static POTS: LazyLock<Mutex<LoadedPots>> = LazyLock::new(Mutex::default);
 static HAS_POTS: AtomicBool = AtomicBool::new(false);
 type Recipes = Vec<(String, CookingRecipe)>;
-static RECIPES: RwLock<(u64, Recipes)> = RwLock::new((0, Vec::new()));
+type RecipeMatchBucket = Vec<(Vec<String>, Option<usize>)>;
+const MAX_HEAT_STATE_CACHE: usize = 4096;
+const MAX_RECIPE_MATCH_CACHE: usize = 512;
+
+#[derive(Clone, Copy)]
+struct HeatProps {
+    heat: bool,
+    conductor: bool,
+    tray_heat: bool,
+    default_lit: bool,
+}
+
+#[derive(Default)]
+struct HeatStateCache {
+    generation: u64,
+    states: HashMap<u32, HeatProps>,
+}
+
+#[derive(Default)]
+struct RecipeCache {
+    generation: u64,
+    recipes: Recipes,
+    matches: HashMap<u64, RecipeMatchBucket>,
+    match_entries: usize,
+}
+
+static HEAT_STATES: LazyLock<RwLock<HeatStateCache>> = LazyLock::new(RwLock::default);
+static RECIPES: LazyLock<RwLock<RecipeCache>> = LazyLock::new(RwLock::default);
 
 #[derive(Clone, Deserialize, PartialEq, Serialize)]
 pub(super) struct Stack {
@@ -154,6 +182,10 @@ impl Stack {
 
     pub(super) fn bytes(&self) -> Option<Vec<u8>> {
         fastnbt::to_bytes(self).ok()
+    }
+
+    pub(super) fn has_components(&self) -> bool {
+        self.fields.contains_key("components")
     }
 
     pub(super) fn with_count(self, count: u32) -> Self {
@@ -355,13 +387,13 @@ impl Pot {
 }
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
-    crate::CONTENT
-        .get()
-        .ok_or(InterfaceUnavailable {
-            name: "moddedmc:content",
-            version: 1,
-        })?
-        .require_native_block_loot()?;
+    let content = crate::CONTENT.get().ok_or(InterfaceUnavailable {
+        name: "moddedmc:content",
+        version: 1,
+    })?;
+    content.require_native_block_loot()?;
+    content.require_block_material()?;
+    moddedmc_api::block_physics::require()?.require_sound_profile()?;
     interaction::require()?.require_extension(InteractionExtension::BlockItemPlaced)?;
     inventory_menu::require_durable_checkpoint()?;
     inventory_menu::require_before_slots()?;
@@ -426,6 +458,33 @@ pub(super) fn register(
             states: &states,
         },
         Some(crate::place_block),
+    )?;
+    // The dry cauldron and wet slab are physical templates only. The
+    // release's registered material is metal with lantern sounds.
+    content.set_block_material(
+        registry,
+        ID,
+        &moddedmc_api::content::BlockMaterial {
+            template: "minecraft:brewing_stand",
+            hardness: Some(0.5),
+            map_color: Some("metal"),
+        },
+    )?;
+    let physics =
+        moddedmc_api::block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    physics.set(registry, ID, 0.5, 6.0, false, "minecraft:lantern")?;
+    physics.set_sound_profile(
+        registry,
+        ID,
+        moddedmc_api::block_physics::SoundProfile {
+            break_sound: "minecraft:block.lantern.break",
+            step_sound: "minecraft:block.lantern.step",
+            place_sound: "minecraft:block.lantern.place",
+            hit_sound: "minecraft:block.lantern.hit",
+            fall_sound: "minecraft:block.lantern.fall",
+            volume: 1.0,
+            pitch: 1.0,
+        },
     )?;
     content.allow_sneak_use(registry, ID)?;
     content.on_native_block_loot(registry, pot_drop)?;
@@ -521,24 +580,56 @@ extern "C" fn register_source(source: moddedmc_api::services::farmersdelight_hea
     std::ptr::fn_addr_eq(*HEAT_SOURCE.get_or_init(|| source), source)
 }
 
-fn state_at(world: World<'_>, pos: Pos) -> Option<(u32, String)> {
+fn raw_state_at(world: World<'_>, pos: Pos) -> Option<u32> {
     let mut state = [0];
-    world.read(&[pos], &mut state).then_some(())?;
-    Some((state[0], crate::CONTENT.get()?.describe_state(state[0])?))
+    world.read(&[pos], &mut state).then_some(state[0])
 }
 
 fn block_id(state: &str) -> &str {
     state.split_once('[').map_or(state, |(id, _)| id)
 }
 
-fn in_block_tag(state: &str, tag: &str) -> bool {
-    HOST.get()
-        .is_some_and(|host| host.tags.contains("block", tag, block_id(state)))
+fn in_block_tag(host: &Host, state: &str, tag: &str) -> bool {
+    host.tags.contains("block", tag, block_id(state))
+}
+
+fn heat_props(state_id: u32) -> Option<HeatProps> {
+    let host = HOST.get()?;
+    let generation = host.resources.generation();
+    {
+        let cache = HEAT_STATES.read().unwrap_or_else(PoisonError::into_inner);
+        if cache.generation == generation
+            && let Some(&props) = cache.states.get(&state_id)
+        {
+            return Some(props);
+        }
+    }
+    let described = crate::CONTENT.get()?.describe_state(state_id)?;
+    let props = HeatProps {
+        heat: in_block_tag(host, &described, HEAT),
+        conductor: in_block_tag(host, &described, CONDUCTORS),
+        tray_heat: in_block_tag(host, &described, TRAY_HEAT),
+        default_lit: !described
+            .split(['[', ',', ']'])
+            .any(|property| property == "lit=false"),
+    };
+    let mut cache = HEAT_STATES.write().unwrap_or_else(PoisonError::into_inner);
+    if cache.generation != generation {
+        cache.generation = generation;
+        cache.states.clear();
+    }
+    if cache.states.len() >= MAX_HEAT_STATE_CACHE {
+        cache.states.clear();
+    }
+    cache.states.insert(state_id, props);
+    Some(props)
 }
 
 pub(super) fn tray(world: World<'_>, pos: Pos) -> usize {
     usize::from(
-        state_at(world, below(pos)).is_some_and(|(_, state)| in_block_tag(&state, TRAY_HEAT)),
+        raw_state_at(world, below(pos))
+            .and_then(heat_props)
+            .is_some_and(|props| props.tray_heat),
     )
 }
 
@@ -547,19 +638,25 @@ pub(super) fn heated(world: World<'_>, pos: Pos) -> bool {
 }
 
 pub(super) fn heat_ticks(world: World<'_>, pos: Pos) -> u32 {
-    let Some((base_id, base)) = state_at(world, below(pos)) else {
+    let Some(base_id) = raw_state_at(world, below(pos)) else {
         return 0;
     };
-    let (id, source) = if in_block_tag(&base, HEAT) {
+    let Some(base) = heat_props(base_id) else {
+        return 0;
+    };
+    let (id, props) = if base.heat {
         (base_id, base)
-    } else if in_block_tag(&base, CONDUCTORS) {
-        let Some((id, through)) = state_at(world, below(below(pos))) else {
+    } else if base.conductor {
+        let Some(through_id) = raw_state_at(world, below(below(pos))) else {
             return 0;
         };
-        if !in_block_tag(&through, HEAT) {
+        let Some(through) = heat_props(through_id) else {
+            return 0;
+        };
+        if !through.heat {
             return 0;
         }
-        (id, through)
+        (through_id, through)
     } else {
         return 0;
     };
@@ -568,17 +665,10 @@ pub(super) fn heat_ticks(world: World<'_>, pos: Pos) -> u32 {
     {
         return ticks;
     }
-    u32::from(
-        !source
-            .split(['[', ',', ']'])
-            .any(|property| property == "lit=false"),
-    )
+    u32::from(props.default_lit)
 }
 
 pub(super) fn heat_near(world: World<'_>, pos: Pos) -> bool {
-    let Some(content) = crate::CONTENT.get() else {
-        return false;
-    };
     let positions = std::array::from_fn::<_, 27, _>(|index| Pos {
         x: pos.x + (index % 3) as i32 - 1,
         y: pos.y + (index / 3 % 3) as i32 - 1,
@@ -586,11 +676,9 @@ pub(super) fn heat_near(world: World<'_>, pos: Pos) -> bool {
     });
     let mut states = [0; 27];
     world.read(&positions, &mut states)
-        && states.into_iter().any(|state| {
-            content
-                .describe_state(state)
-                .is_some_and(|state| in_block_tag(&state, HEAT))
-        })
+        && states
+            .into_iter()
+            .any(|state| heat_props(state).is_some_and(|props| props.heat))
 }
 
 pub(super) fn place(context: Placement<'_>) -> Option<u32> {
@@ -704,7 +792,12 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
 
 fn refresh_recipes(host: &Host) {
     let generation = host.resources.generation();
-    if RECIPES.read().unwrap_or_else(PoisonError::into_inner).0 == generation {
+    if RECIPES
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .generation
+        == generation
+    {
         return;
     }
     let Some(paths) = host.resources.list("recipe") else {
@@ -722,7 +815,64 @@ fn refresh_recipes(host: &Host) {
             recipes.push((format!("{namespace}:{file}"), recipe));
         }
     }
-    *RECIPES.write().unwrap_or_else(PoisonError::into_inner) = (generation, recipes);
+    let mut cache = RECIPES.write().unwrap_or_else(PoisonError::into_inner);
+    cache.generation = generation;
+    cache.recipes = recipes;
+    cache.matches.clear();
+    cache.match_entries = 0;
+}
+
+fn input_hash(input: &[&Stack]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    input.len().hash(&mut hasher);
+    for stack in input {
+        stack.id.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+fn match_recipe_index(host: &Host, input: &[&Stack]) -> Option<usize> {
+    refresh_recipes(host);
+    let hash = input_hash(input);
+    {
+        let cache = RECIPES.read().unwrap_or_else(PoisonError::into_inner);
+        if let Some(bucket) = cache.matches.get(&hash)
+            && let Some((_, matched)) = bucket.iter().find(|(ids, _)| {
+                ids.len() == input.len() && ids.iter().zip(input).all(|(id, stack)| id == &stack.id)
+            })
+        {
+            return *matched;
+        }
+        let matched = cache.recipes.iter().position(|(_, recipe)| {
+            recipe.matches(input, |ingredient, stack| {
+                ingredient.matches(
+                    &stack.id,
+                    &|item, tag| host.tags.contains("item", tag, item),
+                    &|_, _| false,
+                )
+            })
+        });
+        let generation = cache.generation;
+        drop(cache);
+        let mut cache = RECIPES.write().unwrap_or_else(PoisonError::into_inner);
+        if cache.generation == generation {
+            if cache.match_entries >= MAX_RECIPE_MATCH_CACHE {
+                cache.matches.clear();
+                cache.match_entries = 0;
+            }
+            let bucket = cache.matches.entry(hash).or_default();
+            if !bucket.iter().any(|(ids, _)| {
+                ids.len() == input.len() && ids.iter().zip(input).all(|(id, stack)| id == &stack.id)
+            }) {
+                bucket.push((
+                    input.iter().map(|stack| stack.id.clone()).collect(),
+                    matched,
+                ));
+                cache.match_entries += 1;
+            }
+        }
+        matched
+    }
 }
 
 /// Enumerate the exact released ingredient predicate against the current item tags.
@@ -766,7 +916,7 @@ fn recipe_book_catalog(_context: &[u8]) -> Option<Vec<u8>> {
     refresh_recipes(host);
     let recipes = RECIPES.read().unwrap_or_else(PoisonError::into_inner);
     let entries = recipes
-        .1
+        .recipes
         .iter()
         .filter_map(|(id, recipe)| {
             let ingredients: Vec<_> = recipe
@@ -828,7 +978,7 @@ pub(super) fn unpack_matches(samples: &[&str], mut emit: impl FnMut(&str, &[u32]
     let Some(host) = HOST.get() else { return false };
     refresh_recipes(host);
     let recipes = RECIPES.read().unwrap_or_else(PoisonError::into_inner);
-    for (id, recipe) in &recipes.1 {
+    for (id, recipe) in &recipes.recipes {
         let mut masks = [0_u32; INPUT_SLOTS];
         let ingredients = recipe.ingredients();
         for (ingredient, mask) in ingredients.iter().zip(&mut masks) {
@@ -897,22 +1047,19 @@ fn decrement(slot: &mut Option<Stack>, count: u32) {
     }
 }
 
-fn cook(host: &Host, pot: &mut Pot, ticks: u32) -> Option<Vec<Stack>> {
+enum CookStep {
+    Progressing,
+    Completed(Vec<Stack>),
+}
+
+fn cook(host: &Host, pot: &mut Pot, ticks: u32) -> Option<CookStep> {
     let input: Vec<_> = pot.slots[..INPUT_SLOTS].iter().flatten().collect();
     if input.is_empty() {
         return None;
     }
-    refresh_recipes(host);
+    let index = match_recipe_index(host, &input)?;
     let recipes = RECIPES.read().unwrap_or_else(PoisonError::into_inner);
-    let (id, recipe) = recipes.1.iter().find(|(_, recipe)| {
-        recipe.matches(&input, |ingredient, stack| {
-            ingredient.matches(
-                &stack.id,
-                &|item, tag| host.tags.contains("item", tag, item),
-                &|_, _| false,
-            )
-        })
-    })?;
+    let (id, recipe) = recipes.recipes.get(index)?;
     let mut output = Stack::result(&recipe.result)?;
     let limit = item_limit(host, &output)?.max(MEAL_CAPACITY);
     if let Some(meal) = &pot.slots[MEAL] {
@@ -925,7 +1072,7 @@ fn cook(host: &Host, pot: &mut Pot, ticks: u32) -> Option<Vec<Stack>> {
     pot.data.progress = pot.data.progress.saturating_add(ticks);
     pot.data.total = recipe.cook_time;
     if pot.data.progress < pot.data.total {
-        return Some(Vec::new());
+        return Some(CookStep::Progressing);
     }
     pot.data.progress = 0;
     let container = recipe
@@ -944,7 +1091,7 @@ fn cook(host: &Host, pot: &mut Pot, ticks: u32) -> Option<Vec<Stack>> {
         decrement(ingredient, 1);
     }
     pot.slots[MEAL] = Some(output);
-    Some(leftovers)
+    Some(CookStep::Completed(leftovers))
 }
 
 fn portion(host: &Host, pot: &mut Pot) -> Option<()> {
@@ -1031,14 +1178,13 @@ fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
     let previous_width = pot.progress_width();
     let previous_progress = pot.data.progress;
     let previous_total = pot.data.total;
-    let slots_before = pot.slots.clone();
     let ticks = heat_ticks(world, pos);
     let cooked = (ticks > 0).then(|| cook(host, &mut pot, ticks)).flatten();
     if cooked.is_none() {
         pot.data.progress = pot.data.progress.saturating_sub(2).min(pot.data.total);
     }
-    portion(host, &mut pot);
-    if pot.slots != slots_before {
+    let portioned = portion(host, &mut pot).is_some();
+    if matches!(cooked, Some(CookStep::Completed(_))) || portioned {
         update_inventory(world, pos, &before, &mut pot)?;
     } else if pot.progress_width() != previous_width {
         update_menu(world, pos, &before, &mut pot, true)?;
@@ -1061,7 +1207,7 @@ fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
         );
     }
 
-    if let Some(leftovers) = cooked {
+    if let Some(CookStep::Completed(leftovers)) = cooked {
         let [dx, dz] = [[-1.0, 0.0], [0.0, -1.0], [1.0, 0.0], [0.0, 1.0]][facing];
         let at = [
             f64::from(pos.x) + 0.5 + dx * 0.25,
@@ -1442,7 +1588,7 @@ fn award_experience(world: World<'_>, pos: [f64; 3], used: &BTreeMap<String, u32
     let Some(host) = HOST.get() else { return };
     refresh_recipes(host);
     let recipes = RECIPES.read().unwrap_or_else(PoisonError::into_inner);
-    for (id, recipe) in &recipes.1 {
+    for (id, recipe) in &recipes.recipes {
         if let Some(count) = used.get(id) {
             let exact = *count as f32 * recipe.experience;
             let extra = exact.fract() > rand::rng().random::<f32>();

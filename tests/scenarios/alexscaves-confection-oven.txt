@@ -53,8 +53,7 @@ stop
 start
 cmd forceload add -6 -6 6 6
 await-cmd 60 ^Test passed$ && execute if loaded 0 189 0 if block 0 189 0 alexscaves:confection_oven[cookstate=2,powered=false] if data block 0 189 0 {GingerbreadSpawns:0,TeamColor:16711680}
-cmd execute if entity @e[type=alexscaves:gingerbread_man,x=0,y=189,z=0,distance=..16]
-await 8 ^Test passed\. Count: 4$
+await-cmd 8 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:gingerbread_man,x=0,y=189,z=0,distance=..16]
 await-cmd 25 ^Test passed$ && execute if block 0 189 0 alexscaves:confection_oven[cookstate=0,powered=false] unless entity @e[type=alexscaves:gingerbread_man,x=0,y=189,z=0,distance=..16] unless entity @e[type=minecraft:item,x=0,y=189,z=0,distance=..16] unless entity @e[type=minecraft:experience_orb,x=0,y=189,z=0,distance=..16]
 reject-log (?i)panicked|failed to register|\[bot\] error
 stop

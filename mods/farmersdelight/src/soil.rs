@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED},
+    block_physics,
     content::{Block, Content, Placement, State, World, WorldExtension},
     effects::{self, Effects},
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock, UseOnBlock, UseResult},
@@ -46,6 +47,7 @@ static STATES: OnceLock<States> = OnceLock::new();
 const MUSHROOMS: [&str; 2] = ["minecraft:brown_mushroom", "minecraft:red_mushroom"];
 
 pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
+    block_physics::require()?;
     for extension in [
         WorldExtension::SkyLight,
         WorldExtension::RawBrightness,
@@ -55,6 +57,7 @@ pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
         WorldExtension::WeatherState,
         WorldExtension::Surface,
         WorldExtension::CompareTransition,
+        WorldExtension::RandomDistributions,
     ] {
         content.require_extension(extension)?;
     }
@@ -118,6 +121,10 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
         },
         None,
     )?;
+    // The release changes the dirt copy to strength(1.2) and SoundType.CROP.
+    block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, COMPOST, 1.2, 1.2, false, "minecraft:wheat")?;
     content.add_block(
         reg,
         &Block {
@@ -351,7 +358,8 @@ fn compost(
             .is_some_and(|light| light > 12)
     });
     let chance = chance + if bright { 0.1 } else { 0.05 } + if wet { 0.1 } else { 0.0 };
-    if rand::rng().random::<f32>() <= chance {
+    // The release draws once from the level's gameplay random stream.
+    if compost_roll(chance, || world.random_float()) {
         let next = if stage == MAX_COMPOST {
             ids.soil?
         } else {
@@ -360,6 +368,10 @@ fn compost(
         world.compare_transition(update(pos, next), state, None);
     }
     Some(())
+}
+
+fn compost_roll(chance: f32, draw: impl FnOnce() -> Option<f32>) -> bool {
+    draw().is_some_and(|roll| (0.0..1.0).contains(&roll) && roll <= chance)
 }
 
 fn boost(world: World<'_>, pos: Pos, host: &Host) {
@@ -478,13 +490,21 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     Some(world.compare_state(pos, state, ids.colonies[kind][next]?))
 }
 
+fn allows_tilling_above(id: Option<&str>) -> bool {
+    // The release checks BlockState.isAir(), not specifically the default air block.
+    matches!(
+        id,
+        Some("minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
+    )
+}
+
 pub(super) fn till(args: &mut UseOnBlock<'_>) -> Option<UseResult> {
     let ids = states()?;
     let pos = args.position;
     let before = at(args.world, pos)?;
     if ids.soil != Some(before)
         || !args.item.ends_with("_hoe")
-        || at(args.world, above(pos)).and_then(block).as_deref() != Some("minecraft:air")
+        || !allows_tilling_above(at(args.world, above(pos)).and_then(block).as_deref())
     {
         return None;
     }
@@ -557,4 +577,50 @@ pub(super) fn use_colony(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 
 fn center(pos: Pos) -> [f64; 3] {
     pos.center()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{allows_tilling_above, compost_roll};
+
+    #[test]
+    fn rich_soil_tilling_checks_all_builtin_air_and_rejects_unknown_states() {
+        for air in ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"] {
+            assert!(allows_tilling_above(Some(air)));
+        }
+        for blocked in [
+            None,
+            Some("minecraft:glass"),
+            Some("minecraft:water"),
+            Some("test:cave_air"),
+        ] {
+            assert!(!allows_tilling_above(blocked));
+        }
+    }
+
+    #[test]
+    fn compost_world_roll_is_inclusive_and_drawn_once() {
+        let chance = 0.05_f32;
+        let mut calls = 0;
+        for (roll, expected) in [
+            (Some(0.0), true),
+            (Some(chance), true),
+            (Some(f32::from_bits(chance.to_bits() + 1)), false),
+            (Some(-0.01), false),
+            (Some(1.0), false),
+            (Some(f32::NAN), false),
+            (Some(f32::INFINITY), false),
+            (None, false),
+        ] {
+            let before = calls;
+            assert_eq!(
+                compost_roll(chance, || {
+                    calls += 1;
+                    roll
+                }),
+                expected
+            );
+            assert_eq!(calls, before + 1);
+        }
+    }
 }

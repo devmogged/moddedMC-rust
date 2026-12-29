@@ -4,7 +4,6 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
-    items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
@@ -299,7 +298,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
 }
 
 pub fn tick(world: World<'_>, e: Entity<'_>) {
-    let (Ok(m), Some(v)) = (mobs::require(), e.view()) else {
+    let Some(v) = e.view() else {
         return;
     };
     let mut s = State::load(e);
@@ -351,10 +350,9 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
             VARIANTS[s.variant.min(2)],
         );
     }
-    // Native cod handles air depletion and dry-out damage between ticks.
-    if let Ok(bytes) = serde_json::to_vec(&s) {
-        m.set_state(e, &bytes);
-    }
+    // Goals and bucket restoration read this same state. Writing the old
+    // fallback instead leaves glideIn frozen at its last goal update.
+    s.save(e);
 }
 
 pub fn hurt(world: World<'_>, e: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
@@ -409,28 +407,8 @@ fn spawned(_: World<'_>, e: Entity<'_>, _: u8, group: u64, claimed: bool) -> boo
     s.save(e);
     true
 }
-fn surface_depth(y: i32) -> bool {
-    (50..=63).contains(&y)
-}
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    // Vanilla overworld sea level is 63; the ABI does not expose custom sea levels.
-    surface_depth(check.position.y)
-        && water(world, check.position)
-        && water(
-            world,
-            Pos {
-                y: check.position.y - 1,
-                ..check.position
-            },
-        )
-        && water(
-            world,
-            Pos {
-                y: check.position.y + 1,
-                ..check.position
-            },
-        )
-        && super::config::spawn_allowed(KIND)
+    super::semi_aquatic::surface_spawn(world, check.position) && super::config::spawn_allowed(KIND)
 }
 fn death(_: World<'_>, e: Entity<'_>) {
     if let Ok(loot) = mobs::require_loot() {
@@ -439,6 +417,7 @@ fn death(_: World<'_>, e: Entity<'_>) {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Raycast)?;
+    content::require()?.require_extension(WorldExtension::MobWorldQueries)?;
     moddedmc_api::worldgen_lookup::require()?;
     mobs::require_fish_buckets()?.require_preserved_data()?;
     mobs::require_loot()?.require_select_default()?;
@@ -494,15 +473,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    items::require().map_err(missing)?.add_item(
-        reg,
-        &Item {
-            id: BUCKET,
-            display_name: "Bucket of Flying Fish",
-            carrier: "minecraft:cod_bucket",
-            model: "minecraft:item/cod_bucket",
-        },
-    )?;
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Flying Fish")?;
     let buckets = mobs::require_fish_buckets().map_err(missing)?;
     buckets.bind(reg, BUCKET, KIND)?;
     buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)?;

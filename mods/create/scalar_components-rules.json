@@ -9,5 +9,10 @@
       "kind": "non_negative_int",
       "dialect": "builder_operator"
     }
+  },
+  "native_stack_bindings": {
+    "backtank_air": {
+      "write": "existing_only"
+    }
   }
 }

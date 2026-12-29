@@ -16,6 +16,8 @@ pub const COMBAT: u64 = 121;
 pub const STORM_COMMAND: u64 = 130;
 const DATA: &str = "saintsdragons:raevyx_combat";
 const RANGE: f64 = 64.0;
+// Released RaevyxGroundCombatBehaviour: edge-to-edge prey range.
+const BITE_ONLY_PREY_RANGE: f64 = 1.35;
 const STORM_DURATION: i32 = 1200;
 const STORM_COOLDOWN: i32 = 4800;
 const MAX_HEALTH: &str = "minecraft:max_health";
@@ -642,19 +644,8 @@ fn wild_player_targetable(aggressive: bool, retaliating: bool, combat_source: bo
     aggressive || retaliating || combat_source
 }
 
-fn passive_prey(kind: &str, retaliating: bool) -> bool {
-    !retaliating && crate::hunt::prey_type("raevyx", kind)
-}
-
 fn bite_only_prey(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
-    let retaliating = MOB_AI
-        .get()
-        .and_then(|ai| ai.last_hurt_by(mob))
-        .is_some_and(|(attacker, _)| attacker == id);
-    ENTITIES
-        .get()
-        .and_then(|e| e.with_entity(world, id, |t| passive_prey(t.type_id(), retaliating)))
-        .unwrap_or(false)
+    crate::hunt::raevyx_bite_only(world, mob, id)
 }
 
 fn center(entity: Entity<'_>) -> Option<[f64; 3]> {
@@ -672,11 +663,14 @@ fn nearby(
         return Vec::new();
     };
     let mut found: Vec<_> = entities
-        .entities_in(
+        .entities_matching(
             world,
             at.map(|x| x - radius),
             at.map(|x| x + radius),
             mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter_map(|id| {
@@ -841,11 +835,14 @@ fn start_roar(
         .body()
         .map(|body| {
             entities
-                .entities_in(
+                .entities_matching(
                     world,
                     body.min.map(|v| v - 24.0),
                     body.max.map(|v| v + 24.0),
                     mob.id(),
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                        | moddedmc_api::entities::ENTITY_NON_LIVING,
                 )
                 .into_iter()
                 .filter(|id| {
@@ -1215,7 +1212,15 @@ fn tick_dash_hits(world: World<'_>, mob: Entity<'_>, state: &mut State, view: En
     };
     let (min, max, center) = dash_bounds(body.min, body.max, aim(view));
     let hits = if state.rider.is_some() {
-        entities.entities_in(world, min, max, mob.id())
+        entities.entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
+        )
     } else {
         MOB_AI
             .get()
@@ -1315,6 +1320,12 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     let mut state = State::load(mob);
+    let combat_source = |id| {
+        if crate::senses::set_combat_target(ai, world, mob, Some(id)) || ai.target(mob) == Some(id)
+        {
+            crate::hunt::clear_raevyx_selection(mob.id());
+        }
+    };
     let valid = |id| {
         target_view(world, mob, id).is_some_and(|v| distance(view.position, v.position) <= RANGE)
     };
@@ -1333,19 +1344,19 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && valid(id)
     {
         state.last_owner_hurt = Some(stamp);
-        crate::senses::set_combat_target(ai, world, mob, Some(id));
+        combat_source(id);
     } else if let Some(id) = crate::senses::owner_attack(world, mob, valid) {
-        crate::senses::set_combat_target(ai, world, mob, Some(id));
+        combat_source(id);
     } else if let Some(threat) = crate::family::defend(world, mob) {
         if let Some(id) = threat.filter(|id| valid(*id)) {
-            crate::senses::set_combat_target(ai, world, mob, Some(id));
+            combat_source(id);
         }
     } else if let Some((id, stamp)) = ai.last_hurt_by(mob)
         && state.last_hurt != Some(stamp)
         && valid(id)
     {
         state.last_hurt = Some(stamp);
-        crate::senses::set_combat_target(ai, world, mob, Some(id));
+        combat_source(id);
     }
     state.save(mob);
     false
@@ -1505,7 +1516,8 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let to = observation.map_or(target.position, |o| o.center);
             let visible = clear_line(world, mob, from, to);
             let expected = learning::observe(mob, observation.filter(|_| visible), aerial);
-            let beam_ok = !bite_only_prey(world, mob, id)
+            let passive_hunt = bite_only_prey(world, mob, id);
+            let beam_ok = !passive_hunt
                 && MOBS
                     .get()
                     .and_then(|m| {
@@ -1536,6 +1548,9 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             let mut choice = match air_control {
                 air::Control::Flying(choice) => choice,
+                air::Control::Ground if visible && passive_hunt => (gap <= BITE_ONLY_PREY_RANGE
+                    && state.ready(Attack::Bite))
+                .then_some(Attack::Bite),
                 air::Control::Ground if visible => {
                     state.update_ground_mode(gap, ai.last_hurt_by(mob).map(|(_, stamp)| stamp));
                     choose_ground(&mut state, gap, beam_ok, expected)
@@ -1637,7 +1652,12 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 crate::swim_route::ground_anchor(world, id, target.position, target_width);
             let movement_gap =
                 (distance(view.position, anchor) - (own_width + anchor_width) * 0.5).max(0.0);
-            if movement_gap > 4.5 || !visible {
+            let stop_gap = if passive_hunt {
+                BITE_ONLY_PREY_RANGE
+            } else {
+                4.5
+            };
+            if movement_gap > stop_gap || !visible {
                 if !ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5) {
                     ai.walk_to(mob, anchor, 1.45);
                 }
@@ -1776,7 +1796,15 @@ fn tick_attack(
                 && let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body())
             {
                 let (min, max) = rend_bounds(body.min, body.max, view.position, dir);
-                for hit in entities.entities_in(world, min, max, mob.id()) {
+                for hit in entities.entities_matching(
+                    world,
+                    min,
+                    max,
+                    mob.id(),
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                        | moddedmc_api::entities::ENTITY_NON_LIVING,
+                ) {
                     let previous = state.hit_ids.iter().position(|&old| old == hit);
                     if previous.is_some_and(|index| age - state.hit_ticks[index] < 5) {
                         continue;
@@ -2173,7 +2201,15 @@ fn impact(world: World<'_>, mob: Entity<'_>, state: &mut State, speed: f64) {
     let min = std::array::from_fn(|i| body.min[i] - inflate[i]);
     let max = std::array::from_fn(|i| body.max[i] + inflate[i]);
     let mut closest: Option<(i32, f64)> = None;
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_NON_LIVING,
+    ) {
         let found = entities
             .with_entity(world, id, |target| {
                 if !enemy(world, mob, target) || !target.is_attackable().unwrap_or(true) {
@@ -2302,7 +2338,15 @@ fn bite_target(world: World<'_>, mob: Entity<'_>, view: EntityView, ridden: bool
         return Some(id);
     }
     entities
-        .entities_in(world, min, max, mob.id())
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
+        )
         .into_iter()
         .filter_map(|id| {
             entities
@@ -2366,7 +2410,15 @@ fn gore_targets(
             .collect();
     }
     let mut hits: Vec<_> = entities
-        .entities_in(world, min, max, mob.id())
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
+        )
         .into_iter()
         .filter_map(|id| {
             entities
@@ -2966,7 +3018,15 @@ fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State
     beam_wires(world, mob, from, to, radius);
     let min = std::array::from_fn(|i| from[i].min(to[i]) - radius);
     let max = std::array::from_fn(|i| from[i].max(to[i]) + radius);
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_NON_LIVING,
+    ) {
         entities.with_entity(world, id, |target| {
             // Only the ridden sweep checks attackable(); Java AI targets use
             // isTargetValid and isAlly instead.
@@ -3453,7 +3513,16 @@ pub fn command_storm(world: World<'_>, at: [f64; 3], command: &moddedmc_api::Com
         return 0;
     };
     let nearest = entities
-        .entities_in(world, at.map(|v| v - 4.0), at.map(|v| v + 4.0), -1)
+        .entities_matching(
+            world,
+            at.map(|v| v - 4.0),
+            at.map(|v| v + 4.0),
+            -1,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING
+                | moddedmc_api::entities::ENTITY_IS_PLAYER,
+        )
         .into_iter()
         .filter_map(|id| {
             entities

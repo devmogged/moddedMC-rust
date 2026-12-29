@@ -1,0 +1,77 @@
+mods target/mods/alexs-mobs.mmc
+datapack tests/fixtures/alexs-mobs-catfish-avoid-carriers catfish-avoid-carriers
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd forceload add 1028 1028
+await-cmd 25 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+cmd tick freeze
+await 10 The game is frozen
+cmd gamemode survival keeper
+cmd clear keeper
+bot hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=survival]
+cmd item replace entity keeper hotbar.0 with alexsmobs:large_catfish_bucket 1
+await-cmd 10 following entity data: "alexsmobs:large_catfish_bucket" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 alexsmobs:large_catfish_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use 1028 184 1028 up main
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:catfish]
+await-cmd 5 ^Test passed && execute if block 1028 185 1028 minecraft:water
+# Large fish needs more than a one-block cell; keep the entire body submerged in a still tank.
+cmd fill 1026 185 1026 1030 188 1030 minecraft:glass
+cmd fill 1027 185 1027 1029 187 1029 minecraft:water
+cmd tp @e[type=alexsmobs:catfish,limit=1] 1028.5 185.5 1028.5
+cmd effect give keeper minecraft:water_breathing infinite 0 true
+cmd effect give keeper minecraft:resistance infinite 4 true
+cmd tp keeper 1028.5 188.25 1026.5
+
+# The ignored physical pig type is not the registered Banana Slug. An ordinary piglet must remain.
+cmd summon minecraft:pig 1028.5 185.1 1028.5 {Age:-24000,NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,CustomName:{text:"Piglet"}}
+cmd summon alexsmobs:cockroach 1028.5 185.1 1028.5 {NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,CustomName:{text:"Protected"}}
+cmd summon alexsmobs:banana_slug 1028.5 185.1 1028.5 {NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,UUID:[I;283,489,552,1201],CustomName:{text:"Banjo",color:"gold"}}
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:pig,name=Piglet] if entity @e[type=alexsmobs:cockroach,name=Protected] if entity @e[type=alexsmobs:banana_slug,name=Banjo]
+cmd tick sprint 600t
+await 80 commands\.tick\.sprint\.report
+await-cmd 7 ^Test passed && execute if entity @e[type=minecraft:pig,name=Piglet] if entity @e[type=alexsmobs:cockroach,name=Protected]
+await-cmd 7 ^Test passed && execute unless entity @e[type=alexsmobs:banana_slug,name=Banjo]
+# The storage API refuses an occupied mouth position. Open the release volume on every side.
+cmd fill 1025 185 1025 1033 188 1031 minecraft:water
+cmd tp keeper 1028.5 185 1026.5
+await 6 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd tp @e[type=alexsmobs:catfish,limit=1] 1028.5 185.4 1028.5
+cmd item replace entity keeper hotbar.0 with minecraft:sea_pickle 1
+bot expect inventory-within 20 slot 36 minecraft:sea_pickle 1
+await 23 ^\[bot\] expect inventory ok slot 36
+bot expect entity-within 20 minecraft:cod near 1028.5 185 1028.5 within 2 count 1
+await 23 ^\[bot\] expect entity ok minecraft:cod
+cmd tick sprint 2t
+await 15 commands\.tick\.sprint\.report
+await-cmd 5 following entity data: 20f$ && data get entity keeper Health
+cmd tp @e[type=alexsmobs:catfish,limit=1] 1028.5 185.4 1028.5 0 0
+cmd fill 1027 185 1030 1029 186 1030 minecraft:glass
+await-cmd 5 ^Test passed && execute if block 1028 185 1030 minecraft:glass
+bot use-entity cod 1028.5 185 1028.5 main
+await 7 \[bot\] did: use-entity cod
+await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:banana_slug,name=Banjo]
+await-cmd 5 115b, 119b, 97b, 108b, 108b, 111b, 119b, 101b, 100b, 34b, 58b, 123b && data get entity @e[type=alexsmobs:catfish,limit=1] data.moddedmc.state
+cmd fill 1027 185 1030 1029 186 1030 minecraft:water
+await-cmd 5 ^Test passed && execute if block 1028 185 1030 minecraft:water
+bot use-entity cod 1028.5 185 1028.5 main
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:banana_slug,name=Banjo]
+await-cmd 5 following entity data: "gold" && data get entity @e[type=alexsmobs:banana_slug,name=Banjo,limit=1] CustomName.color
+await-cmd 5 following entity data: \[I; 283, 489, 552, 1201\] && data get entity @e[type=alexsmobs:banana_slug,name=Banjo,limit=1] UUID
+await-cmd 5 following entity data: 2f$ && data get entity @e[type=alexsmobs:banana_slug,name=Banjo,limit=1] Health
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:pig,name=Piglet] if entity @e[type=alexsmobs:cockroach,name=Protected]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

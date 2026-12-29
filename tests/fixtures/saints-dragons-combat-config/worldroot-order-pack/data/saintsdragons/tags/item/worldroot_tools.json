@@ -1,0 +1,8 @@
+{
+  "replace": true,
+  "values": [
+    "foreignprobe:plus_one",
+    "foreignprobe:invalid",
+    "foreignprobe:plus_one_then_equipment"
+  ]
+}

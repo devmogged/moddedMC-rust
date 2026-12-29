@@ -4,6 +4,7 @@ import atexit
 import hashlib
 import os
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -267,12 +268,13 @@ def straight_line(code):
     return True
 
 
-def control_edges(body, *, value_returns=False):
+def control_edges(body, *, value_returns=False, typed_switches=False):
     """Explicit normalized JVM graph; preserve the original reader's rejection contract.
 
     The default is the original void saved-field dialect. Existing callers that
     normalized typed return instructions may opt in without copying the body.
-    Their individual receiver, instruction, branch and admission guards stay separate.
+    The bounded typed-switch dialect can likewise be selected explicitly. Their
+    individual receiver, instruction, branch and admission guards stay separate.
     """
     edges = []
     for pc, op in enumerate(body):
@@ -284,6 +286,17 @@ def control_edges(body, *, value_returns=False):
         elif kind in {"RETURN", "ATHROW"} or (
                 value_returns and kind in {"ARETURN", "IRETURN", "FRETURN", "DRETURN", "LRETURN"}):
             targets = ()
+        elif typed_switches and kind in {"TABLESWITCH", "LOOKUPSWITCH"}:
+            if (not 4 <= len(op) <= 514 or len(op) % 2
+                    or any(not value.isdigit() or not 0 <= int(value) < len(body) for value in op[1::2])
+                    or any(not re.fullmatch(r"-?[0-9]+", key) for key in op[2::2])):
+                raise ValueError("invalid typed switch control flow")
+            keys = [int(key) for key in op[2::2]]
+            if (any(not -(1 << 31) <= key < 1 << 31 for key in keys)
+                    or keys != sorted(set(keys))
+                    or kind == "TABLESWITCH" and any(right != left + 1 for left, right in zip(keys, keys[1:]))):
+                raise ValueError("invalid typed switch keys")
+            targets = tuple(int(value) for value in op[1::2])
         elif kind.endswith("SWITCH") or kind.startswith(("JSR", "RET")):
             raise ValueError("unsupported saved-field control flow")
         else:
@@ -460,27 +473,121 @@ def builder_call(op, owner, names, argument=""):
             and op[2] in names and op[3] == f"({argument})L{owner};")
 
 
+def _reader_cache_root():
+    if os.environ.get("MMC_PORT_NO_READER_CACHE") == "1":
+        return None
+    override = os.environ.get("MMC_PORT_READER_CACHE_DIR")
+    if override:
+        return Path(override)
+    return Path(__file__).resolve().parent.parent / "cache" / "port-classfile-readers"
+
+
 @cache
-def _compiled_reader(reader, source):
-    """Compile the local reader once per process. Never put a release on either class path."""
-    directory = tempfile.TemporaryDirectory()
-    atexit.register(directory.cleanup)
-    root = Path(directory.name)
+def _resolve_jdk_tool_cached(name, path_env, java_home, repo_root):
+    suffix = ".exe" if os.name == "nt" else ""
+    leaf = name + suffix
+    candidate = Path(java_home) / "bin" / leaf if java_home else None
+    if candidate and candidate.is_file():
+        # A worker can have an older system javac first on PATH.
+        with suppress(OSError):
+            with (Path(java_home) / "release").open("rb") as stream:
+                version = re.search(rb'^JAVA_VERSION="(\d+)\b', stream.read(65536), re.M)
+            if version and int(version[1]) >= 25:
+                return str(candidate)
+    if shutil.which(name, path=path_env):
+        return name
+    if candidate and candidate.is_file():
+        return str(candidate)
+    cache_dir = repo_root / "cache"
+    if cache_dir.is_dir():
+        for jdk in sorted(cache_dir.glob("jdk-*"), reverse=True):
+            candidate = jdk / "bin" / leaf
+            if candidate.is_file():
+                return str(candidate)
+    return name
+
+
+def _resolve_jdk_tool(name, *, repo_root=None):
+    """Prefer a known Java 25+ JAVA_HOME, then PATH and local fallbacks."""
+    if repo_root is None:
+        repo_root = Path(__file__).resolve().parents[1]
+    return _resolve_jdk_tool_cached(name, os.environ.get("PATH"), os.environ.get("JAVA_HOME") or "", Path(repo_root))
+
+
+_resolve_jdk_tool.cache_clear = _resolve_jdk_tool_cached.cache_clear
+
+
+def _javac_fingerprint():
+    resolved = _resolve_jdk_tool("javac")
+    javac = shutil.which(resolved) if resolved == "javac" else resolved
+    if not javac:
+        return "javac:missing"
+    try:
+        resolved = Path(javac).resolve()
+        st = resolved.stat()
+        return f"{resolved}:{st.st_size}:{st.st_mtime_ns}"
+    except OSError:
+        return str(javac)
+
+
+def _compile_reader_into(root, reader, source):
     path = root / (reader + ".java")
     path.write_bytes(source)
-    cmd = ["javac", "-J-Xmx256m", "--release", "25", "-proc:none", "-encoding", "UTF-8",
+    cmd = [_resolve_jdk_tool("javac"), "-J-Xmx256m", "--release", "25", "-proc:none", "-encoding", "UTF-8",
            "--class-path", str(root), "-d", str(root), str(path)]
     process = subprocess.run(cmd, capture_output=True, timeout=90)
     if process.returncode:
         raise ValueError(f"JDK 25+ {reader} failed: " + process.stderr.decode(errors="replace")[:400])
+
+
+@cache
+def _compiled_reader(reader, source):
+    """Compile the local reader once per source/JDK fingerprint. Never put a release on either class path."""
+    cache_root = _reader_cache_root()
+    if cache_root is not None:
+        digest = hashlib.sha256(
+            f"v1\0{reader}\0{_javac_fingerprint()}\0".encode("utf-8") + source
+        ).hexdigest()[:24]
+        entry = cache_root / f"{reader}-{digest}"
+        ready = entry / ".ready"
+        primary = entry / f"{reader}.class"
+        if ready.is_file() and primary.is_file():
+            return str(entry)
+        stage = None
+        try:
+            cache_root.mkdir(parents=True, exist_ok=True)
+            stage = Path(tempfile.mkdtemp(prefix=f".tmp-{reader}-", dir=cache_root))
+            _compile_reader_into(stage, reader, source)
+            (stage / ".ready").write_text("ok\n", encoding="utf-8")
+            try:
+                os.replace(stage, entry)
+                stage = None
+                return str(entry)
+            except OSError:
+                if ready.is_file() and primary.is_file():
+                    return str(entry)
+                raise
+        except ValueError:
+            raise
+        except OSError:
+            pass
+        finally:
+            if stage is not None:
+                shutil.rmtree(stage, ignore_errors=True)
+
+    directory = tempfile.TemporaryDirectory()
+    atexit.register(directory.cleanup)
+    root = Path(directory.name)
+    _compile_reader_into(root, reader, source)
     return str(root)
 
 
 def _reader_command(reader, source, *options):
-    # HotSpot container diagnostics are useful on stderr, not in the reader's
-    # strict TSV or framed stdout protocol. Do not disable other logging.
-    return ["java", "-Xmx256m", "-Xlog:os+container=off:stdout",
-            "-Xlog:os+container=warning:stderr",
+    # Some JDKs warn on stdout even for the os+container selector itself.
+    # Keep all HotSpot warnings on stderr so framed and JSON output stay clean.
+    jit = [] if os.environ.get("MMC_PORT_READER_FULL_JIT") == "1" else ["-XX:TieredStopAtLevel=1"]
+    return [_resolve_jdk_tool("java"), "-Xmx256m", "-Xlog:all=off:stdout",
+            "-Xlog:all=warning:stderr", *jit,
             "--class-path", _compiled_reader(reader, source), reader, *options]
 
 
@@ -492,6 +599,12 @@ _READER_TIMEOUT = 90
 _REGISTRATION_CHUNK = 65536
 _REGISTRATION_FENCE = struct.pack(">i", -1)
 _REGISTRATION_END = bytes(4)
+_STREAM_READER_LIMITS = {
+    "CompareMethods": (0, 0),
+    "ReadRegistrations": (8, 128),
+    "ReadStructureRefs": (0, 0),
+    "ReadPortHooks": (512, 1024),
+}
 
 
 class GroupedRegistrationFrames:
@@ -524,12 +637,13 @@ class GroupedRegistrationFrames:
 class RegistrationProcess:
     """Only checked-in parser bytecode runs here; release classes are wire data."""
 
-    def __init__(self, source):
+    def __init__(self, source, reader="ReadRegistrations"):
+        self.reader = reader
         self.source = source
         self.errors = tempfile.TemporaryFile()
         self.error_at = 0
         try:
-            cmd = _reader_command("ReadRegistrations", source, "--request-stream")
+            cmd = _reader_command(reader, source, "--request-stream")
             self.child = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                           stderr=self.errors)
         except BaseException:
@@ -614,12 +728,12 @@ class RegistrationProcess:
                 worker.join(max(0, deadline - time.monotonic()))
             if any(worker.is_alive() for worker in workers):
                 self.close(kill=True)
-                raise ValueError("ReadRegistrations exceeded 90 seconds")
+                raise ValueError(f"{self.reader} exceeded 90 seconds")
             if errors:
                 # Both pumps stopped, so let a failed parser finish writing
                 # its diagnostic (including the existing oversized fallback).
                 detail = self.close()
-                raise ValueError("JDK 25+ ReadRegistrations failed: " + (detail or str(errors[0]))) from errors[0]
+                raise ValueError(f"JDK 25+ {self.reader} failed: " + (detail or str(errors[0]))) from errors[0]
             lines = result.decode("ascii").splitlines()
             # The actual parser emits no successful-request stderr. Still
             # isolate any JVM diagnostics without changing its file position.
@@ -637,31 +751,39 @@ class RegistrationProcess:
 
 @contextmanager
 def reuse_registration_process():
-    """Share a parser only during the existing synchronous, exact batch."""
+    """Share warm bounded parser JVMs only during the existing synchronous, exact batch."""
     if _REGISTRATION_PROCESS.get() is not None:
         yield
         return
-    scope = {}
+    scope = {"workers": {}}
     token = _REGISTRATION_PROCESS.set(scope)
     try:
         yield
     finally:
         try:
-            worker = scope.get("worker")
-            if worker is not None:
-                worker.close()
+            seen = set()
+            for worker in list(scope.get("workers", {}).values()) + [scope.get("worker")]:
+                if worker is not None and id(worker) not in seen:
+                    seen.add(id(worker))
+                    worker.close()
         finally:
             _REGISTRATION_PROCESS.reset(token)
 
 
-def _registration_request(scope, source, chunks, options):
-    worker = scope.get("worker")
+def _registration_request(scope, source, chunks, options, reader="ReadRegistrations"):
+    workers = scope.setdefault("workers", {})
+    worker = workers.get(reader)
+    if worker is None and reader == "ReadRegistrations":
+        worker = scope.get("worker")
     if worker is not None and (worker.child is None or worker.child.poll() is not None
-                               or worker.source != source):
+                               or worker.source != source or worker.reader != reader):
         worker.close()
         worker = None
     if worker is None:
-        worker = scope["worker"] = RegistrationProcess(source)
+        worker = RegistrationProcess(source, reader=reader)
+        workers[reader] = worker
+        if reader == "ReadRegistrations":
+            scope["worker"] = worker
     return worker.request(chunks, options)
 
 
@@ -670,12 +792,13 @@ def read_classes(reader, frames, *options):
     source = Path(__file__).with_name(reader + ".java").read_bytes()
     try:
         scope = _REGISTRATION_PROCESS.get()
-        if (scope is not None and reader == "ReadRegistrations" and len(options) <= 8
-                and all(option.isascii() and len(option) <= 128 for option in options)):
+        limits = _STREAM_READER_LIMITS.get(reader)
+        if (scope is not None and limits is not None and len(options) <= limits[0]
+                and all(option.isascii() and len(option) <= limits[1] for option in options)):
             chunks = frames.chunks() if isinstance(frames, GroupedRegistrationFrames) else (frames,)
             # No aggregate bytearray, and no temporary mutation of the original
             # caller's frames. The worker writes the same single zero fence.
-            return _registration_request(scope, source, chunks, options)
+            return _registration_request(scope, source, chunks, options, reader=reader)
         if isinstance(frames, GroupedRegistrationFrames):
             frames = frames.contiguous()
         frames.extend(_REGISTRATION_END)

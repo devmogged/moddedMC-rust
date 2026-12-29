@@ -1,0 +1,11 @@
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1028 150 1028 if loaded 1046 150 1028
+cmd tp tester 1030 153 1027
+cmd fill 1024 149 1024 1055 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1055 156 1039 minecraft:air
+cmd summon minecraft:wolf 1027.5 150 1028.5 {Tags:["TargetWolf"],NoAI:1b,PersistenceRequired:1b}
+cmd summon alexsmobs:capuchin_monkey 1049.5 150 1028.5 {Tags:["TargetMonkey"],NoAI:1b,PersistenceRequired:1b}

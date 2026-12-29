@@ -25,6 +25,17 @@ use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use std::sync::atomic::Ordering;
 use uuid::Uuid;
 
+#[cfg(test)]
+mod tests;
+
+// Record the last admission step in the calling test thread only. The public ABI stays boolean.
+macro_rules! phase {
+    ($name:literal) => {
+        #[cfg(test)]
+        tests::phase($name);
+    };
+}
+
 pub static TABLE: abi::ArchiveDropsV1 = abi::ArchiveDropsV1 {
     size: size_of::<abi::ArchiveDropsV1>(),
     spawn,
@@ -182,6 +193,7 @@ fn commit(
         return None;
     }
     let server = world.server.upgrade()?;
+    phase!("entity checkpoint");
     let gate = world.try_entity_checkpoint()?;
     let mutation = if let Some(native) = native {
         Some(native.entity().get_entity().try_checkpoint_mutation()?)
@@ -274,6 +286,7 @@ fn commit(
     } else {
         origin
     };
+    phase!("loaded origin");
     let position = BlockPos::floored_v(origin);
     if !world.is_in_build_limit(position)
         || !world.level.is_chunk_loaded(&position.chunk_position())
@@ -295,9 +308,11 @@ fn commit(
     if let Some(drop) = &cart_drop {
         stacks.push(Str::new(drop));
     }
+    phase!("drop plan");
     let plans =
         super::ground_drop_plans_with(world, origin, &stacks, crate::stacks::read_exact_stack)?;
     let ids = plans.iter().map(DropPlan::id).collect::<Option<Vec<_>>>()?;
+    phase!("archive and publication plan");
     let mut transfer = transfer(archive, &plans)?;
     if let Some((edit, source)) = edit {
         transfer.edits.push(edit);
@@ -333,6 +348,7 @@ fn commit(
         return Some(());
     }
     let decide = || {
+        phase!("durable archive decision");
         let mut storage = OutputAbsence {
             server: &server,
             world,
@@ -343,7 +359,13 @@ fn commit(
             &transfer,
             &mut storage,
         ) {
-            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Rejected(reason) => {
+                #[cfg(test)]
+                tests::rejected(&reason);
+                #[cfg(not(test))]
+                let _ = reason;
+                None
+            }
             TransferOutcome::Applied => Some(()),
             TransferOutcome::CommittedPending(_) => {
                 saved_data::fail_stop("archive drop batch requires recovery")
@@ -351,11 +373,14 @@ fn commit(
         }
     };
     if let Some((position, expected)) = guard {
+        phase!("block checkpoint");
         world.with_block_checkpoint(&gate, position, |checkpoint| {
+            phase!("live source snapshot");
             if checkpoint.snapshot().as_ref() != Some(&expected) {
                 return None;
             }
             // The claim depends on this source's identity even though it is read-only.
+            phase!("durable source flush");
             wait(&server, checkpoint.flush()).ok()?;
             decide()
         })?;

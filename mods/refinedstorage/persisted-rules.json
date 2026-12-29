@@ -15,7 +15,58 @@
     "measure": {
       "name": "charge",
       "missing": "required",
-      "expose_key": true
+      "expose_key": true,
+      "optional_read": true
+    }
+  },
+  "profiles": {
+    "autocrafter_configuration": {
+      "owner": "com/refinedmods/refinedstorage/common/autocrafting/autocrafter/AutocrafterBlockEntity",
+      "read": [
+        "readConfiguration",
+        "(Lnet/minecraft/world/level/storage/ValueInput;)V"
+      ],
+      "write": [
+        "writeConfiguration",
+        "(Lnet/minecraft/world/level/storage/ValueOutput;)V"
+      ],
+      "map": "HashMap",
+      "value_defaults": true,
+      "fields": {
+        "visibleToTheAutocrafterManager": {
+          "name": "visible",
+          "native_read": "default",
+          "native_write": "none",
+          "boolean": "nonzero"
+        }
+      }
+    },
+    "autocrafter_state": {
+      "owner": "com/refinedmods/refinedstorage/common/autocrafting/autocrafter/AutocrafterBlockEntity",
+      "read": [
+        "loadAdditional",
+        "(Lnet/minecraft/world/level/storage/ValueInput;)V"
+      ],
+      "write": [
+        "saveAdditional",
+        "(Lnet/minecraft/world/level/storage/ValueOutput;)V"
+      ],
+      "map": "HashMap",
+      "value_defaults": true,
+      "fields": {
+        "locked": {
+          "name": "locked",
+          "native_read": "reject",
+          "native_write": "explicit",
+          "boolean": "nonzero"
+        },
+        "wasPowered": {
+          "name": "was_powered",
+          "native_read": "reject",
+          "native_write": "none",
+          "boolean": "nonzero"
+        }
+      }
     }
   }
 }

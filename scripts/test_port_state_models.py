@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -12,6 +13,8 @@ from unittest.mock import patch
 from port_test_fixture import JavaFixture
 
 import port_art_trial
+import port_batch
+import port_item_maps
 import port_jar
 import port_model_report
 import port_modules
@@ -153,6 +156,151 @@ class StateModels(unittest.TestCase):
                     {"model": "moddedmc:block/placeholder"}):
             with self.subTest(ref=ref), self.assertRaises(ValueError):
                 models.posed_selectors({"variants": table | {next(iter(table)): ref}}, axes)
+
+    def test_retained_native_pose_rows_keep_immutable_resources_and_reproduce_ordinary_models(self):
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(self._exercise_native_pose_rows)
+
+    def _exercise_native_pose_rows(self, root):
+        port = root / "mods/demo"
+        (port / "src").mkdir(parents=True)
+        jar = self.root / "native-poses.jar"
+
+        def raw(value):
+            return json.dumps(value).encode()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        def commit(message):
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+            return git("rev-parse", "HEAD")
+
+        motor_axes = {"facing": ["down", "up"]}
+        grid_axes = {"direction": ["up_east", "west"], "active": ["true", "false"]}
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"demo","version":"1"}')
+            for name in ("red_motor", "blue_motor"):
+                archive.writestr(f"assets/demo/blockstates/{name}.json", raw({"variants": {
+                    f"facing={face}": {"model": "minecraft:block/stone", "x": x}
+                    for face, x in (("down", 180), ("up", 0))
+                }}))
+            archive.writestr("assets/demo/blockstates/control_grid.json", raw({"variants": {
+                f"direction={face},active={active}": {
+                    "model": "minecraft:block/stone" if active == "false" else "minecraft:block/gold_block",
+                    "x": -90 if face == "up_east" else 0, "y": 90}
+                for face in grid_axes["direction"] for active in grid_axes["active"]
+            }}))
+            archive.writestr("assets/demo/blockstates/pipe.json", raw({"multipart": [
+                {"apply": {"model": "minecraft:block/stone"}}
+            ]}))
+            archive.writestr("assets/demo/blockstates/oak.json", "{}")
+            archive.writestr("data/demo/tags/item/woods.json", raw({"values": ["demo:oak"]}))
+            archive.writestr("data/" + port_item_maps.FUEL, raw({
+                "values": {"#demo:woods": {"burn_time": 200}}}))
+        before = {
+            "demo:*motor": {"posed_axes": motor_axes},
+            "demo:*grid": {"posed_axes": grid_axes},
+            "demo:pipe": {"multipart": {"axes": {"open": ["false", "true"]},
+                                       "local": "minecraft:block/stone", "native": {"open": ["service"]}}},
+        }
+        motors = {"patterns": ["demo:*motor"], "order": ["facing=up", "facing=down"], "face": "facing"}
+        grids = {"patterns": ["demo:*grid"],
+                 "order": ["active=false,direction=west", "active=true,direction=west",
+                           "active=false,direction=up_east", "active=true,direction=up_east"],
+                 "face": "direction", "flag": "active"}
+        groups = {"MOTOR_NATIVE_POSE_ROWS": motors, "GRID_NATIVE_POSE_ROWS": grids}
+        after = dict(before, native_pose_rows=groups)
+        chosen = models.select(str(jar), before)
+        old_rust = models.module(chosen)
+        new_rust = models.module(models.select(str(jar), after))
+        self.assertEqual(models.retained_poses(old_rust), chosen["poses"])
+        self.assertEqual(models.render_locked_native_pose_rows(old_rust, before, after), new_rust)
+        self.assertTrue(new_rust.startswith(old_rust))
+        suffix = new_rust[len(old_rust):]
+        self.assertIn(b'pub(crate) const MOTOR_NATIVE_POSE_ROWS: [(u8, &str); 2] = [\n'
+                      b'    (1, "facing=up"),\n    (0, "facing=down"),\n];', suffix)
+        self.assertIn(b'pub(crate) const GRID_NATIVE_POSE_ROWS: [(u8, bool, &str); 4] = [\n'
+                      b'    (4, false, "active=false,direction=west"),\n'
+                      b'    (4, true, "active=true,direction=west"),\n'
+                      b'    (1, false, "active=false,direction=up_east"),\n'
+                      b'    (1, true, "active=true,direction=up_east"),\n];', suffix)
+        for invalid in (dict(motors, order=["facing=up", "facing=up"]),
+                        dict(motors, order=["facing=down"]),
+                        dict(motors, order=["facing=up", "facing=south"]),
+                        dict(motors, face="direction"), dict(motors, patterns=["demo:pipe"])):
+            policy = dict(before, native_pose_rows={**groups, "MOTOR_NATIVE_POSE_ROWS": invalid})
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                models.render_locked_native_pose_rows(old_rust, before, policy)
+        with self.assertRaises(ValueError):
+            models.render_locked_native_pose_rows(old_rust, before, dict(after, extra=[]))
+        with self.assertRaises(ValueError):
+            models.render_locked_native_pose_rows(new_rust, before, after)
+        invalid_rust = old_rust.replace(b'=> (0, 180, 0),', b'=> (99, 180, 0),', 1)
+        self.assertNotEqual(invalid_rust, old_rust)
+        with self.assertRaises(ValueError):
+            models.retained_poses(invalid_rust)
+        with self.assertRaisesRegex(ValueError, "exact complete"):
+            models.native_pose_rows(dict(after, native_pose_rows={
+                **groups, "SECOND_NATIVE_POSE_ROWS": motors}), chosen["poses"])
+
+        (port / "Cargo.toml").write_text('[package]\nname="demo"\n', encoding="utf-8")
+        rule, output, lock = port / models.RULES, port / models.OUTPUT, port / port_modules.LOCK
+        rule.write_bytes(raw(before))
+        (port / "maps-rules.json").write_bytes(raw({"namespace": "demo", "tags": ["demo:woods"]}))
+        git("init", "-q")
+        with patch.object(port_modules, "ROOT", root):
+            release = port_jar.Release(jar, normalize=False)
+            port_modules.initial_modules(port, jar, ["models", "maps"], expected=release.sha256, write=True)
+            entry = {"port": str(port), "jar": str(jar)}
+            port_modules.refresh([entry], ["models", "maps"], explicit=True, write=True)
+            prior_lock = lock.read_bytes()
+            old_record = json.loads(prior_lock)
+            self.assertEqual(output.read_bytes(), old_rust)
+            resource = "resources/assets/demo/moddedmc/multipart_native.json"
+            asset = port / resource
+            asset_raw = asset.read_bytes()
+            self.assertEqual(old_record["modules"]["models"]["resources"],
+                             {resource: hashlib.sha256(asset_raw).hexdigest()})
+            sibling = port / old_record["modules"]["maps"]["path"]
+            sibling_raw = sibling.read_bytes()
+            revision = commit("protected old model poses")
+            git("update-ref", "refs/remotes/origin/main", revision)
+            rule.write_bytes(raw(after))
+            commit("reviewed native model pose row selection")
+            manifest = self.root / "native-pose-ports.json"
+            entries = [{"port": str(port)}]
+            manifest.write_bytes(raw(entries))
+            for changed, original in ((asset, asset_raw), (sibling, sibling_raw),
+                                      (rule, rule.read_bytes())):
+                changed.write_bytes(original + b"\n")
+                with self.assertRaises(ValueError):
+                    port_modules.render_locked_native_pose_rows(entries, revision, write=True)
+                self.assertEqual((output.read_bytes(), lock.read_bytes()), (old_rust, prior_lock))
+                changed.write_bytes(original)
+            argv = ["--render-locked-native-pose-rows", str(manifest), "--prior-commit", revision, "--json"]
+            reports = []
+            for args, expected_exit in ((argv, 1), ([*argv, "--write"], 0), (argv, 0)):
+                with redirect_stdout(io.StringIO()) as report:
+                    self.assertEqual(port_batch.main(args), expected_exit)
+                reports.append(json.loads(report.getvalue()))
+            self.assertEqual(reports[0], reports[1])
+            self.assertFalse(reports[1]["fresh_archive_verified"])
+            self.assertEqual(reports[2]["ports"][0]["changes"], [])
+            self.assertEqual(reports[1]["ports"][0]["changes"], [models.OUTPUT, port_modules.LOCK])
+            self.assertEqual(reports[1]["ports"][0]["retained_model_resources"],
+                             old_record["modules"]["models"]["resources"])
+            self.assertEqual(output.read_bytes(), new_rust)
+            self.assertEqual((asset.read_bytes(), sibling.read_bytes()), (asset_raw, sibling_raw))
+            updated = json.loads(lock.read_bytes())
+            self.assertEqual(updated, {**old_record, "modules": {**old_record["modules"], "models": {
+                **old_record["modules"]["models"], "sha256": hashlib.sha256(new_rust).hexdigest(),
+                "rules": {models.RULES: hashlib.sha256(rule.read_bytes()).hexdigest()},
+            }}})
+            self.assertEqual(port_modules.refresh([entry])[0]["changes"], [])
+
 
     def test_release_update_only_replaces_reviewed_rust(self):
         before = self.jar()
@@ -299,6 +447,44 @@ class StateModels(unittest.TestCase):
             }}))
         with self.assertRaisesRegex(ValueError, "Rust variant"):
             models.select(jar, {"demo:owner": {"states": ["owner=self"], "domain": "enum"}})
+
+    def test_enum_domain_cannot_shadow_emitted_return_types(self):
+        jar = self.root / "domain-shadow.jar"
+        with zipfile.ZipFile(jar, "w") as z:
+            z.writestr("fabric.mod.json", '{"id":"demo"}')
+            for block, axis, values in [
+                ("option_enum", "option", ("first", "second")),
+                ("option_numeric", "option", ("0", "1")),
+                ("result_enum", "result", ("first", "second")),
+                ("ordinary_enum", "mode", ("first", "second")),
+            ]:
+                z.writestr(f"assets/demo/blockstates/{block}.json", json.dumps({
+                    "variants": {f"{axis}={value}": {"model": "minecraft:block/stone"}
+                                 for value in values}}))
+            z.writestr("assets/demo/blockstates/local_multipart.json", json.dumps({
+                "multipart": [{"apply": {"model": "minecraft:block/stone"}}]}))
+
+        option = {"demo:option_enum": {"states": ["option=first", "option=second"], "domain": "enum"}}
+        with self.assertRaisesRegex(ValueError, "Option shadows a generated return type"):
+            models.select(jar, option)
+
+        result = {"demo:result_enum": {"states": ["result=first", "result=second"], "domain": "enum"}}
+        ordinary = {"demo:ordinary_enum": {"states": ["mode=first", "mode=second"], "domain": "enum"}}
+        multipart = {"demo:local_multipart": {"multipart": {
+            "axes": {"open": ["false", "true"]}, "local": "minecraft:block/stone"}}}
+        with self.assertRaisesRegex(ValueError, "Result shadows a generated return type"):
+            models.select(jar, {**result, **multipart})
+
+        # Result is not used by an ordinary model-only module. Numeric
+        # option_domain is a nested module, so it also does not shadow Option.
+        standalone = models.module(models.select(jar, result))
+        self.assertIn(b"pub(crate) enum Result {", standalone)
+        self.assertNotIn(b"-> Result<", standalone)
+        numeric = {"demo:option_numeric": {"states": ["option=0", "option=1"], "domain": "numeric"}}
+        self.assertIn(b"pub(crate) mod option_domain {", models.module(models.select(jar, numeric)))
+        mixed = models.module(models.select(jar, {**ordinary, **multipart}))
+        self.assertIn(b"pub(crate) enum Mode {", mixed)
+        self.assertIn(b"-> Result<(), moddedmc_api::RegistrationError>", mixed)
 
     def test_incomplete_art_policy_and_source_drift_fail(self):
         jar = self.jar()

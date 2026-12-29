@@ -2,6 +2,11 @@
 //! connection alive, prints chat it receives, and runs steps read from stdin:
 //!   cmd <command without slash>
 //!   menu-cmd <command>    replace {menu} with the currently open container ID
+//!   menu-mark             locally mark the actual open ordinary menu and full contents
+//!   menu-mark closed      locally mark the observed generation with no ordinary menu open
+//!   expect inventory-within <seconds> menu-after <slots>  await a newer actual complete menu
+//!   expect inventory-within <seconds> slot <i> <item> <count> container-wire <i> <item> <count>
+//!       Observe a received chest-owned wire component entry, not a persisted slot index.
 //!   stonecut <output> <count>  select a visible stonecutter result for the current input
 //!   use <x> <y> <z>        right-click the top face of a block with the main hand
 //!   break <x> <y> <z>      start digging the block (instant in Creative)
@@ -73,6 +78,7 @@ use tokio::{
 
 type Writer = Arc<Mutex<TCPNetworkEncoder<BufWriter<bot::JavaWriteHalf>>>>;
 const SCREEN_CHANNEL: &str = "moddedmc:pack_screen";
+const NATIVE_SCREEN_CHANNEL: &str = "moddedmc:native_screen";
 #[derive(Default)]
 struct MenuState {
     dialog: Vec<DialogButton>,
@@ -164,6 +170,16 @@ async fn main() -> Result<(), String> {
                     Err(error) => Err(error),
                 }
             }
+            "menu-mark" if rest.is_empty() => actions
+                .lock()
+                .await
+                .mark_menu()
+                .map(|mark| println!("[bot] menu mark ok {mark}")),
+            "menu-mark" if rest == "closed" => actions
+                .lock()
+                .await
+                .mark_closed_menu()
+                .map(|mark| println!("[bot] menu mark ok {mark}")),
             "action" => companion_action(&writer, rest).await,
             "worn-cargo-open" => worn_cargo_open(&writer, &actions, rest).await,
             "worn-cargo-stale-base-close" if harness && rest.is_empty() => {
@@ -186,6 +202,35 @@ async fn main() -> Result<(), String> {
                 )
                 .await
             }
+            "physical-search-enable" if harness && rest.is_empty() => {
+                send(
+                    &writer,
+                    &SCustomPayload {
+                        channel: NATIVE_SCREEN_CHANNEL,
+                        data: &[1, 25],
+                    },
+                )
+                .await
+            }
+            "physical-search" if harness => match serde_json::from_str::<String>(rest) {
+                Ok(text) => {
+                    let data = actions.lock().await.physical_search_input(&text);
+                    match data {
+                        Ok(data) => {
+                            send(
+                                &writer,
+                                &SCustomPayload {
+                                    channel: NATIVE_SCREEN_CHANNEL,
+                                    data: &data,
+                                },
+                            )
+                            .await
+                        }
+                        Err(error) => Err(error),
+                    }
+                }
+                Err(_) => Err("physical-search requires one JSON string".into()),
+            },
             "screen-click" => {
                 let screen = menus.lock().await.screen.clone();
                 screen_click(&writer, screen.as_ref(), rest).await
@@ -678,6 +723,13 @@ async fn pump(
                     }
                     Ok(None) => {}
                     Err(error) => println!("[bot] error: bad worn cargo packet: {error}"),
+                }
+            } else if channel == Some(NATIVE_SCREEN_CHANNEL) {
+                let observed = actions.lock().await.observe_physical_search(payload);
+                match observed {
+                    Ok(true) => println!("[bot] physical search ready"),
+                    Ok(false) => {}
+                    Err(error) => println!("[bot] error: physical search open: {error}"),
                 }
             } else if channel == Some(SCREEN_CHANNEL)
                 && let Some(body) = payload.strip_prefix(&[1, 1])
