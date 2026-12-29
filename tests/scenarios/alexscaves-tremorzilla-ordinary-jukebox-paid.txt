@@ -1,0 +1,207 @@
+# Ordinary loaded single jukebox suppresses new Tremorzilla autonomous goal despite actual live revenge target; real marked jukebox placement, paid egg, real record insertion/ejection and physical blade payment. Controlled dry floor, initial keeper 400 HP and stationary boss only. No injected target, credited damage, saved AI state, music/audio capture or renderer claim.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd weather clear
+cmd forceload add 1024 1024 1055 1055
+await-cmd 45 ^Game rule respawn_radius is now set to 0$ && gamerule minecraft:respawn_radius 0
+await-cmd 45 \bTD_LOADED_BEFORE_FILL$ && execute if loaded 1024 149 1024 if loaded 1024 149 1040 if loaded 1040 149 1024 if loaded 1040 149 1040 run say TD_LOADED_BEFORE_FILL
+cmd fill 1026 149 1026 1053 149 1053 minecraft:bedrock
+cmd fill 1026 150 1026 1053 165 1053 minecraft:air
+cmd setworldspawn 1044 150 1041
+await-cmd 45 \bTD_SAFE_EMPTY_GEOMETRY$ && execute if block 1044 149 1041 minecraft:bedrock if block 1044 150 1041 minecraft:air if block 1038 149 1038 minecraft:bedrock if block 1038 161 1038 minecraft:air if block 1042 150 1041 minecraft:air if block 1042 151 1041 minecraft:air unless entity @e[type=alexscaves:tremorzilla] run say TD_SAFE_EMPTY_GEOMETRY
+botstart dance_keeper
+await 30 \[bot\] joined as dance_keeper
+bot physics manual
+cmd gamemode survival dance_keeper
+cmd attribute dance_keeper minecraft:max_health base set 400
+cmd effect give dance_keeper minecraft:instant_health 1 7 true
+await-cmd 45 following entity data: 400f$ && data get entity dance_keeper Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity dance_keeper UUID
+await-cmd 45 ^Completed overworld game time 67732001: 0 tick\(s\)$ && tick query completed 67732001
+await-cmd 45 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd item replace entity dance_keeper hotbar.0 with minecraft:jukebox[minecraft:custom_data={DanceProof:9721}]
+cmd item replace entity dance_keeper hotbar.1 with minecraft:music_disc_13[minecraft:custom_data={DanceProof:9722}]
+cmd item replace entity dance_keeper hotbar.2 with alexscaves:spawn_egg_tremorzilla[minecraft:custom_data={DanceProof:9723}]
+cmd item replace entity dance_keeper hotbar.5 with minecraft:diamond_sword[minecraft:damage=7,minecraft:custom_data={DanceProof:9724}]
+cmd item replace entity dance_keeper hotbar.8 with minecraft:gold_ingot[minecraft:custom_data={DanceProof:9725}] 17
+await-cmd 45 \bTD_MARKED_REAL_SURVIVAL_INPUTS$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {Health:400f,DeathTime:0s} if data entity dance_keeper Inventory[{Slot:0b,id:"minecraft:jukebox",count:1,components:{"minecraft:custom_data":{DanceProof:9721}}}] if data entity dance_keeper Inventory[{Slot:1b,id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}}] if data entity dance_keeper Inventory[{Slot:2b,id:"alexscaves:spawn_egg_tremorzilla",count:1,components:{"minecraft:custom_data":{DanceProof:9723}}}] if data entity dance_keeper Inventory[{Slot:5b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{DanceProof:9724},"minecraft:damage":7}}] if data entity dance_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DanceProof:9725}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] run say TD_MARKED_REAL_SURVIVAL_INPUTS
+await-cmd 45 following entity data: \[.*\]$ && data get entity dance_keeper Inventory
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+bot look-at 1042.5 149.99 1041.5
+await 20 ^\[bot\] did: look-at 1042\.5\s+149\.99\s+1041\.5$
+bot use 1042 149 1041 up
+await 20 ^\[bot\] did: use 1042 149 1041 up$
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67732002: 2 tick\(s\)$ && tick query completed 67732002
+await-cmd 45 ^The game time is 2 tick\(s\)$ && time query gametime
+await-cmd 45 \bTD_PLACED_PAID_EMPTY_JUKEBOX$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {Health:400f,DeathTime:0s} if block 1042 150 1041 minecraft:jukebox[has_record=false,playlist_mode=false] unless data block 1042 150 1041 RecordItem unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9721}}}] if data entity dance_keeper Inventory[{Slot:1b,id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}}] if data entity dance_keeper Inventory[{Slot:2b,id:"alexscaves:spawn_egg_tremorzilla",count:1,components:{"minecraft:custom_data":{DanceProof:9723}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] run say TD_PLACED_PAID_EMPTY_JUKEBOX
+cmd tp dance_keeper 1038.5 150 1041.6 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1038 149 1041 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1038 149 1041 bedrock$
+bot hotbar 2
+await 20 ^\[bot\] did: hotbar 2$
+bot look-at 1038.5 149.99 1038.5
+await 20 ^\[bot\] did: look-at 1038\.5\s+149\.99\s+1038\.5$
+bot use 1038 149 1038 up
+await 20 ^\[bot\] did: use 1038 149 1038 up$
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67732003: 4 tick\(s\)$ && tick query completed 67732003
+await-cmd 45 ^The game time is 4 tick\(s\)$ && time query gametime
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:tremorzilla]
+cmd tag @e[type=alexscaves:tremorzilla,limit=1] add td_boss
+cmd data merge entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] {PersistenceRequired:1b}
+cmd attribute @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] minecraft:movement_speed base set 0
+cmd tp @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] 1038.5 150 1038.5 0 0
+await-cmd 45 \bTD_REAL_PAID_BOSS$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {Health:400f,DeathTime:0s} if data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] {Health:500f,DeathTime:0s} unless data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] {NoAI:1b} unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9721}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9723}}}] if data entity dance_keeper Inventory[{Slot:5b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{DanceProof:9724},"minecraft:damage":7}}] if data entity dance_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DanceProof:9725}}}] if data entity dance_keeper Inventory[{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] if block 1042 150 1041 minecraft:jukebox[has_record=false,playlist_mode=false] unless data block 1042 150 1041 RecordItem run say TD_REAL_PAID_BOSS
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] UUID
+cmd tick sprint 25t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67732004: 29 tick\(s\)$ && tick query completed 67732004
+await-cmd 45 ^The game time is 29 tick\(s\)$ && time query gametime
+await-cmd 45 \bTD_PREEXISTING_LIVE_ACTOR_IDLE$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {Health:400f,DeathTime:0s} if data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] {Health:500f,DeathTime:0s} unless data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] last_hurt_by_mob unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9721}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9723}}}] if data entity dance_keeper Inventory[{Slot:5b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{DanceProof:9724},"minecraft:damage":7}}] if data entity dance_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DanceProof:9725}}}] if data entity dance_keeper Inventory[{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] if block 1042 150 1041 minecraft:jukebox[has_record=false,playlist_mode=false] unless data block 1042 150 1041 RecordItem run say TD_PREEXISTING_LIVE_ACTOR_IDLE
+cmd tp dance_keeper 1044.5 150 1041.5 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1044 149 1041 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1044 149 1041 bedrock$
+bot hotbar 1
+await 20 ^\[bot\] did: hotbar 1$
+bot look-at 1042.5 150.5 1041.5
+await 20 ^\[bot\] did: look-at 1042\.5\s+150\.5\s+1041\.5$
+bot use 1042 150 1041 east
+await 20 ^\[bot\] did: use 1042 150 1041 east$
+cmd tick sprint 30t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67732005: 59 tick\(s\)$ && tick query completed 67732005
+await-cmd 45 ^The game time is 59 tick\(s\)$ && time query gametime
+await-cmd 45 \bTD_REAL_PLAYING_PAID_RECORD$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {Health:400f,DeathTime:0s} if block 1042 150 1041 minecraft:jukebox[has_record=true,playlist_mode=false] if data block 1042 150 1041 RecordItem{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}} if data block 1042 150 1041 ticks_since_song_started unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9721}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9723}}}] if data entity dance_keeper Inventory[{Slot:5b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{DanceProof:9724},"minecraft:damage":7}}] if data entity dance_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DanceProof:9725}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9722}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] if data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] {Health:500f,DeathTime:0s} if block 1042 151 1041 minecraft:air run say TD_REAL_PLAYING_PAID_RECORD
+await-cmd 45 following block data: [1-9]\d*[lL]$ && data get block 1042 150 1041 ticks_since_song_started
+await-cmd 45 following block data: \{.*\}$ && data get block 1042 150 1041 RecordItem
+cmd tp dance_keeper 1038.5 150 1041.6 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1038 149 1041 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1038 149 1041 bedrock$
+bot hotbar 5
+await 20 ^\[bot\] did: hotbar 5$
+cmd tick sprint 25t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67732006: 84 tick\(s\)$ && tick query completed 67732006
+await-cmd 45 ^The game time is 84 tick\(s\)$ && time query gametime
+await-cmd 45 \bTD_REAL_PHYSICAL_PROVOCATION_PREIMAGE$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {Health:400f,DeathTime:0s} if block 1042 150 1041 minecraft:jukebox[has_record=true,playlist_mode=false] if data block 1042 150 1041 RecordItem{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}} if data block 1042 150 1041 ticks_since_song_started unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9721}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9723}}}] if data entity dance_keeper Inventory[{Slot:5b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{DanceProof:9724},"minecraft:damage":7}}] if data entity dance_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DanceProof:9725}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9722}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] if data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] {Health:500f,DeathTime:0s} unless data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] last_hurt_by_mob if data entity dance_keeper {SelectedItemSlot:5} if entity @e[type=alexscaves:tremorzilla,tag=td_boss,x=1038.5,y=150,z=1038.5,distance=..0.01,limit=1] run say TD_REAL_PHYSICAL_PROVOCATION_PREIMAGE
+bot look-at 1038.5 151.6 1038.5
+await 20 ^\[bot\] did: look-at 1038\.5\s+151\.6\s+1038\.5$
+bot expect entity-within 12 minecraft:ravager near 1038.5 150 1038.5 within 0.1 count 1
+await 14 \[bot\] did: expect entity-within 12 minecraft:ravager
+bot attack minecraft:ravager 1038.5 150 1038.5
+await 20 ^\[bot\] did: attack minecraft:ravager 1038\.5 150 1038\.5$
+await-cmd 45 following entity data: 4\d\d(?:\.\d+)?f$ && data get entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] last_hurt_by_mob
+cmd tick sprint 4t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67732007: 88 tick\(s\)$ && tick query completed 67732007
+await-cmd 45 ^The game time is 88 tick\(s\)$ && time query gametime
+await-cmd 45 \bTD_ACTUAL_LIVE_RETALIATION_TARGET$ && execute as @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] on target if entity @s[name=dance_keeper,gamemode=survival,limit=1] run say TD_ACTUAL_LIVE_RETALIATION_TARGET
+await-cmd 45 \bTD_DANCING_INTERVAL_PAID_PREIMAGE$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {Health:400f,DeathTime:0s} if block 1042 150 1041 minecraft:jukebox[has_record=true,playlist_mode=false] if data block 1042 150 1041 RecordItem{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}} if data block 1042 150 1041 ticks_since_song_started unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9721}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9723}}}] if data entity dance_keeper Inventory[{Slot:5b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{DanceProof:9724},"minecraft:damage":8}}] if data entity dance_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DanceProof:9725}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9722}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] if entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] unless data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] data."alexscaves:tremorzilla_beam"{ServerBeamTrigger:0b} run say TD_DANCING_INTERVAL_PAID_PREIMAGE
+cmd tick sprint 120t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67732008: 208 tick\(s\)$ && tick query completed 67732008
+await-cmd 45 ^The game time is 208 tick\(s\)$ && time query gametime
+await-cmd 45 \bTD_SAME_ACTUAL_TARGET_DURING_PLAY$ && execute as @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] on target if entity @s[name=dance_keeper,gamemode=survival,limit=1] run say TD_SAME_ACTUAL_TARGET_DURING_PLAY
+await-cmd 45 \bTD_REAL_PLAYING_TARGET_NO_AUTONOMOUS_HARM$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {Health:400f,DeathTime:0s} if block 1042 150 1041 minecraft:jukebox[has_record=true,playlist_mode=false] if data block 1042 150 1041 RecordItem{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}} if data block 1042 150 1041 ticks_since_song_started unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9721}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9723}}}] if data entity dance_keeper Inventory[{Slot:5b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{DanceProof:9724},"minecraft:damage":8}}] if data entity dance_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DanceProof:9725}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9722}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] if entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] unless data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] data."alexscaves:tremorzilla_beam"{ServerBeamTrigger:0b} run say TD_REAL_PLAYING_TARGET_NO_AUTONOMOUS_HARM
+await-cmd 45 following entity data: 400f$ && data get entity dance_keeper Health
+await-cmd 45 following block data: [1-9]\d*[lL]$ && data get block 1042 150 1041 ticks_since_song_started
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] UUID
+cmd tp dance_keeper 1044.5 150 1041.5 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1044 149 1041 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1044 149 1041 bedrock$
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+await-cmd 45 \bTD_EMPTY_HAND_REAL_EJECT_PREIMAGE$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {Health:400f,DeathTime:0s} if block 1042 150 1041 minecraft:jukebox[has_record=true,playlist_mode=false] if data block 1042 150 1041 RecordItem{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}} if data block 1042 150 1041 ticks_since_song_started unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9721}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9723}}}] if data entity dance_keeper Inventory[{Slot:5b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{DanceProof:9724},"minecraft:damage":8}}] if data entity dance_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DanceProof:9725}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9722}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] if data entity dance_keeper {SelectedItemSlot:0} unless data entity dance_keeper Inventory[{Slot:0b}] run say TD_EMPTY_HAND_REAL_EJECT_PREIMAGE
+bot look-at 1042.5 150.5 1041.5
+await 20 ^\[bot\] did: look-at 1042\.5\s+150\.5\s+1041\.5$
+bot use 1042 150 1041 east
+await 20 ^\[bot\] did: use 1042 150 1041 east$
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}]
+await-cmd 45 \bTD_ACTUAL_SINGLE_EJECTED_RECORD$ && execute if block 1042 150 1041 minecraft:jukebox[has_record=false,playlist_mode=false] unless data block 1042 150 1041 RecordItem unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9722}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] run say TD_ACTUAL_SINGLE_EJECTED_RECORD
+await-cmd 45 \bTD_SAME_TARGET_AFTER_REAL_STOP$ && execute as @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] on target if entity @s[name=dance_keeper,gamemode=survival,limit=1] run say TD_SAME_TARGET_AFTER_REAL_STOP
+cmd tp dance_keeper 1042.5 151 1041.5 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1042 150 1041 minecraft:jukebox[has_record=false,playlist_mode=false]
+await 30 ^\[bot\] expect block ok 1042 150 1041 jukebox\[(?:has_record=false,playlist_mode=false|playlist_mode=false,has_record=false)\]$
+cmd tick sprint 20t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67732009: 228 tick\(s\)$ && tick query completed 67732009
+await-cmd 45 ^The game time is 228 tick\(s\)$ && time query gametime
+await-cmd 45 \bTD_REAL_RETURNED_RECORD_CUSTODY$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {DeathTime:0s} unless data entity dance_keeper {Health:0f} unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9721}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9723}}}] if data entity dance_keeper Inventory[{Slot:5b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{DanceProof:9724},"minecraft:damage":8}}] if data entity dance_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DanceProof:9725}}}] if data entity dance_keeper Inventory[{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] if block 1042 150 1041 minecraft:jukebox[has_record=false,playlist_mode=false] unless data block 1042 150 1041 RecordItem run say TD_REAL_RETURNED_RECORD_CUSTODY
+await-cmd 45 following entity data: \[.*\]$ && data get entity dance_keeper Inventory
+cmd tp dance_keeper 1038.5 150 1041.6 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1038 149 1041 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1038 149 1041 bedrock$
+cmd tick sprint 180t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67732010: 408 tick\(s\)$ && tick query completed 67732010
+await-cmd 45 ^The game time is 408 tick\(s\)$ && time query gametime
+await-cmd 45 \bTD_SAME_REAL_TARGET_AFTER_STOP_CONTROL$ && execute as @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] on target if entity @s[name=dance_keeper,gamemode=survival,limit=1] run say TD_SAME_REAL_TARGET_AFTER_STOP_CONTROL
+await-cmd 45 \bTD_AUTONOMOUS_PHYSICAL_DAMAGE_RESUMES$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {DeathTime:0s} unless data entity dance_keeper {Health:0f} unless data entity dance_keeper {Health:400f} unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9721}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9723}}}] if data entity dance_keeper Inventory[{Slot:5b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{DanceProof:9724},"minecraft:damage":8}}] if data entity dance_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DanceProof:9725}}}] if data entity dance_keeper Inventory[{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] if block 1042 150 1041 minecraft:jukebox[has_record=false,playlist_mode=false] unless data block 1042 150 1041 RecordItem if entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] unless data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] {NoAI:1b} run say TD_AUTONOMOUS_PHYSICAL_DAMAGE_RESUMES
+await-cmd 45 following entity data: (?:[1-3]\d{2}|[1-9]\d?)(?:\.\d+)?f$ && data get entity dance_keeper Health
+await-cmd 45 following entity data: 4\d\d(?:\.\d+)?f$ && data get entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] last_hurt_by_mob
+cmd data merge entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] {NoAI:1b}
+cmd tp dance_keeper 1047.5 150 1047.5 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1047 149 1047 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1047 149 1047 bedrock$
+await-cmd 45 \bTD_WARM_EXACT_PAID_CUSTODY$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {DeathTime:0s} unless data entity dance_keeper {Health:0f} unless data entity dance_keeper {Health:400f} unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9721}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9723}}}] if data entity dance_keeper Inventory[{Slot:5b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{DanceProof:9724},"minecraft:damage":8}}] if data entity dance_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DanceProof:9725}}}] if data entity dance_keeper Inventory[{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] if block 1042 150 1041 minecraft:jukebox[has_record=false,playlist_mode=false] unless data block 1042 150 1041 RecordItem if data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] {NoAI:1b,DeathTime:0s} run say TD_WARM_EXACT_PAID_CUSTODY
+await-cmd 45 following entity data: (?:[1-3]\d{2}|[1-9]\d?)(?:\.\d+)?f$ && data get entity dance_keeper Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity dance_keeper UUID
+await-cmd 45 following entity data: \[.*\]$ && data get entity dance_keeper Inventory
+await-cmd 45 following entity data: 4\d\d(?:\.\d+)?f$ && data get entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] UUID
+bot quit
+stop
+start frozen
+botstart dance_keeper
+await 30 \[bot\] joined as dance_keeper
+bot physics manual
+await-cmd 45 ^Completed overworld game time 67732011: 408 tick\(s\)$ && tick query completed 67732011
+await-cmd 45 ^The game time is 408 tick\(s\)$ && time query gametime
+await-cmd 45 \bTD_COLD_EXACT_PAID_CUSTODY$ && execute if entity @a[name=dance_keeper,gamemode=survival,limit=1] if data entity dance_keeper {DeathTime:0s} unless data entity dance_keeper {Health:0f} unless data entity dance_keeper {Health:400f} unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9721}}}] unless data entity dance_keeper Inventory[{components:{"minecraft:custom_data":{DanceProof:9723}}}] if data entity dance_keeper Inventory[{Slot:5b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{DanceProof:9724},"minecraft:damage":8}}] if data entity dance_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DanceProof:9725}}}] if data entity dance_keeper Inventory[{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{DanceProof:9722}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9721}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9722}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9723}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9724}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DanceProof:9725}}}}] if block 1042 150 1041 minecraft:jukebox[has_record=false,playlist_mode=false] unless data block 1042 150 1041 RecordItem if data entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] {NoAI:1b,DeathTime:0s} run say TD_COLD_EXACT_PAID_CUSTODY
+await-cmd 45 following entity data: (?:[1-3]\d{2}|[1-9]\d?)(?:\.\d+)?f$ && data get entity dance_keeper Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity dance_keeper UUID
+await-cmd 45 following entity data: \[.*\]$ && data get entity dance_keeper Inventory
+await-cmd 45 following entity data: 4\d\d(?:\.\d+)?f$ && data get entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:tremorzilla,tag=td_boss,limit=1] UUID
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

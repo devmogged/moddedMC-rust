@@ -2,6 +2,7 @@
 
 mod beam;
 mod combat;
+mod dance;
 pub(crate) mod encounter;
 mod riding;
 mod tail;
@@ -40,6 +41,7 @@ static CHEWING: LazyLock<Mutex<HashMap<Key, Chew>>> = LazyLock::new(|| Mutex::ne
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::GameTime)?;
+    content.require_extension(WorldExtension::PlayingJukebox)?;
     let entities = entities::require()?;
     entities.require_opaque_data()?;
     for field in [
@@ -47,6 +49,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::CombatRandom,
         EntitiesExtension::RidingQueries,
         EntitiesExtension::CollisionBox,
+        EntitiesExtension::Senses,
     ] {
         entities.require_extension(field)?;
     }
@@ -178,6 +181,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some((key, tick, age)) = location(world, mob, api) else {
         return;
     };
+    let _ = dance::observe(world, mob, key, tick);
     beam::tick(world, mob, key, tick);
     combat::tick(world, mob, key, tick);
     let feeder = {

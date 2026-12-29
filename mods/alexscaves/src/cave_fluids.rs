@@ -9,11 +9,6 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let fluids =
-        fluid_world::require_placement().map_err(|_| RegistrationError::InvalidDefinition)?;
-    crate::release_fluids::register_bucket_items(registry)?;
-    for fluid in crate::release_fluids::RELEASE_FLUIDS {
-        fluids.register(registry, fluid)?;
-    }
+    crate::release_fluids::register_native_fluids(registry)?;
     reactions::register(registry)
 }
