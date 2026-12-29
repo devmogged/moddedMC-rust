@@ -711,11 +711,14 @@ fn landed(world: World<'_>, pos: Pos, book: &Book) {
         return;
     };
     let [x, y, z] = [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5);
-    for id in entities.entities_in(
+    for id in entities.entities_matching(
         world,
         [x - 0.5, y - 0.125, z - 0.5],
         [x + 0.5, y + 0.55, z + 0.5],
         0,
+        moddedmc_api::abi::ENTITY_HANGING
+            | moddedmc_api::abi::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
         entities.with_entity(world, id, |entity| {
             let Some(view) = entity.view() else { return };

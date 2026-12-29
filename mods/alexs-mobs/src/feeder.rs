@@ -275,13 +275,105 @@ fn position(state: &super::MobNbt, keys: [&str; 3]) -> Option<Pos> {
 
 const MEMORY: [&str; 3] = ["HLPX", "HLPY", "HLPZ"];
 pub(super) fn remembered_feeder(mob: Entity<'_>) -> Option<Pos> {
-    let state = fastnbt::from_bytes::<super::MobNbt>(&mob.data(BIRD)?).ok()?;
-    position(&state, MEMORY)
+    position(&load_bird_nbt(mob), MEMORY)
 }
 const LOCAL: [&str; 3] = ["LocalX", "LocalY", "LocalZ"];
 const FLOWER: [&str; 3] = ["FlowerX", "FlowerY", "FlowerZ"];
-const SEARCH_ORIGIN: [&str; 3] = ["SearchX", "SearchY", "SearchZ"];
+const POLLINATE_Y_OFFSETS: [i32; 17] = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6, -7, 7, -8, 8];
 const SEARCH_BATCH: usize = 256;
+const BIRD_CACHE_SHARDS: usize = 16;
+const BIRD_CACHE_SHARD_CAP: usize = 256;
+
+#[derive(Default)]
+struct BirdTransient {
+    loop_sound_tick: i32,
+    flower_search: usize,
+    search_origin: Option<Pos>,
+}
+
+struct BirdNbtEntry {
+    raw: Vec<u8>,
+    parsed: super::MobNbt,
+}
+
+fn transient_shard(entity_id: i32) -> &'static Mutex<HashMap<i32, BirdTransient>> {
+    static SHARDS: std::sync::OnceLock<[Mutex<HashMap<i32, BirdTransient>>; BIRD_CACHE_SHARDS]> =
+        std::sync::OnceLock::new();
+    let shards = SHARDS.get_or_init(|| std::array::from_fn(|_| Mutex::new(HashMap::new())));
+    &shards[(entity_id.cast_unsigned() as usize) & (BIRD_CACHE_SHARDS - 1)]
+}
+
+fn nbt_shard(entity_id: i32) -> &'static Mutex<HashMap<i32, BirdNbtEntry>> {
+    static SHARDS: std::sync::OnceLock<[Mutex<HashMap<i32, BirdNbtEntry>>; BIRD_CACHE_SHARDS]> =
+        std::sync::OnceLock::new();
+    let shards = SHARDS.get_or_init(|| std::array::from_fn(|_| Mutex::new(HashMap::new())));
+    &shards[(entity_id.cast_unsigned() as usize) & (BIRD_CACHE_SHARDS - 1)]
+}
+
+fn load_bird_nbt(mob: Entity<'_>) -> super::MobNbt {
+    let raw = mob.data(BIRD).unwrap_or_default();
+    if raw.is_empty() {
+        return super::MobNbt::new();
+    }
+    let id = mob.id();
+    if id != 0 {
+        let guard = nbt_shard(id)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(entry) = guard.get(&id)
+            && entry.raw == raw
+        {
+            return entry.parsed.clone();
+        }
+    }
+    let parsed = fastnbt::from_bytes::<super::MobNbt>(&raw).unwrap_or_default();
+    if id != 0 {
+        let mut guard = nbt_shard(id)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if guard.len() >= BIRD_CACHE_SHARD_CAP && !guard.contains_key(&id) {
+            guard.clear();
+        }
+        guard.insert(
+            id,
+            BirdNbtEntry {
+                raw,
+                parsed: parsed.clone(),
+            },
+        );
+    }
+    parsed
+}
+
+fn save_bird_nbt(mob: Entity<'_>, state: &super::MobNbt) -> bool {
+    let Ok(bytes) = fastnbt::to_bytes(state) else {
+        return false;
+    };
+    if !mob.set_data(BIRD, &bytes) {
+        return false;
+    }
+    let id = mob.id();
+    if id != 0 {
+        let mut guard = nbt_shard(id)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if guard.len() >= BIRD_CACHE_SHARD_CAP && !guard.contains_key(&id) {
+            guard.clear();
+        }
+        guard.insert(
+            id,
+            BirdNbtEntry {
+                raw: bytes,
+                parsed: state.clone(),
+            },
+        );
+    }
+    true
+}
+
+static POLLINATABLE_CACHE: LazyLock<Mutex<(u64, HashMap<u32, bool>)>> =
+    LazyLock::new(|| Mutex::new((0, HashMap::new())));
+
 static SEARCH: LazyLock<Vec<[i32; 3]>> = LazyLock::new(|| {
     let mut offsets = Vec::new();
     for x in -32i32..=32 {
@@ -316,12 +408,38 @@ fn flower_center(pos: Pos) -> [f64; 3] {
 }
 
 fn pollinatable(content: content::Content, id: u32) -> bool {
-    id != moddedmc_api::abi::UNLOADED_STATE
-        && content.describe_state(id).is_some_and(|s| {
-            tags::require().is_ok_and(|tags| {
-                tags.contains("block", POLLINATES, s.split('[').next().unwrap_or(&s))
-            })
-        })
+    if id == moddedmc_api::abi::UNLOADED_STATE {
+        return false;
+    }
+    let generation = super::resource_generation();
+    if generation != 0 {
+        let guard = POLLINATABLE_CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if guard.0 == generation
+            && let Some(&cached) = guard.1.get(&id)
+        {
+            return cached;
+        }
+    }
+    let matched = content.describe_state(id).is_some_and(|s| {
+        tags::require()
+            .is_ok_and(|tags| tags.contains("block", POLLINATES, s.split('[').next().unwrap_or(&s)))
+    });
+    if generation != 0 && super::resource_generation() == generation {
+        let mut guard = POLLINATABLE_CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if guard.0 != generation {
+            guard.0 = generation;
+            guard.1.clear();
+        }
+        if guard.1.len() >= 4096 {
+            guard.1.clear();
+        }
+        guard.1.insert(id, matched);
+    }
+    matched
 }
 
 fn visible(world: World<'_>, mob: Entity<'_>, mut from: [f64; 3], pos: Pos) -> bool {
@@ -336,46 +454,76 @@ fn search_flower(
     content: content::Content,
     mob: Entity<'_>,
     view: [f64; 3],
-    state: &mut super::MobNbt,
 ) -> Option<Pos> {
     let here = Pos {
         x: view[0].floor() as i32,
         y: view[1].floor() as i32,
         z: view[2].floor() as i32,
     };
-    let origin = position(state, SEARCH_ORIGIN)
-        .filter(|p| distance_squared(flower_center(*p), view) <= 9.)
-        .unwrap_or(here);
-    let mut start = number(state, "FlowerSearch").max(0) as usize;
-    if position(state, SEARCH_ORIGIN) != Some(origin) || start >= SEARCH.len() {
-        start = 0;
-    }
-    remember(state, SEARCH_ORIGIN, origin);
-    let end = (start + SEARCH_BATCH).min(SEARCH.len());
-    let positions: Vec<_> = SEARCH[start..end]
-        .iter()
-        .map(|[x, y, z]| Pos {
-            x: origin.x.saturating_add(*x),
-            y: origin.y.saturating_add(*y),
-            z: origin.z.saturating_add(*z),
-        })
-        .collect();
-    let mut states = vec![0; positions.len()];
-    state.insert("FlowerSearch".into(), Value::Int(end as i32));
-    if !world.read(&positions, &mut states) {
+    let id = mob.id();
+    let (origin, start) = if id != 0 {
+        let mut guard = transient_shard(id)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if guard.len() >= BIRD_CACHE_SHARD_CAP && !guard.contains_key(&id) {
+            guard.clear();
+        }
+        let entry = guard.entry(id).or_default();
+        let origin = entry
+            .search_origin
+            .filter(|p| distance_squared(flower_center(*p), view) <= 9.)
+            .unwrap_or(here);
+        let mut start = entry.flower_search;
+        if entry.search_origin != Some(origin) || start >= SEARCH.len() {
+            start = 0;
+        }
+        entry.search_origin = Some(origin);
+        (origin, start)
+    } else {
+        (here, 0)
+    };
+    if start == 0
+        && let Some(None) = world.find_tagged_block(origin, 32, &POLLINATE_Y_OFFSETS, POLLINATES)
+    {
         return None;
     }
-    let mut cache = HashMap::new();
-    positions.into_iter().zip(states).find_map(|(pos, id)| {
-        if *cache.entry(id).or_insert_with(|| pollinatable(content, id))
-            && visible(world, mob, view, pos)
-        {
-            state.remove("FlowerSearch");
-            Some(pos)
-        } else {
-            None
+    let end = (start + SEARCH_BATCH).min(SEARCH.len());
+    let slice = &SEARCH[start..end];
+    let mut positions = [Pos::default(); SEARCH_BATCH];
+    for (dst, &[x, y, z]) in positions.iter_mut().zip(slice) {
+        *dst = Pos {
+            x: origin.x.saturating_add(x),
+            y: origin.y.saturating_add(y),
+            z: origin.z.saturating_add(z),
+        };
+    }
+    let count = slice.len();
+    let mut states = [0_u32; SEARCH_BATCH];
+    if id != 0 {
+        let mut guard = transient_shard(id)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(entry) = guard.get_mut(&id) {
+            entry.flower_search = end;
         }
-    })
+    }
+    if !world.read(&positions[..count], &mut states[..count]) {
+        return None;
+    }
+    for (&pos, &state_id) in positions[..count].iter().zip(&states[..count]) {
+        if pollinatable(content, state_id) && visible(world, mob, view, pos) {
+            if id != 0 {
+                let mut guard = transient_shard(id)
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Some(entry) = guard.get_mut(&id) {
+                    entry.flower_search = 0;
+                }
+            }
+            return Some(pos);
+        }
+    }
+    None
 }
 
 fn pollination_count(state: &mut super::MobNbt) -> bool {
@@ -410,7 +558,7 @@ fn pollination(
     };
     match phase {
         goal_phase::CAN_START if ready => {
-            if let Some(pos) = search_flower(world, content, mob, view, state) {
+            if let Some(pos) = search_flower(world, content, mob, view) {
                 remember(state, FLOWER, pos);
                 state.insert("FlowerIdle".into(), Value::Int(0));
                 state.insert("FlowerTravel".into(), Value::Int(0));
@@ -493,19 +641,31 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     else {
         return false;
     };
-    let mut state = mob
-        .data(BIRD)
-        .and_then(|b| fastnbt::from_bytes::<super::MobNbt>(&b).ok())
-        .unwrap_or_default();
+    let mut state = load_bird_nbt(mob);
     let old = state.clone();
     let ready = number(&state, "SipCooldown") <= 0;
     let result = if key == COOLDOWNS {
         if phase == goal_phase::TICK {
-            let (play, next) = next_loop_sound(number(&state, "LoopSoundTick"));
+            let id = mob.id();
+            let play = if id != 0 {
+                let mut guard = transient_shard(id)
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if guard.len() >= BIRD_CACHE_SHARD_CAP && !guard.contains_key(&id) {
+                    guard.clear();
+                }
+                let entry = guard.entry(id).or_default();
+                let (play, next) = next_loop_sound(entry.loop_sound_tick);
+                entry.loop_sound_tick = next;
+                play
+            } else {
+                let (play, next) = next_loop_sound(number(&state, "LoopSoundTick"));
+                state.insert("LoopSoundTick".into(), Value::Int(next));
+                play
+            };
             if play {
                 super::desert::mob_sound(world, mob, "alexsmobs:hummingbird_loop", 0.33);
             }
-            state.insert("LoopSoundTick".into(), Value::Int(next));
             for key in ["SipCooldown", "PollinateCooldown"] {
                 let n = number(&state, key);
                 if n > 0 {
@@ -611,7 +771,7 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => false,
         }
     };
-    if state != old && !fastnbt::to_bytes(&state).is_ok_and(|bytes| mob.set_data(BIRD, &bytes)) {
+    if state != old && !save_bird_nbt(mob, &state) {
         return false;
     }
     result

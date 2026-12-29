@@ -31,6 +31,11 @@ from port_structure_processors import (
     processor_scalar_fields, processor_tag, processors, provider_field, rule_probability,
     rule_state, rule_test, weighted,
 )
+from port_structure_loot import (
+    MAX_LOOT_CONDITION_DEPTH, PREDICATE, TEMPLATE, excessive_predicate_depth,
+    loot_kind, loot_predicate_sites, nested_loot, predicate_dependencies, predicate_reference,
+    resource,
+)
 
 MAX_TEMPLATE = 8 << 20  # pack-mod.ps1 and the host's per-resource limit
 MAX_BATCH = 32 << 20
@@ -49,6 +54,13 @@ MAX_JIGSAW_EXPANDED_WEIGHT = 65536
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
 MAX_SET_WEIGHT = MAX_NATIVE_I32
+# Current /locate searches 100 region offsets in either direction. For a
+# signed i32 block origin, chunk c = origin >> 4 is in [-2^27, 2^27-1].
+# floor_div(c, spacing) * spacing is in [c-spacing+1, c]; the ring offset
+# and nonnegative draw extend the candidate envelope by at most 101 spacings.
+# This bounds that signed region arithmetic only, not all locate/block geometry
+# or the native codec range. Keep larger authored spacing for explicit review.
+MAX_LOCATE_RANDOM_SPREAD_SPACING = ((MAX_NATIVE_I32 + 1) - (1 << 27)) // 101
 # Native exclusion checks use unchecked signed chunk +/- radius arithmetic
 # and visit an inclusive square per referenced set. Keep a conservative
 # importer review limit (not a claim about the current upstream codec).
@@ -59,6 +71,10 @@ MAX_STRUCTURE_EXCLUSION_RADIUS = 16
 # Bound one zone's selector count (not an upstream codec or total recursion
 # work guarantee) and require review for duplicate canonical selectors.
 MAX_STRUCTURE_EXCLUSION_SELECTORS = 16
+# Native placement recursively follows exclusion edges even in an acyclic
+# graph. Review long known-local chains; engine leaves remain opaque and this
+# is not a bound on all recursive work or a measured native stack limit.
+MAX_LOCAL_EXCLUSION_DEPTH = 32
 # Runtime worldgen_overrides::read_json rejects structure and structure-set
 # source JSON above 8 MiB on both file and packaged-byte paths.
 MAX_NATIVE_STRUCTURE_JSON = 8 * 1024 * 1024
@@ -69,20 +85,12 @@ POOL = "worldgen/template_pool"
 BIOME_TAG = "tags/worldgen/biome"
 BIOME = "worldgen/biome"
 FEATURE = "worldgen/placed_feature"
-PREDICATE = "predicate"
-MAX_LOOT_CONDITION_DEPTH = 128  # native Parser::condition recursion guard
-TEMPLATE = "structure"
 # Engine-only receipt: the generated EntityType::from_name table is built
 # from assets/entities.json, not a dynamically staged datapack definition.
 NATIVE_ENTITY_REGISTRY = "minecraft/engine_registry/entities.json"
 # Receipt key only: this static registry is generated Rust, not staged JSON.
 NATIVE_TRIAL_REGISTRY = "minecraft/engine_registry/trial_spawner_configs.json"
 NATIVE_TRIAL_DEFAULT_LOOT = "minecraft/engine_registry/trial_spawner_ominous_default.json"
-
-
-def resource(kind, name):
-    ns, path = key(name).split(":")
-    return canonical(f"{ns}/{kind}/{path}" + (".nbt" if kind == TEMPLATE else ".json"))
 
 
 def structure_json_size(path, raw):
@@ -1196,150 +1204,6 @@ def elements(row, *, nested=False, list_depth=0):
         raise ValueError(f"custom pool element {kind}")
 
 
-def nested_loot(value):
-    if isinstance(value, list):
-        for child in value:
-            yield from nested_loot(child)
-    elif isinstance(value, dict):
-        # Loot entries and functions legitimately have vanilla conditions.
-        if value.keys() & (CONDITIONS - {"conditions"}):
-            raise ValueError("conditional loot data")
-        if value.get("type") in ("minecraft:loot_table", "loot_table"):
-            target = value.get("value", value.get("name"))
-            if not isinstance(target, dict):
-                yield LOOT, target
-        for child in value.values():
-            yield from nested_loot(child)
-
-
-def loot_kind(value):
-    # The native dynamic loot parser admits the short spelling too.
-    kind = value.get("type", value.get("condition", value.get("function")))
-    return kind.removeprefix("minecraft:") if isinstance(kind, str) else ""
-
-
-def predicate_reference(name, depth, receipt):
-    if receipt is not None:
-        path = resource(PREDICATE, name)
-        references = receipt["references"]
-        # The named condition is parsed at depth+1, including the local
-        # composite prefix. Multiple references keep their deepest entry.
-        references[path] = max(references.get(path, 0), depth + 1)
-    return PREDICATE, name
-
-
-def predicate_dependencies(value, depth=0, *, receipt=None):
-    """Trace the named condition forms the dynamic loot parser resolves."""
-    if depth >= MAX_LOOT_CONDITION_DEPTH:
-        raise ValueError("loot predicate nesting exceeds native condition limit")
-    if receipt is not None:
-        receipt["local"] = max(receipt["local"], depth)
-    if isinstance(value, str):
-        yield predicate_reference(value, depth, receipt)
-        return
-    if isinstance(value, list):
-        for child in value:
-            yield from predicate_dependencies(child, depth + 1, receipt=receipt)
-        return
-    if not isinstance(value, dict):
-        raise ValueError("invalid loot condition")
-    if value.keys() & (CONDITIONS - {"conditions"}):
-        raise ValueError("conditional loot predicate data")
-    kind = loot_kind(value)
-    if kind == "reference":
-        yield predicate_reference(value.get("name"), depth, receipt)
-    elif kind in ("all_of", "any_of"):
-        for term in entries(value.get("terms")):
-            yield from predicate_dependencies(term, depth + 1, receipt=receipt)
-    elif kind == "inverted":
-        yield from predicate_dependencies(value.get("term"), depth + 1, receipt=receipt)
-    # Other native condition types have their own leaf payloads. This is
-    # dependency tracing, not full condition or registry semantic validation.
-
-
-def loot_predicate_sites(table, *, receipt=None):
-    """Walk actual pool, entry and function condition positions, not item data."""
-    def conditions(node):
-        fields = [field for field in ("condition", "conditions") if field in node]
-        if len(fields) > 1:
-            raise ValueError("ambiguous loot condition fields")
-        if fields:
-            yield from predicate_dependencies(node[fields[0]], receipt=receipt)
-
-    def functions(node):
-        fields = [field for field in ("modifier", "functions") if field in node]
-        if len(fields) > 1:
-            raise ValueError("ambiguous loot function fields")
-        if fields:
-            value = node[fields[0]]
-            rows = value if isinstance(value, list) else [value]
-            for function in rows:
-                if isinstance(function, dict):
-                    yield from conditions(function)
-
-    def visit_entry(entry):
-        if not isinstance(entry, dict):
-            raise ValueError("invalid loot entry")
-        yield from conditions(entry)
-        yield from functions(entry)
-        kind = loot_kind(entry)
-        if kind in ("alternatives", "group", "sequence"):
-            for child in entries(entry.get("children", [])):
-                yield from visit_entry(child)
-        elif kind == "loot_table":
-            inline = entry.get("value", entry.get("name"))
-            if isinstance(inline, dict):
-                yield from visit_table(inline)
-
-    def visit_table(value):
-        if not isinstance(value, dict):
-            raise ValueError("invalid loot table")
-        yield from functions(value)
-        for pool in entries(value.get("pools", [])):
-            if not isinstance(pool, dict):
-                raise ValueError("invalid loot pool")
-            yield from conditions(pool)
-            yield from functions(pool)
-            for entry in entries(pool.get("entries", [])):
-                yield from visit_entry(entry)
-
-    yield from visit_table(table)
-
-
-def excessive_predicate_depth(receipts):
-    """Longest known condition depth, weighted across named local files.
-
-    Each loot condition starts at zero. Named lookups enter at depth+1
-    after any local composite prefix. Process the acyclic portion from
-    leaves back to parents, once per resource; cycles already require
-    separate review. Hashed opaque engine leaves count their entry depth,
-    not unknown contents beyond that entry.
-    """
-    parents = defaultdict(list)
-    remaining, depths = {}, {}
-    for path, receipt in receipts.items():
-        remaining[path] = 0
-        depths[path] = receipt["local"]
-        for target, offset in receipt["references"].items():
-            if target in receipts:
-                parents[target].append((path, offset))
-                remaining[path] += 1
-            else:
-                depths[path] = max(depths[path], offset)
-    ready = [path for path, count in remaining.items() if count == 0]
-    excessive = set()
-    while ready:
-        resolved = ready.pop()
-        if depths[resolved] >= MAX_LOOT_CONDITION_DEPTH:
-            excessive.add(resolved)
-        for parent, offset in parents[resolved]:
-            depths[parent] = max(depths[parent], offset + max(0, depths[resolved]))
-            remaining[parent] -= 1
-            if remaining[parent] == 0:
-                ready.append(parent)
-    return excessive
-
-
 def alias_id(value):
     try:
         return key(value)
@@ -1497,6 +1361,8 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
             raise ValueError("invalid random-spread spacing")
         if type(separation) is not int or not 0 <= separation < spacing:
             raise ValueError("invalid random-spread separation")
+        if spacing > MAX_LOCATE_RANDOM_SPREAD_SPACING:
+            raise ValueError("review random-spread spacing above bounded locator admission")
         if (zone := placement.get("exclusion_zone")) is not None:
             zone = obj(zone)
             radius = native_i32(zone.get("chunk_count"), "structure exclusion radius")
@@ -1572,8 +1438,8 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
         yield from loot_predicate_sites(value, receipt=predicate_receipt)
 
 
-def cyclic_kind_dependencies(edges, kind):
-    """Remove terminal local nodes until a same-kind cycle or its ancestor remains."""
+def cyclic_kind_dependencies(edges, kind, *, depths=None):
+    """Strip terminal local nodes; optionally record longest resolved local suffixes."""
     local = {path for path in edges if path.split("/", 1)[1].startswith(kind + "/")}
     outgoing = {path: {child for child, target_kind in edges[path].items()
                        if target_kind == kind and child in local}
@@ -1586,16 +1452,20 @@ def cyclic_kind_dependencies(edges, kind):
     while ready:
         resolved = ready.pop()
         for parent in parents[resolved]:
+            if depths is not None:
+                # Count edges, not nodes or the sum of parallel branches.
+                # A terminal has suffix depth zero.
+                depths[parent] = max(depths.get(parent, 0), depths.get(resolved, 0) + 1)
             outgoing[parent].remove(resolved)
             if not outgoing[parent]:
                 ready.append(parent)
     return {path for path, dependencies in outgoing.items() if dependencies}
 
 
-def cyclic_exclusions(edges):
+def cyclic_exclusions(edges, *, depths=None):
     # Only structure-set exclusion dependencies must terminate; Jigsaw
     # pool/template cycles are ordinary and hashed engine leaves are opaque.
-    return cyclic_kind_dependencies(edges, SET)
+    return cyclic_kind_dependencies(edges, SET, depths=depths)
 
 
 def inspect(release, *, port=None, patterns=(), package=None):
@@ -1845,8 +1715,12 @@ def inspect(release, *, port=None, patterns=(), package=None):
     plain_edges = {path: {child[0]: kind for child, kind in targets.items()}
                    for (path, context), targets in edges.items()
                    if context == 0 and path.split("/", 1)[1].startswith((SET + "/", PREDICATE + "/"))}
-    for path in cyclic_exclusions(plain_edges):
+    exclusion_depths = {}
+    for path in cyclic_exclusions(plain_edges, depths=exclusion_depths):
         issues.setdefault((path, 0), "cyclic local structure-set exclusion dependency")
+    for path, depth in exclusion_depths.items():
+        if depth > MAX_LOCAL_EXCLUSION_DEPTH:
+            issues.setdefault((path, 0), "review local structure-set exclusion depth above bounded admission")
     # Named loot predicates are recursively resolved at runtime. Do not
     # certify a hard local reference cycle (or a root that reaches one).
     for path in cyclic_kind_dependencies(plain_edges, PREDICATE):

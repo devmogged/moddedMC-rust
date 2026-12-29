@@ -666,11 +666,14 @@ fn retaliation_enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bo
 
 fn near(world: World<'_>, at: Point, radius: f64, except: i32) -> Vec<i32> {
     ENTITIES.get().map_or_else(Vec::new, |e| {
-        e.entities_in(
+        e.entities_matching(
             world,
             at.map(|v| v - radius),
             at.map(|v| v + radius),
             except,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
         )
     })
 }
@@ -732,11 +735,15 @@ fn formation_members(
         .attribute_value("minecraft:follow_range")
         .unwrap_or(FOLLOW)
         .max(28.0);
-    for id in entities.entities_in(
+    for id in entities.entities_matching(
         world,
         target_body.min.map(|v| v - radius),
         target_body.max.map(|v| v + radius),
         mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_NON_LIVING
+            | moddedmc_api::entities::ENTITY_IS_PLAYER,
     ) {
         if state(|s| s.brains.get(&id).and_then(|b| b.formation_leader)) != Some(leader) {
             continue;
@@ -776,7 +783,16 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
             || (at.map(|v| v - 28.0), at.map(|v| v + 28.0)),
             |body| (body.min.map(|v| v - 28.0), body.max.map(|v| v + 28.0)),
         );
-        for id in entities.entities_in(world, min, max, mob.id()) {
+        for id in entities.entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING
+                | moddedmc_api::entities::ENTITY_IS_PLAYER,
+        ) {
             if let Some(Some(uuid)) = entities.with_entity(world, id, |e| {
                 (mobs.kind(e) == Some(KIND)
                     && e.flags() & ENTITY_ALIVE != 0
@@ -1259,7 +1275,15 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
             BiteVictims::Sweep => {
                 let (origin, min, max) = bite_bounds(view.position, view.body_yaw, width, height);
                 (
-                    entities.entities_in(world, min, max, mob.id()),
+                    entities.entities_matching(
+                        world,
+                        min,
+                        max,
+                        mob.id(),
+                        moddedmc_api::entities::ENTITY_HANGING
+                            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                            | moddedmc_api::entities::ENTITY_NON_LIVING,
+                    ),
                     Some(origin),
                 )
             }

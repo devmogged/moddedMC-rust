@@ -248,11 +248,12 @@ impl StatefulGoal for Defense {
                     view.position[1],
                     view.position[2] + delta[2] / flat,
                 ];
-                for candidate in api.entities_in(
+                for candidate in api.entities_matching(
                     world,
                     body.min.map(|p| p - 3.5),
                     body.max.map(|p| p + 3.5),
                     mob.id(),
+                    abi::ENTITY_NON_LIVING,
                 ) {
                     api.with_entity(world, candidate, |other| {
                         if other.flags() & (abi::ENTITY_ALIVE | abi::ENTITY_NON_LIVING)

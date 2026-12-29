@@ -1,0 +1,537 @@
+# Paid ordinary personal preset application preserves the receiving storage main settings and cargo.
+# Native real numbered templates and actual menu scope/remember choices. No text-field or named-template claim.
+# packages: sophisticated-storage.mmc
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6636001: 0 tick\(s\)$ && tick query completed 6636001
+cmd forceload add 0 0 15 15
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6636002: 5 tick\(s\)$ && tick query completed 6636002
+await-cmd 30 \bPRESET_LOADED$ && execute if loaded 4 150 4 if loaded 7 150 4 run say PRESET_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+botstart PresetKeeper
+await 30 \[bot\] joined as PresetKeeper
+bot physics manual
+cmd gamemode survival PresetKeeper
+cmd tp PresetKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 30 PresetKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PresetKeeper UUID
+cmd item replace entity PresetKeeper hotbar.0 with sophisticatedstorage:copper_barrel 1
+cmd item replace entity PresetKeeper hotbar.5 with sophisticatedstorage:copper_barrel 1
+cmd item replace entity PresetKeeper hotbar.1 with minecraft:diamond[minecraft:custom_data={PresetPaid:6631}] 3
+cmd item replace entity PresetKeeper hotbar.2 with minecraft:emerald[minecraft:custom_data={PresetPaid:6632}] 4
+cmd item replace entity PresetKeeper hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={PresetPaid:6633}] 5
+await-cmd 30 \bPRESET_FUNDING$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if data entity PresetKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity PresetKeeper Inventory[{Slot:5b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity PresetKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data entity PresetKeeper Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] if data entity PresetKeeper Inventory[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless data entity PresetKeeper Inventory[{Slot:7b}] unless data entity PresetKeeper Inventory[{Slot:8b}] if block 4 150 4 minecraft:air if block 7 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_FUNDING
+await-cmd 30 PresetKeeper has the following entity data: \[.*\]$ && data get entity PresetKeeper Inventory
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636003: 29 tick\(s\)$ && tick query completed 6636003
+await-cmd 30 \bPRESET_A_PLACED$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 Items[0] unless data entity PresetKeeper Inventory[{Slot:0b}] if data entity PresetKeeper Inventory[{Slot:5b,id:"sophisticatedstorage:copper_barrel",count:1}] if block 7 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_A_PLACED
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636004: 53 tick\(s\)$ && tick query completed 6636004
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 82 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:diamond 3$
+bot inventory-click 82 shift-left
+await 15 ^\[bot\] did: inventory-click 82 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636005: 73 tick\(s\)$ && tick query completed 6636005
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 3$
+await-cmd 30 \bPRESET_A_DEPOSIT_1$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] unless data block 4 150 4 Items[1] unless data entity PresetKeeper Inventory[{id:"minecraft:diamond"}] if data entity PresetKeeper Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] if data entity PresetKeeper Inventory[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_A_DEPOSIT_1
+bot expect inventory-within 12 slot 83 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:emerald 4$
+bot inventory-click 83 shift-left
+await 15 ^\[bot\] did: inventory-click 83 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636006: 93 tick\(s\)$ && tick query completed 6636006
+bot expect inventory-within 12 slot 1 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 4$
+await-cmd 30 \bPRESET_A_DEPOSIT_2$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] unless data entity PresetKeeper Inventory[{id:"minecraft:diamond"}] unless data entity PresetKeeper Inventory[{id:"minecraft:emerald"}] if data entity PresetKeeper Inventory[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_A_DEPOSIT_2
+bot expect inventory-within 12 slot 51 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 51 shift-left
+await 15 ^\[bot\] did: inventory-click 51 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636007: 113 tick\(s\)$ && tick query completed 6636007
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636008: 133 tick\(s\)$ && tick query completed 6636008
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636009: 153 tick\(s\)$ && tick query completed 6636009
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot inventory-click 3 left
+await 15 ^\[bot\] did: inventory-click 3 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636010: 173 tick\(s\)$ && tick query completed 6636010
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636011: 193 tick\(s\)$ && tick query completed 6636011
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 48 minecraft:compass 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:compass 1$
+bot expect inventory-within 12 slot 51 minecraft:spyglass 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:spyglass 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636012: 213 tick\(s\)$ && tick query completed 6636012
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 51 left
+await 15 ^\[bot\] did: inventory-click 51 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636013: 233 tick\(s\)$ && tick query completed 6636013
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 51 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:redstone 1$
+await-cmd 30 \bPRESET_A_FIRST_AUTHOR$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] if data block 4 150 4 {"sophisticatedstorage:mainSettingsContext":"container"} if data block 4 150 4 {"sophisticatedstorage:forgetSearchInContainer":1b} unless data block 4 150 4 "sophisticatedstorage:searchPhrase" if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."44" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;3]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_A_FIRST_AUTHOR
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 PresetKeeper has the following entity data: \[.*\]$ && data get entity PresetKeeper Inventory
+bot expect inventory-within 12 slot 18 minecraft:writable_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:writable_book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 18 left
+await 15 ^\[bot\] did: inventory-click 18 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636014: 253 tick\(s\)$ && tick query completed 6636014
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 9 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:enchanted_book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636015: 273 tick\(s\)$ && tick query completed 6636015
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636016: 293 tick\(s\)$ && tick query completed 6636016
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot inventory-click 3 right
+await 15 ^\[bot\] did: inventory-click 3 right$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636017: 313 tick\(s\)$ && tick query completed 6636017
+bot inventory-click 4 left
+await 15 ^\[bot\] did: inventory-click 4 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636018: 333 tick\(s\)$ && tick query completed 6636018
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636019: 353 tick\(s\)$ && tick query completed 6636019
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 48 minecraft:compass 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:compass 1$
+bot expect inventory-within 12 slot 51 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636020: 373 tick\(s\)$ && tick query completed 6636020
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 51 minecraft:spyglass 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:spyglass 1$
+await-cmd 30 \bPRESET_A_SECOND_AUTHOR$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] unless data block 4 150 4 "sophisticatedstorage:mainSettingsContext" if data block 4 150 4 {"sophisticatedstorage:forgetSearchInContainer":1b} unless data block 4 150 4 "sophisticatedstorage:searchPhrase" if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."44" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;4]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_A_SECOND_AUTHOR
+bot expect inventory-within 12 slot 19 minecraft:writable_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:writable_book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 19 left
+await 15 ^\[bot\] did: inventory-click 19 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636021: 393 tick\(s\)$ && tick query completed 6636021
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:enchanted_book 1$
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tp PresetKeeper 7.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+bot look-at 7.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 7\.5 149\.99 4\.5$
+bot place 7 149 4 up
+await 15 ^\[bot\] did: place 7 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636022: 417 tick\(s\)$ && tick query completed 6636022
+await-cmd 30 \bPRESET_B_PLACED$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] if block 7 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 4 "sophisticatedstorage:shared_bank" unless data block 7 150 4 controllerPos unless data block 7 150 4 UpgradeItems[0] unless data block 7 150 4 Items[0] unless data entity PresetKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity PresetKeeper Inventory[{id:"minecraft:diamond"}] unless data entity PresetKeeper Inventory[{id:"minecraft:emerald"}] if data entity PresetKeeper Inventory[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_B_PLACED
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 7.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 7\.5 150\.5 4\.02$
+bot use 7 150 4 north
+await 15 ^\[bot\] did: use 7 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636023: 441 tick\(s\)$ && tick query completed 6636023
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 84 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:gold_ingot 5$
+bot inventory-click 84 shift-left
+await 15 ^\[bot\] did: inventory-click 84 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636024: 461 tick\(s\)$ && tick query completed 6636024
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+await-cmd 30 \bPRESET_B_DEPOSIT$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] if block 7 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 4 "sophisticatedstorage:shared_bank" unless data block 7 150 4 controllerPos unless data block 7 150 4 UpgradeItems[0] if data block 7 150 4 Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless data block 7 150 4 Items[1] unless data entity PresetKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity PresetKeeper Inventory[{id:"minecraft:diamond"}] unless data entity PresetKeeper Inventory[{id:"minecraft:emerald"}] unless data entity PresetKeeper Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_B_DEPOSIT
+bot expect inventory-within 12 slot 51 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 51 shift-left
+await 15 ^\[bot\] did: inventory-click 51 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636025: 481 tick\(s\)$ && tick query completed 6636025
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636026: 501 tick\(s\)$ && tick query completed 6636026
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636027: 521 tick\(s\)$ && tick query completed 6636027
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636028: 541 tick\(s\)$ && tick query completed 6636028
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636029: 561 tick\(s\)$ && tick query completed 6636029
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 48 minecraft:compass 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:compass 1$
+await-cmd 30 \bPRESET_B_OWN_SETTINGS$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 7 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 4 "sophisticatedstorage:shared_bank" unless data block 7 150 4 controllerPos unless data block 7 150 4 UpgradeItems[0] if data block 7 150 4 Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless data block 7 150 4 Items[1] unless data block 7 150 4 "sophisticatedstorage:mainSettingsContext" unless data block 7 150 4 "sophisticatedstorage:forgetSearchInContainer" unless data block 7 150 4 "sophisticatedstorage:searchPhrase" if data block 7 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:gold_ingot"}} unless data block 7 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."44" if data block 7 150 4 {"sophisticatedstorage:noSortSlots":[I;2]} unless data block 7 150 4 "sophisticatedstorage:noSortColor" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_B_OWN_SETTINGS
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b7, 150, 4 has the following block data: \{.*\}$ && data get block 7 150 4
+await-cmd 30 PresetKeeper has the following entity data: \[.*\]$ && data get entity PresetKeeper Inventory
+await-cmd 30 PresetKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PresetKeeper UUID
+bot expect inventory-within 12 slot 9 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:enchanted_book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 9 left
+await 15 ^\[bot\] did: inventory-click 9 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636030: 581 tick\(s\)$ && tick query completed 6636030
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+bot expect inventory-within 12 slot 3 minecraft:lime_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:lime_stained_glass_pane 1$
+bot expect inventory-within 12 slot 49 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:lime_dye 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636031: 601 tick\(s\)$ && tick query completed 6636031
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+await-cmd 30 \bPRESET_FIRST_LIVE_APPLY$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] unless data block 4 150 4 "sophisticatedstorage:mainSettingsContext" if data block 4 150 4 {"sophisticatedstorage:forgetSearchInContainer":1b} unless data block 4 150 4 "sophisticatedstorage:searchPhrase" if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."44" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;4]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" if block 7 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 4 "sophisticatedstorage:shared_bank" unless data block 7 150 4 controllerPos unless data block 7 150 4 UpgradeItems[0] if data block 7 150 4 Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless data block 7 150 4 Items[1] unless data block 7 150 4 "sophisticatedstorage:mainSettingsContext" unless data block 7 150 4 "sophisticatedstorage:forgetSearchInContainer" unless data block 7 150 4 "sophisticatedstorage:searchPhrase" if data block 7 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 7 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."44" if data block 7 150 4 {"sophisticatedstorage:noSortSlots":[I;3]} unless data block 7 150 4 "sophisticatedstorage:noSortColor" if data block 7 150 4 {"sophisticatedstorage:memoryExact":0b} unless data entity PresetKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity PresetKeeper Inventory[{id:"minecraft:diamond"}] unless data entity PresetKeeper Inventory[{id:"minecraft:emerald"}] unless data entity PresetKeeper Inventory[{id:"minecraft:gold_ingot"}] unless data entity PresetKeeper Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_FIRST_LIVE_APPLY
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b7, 150, 4 has the following block data: \{.*\}$ && data get block 7 150 4
+await-cmd 30 PresetKeeper has the following entity data: \[.*\]$ && data get entity PresetKeeper Inventory
+await-cmd 30 PresetKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PresetKeeper UUID
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636032: 621 tick\(s\)$ && tick query completed 6636032
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 48 minecraft:compass 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:compass 1$
+bot expect inventory-within 12 slot 51 minecraft:spyglass 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:spyglass 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6636033: 621 tick\(s\)$ && tick query completed 6636033
+await-cmd 30 \bPRESET_COLD_BANKS_LOADED$ && execute if loaded 4 150 4 if loaded 7 150 4 if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] if block 7 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 4 "sophisticatedstorage:shared_bank" unless data block 7 150 4 controllerPos unless data block 7 150 4 UpgradeItems[0] if data block 7 150 4 Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless data block 7 150 4 Items[1] unless data block 7 150 4 "sophisticatedstorage:mainSettingsContext" unless data block 7 150 4 "sophisticatedstorage:forgetSearchInContainer" unless data block 7 150 4 "sophisticatedstorage:searchPhrase" if data block 7 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 7 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."44" if data block 7 150 4 {"sophisticatedstorage:noSortSlots":[I;3]} unless data block 7 150 4 "sophisticatedstorage:noSortColor" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_COLD_BANKS_LOADED
+botstart PresetKeeper
+await 30 \[bot\] joined as PresetKeeper
+bot physics manual
+cmd gamemode survival PresetKeeper
+cmd tp PresetKeeper 7.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 30 PresetKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PresetKeeper UUID
+await-cmd 30 \bPRESET_FIRST_COLD_EXACT$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] unless data block 4 150 4 "sophisticatedstorage:mainSettingsContext" if data block 4 150 4 {"sophisticatedstorage:forgetSearchInContainer":1b} unless data block 4 150 4 "sophisticatedstorage:searchPhrase" if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."44" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;4]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" if block 7 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 4 "sophisticatedstorage:shared_bank" unless data block 7 150 4 controllerPos unless data block 7 150 4 UpgradeItems[0] if data block 7 150 4 Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless data block 7 150 4 Items[1] unless data block 7 150 4 "sophisticatedstorage:mainSettingsContext" unless data block 7 150 4 "sophisticatedstorage:forgetSearchInContainer" unless data block 7 150 4 "sophisticatedstorage:searchPhrase" if data block 7 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 7 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."44" if data block 7 150 4 {"sophisticatedstorage:noSortSlots":[I;3]} unless data block 7 150 4 "sophisticatedstorage:noSortColor" if data block 7 150 4 {"sophisticatedstorage:memoryExact":0b} unless data entity PresetKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity PresetKeeper Inventory[{id:"minecraft:diamond"}] unless data entity PresetKeeper Inventory[{id:"minecraft:emerald"}] unless data entity PresetKeeper Inventory[{id:"minecraft:gold_ingot"}] unless data entity PresetKeeper Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_FIRST_COLD_EXACT
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b7, 150, 4 has the following block data: \{.*\}$ && data get block 7 150 4
+await-cmd 30 PresetKeeper has the following entity data: \[.*\]$ && data get entity PresetKeeper Inventory
+await-cmd 30 PresetKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PresetKeeper UUID
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 7.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 7\.5 150\.5 4\.02$
+bot use 7 150 4 north
+await 15 ^\[bot\] did: use 7 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636034: 645 tick\(s\)$ && tick query completed 6636034
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 51 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 51 shift-left
+await 15 ^\[bot\] did: inventory-click 51 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636035: 665 tick\(s\)$ && tick query completed 6636035
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636036: 685 tick\(s\)$ && tick query completed 6636036
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 48 minecraft:compass 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:compass 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636037: 705 tick\(s\)$ && tick query completed 6636037
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 51 minecraft:spyglass 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:spyglass 1$
+await-cmd 30 \bPRESET_B_CONTAINER_CHOICE$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] unless data block 4 150 4 "sophisticatedstorage:mainSettingsContext" if data block 4 150 4 {"sophisticatedstorage:forgetSearchInContainer":1b} unless data block 4 150 4 "sophisticatedstorage:searchPhrase" if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."44" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;4]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" if block 7 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 4 "sophisticatedstorage:shared_bank" unless data block 7 150 4 controllerPos unless data block 7 150 4 UpgradeItems[0] if data block 7 150 4 Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless data block 7 150 4 Items[1] if data block 7 150 4 {"sophisticatedstorage:mainSettingsContext":"container"} unless data block 7 150 4 "sophisticatedstorage:forgetSearchInContainer" unless data block 7 150 4 "sophisticatedstorage:searchPhrase" if data block 7 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 7 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."44" if data block 7 150 4 {"sophisticatedstorage:noSortSlots":[I;3]} unless data block 7 150 4 "sophisticatedstorage:noSortColor" if data block 7 150 4 {"sophisticatedstorage:memoryExact":0b} unless data entity PresetKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity PresetKeeper Inventory[{id:"minecraft:diamond"}] unless data entity PresetKeeper Inventory[{id:"minecraft:emerald"}] unless data entity PresetKeeper Inventory[{id:"minecraft:gold_ingot"}] unless data entity PresetKeeper Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_B_CONTAINER_CHOICE
+bot expect inventory-within 12 slot 10 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:enchanted_book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636038: 725 tick\(s\)$ && tick query completed 6636038
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+bot expect inventory-within 12 slot 4 minecraft:lime_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:lime_stained_glass_pane 1$
+bot expect inventory-within 12 slot 49 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:lime_dye 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636039: 745 tick\(s\)$ && tick query completed 6636039
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+await-cmd 30 \bPRESET_SECOND_LIVE_APPLY$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] unless data block 4 150 4 "sophisticatedstorage:mainSettingsContext" if data block 4 150 4 {"sophisticatedstorage:forgetSearchInContainer":1b} unless data block 4 150 4 "sophisticatedstorage:searchPhrase" if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."44" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;4]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" if block 7 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 4 "sophisticatedstorage:shared_bank" unless data block 7 150 4 controllerPos unless data block 7 150 4 UpgradeItems[0] if data block 7 150 4 Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless data block 7 150 4 Items[1] if data block 7 150 4 {"sophisticatedstorage:mainSettingsContext":"container"} unless data block 7 150 4 "sophisticatedstorage:forgetSearchInContainer" unless data block 7 150 4 "sophisticatedstorage:searchPhrase" if data block 7 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 7 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."44" if data block 7 150 4 {"sophisticatedstorage:noSortSlots":[I;4]} unless data block 7 150 4 "sophisticatedstorage:noSortColor" if data block 7 150 4 {"sophisticatedstorage:memoryExact":0b} unless data entity PresetKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity PresetKeeper Inventory[{id:"minecraft:diamond"}] unless data entity PresetKeeper Inventory[{id:"minecraft:emerald"}] unless data entity PresetKeeper Inventory[{id:"minecraft:gold_ingot"}] unless data entity PresetKeeper Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_SECOND_LIVE_APPLY
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b7, 150, 4 has the following block data: \{.*\}$ && data get block 7 150 4
+await-cmd 30 PresetKeeper has the following entity data: \[.*\]$ && data get entity PresetKeeper Inventory
+await-cmd 30 PresetKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PresetKeeper UUID
+bot expect inventory-within 12 slot 47 minecraft:bookshelf 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bookshelf 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636040: 765 tick\(s\)$ && tick query completed 6636040
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 48 minecraft:compass 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:compass 1$
+bot expect inventory-within 12 slot 51 minecraft:spyglass 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:spyglass 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6636041: 765 tick\(s\)$ && tick query completed 6636041
+await-cmd 30 \bPRESET_SECOND_COLD_BANKS_LOADED$ && execute if loaded 4 150 4 if loaded 7 150 4 if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] if block 7 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 4 "sophisticatedstorage:shared_bank" unless data block 7 150 4 controllerPos unless data block 7 150 4 UpgradeItems[0] if data block 7 150 4 Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless data block 7 150 4 Items[1] if data block 7 150 4 {"sophisticatedstorage:mainSettingsContext":"container"} unless data block 7 150 4 "sophisticatedstorage:forgetSearchInContainer" unless data block 7 150 4 "sophisticatedstorage:searchPhrase" if data block 7 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 7 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."44" if data block 7 150 4 {"sophisticatedstorage:noSortSlots":[I;4]} unless data block 7 150 4 "sophisticatedstorage:noSortColor" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_SECOND_COLD_BANKS_LOADED
+botstart PresetKeeper
+await 30 \[bot\] joined as PresetKeeper
+bot physics manual
+cmd gamemode survival PresetKeeper
+cmd tp PresetKeeper 7.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 30 PresetKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PresetKeeper UUID
+await-cmd 30 \bPRESET_SECOND_COLD_EXACT$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] unless data block 4 150 4 "sophisticatedstorage:mainSettingsContext" if data block 4 150 4 {"sophisticatedstorage:forgetSearchInContainer":1b} unless data block 4 150 4 "sophisticatedstorage:searchPhrase" if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."44" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;4]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" if block 7 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 4 "sophisticatedstorage:shared_bank" unless data block 7 150 4 controllerPos unless data block 7 150 4 UpgradeItems[0] if data block 7 150 4 Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless data block 7 150 4 Items[1] if data block 7 150 4 {"sophisticatedstorage:mainSettingsContext":"container"} unless data block 7 150 4 "sophisticatedstorage:forgetSearchInContainer" unless data block 7 150 4 "sophisticatedstorage:searchPhrase" if data block 7 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 7 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."44" if data block 7 150 4 {"sophisticatedstorage:noSortSlots":[I;4]} unless data block 7 150 4 "sophisticatedstorage:noSortColor" if data block 7 150 4 {"sophisticatedstorage:memoryExact":0b} unless data entity PresetKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity PresetKeeper Inventory[{id:"minecraft:diamond"}] unless data entity PresetKeeper Inventory[{id:"minecraft:emerald"}] unless data entity PresetKeeper Inventory[{id:"minecraft:gold_ingot"}] unless data entity PresetKeeper Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_SECOND_COLD_EXACT
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b7, 150, 4 has the following block data: \{.*\}$ && data get block 7 150 4
+await-cmd 30 PresetKeeper has the following entity data: \[.*\]$ && data get entity PresetKeeper Inventory
+await-cmd 30 PresetKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PresetKeeper UUID
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 7.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 7\.5 150\.5 4\.02$
+bot use 7 150 4 north
+await 15 ^\[bot\] did: use 7 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636042: 789 tick\(s\)$ && tick query completed 6636042
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6636043: 809 tick\(s\)$ && tick query completed 6636043
+await-cmd 30 \bPRESET_PAID_FINAL_RETURN$ && execute if entity @a[name=PresetKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PresetPaid:6631}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{PresetPaid:6632}}}] unless data block 4 150 4 Items[2] unless data block 4 150 4 "sophisticatedstorage:mainSettingsContext" if data block 4 150 4 {"sophisticatedstorage:forgetSearchInContainer":1b} unless data block 4 150 4 "sophisticatedstorage:searchPhrase" if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."44" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;4]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" if block 7 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 4 "sophisticatedstorage:shared_bank" unless data block 7 150 4 controllerPos unless data block 7 150 4 UpgradeItems[0] unless data block 7 150 4 Items[0] if data block 7 150 4 {"sophisticatedstorage:mainSettingsContext":"container"} unless data block 7 150 4 "sophisticatedstorage:forgetSearchInContainer" unless data block 7 150 4 "sophisticatedstorage:searchPhrase" if data block 7 150 4 {"sophisticatedstorage:memorySlots":{"1":"minecraft:emerald"}} unless data block 7 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."26" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."27" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."28" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."29" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."30" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."31" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."32" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."33" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."34" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."35" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."36" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."37" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."38" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."39" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."40" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."41" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."42" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."43" unless data block 7 150 4 "sophisticatedstorage:memorySlots"."44" if data block 7 150 4 {"sophisticatedstorage:noSortSlots":[I;4]} unless data block 7 150 4 "sophisticatedstorage:noSortColor" if data block 7 150 4 {"sophisticatedstorage:memoryExact":0b} unless data entity PresetKeeper Inventory[{id:"sophisticatedstorage:copper_barrel"}] unless data entity PresetKeeper Inventory[{id:"minecraft:diamond"}] unless data entity PresetKeeper Inventory[{id:"minecraft:emerald"}] if data entity PresetKeeper Inventory[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PresetPaid:6633}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PRESET_PAID_FINAL_RETURN
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b7, 150, 4 has the following block data: \{.*\}$ && data get block 7 150 4
+await-cmd 30 PresetKeeper has the following entity data: \[.*\]$ && data get entity PresetKeeper Inventory
+await-cmd 30 PresetKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PresetKeeper UUID
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot quit
+stop

@@ -19,7 +19,8 @@ use super::{
     runtime::is_tank,
     tank::{MAX_WIDTH, TankInventory},
     tank_runtime::{
-        controller, controller_from_tag, from_tag, load, new_family, parts, read_tag, update_groups,
+        controller, controller_from_tag, from_tag, initialize_idle_singleton, load, new_family,
+        parts, read_tag, update_groups,
     },
 };
 use crate::{FACES, offset};
@@ -125,6 +126,7 @@ impl Connectivity {
             }
             self.dirty = true;
         }
+        let mut initialize = Vec::new();
         let mut seeds: Vec<_> = events
             .iter()
             .filter(|event| {
@@ -135,7 +137,12 @@ impl Connectivity {
                             && load(world, event.position)
                                 .is_some_and(|tank| tank.width() == 1 && tank.height() == 1))
             })
-            .map(|event| event.position)
+            .map(|event| {
+                if matches!(event.reason, content::STATE_CHANGED | content::LOADED) {
+                    initialize.push((event.position, event.state));
+                }
+                event.position
+            })
             .collect();
         if self.dirty || !seeds.is_empty() || time.is_multiple_of(20) {
             let mut owners: Vec<_> = self.splits.keys().copied().collect();
@@ -165,6 +172,13 @@ impl Connectivity {
                 .is_ok_and(|bytes| saved.write(&world, key, &bytes));
         }
         form(world, &self.splits, seeds);
+        // Formed groups have already written their controller/member tags. Only a surviving
+        // ordinary default singleton needs the released constructor fields materialized.
+        for (pos, state) in initialize {
+            if !self.splits.contains_key(&pos) {
+                initialize_idle_singleton(world, pos, state);
+            }
+        }
     }
 }
 
