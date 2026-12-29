@@ -1,7 +1,7 @@
 //! Installed furnace upgrades keep their inventory and remaining work on the
 //! upgrade stack, so moving or packing the storage never loses a cooking job.
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{
         LazyLock, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -13,6 +13,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos,
     content::{self, ContentEvent, World},
     crafting::{self, CookingKind, CookingRecipe},
+    inventory_menu,
 };
 
 use crate::{
@@ -27,6 +28,8 @@ use crate::{
 const DATA: &str = "minecraft:custom_data";
 const STATE: &str = "sophisticatedstorage:cooking";
 const INTERVAL: u64 = 10;
+const MAX_RECIPE_CLAIMS: usize = 4096;
+const MAX_RECIPE_ID_BYTES: usize = 256;
 const MANUAL: [(&str, &str, CookingKind); 3] = [
     (
         "sophisticatedstorage:smelting_upgrade",
@@ -92,6 +95,7 @@ fn release_configs() -> [Config; 6] {
 }
 
 static CONFIG: OnceLock<[Config; 6]> = OnceLock::new();
+static MANUAL_RECIPE_AWARDS: OnceLock<bool> = OnceLock::new();
 type Schedule = HashMap<usize, HashMap<Pos, Option<u64>>>;
 static SCHEDULE: LazyLock<Mutex<Schedule>> = LazyLock::new(Mutex::default);
 static HAS_SCHEDULE: AtomicBool = AtomicBool::new(false);
@@ -137,7 +141,12 @@ fn parse_config(bytes: &[u8]) -> Option<[Config; 6]> {
 }
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
-    crafting::require()?.require_cooking()?;
+    let crafting = crafting::require()?;
+    crafting.require_cooking()?;
+    MANUAL_RECIPE_AWARDS.get_or_init(|| {
+        inventory_menu::managed_cooking_awards_prepare_available()
+            && inventory_menu::require_managed_content_experience().is_ok()
+    });
     CONFIG.get_or_init(
         || match std::fs::read(moddedmc_api::data_dir().join("cooking.json")) {
             Ok(bytes) => parse_config(&bytes).unwrap_or_else(|| {
@@ -152,6 +161,10 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
         },
     );
     Ok(())
+}
+
+pub(crate) fn recipe_awards_enabled() -> bool {
+    MANUAL_RECIPE_AWARDS.get().copied().unwrap_or(false)
 }
 
 pub(crate) fn kind(id: &str) -> Option<CookingKind> {
@@ -227,6 +240,35 @@ fn remove_one(slot: &mut Option<Compound>) -> Option<()> {
     Some(())
 }
 
+fn valid_recipe_claim_id(id: &str) -> bool {
+    let ns_char =
+        |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-' | b'.');
+    id.len() <= MAX_RECIPE_ID_BYTES
+        && id.split_once(':').is_some_and(|(namespace, path)| {
+            !namespace.is_empty()
+                && namespace.bytes().all(ns_char)
+                && !path.is_empty()
+                && path.bytes().all(|c| ns_char(c) || c == b'/')
+        })
+}
+
+fn recipe_claims(data: &Compound) -> Option<BTreeMap<String, u32>> {
+    match data.get("recipes_used") {
+        None => Some(BTreeMap::new()),
+        Some(Value::Compound(entries)) if entries.len() <= MAX_RECIPE_CLAIMS => entries
+            .iter()
+            .map(|(id, count)| {
+                let Value::Int(count) = *count else {
+                    return None;
+                };
+                let count = u32::try_from(count).ok().filter(|&count| count != 0)?;
+                valid_recipe_claim_id(id).then_some((id.clone(), count))
+            })
+            .collect(),
+        _ => None,
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct State {
     pub(crate) slots: [Option<Compound>; 3],
@@ -234,6 +276,8 @@ pub(crate) struct State {
     pub(crate) progress: u32,
     pub(crate) xp: f32,
     recipe: String,
+    // Paid, completed recipe invocations, independent of progress and XP.
+    recipes_used: BTreeMap<String, u32>,
     pub(crate) disabled: bool,
 }
 
@@ -259,6 +303,7 @@ impl State {
                 _ => return None,
             },
             recipe: filters::string(data, "recipe", "").to_owned(),
+            recipes_used: recipe_claims(data)?,
             disabled: filters::flag(data, "disabled"),
             ..Self::default()
         };
@@ -301,21 +346,59 @@ impl State {
                 Some(Value::Compound(stack))
             })
             .collect();
-        custom.insert(
-            STATE.into(),
-            Value::Compound(Compound::from([
-                ("Items".into(), Value::List(items)),
-                ("burn".into(), Value::Int(i32::try_from(self.burn).ok()?)),
-                (
-                    "progress".into(),
-                    Value::Int(i32::try_from(self.progress).ok()?),
-                ),
-                ("xp".into(), Value::Float(self.xp)),
-                ("recipe".into(), Value::String(self.recipe.clone())),
-                ("disabled".into(), Value::Byte(i8::from(self.disabled))),
-            ])),
-        );
+        let mut data = Compound::from([
+            ("Items".into(), Value::List(items)),
+            ("burn".into(), Value::Int(i32::try_from(self.burn).ok()?)),
+            (
+                "progress".into(),
+                Value::Int(i32::try_from(self.progress).ok()?),
+            ),
+            ("xp".into(), Value::Float(self.xp)),
+            ("recipe".into(), Value::String(self.recipe.clone())),
+            ("disabled".into(), Value::Byte(i8::from(self.disabled))),
+        ]);
+        if !self.recipes_used.is_empty() {
+            let claims = self
+                .recipes_used
+                .iter()
+                .map(|(id, count)| Some((id.clone(), Value::Int(i32::try_from(*count).ok()?))))
+                .collect::<Option<Compound>>()?;
+            data.insert("recipes_used".into(), Value::Compound(claims));
+        }
+        custom.insert(STATE.into(), Value::Compound(data));
         Some(())
+    }
+
+    fn next_recipe_count(&self, id: &str) -> Option<u32> {
+        if !valid_recipe_claim_id(id) {
+            return None;
+        }
+        match self.recipes_used.get(id) {
+            Some(&count) => count
+                .checked_add(1)
+                .filter(|&count| count <= i32::MAX as u32),
+            None if self.recipes_used.len() < MAX_RECIPE_CLAIMS => Some(1),
+            None => None,
+        }
+    }
+
+    fn has_recipe_claims(&self) -> bool {
+        !self.recipes_used.is_empty()
+    }
+
+    // A released manual result take claims all accumulated completed IDs.
+    // The V2 Host alone resolves the entire paid history against one stable
+    // catalog revision. Retired IDs are still sent; only the private candidate
+    // is cleared, and an unsuccessful preparation or commit discards it.
+    pub(crate) fn prepare_used_recipes(&mut self, available: bool) -> Option<Option<Vec<String>>> {
+        if !available {
+            // An older Host without negotiated recipe awards
+            // must not erase a history that has already been physically paid.
+            return (!self.has_recipe_claims()).then_some(None);
+        }
+        Some(Some(
+            std::mem::take(&mut self.recipes_used).into_keys().collect(),
+        ))
     }
 
     pub(crate) fn reset_input(&mut self) {
@@ -333,6 +416,7 @@ impl State {
     fn advance(
         &mut self,
         mut ticks: u32,
+        record_recipes: bool,
         recipe: impl Fn(&Compound) -> Option<CookingRecipe>,
         fuel: impl Fn(&Compound) -> Option<(u32, Vec<u8>)>,
         limit: impl Fn(&Compound) -> Option<u32>,
@@ -345,6 +429,15 @@ impl State {
                 self.burn = self.burn.saturating_sub(ticks);
                 self.reset_input();
                 return;
+            };
+            let claim = if record_recipes {
+                // Never spend input for a completed invocation we cannot represent.
+                let Some(count) = self.next_recipe_count(&recipe.id) else {
+                    return;
+                };
+                Some(count)
+            } else {
+                None
             };
             if self.recipe != recipe.id {
                 self.recipe.clone_from(&recipe.id);
@@ -413,6 +506,9 @@ impl State {
                         return;
                     }
                     self.slots[2] = Some(output);
+                    if let Some(count) = claim {
+                        self.recipes_used.insert(recipe.id, count);
+                    }
                     self.xp += recipe.experience;
                     self.progress = 0;
                 }
@@ -580,6 +676,7 @@ fn process(world: World<'_>, pos: Pos, elapsed: u32) -> Option<()> {
         }
         state.advance(
             elapsed,
+            !automatic && recipe_awards_enabled(),
             |input| {
                 let mut recipe = craft.cooking_recipe(world, kind, &bytes(input)?)?;
                 let modifier = if kind == CookingKind::Smelting {
@@ -682,6 +779,167 @@ mod tests {
         assert_eq!(configs[4].efficiency, 0.25);
         assert_eq!(configs[4].filter_slots, [20, defaults[4].filter_slots[1]]);
         assert_eq!(configs[5].filter_slots, defaults[5].filter_slots);
+    }
+
+    #[test]
+    fn only_completed_manual_recipes_persist_and_a_paid_claim_drains_exact_ids() {
+        let item = |id: &str, count: i32| {
+            Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+            ])
+        };
+        let recipe = |input: &Compound| {
+            let id = match filters::item_id(input)? {
+                "minecraft:raw_gold" => "minecraft:gold_ingot_from_smelting_raw_gold",
+                "minecraft:feather" => "fixture:live",
+                "minecraft:string" => "fixture:retired",
+                _ => return None,
+            };
+            Some(CookingRecipe {
+                result: bytes(&item("minecraft:gold_ingot", 1))?,
+                id: id.into(),
+                ticks: 2,
+                experience: 1.0,
+            })
+        };
+        let mut state = State {
+            slots: [Some(item("minecraft:raw_gold", 2)), None, None],
+            burn: 20,
+            ..State::default()
+        };
+        state.advance(3, true, recipe, |_| None, |_| Some(64));
+        assert_eq!(
+            state
+                .recipes_used
+                .get("minecraft:gold_ingot_from_smelting_raw_gold"),
+            Some(&1)
+        );
+        assert_eq!(state.slots[0].as_ref().and_then(count), Some(1));
+        state.advance(1, true, recipe, |_| None, |_| Some(64));
+        assert_eq!(
+            state
+                .recipes_used
+                .get("minecraft:gold_ingot_from_smelting_raw_gold"),
+            Some(&2)
+        );
+        for input in ["minecraft:feather", "minecraft:string"] {
+            state.slots[0] = Some(item(input, 1));
+            state.reset_input();
+            state.advance(2, true, recipe, |_| None, |_| Some(64));
+        }
+        assert_eq!(state.slots[2].as_ref().and_then(count), Some(4));
+        assert_eq!(state.xp, 4.0);
+        assert_eq!(state.recipes_used.get("fixture:live"), Some(&1));
+        assert_eq!(state.recipes_used.get("fixture:retired"), Some(&1));
+
+        let mut wrapper = item("sophisticatedstorage:smelting_upgrade", 1);
+        state.write(&mut wrapper).unwrap();
+        let restored = State::read(&wrapper).unwrap();
+        assert_eq!(restored, state);
+        let mut paid = restored.clone();
+        assert_eq!(
+            paid.prepare_used_recipes(true),
+            Some(Some(vec![
+                String::from("fixture:live"),
+                String::from("fixture:retired"),
+                String::from("minecraft:gold_ingot_from_smelting_raw_gold"),
+            ]))
+        );
+        assert_eq!(
+            paid.prepare_used_recipes(true),
+            Some(Some(Vec::<String>::new()))
+        );
+        let mut unavailable = restored.clone();
+        assert!(unavailable.prepare_used_recipes(false).is_none());
+        assert_eq!(unavailable, restored);
+        assert!(restored.has_recipe_claims());
+        paid.write(&mut wrapper).unwrap();
+        assert!(!State::read(&wrapper).unwrap().has_recipe_claims());
+
+        // Existing old snapshots only contain current in-progress recipe and
+        // aggregate XP. Neither is evidence of any completed recipe ID.
+        let custom = filters::make_compound(
+            filters::make_compound(&mut wrapper, "components").unwrap(),
+            DATA,
+        )
+        .unwrap();
+        let legacy = filters::make_compound(custom, STATE).unwrap();
+        legacy.insert("recipe".into(), Value::String("fixture:live".into()));
+        assert!(!State::read(&wrapper).unwrap().has_recipe_claims());
+
+        let mut automatic = State {
+            slots: [Some(item("minecraft:feather", 1)), None, None],
+            burn: 10,
+            ..State::default()
+        };
+        automatic.advance(2, false, recipe, |_| None, |_| Some(64));
+        assert_eq!(automatic.slots[2].as_ref().and_then(count), Some(1));
+        assert_eq!(automatic.xp, 1.0);
+        assert!(!automatic.has_recipe_claims());
+        assert_eq!(automatic.prepare_used_recipes(false), Some(None));
+
+        let mut blocked = State {
+            slots: [
+                Some(item("minecraft:raw_gold", 1)),
+                None,
+                Some(item("minecraft:gold_ingot", 64)),
+            ],
+            burn: 10,
+            ..State::default()
+        };
+        blocked.advance(4, true, recipe, |_| None, |_| Some(64));
+        assert_eq!(blocked.slots[0].as_ref().and_then(count), Some(1));
+        assert_eq!(blocked.slots[2].as_ref().and_then(count), Some(64));
+        assert!(!blocked.has_recipe_claims());
+    }
+
+    #[test]
+    fn saved_recipe_claims_refuse_malformed_or_unbounded_values() {
+        let data = |id: &str, count: Value| {
+            Compound::from([(
+                "recipes_used".into(),
+                Value::Compound(Compound::from([(id.into(), count)])),
+            )])
+        };
+        assert_eq!(
+            recipe_claims(&data(
+                "minecraft:gold_ingot_from_smelting_raw_gold",
+                Value::Int(2)
+            ))
+            .unwrap()
+            .values()
+            .copied()
+            .collect::<Vec<_>>(),
+            [2]
+        );
+        for (id, count) in [
+            ("missing_namespace", Value::Int(1)),
+            ("Bad:recipe", Value::Int(1)),
+            ("fixture:recipe", Value::Int(0)),
+            ("fixture:recipe", Value::Int(-1)),
+            ("fixture:recipe", Value::String("1".into())),
+        ] {
+            assert!(recipe_claims(&data(id, count)).is_none());
+        }
+        assert!(!valid_recipe_claim_id(&format!(
+            "fixture:{}",
+            "a".repeat(256)
+        )));
+        let mut state = State::default();
+        state
+            .recipes_used
+            .insert("fixture:maximum".into(), i32::MAX as u32);
+        assert!(state.next_recipe_count("fixture:maximum").is_none());
+        let claims = (0..MAX_RECIPE_CLAIMS)
+            .map(|index| (format!("fixture:recipe_{index}"), 1))
+            .collect();
+        let state = State {
+            recipes_used: claims,
+            ..State::default()
+        };
+        assert_eq!(state.next_recipe_count("fixture:recipe_0"), Some(2));
+        assert!(state.next_recipe_count("fixture:new").is_none());
     }
 
     #[test]
