@@ -13,8 +13,12 @@ const WINDUP: i32 = 40;
 
 pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::CollisionShape)?;
-    entities::require()?.require_extension(EntitiesExtension::CollisionBox)?;
-    mob_ai::require()?.require_extension(MobAiExtension::BoundedRoutes)
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::CollisionBox)?;
+    entities.require_extension(EntitiesExtension::Movement)?;
+    let ai = mob_ai::require()?;
+    ai.require_native_panic_state()?;
+    ai.require_extension(MobAiExtension::BoundedRoutes)
 }
 
 #[derive(Clone, Copy)]
@@ -139,6 +143,37 @@ impl Pursuit {
     }
 }
 
+fn raised_land(sample: [f64; 3]) -> Option<[f64; 3]> {
+    let landing = [sample[0], sample[1] + 1., sample[2]];
+    landing.into_iter().all(f64::is_finite).then_some(landing)
+}
+
+/// The idle cooking goal's released stop samples native LandRandomPos once
+/// and raises the chosen point one block. Admit the ordinary empty landing
+/// here; other entity obstruction classifications remain separate.
+pub(super) fn idle_cook_landing(
+    world: World<'_>,
+    witch: Entity<'_>,
+    ai: MobAi,
+) -> Option<[f64; 3]> {
+    let landing = raised_land(ai.sample_land_pos(witch, 12, 8, None)?)?;
+    let body = witch.body()?;
+    let view = witch.view()?;
+    let min: [f64; 3] = std::array::from_fn(|i| landing[i] + body.min[i] - view.position[i]);
+    let max: [f64; 3] = std::array::from_fn(|i| landing[i] + body.max[i] - view.position[i]);
+    if !min.into_iter().chain(max).all(f64::is_finite)
+        || !(0..3).all(|i| min[i] < max[i])
+        || !landing_clear(world, witch, landing)
+    {
+        return None;
+    }
+    entities::require()
+        .ok()?
+        .entities_in(world, min, max, witch.id())
+        .is_empty()
+        .then_some(landing)
+}
+
 fn close_path_end(target: [f64; 3], endpoint: [f64; 3]) -> bool {
     (0..3)
         .map(|i| (target[i] - endpoint[i]).powi(2))
@@ -197,6 +232,12 @@ pub(super) fn tick_cooldown(witch: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_cooking_stop_raises_only_the_native_sample() {
+        assert_eq!(raised_land([-2.5, 149., 7.5]), Some([-2.5, 150., 7.5]));
+        assert_eq!(raised_land([f64::NAN, 149., 7.5]), None);
+    }
 
     #[test]
     fn source_path_uses_the_inclusive_three_axis_squared_error() {
