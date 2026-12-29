@@ -10,6 +10,7 @@ also check selected source objects before a cofit, with an opt-in bounded fetch.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -550,9 +551,277 @@ def preflight_public_source(root: Path, plan: dict, *, provision: bool = False) 
                 fetched_commit=fetched_commit, fetched_blobs=fetched_blobs)
 
 
+# Source-only compatibility for the original, explicitly selected 26.4.1
+# Stock runtime. Read the already reviewed reference commit from the local
+# object store; never import or execute the product checkout's old controls.
+_STOCK_CONTROL_SEEDS = ("port_batch", "importer_cohort", "port_prune")
+_STOCK_CONTROL_FLAGS = ("--pf-emi-mirror", "--original-minecraft-metadata")
+_STOCK_CONTROL_REMEDIATION = (
+    "Select one reviewed compatible Stock control revision and materialize only its reported tracked "
+    "controls in a separate clean source cofit; keep product and fixtures unchanged. "
+    "Run this preflight again before the ordinary offline Stock helper and both explicit flags."
+)
+
+
+def _stock_control_tree(root, revision, paths):
+    import port_delta as delta
+
+    result = delta._public_git(root, "--literal-pathspecs", "ls-tree", "-r", "-z",
+                               "--full-tree", revision, "--", *paths)
+    if result.returncode or result.stderr or (result.stdout and not result.stdout.endswith(b"\0")):
+        raise ValueError("Stock control source metadata unavailable; no lazy fetch")
+    rows = {}
+    for raw in result.stdout.split(b"\0")[:-1]:
+        match = re.fullmatch(rb"([0-7]{6}) (blob|tree|commit) ([0-9a-f]{40})\t([A-Za-z0-9_./-]+)", raw)
+        if not match:
+            raise ValueError("unsafe Stock control source metadata")
+        mode, kind, oid, name = (piece.decode("ascii") for piece in match.groups())
+        if name in rows or any(part in ("", ".", "..") for part in name.split("/")):
+            raise ValueError("ambiguous Stock control source metadata")
+        rows[name] = (mode, kind, oid)
+    return rows
+
+
+def _stock_control_reference_body(root, path, row):
+    import port_delta as delta
+
+    if row is None or row[0] not in ("100644", "100755") or row[1] != "blob":
+        raise ValueError("missing or nonregular reviewed Stock control: " + path)
+    oid = row[2]
+    header = _public_source_headers(root, [oid])[oid]
+    if header is None or header[0] != "blob" or not 0 < header[1] <= 2 << 20:
+        raise ValueError("missing or oversized local reviewed Stock control object: " + path)
+    result = delta._public_git(root, "cat-file", "blob", oid)
+    raw = result.stdout
+    if (result.returncode or result.stderr or len(raw) != header[1]
+            or hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest() != oid):
+        raise ValueError("changed reviewed Stock control object: " + path)
+    return raw
+
+
+def _stock_control_imports(tree):
+    """Startup imports, including module-level conditionals, but not unrelated lazy CLI features."""
+    names, pending = set(), list(tree.body)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            pending.extend(node.decorator_list)
+            pending.extend(ast.iter_child_nodes(node.args))
+            if node.returns is not None:
+                pending.append(node.returns)
+            continue
+        if isinstance(node, ast.Lambda):
+            continue
+        if isinstance(node, ast.Import):
+            names.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level or not node.module:
+                raise ValueError("review relative Stock control import")
+            names.add(node.module.split(".")[0])
+        elif isinstance(node, ast.Call):
+            f = node.func
+            if ((isinstance(f, ast.Name) and f.id in ("__import__", "import_module"))
+                    or (isinstance(f, ast.Attribute) and f.attr in ("import_module", "spec_from_file_location"))):
+                raise ValueError("review dynamic Stock startup import")
+        pending.extend(ast.iter_child_nodes(node))
+    if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) for name in names):
+        raise ValueError("unsupported Stock control import name")
+    return names
+
+
+def _stock_control_contract(batch, importer):
+    # Check the actual delegated entrypoint and option-to-rig contract, not
+    # a help substring or an invocation of either script in the old checkout.
+    def function(tree, name):
+        found = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == name]
+        if len(found) != 1:
+            raise ValueError("review missing or ambiguous Stock control function: " + name)
+        return found[0]
+
+    def shape(node):
+        return ast.dump(node, include_attributes=False)
+
+    delegations = ast.parse(
+        'if argv[:1] == ["--prepare-stock"]:\n'
+        '    from importer_cohort import prepare_stock\n'
+        '    return prepare_stock(argv[1:])\n'
+        'if argv[:1] == ["--run-cohort"]:\n'
+        '    from importer_cohort import main as cohort\n'
+        '    return cohort(argv[1:])\n').body
+    if any(sum(shape(node) == shape(expected) for node in function(batch, "main").body) != 1
+           for expected in delegations):
+        raise ValueError("review Stock preparation/run delegation in scripts/port_batch.py")
+    prep = function(importer, "prepare_stock")
+    for option, keywords in (
+            (_STOCK_CONTROL_FLAGS[0], {"type": ast.Name(id="Path", ctx=ast.Load()), "default": ast.Constant(None)}),
+            (_STOCK_CONTROL_FLAGS[1], {"action": ast.Constant("store_true")})):
+        calls = [stmt.value for stmt in prep.body if isinstance(stmt, ast.Expr)
+                 and isinstance(node := stmt.value, ast.Call)
+                 and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument"
+                 and isinstance(node.func.value, ast.Name) and node.func.value.id == "parser"
+                 and node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value == option]
+        if len(calls) != 1:
+            raise ValueError("review missing or ambiguous exact Stock preparation option: " + option)
+        actual = {kw.arg: shape(kw.value) for kw in calls[0].keywords}
+        if any(actual.get(key) != shape(value) for key, value in keywords.items()):
+            raise ValueError("review changed exact Stock preparation option: " + option)
+    statements = ast.parse(
+        'if args.pf_emi_mirror is not None:\n'
+        '    rig["pf_emi_mirror"] = dict(path=str(args.pf_emi_mirror.absolute()), sha256=PF_EMI_MIRROR_SHA256)\n'
+        'if args.original_minecraft_metadata:\n'
+        '    rig["original_minecraft_metadata_sha256"] = ORIGINAL_MINECRAFT_METADATA_SHA256\n').body
+    bodies = [stmt.body for stmt in prep.body if isinstance(stmt, ast.Try)]
+    if not any(all(shape(node) in {shape(item) for item in body} for node in statements) for body in bodies):
+        raise ValueError("review changed explicit PF-EMI or original metadata rig binding")
+    for name in ("PF_EMI_MIRROR_SHA256", "PF_EMI_MIRROR_VARS", "ORIGINAL_MINECRAFT_METADATA_SHA256",
+                 "ORIGINAL_MINECRAFT_METADATA_ENV", "ORIGINAL_MINECRAFT_METADATA_PATH"):
+        assignments = [node.value for node in importer.body if isinstance(node, ast.Assign)
+                       and any(isinstance(target, ast.Name) and target.id == name for target in node.targets)]
+        trusted = getattr(cohort, name, None)
+        if (trusted is None or len(assignments) != 1
+                or shape(assignments[0]) != shape(ast.parse(repr(trusted), mode="eval").body)):
+            raise ValueError("review changed literal Stock runtime pin/context: " + name)
+
+
+def _stock_control_worktree_file(path, size, digest, oid):
+    import stat
+
+    path = safe_path(path)
+    before = path.lstat()
+    if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size != size:
+        return False
+    with path.open("rb") as stream:
+        opened = os.fstat(stream.fileno())
+        raw = stream.read(size + 1)
+        after = os.fstat(stream.fileno())
+    identity = lambda info: (info.st_dev, info.st_ino, info.st_size, info.st_mode, info.st_nlink,
+                             info.st_mtime_ns, info.st_ctime_ns)
+    return (identity(before) == identity(opened) == identity(after) == identity(path.lstat())
+            and len(raw) == size and hashlib.sha256(raw).hexdigest() == digest
+            and hashlib.sha1(b"blob " + str(size).encode("ascii") + b"\0" + raw).hexdigest() == oid)
+
+
+def preflight_stock_controls(root: Path, reference_revision: str) -> dict[str, Any]:
+    """Check exact original-runtime controls for explicit named Stock scenarios, without a build."""
+    import port_delta as delta
+
+    if not isinstance(reference_revision, str) or not _PUBLIC_SOURCE_HEX.fullmatch(reference_revision):
+        raise ValueError("an exact reviewed Stock control commit is required")
+    root = safe_path(Path(root).absolute(), directory=True)
+    origin = delta._public_git(root, "remote", "get-url", "origin")
+    if origin.returncode or origin.stderr or origin.stdout not in _PUBLIC_SOURCE_ORIGINS:
+        raise ValueError("Stock control preflight requires the canonical public source origin")
+    top = delta._public_git(root, "rev-parse", "--show-toplevel")
+    head = delta._public_git(root, "rev-parse", "--verify", "HEAD")
+    if (top.returncode or top.stderr or Path(top.stdout.decode("utf-8").rstrip("\r\n")).resolve() != root
+            or head.returncode or head.stderr or not re.fullmatch(rb"[0-9a-f]{40}\n", head.stdout)):
+        raise ValueError("canonical selected Stock worktree and exact HEAD required")
+    source_head = head.stdout.decode("ascii").strip()
+    delta.public_check_git_tree(root, reference_revision)
+    delta.public_check_git_tree(root, source_head)
+    original = cohort.port_stock_inputs._RUNTIME_PROOF_CONTROLS
+    reference = _stock_control_tree(root, reference_revision, ["scripts", *sorted(original)])
+    modules = {path[8:-3]: path for path in reference
+               if re.fullmatch(r"scripts/[A-Za-z_][A-Za-z0-9_]*\.py", path)}
+    if any(name not in modules for name in _STOCK_CONTROL_SEEDS):
+        raise ValueError("missing reviewed Stock control entrypoint")
+    pins, trees, imports = {}, {}, set()
+    pending = set(_STOCK_CONTROL_SEEDS)
+    total = 0
+    while pending:
+        name = min(pending)
+        pending.remove(name)
+        if name in trees:
+            continue
+        path = modules[name]
+        if len(trees) >= 128:
+            raise ValueError("Stock startup import closure exceeds the reviewed bound")
+        raw = _stock_control_reference_body(root, path, reference[path])
+        total += len(raw)
+        if total > 16 << 20:
+            raise ValueError("Stock startup control bytes exceed the reviewed bound")
+        pins[path] = (len(raw), hashlib.sha256(raw).hexdigest())
+        try:
+            tree = ast.parse(raw, filename=path)
+        except (SyntaxError, ValueError) as exc:
+            raise ValueError("unreadable reviewed Stock control syntax: " + path) from exc
+        trees[name] = tree
+        names = _stock_control_imports(tree)
+        for child in names:
+            if any(p.startswith("scripts/" + child + "/") and p.endswith(".py") for p in reference):
+                raise ValueError("review nested Stock startup import: " + child)
+        imports.update(names)
+        pending.update(names.intersection(modules).difference(trees))
+    _stock_control_contract(trees["port_batch"], trees["importer_cohort"])
+    for path, expected in sorted(original.items()):
+        raw = _stock_control_reference_body(root, path, reference.get(path))
+        if (len(raw), hashlib.sha256(raw).hexdigest()) != expected:
+            raise ValueError("incompatible original Stock reference control: " + path)
+        pins[path] = expected
+
+    paths = sorted(pins)
+    actual = _stock_control_tree(root, source_head, paths)
+    idx = delta._public_git(root, "-c", "core.fsmonitor=false", "--literal-pathspecs",
+                             "ls-files", "-v", "--stage", "-z", "--", *paths)
+    if idx.returncode or idx.stderr or (idx.stdout and not idx.stdout.endswith(b"\0")):
+        raise ValueError("unreadable selected Stock control index")
+    index = {}
+    for raw in idx.stdout.split(b"\0")[:-1]:
+        match = re.fullmatch(rb"([A-Za-z]) ([0-7]{6}) ([0-9a-f]{40}) ([0-3])\t([A-Za-z0-9_./-]+)", raw)
+        if not match:
+            raise ValueError("ambiguous selected Stock control index")
+        mark, mode, oid, stage, path = (piece.decode("ascii") for piece in match.groups())
+        if path in index:
+            raise ValueError("duplicate or conflicted selected Stock control index")
+        index[path] = (mark, mode, oid, stage)
+    issues = []
+    for path in paths:
+        expected = reference[path]
+        if actual.get(path) != expected:
+            issues.append({"path": path, "reason": "tracked control differs from reviewed reference",
+                           "expected_blob": expected[2], "actual_blob": (actual[path][2] if path in actual else None)})
+            continue
+        if index.get(path) != ("H", expected[0], expected[2], "0"):
+            issues.append({"path": path, "reason": "control index is missing, hidden, staged or changed"})
+            continue
+        try:
+            valid = _stock_control_worktree_file(root / path, *pins[path], expected[2])
+        except (OSError, ValueError):
+            valid = False
+        if not valid:
+            issues.append({"path": path, "reason": "missing, linked or changed working control bytes"})
+    # The named scenario entrypoint imports from scripts/. Refuse a local
+    # shadow of any startup import, rather than hashing/reading that shadow.
+    script_dir = safe_path(root / "scripts", directory=True)
+    names = imports | set(trees)
+    for child in sorted(script_dir.iterdir()):
+        name = child.name
+        stem = name.split(".")[0]
+        if stem not in names:
+            continue
+        if name == stem + ".py" and modules.get(stem) in pins:
+            continue
+        if name == stem or re.fullmatch(re.escape(stem) + r"(?:\.[A-Za-z0-9_-]+)*\.(?:py|pyc|pyo|so|pyd)", name):
+            issues.append({"path": "scripts/" + name, "reason": "unexpected local Stock import shadow"})
+    pycache = script_dir / "__pycache__"
+    if pycache.is_symlink():
+        issues.append({"path": "scripts/__pycache__", "reason": "linked Stock import cache"})
+    elif pycache.is_dir():
+        for child in sorted(pycache.iterdir()):
+            if child.suffix == ".pyc" and child.name.split(".")[0] in names:
+                issues.append({"path": "scripts/__pycache__/" + child.name, "reason": "unverified compiled Stock control"})
+    end = delta._public_git(root, "rev-parse", "--verify", "HEAD")
+    if end.returncode or end.stderr or end.stdout != head.stdout:
+        raise ValueError("selected Stock source HEAD changed during preflight")
+    return {"ok": not issues, "source_head": source_head, "stock_control_revision": reference_revision,
+            "required_flags": list(_STOCK_CONTROL_FLAGS), "startup_modules": len(trees),
+            "control_files": len(pins), "issues": issues, "remediation": _STOCK_CONTROL_REMEDIATION,
+            "runtime_ready": False, "gameplay": "not_run"}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("targets", nargs="+", type=Path, help="cohort JSON, scenario text, or one pinned public donor JSON")
+    parser.add_argument("targets", nargs="*", type=Path, help="cohort JSON, scenario text, or one pinned public donor JSON")
     parser.add_argument("--root", type=Path, default=None, help="checkout root (defaults to repo root)")
     parser.add_argument("--harness", type=Path, default=None, help="optional moddedmc-harness for stock syntax check")
     parser.add_argument("--check-pins", action="store_true", help="verify pinned binary/mod SHA-256 digests")
@@ -560,7 +829,25 @@ def main(argv: list[str] | None = None) -> int:
                         help="Read one independently reviewed public donor JSON plan by exact SHA-256")
     parser.add_argument("--provision-public-source", action="store_true",
                         help="Explicitly fetch only exact missing approved public donor objects")
+    parser.add_argument("--stock-controls", action="store_true",
+                        help="Read-only original Stock source-control preflight for explicit named scenarios")
+    parser.add_argument("--stock-control-revision",
+                        help="Exact already reviewed local Git commit for the compatible Stock controls")
     args = parser.parse_args(argv)
+    if args.stock_controls or args.stock_control_revision is not None:
+        if (not args.stock_controls or args.root is None or not args.stock_control_revision
+                or args.targets or args.harness is not None or args.check_pins
+                or args.public_source_plan_sha256 is not None or args.provision_public_source):
+            parser.error("Stock control preflight requires --stock-controls, --root and --stock-control-revision only")
+        try:
+            report = preflight_stock_controls(args.root, args.stock_control_revision)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            report = {"ok": False, "error": str(exc)[:400], "remediation": _STOCK_CONTROL_REMEDIATION,
+                      "runtime_ready": False, "gameplay": "not_run"}
+        print(json.dumps(report, indent=2))
+        return 0 if report["ok"] else 1
+    if not args.targets:
+        parser.error("one or more cohort, scenario or reviewed donor targets required")
     root = (args.root or nb.ROOT).resolve()
 
     if args.public_source_plan_sha256 is not None or args.provision_public_source:

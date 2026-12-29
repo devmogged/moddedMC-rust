@@ -26,7 +26,7 @@ python scripts/port_batch.py cache/changed.json --methods
 
 ## Pipeline and verify
 
-- **Preflight**: `mmc_port.py preflight`/`checks` before builds. Stock: `# packages:`, not `mods`; trusted `--harness`. Recover authorized private inputs only.
+- **Preflight**: `mmc_port.py preflight`/`checks` before builds. Stock: `# packages:`, not `mods`; trusted `--harness`. Recover authorized private inputs only. Original 26.4.1 Stock on a separate donor/cofit: first use the current trusted `mmc_port.py preflight --stock-controls --root WORKTREE --stock-control-revision REVIEWED_FULL_COMMIT`; compare an explicitly reviewed compatible control revision, not automatic latest. Keep both PF-EMI/metadata flags and ordinary strict proof.
 - Strict Native sprint: keep report/ack; `tick query completed` fences exact intended frozen age before mutation. No extra tick/gesture/tolerance.
 - **Async 2-3 item pipeline**: never block on `queue wait`: submit -> switch worktree -> `queue pipeline --lane LANE --ack`.
 - **Local-only**: `MMC_PORT_BACKEND=local` (default) beats job hints; no remote discovery/spillover or unapproved laptop heavy jobs. Authorize remote separately; warm isn't cold proof.
