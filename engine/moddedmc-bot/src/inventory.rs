@@ -139,29 +139,7 @@ impl Inventory {
                     }
                 }
             }
-            p::CONTAINER_SET_SLOT => {
-                let id = bytes.get_container_id(&CURRENT_MC_VERSION)?.0;
-                bytes.get_var_int()?;
-                let slot = bytes.get_i16_be()?;
-                if self.worn_window == Some(id) && !(0..73).contains(&slot) {
-                    return Err(ReadingError::Message(
-                        "invalid native worn inventory slot".into(),
-                    ));
-                }
-                if (id == 0 || id == window) && (0..4096).contains(&slot) {
-                    let mut observed = stack(&mut bytes)?;
-                    if !bytes.is_empty() {
-                        // Preserve older outer-stack checks, but a malformed
-                        // slot packet cannot certify the new wire observation.
-                        observed.container_wire = None;
-                        if id == window {
-                            self.cursor_authoritative = false;
-                            self.catalogue_frame_authoritative = false;
-                        }
-                    }
-                    self.insert(id, slot, observed);
-                }
-            }
+            p::CONTAINER_SET_SLOT => self.observe_slot(bytes, window)?,
             p::SET_PLAYER_INVENTORY => {
                 let raw = bytes.get_var_int()?.0;
                 let slot = match raw {
@@ -192,6 +170,31 @@ impl Inventory {
             _ => {}
         }
         Ok(complete_menu)
+    }
+
+    fn observe_slot(&mut self, mut bytes: &[u8], window: i32) -> Result<(), ReadingError> {
+        let id = bytes.get_container_id(&CURRENT_MC_VERSION)?.0;
+        bytes.get_var_int()?;
+        let slot = bytes.get_i16_be()?;
+        if self.worn_window == Some(id) && !(0..73).contains(&slot) {
+            return Err(ReadingError::Message(
+                "invalid native worn inventory slot".into(),
+            ));
+        }
+        if (id == 0 || id == window) && (0..4096).contains(&slot) {
+            let mut observed = stack(&mut bytes)?;
+            if !bytes.is_empty() {
+                // Preserve older outer-stack checks, but a malformed
+                // slot packet cannot certify the new wire observation.
+                observed.container_wire = None;
+                if id == window {
+                    self.cursor_authoritative = false;
+                    self.catalogue_frame_authoritative = false;
+                }
+            }
+            self.insert(id, slot, observed);
+        }
+        Ok(())
     }
 
     pub const fn select(&mut self, slot: i16) {
