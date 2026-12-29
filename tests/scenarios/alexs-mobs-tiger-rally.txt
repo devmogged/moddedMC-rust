@@ -67,6 +67,11 @@ await 45 commands\.tick\.sprint\.report
 await-cmd 8 alexsmobs:fear && data get entity @e[tag=enemy,limit=1] active_effects
 cmd tick sprint 40t
 await 45 commands\.tick\.sprint\.report
+# EntityTiger.AIMelee waits for an in-flight tail flick (45 ticks) before leaping.
+# Stop at the damage checkpoint so a prompt attack cannot kill the husk during the wait.
+cmd tick step 45
+await-cmd 5 following entity data: [1-9](?:\.\d+)?f$ && data get entity @e[tag=enemy,limit=1] Health
+cmd tick step stop
 await-cmd 5 following entity data: [1-9](?:\.\d+)?f$ && data get entity @e[tag=enemy,limit=1] Health
 await-cmd 8 alexsmobs:fear && data get entity @e[tag=enemy,limit=1] active_effects
 await-cmd 8 ^Test passed && execute if entity @e[tag=adult]

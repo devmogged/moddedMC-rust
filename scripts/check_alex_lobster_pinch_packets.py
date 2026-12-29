@@ -6,8 +6,10 @@ import math
 from pathlib import Path
 import struct
 
-# mmc-engine 1a62e65b, assets/packets.json, clientbound.play.custom_payload
-CUSTOM_PAYLOAD = 24
+PACKETS = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets/packets.json"
+PLAY = json.loads(PACKETS.read_bytes())["clientbound"]["play"]
+CUSTOM_PAYLOAD = PLAY["custom_payload"]
+SOUND = PLAY["sound"]
 CHANNEL = b"moddedmc:mob_presentation"
 PREFIX = bytes([len(CHANNEL)]) + CHANNEL
 ACTIVE = "000be174-0000-0006-0000-000200000001"
@@ -43,12 +45,12 @@ def messages(path):
 
 def verify_snap(path, mode):
     # Wire sound, not an .ogg file or proof of speaker playback.
-    # Minecraft 26.3 sound packet 119 has an inline sound name with zero discriminator.
+    # The sound packet has an inline sound name with zero discriminator.
     name = b"alexsmobs:lobster_attack"
     inline = bytes([0, len(name)]) + name
     events = []
     for kind, payload in packets(path):
-        if kind == 119 and payload.startswith(inline):
+        if kind == SOUND and payload.startswith(inline):
             body = payload[len(inline):]
             require(len(body) == 30 and body[:2] == bytes([0, 6]),
                     "expected a positional neutral sound without a fixed range")
