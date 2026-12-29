@@ -7,7 +7,7 @@ fluid-registry-sort (6c7e8e40) scenes are untouched; they retain their own
 search, paid and fluid sorting controls.
 
 Use only independently verified matching 26.4.1 host/bot/harness, Companion
-and Testkit (engine d06740ebd2739f98afb125ea2f076abf1cb89037) and one exact
+and Testkit (engine 8619917b0f2ba9c49119889b81b03e6a001c09d1) and one exact
 ordinary package of this draft, the existing isolated stock profile and
 graphical slot, exact artifact hashes, verified resource delivery, fresh
 owned run root and unused loopback port. No personal launcher/profile or
