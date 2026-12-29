@@ -223,6 +223,71 @@ impl Registry {
     }
 }
 
+// Keep only one unambiguous, bounded observed rejected Content.add_block ID.
+// A mod may handle a duplicate itself; never report it as a failed registration
+// unless that module's register callback actually returns DUPLICATE_ID.
+#[derive(Default)]
+struct DuplicateContentBlock {
+    observed: Option<String>,
+    ambiguous: bool,
+}
+
+impl DuplicateContentBlock {
+    fn reject(&mut self, id: &str) -> i32 {
+        if id.len() > 120 || !valid_id(id) {
+            self.ambiguous = true;
+        } else if let Some(first) = self.observed.as_deref() {
+            self.ambiguous |= first != id;
+        } else if !self.ambiguous {
+            self.observed = Some(id.to_owned());
+        }
+        code::DUPLICATE_ID
+    }
+
+    fn failed_id(&self, result: i32) -> Option<&str> {
+        if result != code::DUPLICATE_ID || self.ambiguous {
+            return None;
+        }
+        self.observed.as_deref()
+    }
+}
+
+#[test]
+fn duplicate_content_block_diagnostic_requires_one_exact_id_and_failed_registration() {
+    let mut duplicate = DuplicateContentBlock::default();
+    assert_eq!(duplicate.failed_id(code::DUPLICATE_ID), None);
+    let id = "alexscaves:geothermal_vent";
+    assert_eq!(duplicate.reject(id), code::DUPLICATE_ID);
+    assert_eq!(duplicate.failed_id(code::DUPLICATE_ID), Some(id));
+    assert_eq!(duplicate.failed_id(code::OK), None);
+    assert_eq!(duplicate.failed_id(code::INVALID_DEFINITION), None);
+    assert_eq!(duplicate.reject(id), code::DUPLICATE_ID);
+    assert_eq!(duplicate.failed_id(code::DUPLICATE_ID), Some(id));
+    assert_eq!(
+        duplicate.reject("alexscaves:geothermal_vent_thin"),
+        code::DUPLICATE_ID
+    );
+    assert_eq!(duplicate.failed_id(code::DUPLICATE_ID), None);
+
+    let longest = format!("alexscaves:{}", "x".repeat(109));
+    let mut bounded = DuplicateContentBlock::default();
+    assert_eq!(longest.len(), 120);
+    assert_eq!(bounded.reject(&longest), code::DUPLICATE_ID);
+    assert_eq!(bounded.failed_id(code::DUPLICATE_ID), Some(longest.as_str()));
+
+    for invalid in [
+        "minecraft:stone".to_owned(),
+        "alexscaves:bad id".to_owned(),
+        format!("alexscaves:{}", "x".repeat(121)),
+    ] {
+        let mut refused = DuplicateContentBlock::default();
+        assert_eq!(refused.reject(&invalid), code::DUPLICATE_ID);
+        assert_eq!(refused.failed_id(code::DUPLICATE_ID), None);
+        assert_eq!(refused.reject(id), code::DUPLICATE_ID);
+        assert_eq!(refused.failed_id(code::DUPLICATE_ID), None);
+    }
+}
+
 /// Definitions a mod adds during its `register` call, committed only if it succeeds.
 pub struct Staging<'a> {
     registry: &'a Registry,
@@ -239,6 +304,7 @@ pub struct Staging<'a> {
     on_config_reload: Option<abi::ConfigReloadCallback>,
     on_first_strike: Option<abi::FirstStrikeFn>,
     content: Vec<content::Registration>,
+    duplicate_content_block: DuplicateContentBlock,
     content_index: std::collections::HashMap<String, usize>,
     content_items: Vec<content::ItemRegistration>,
     content_item_index: std::collections::HashMap<String, usize>,
@@ -953,6 +1019,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             on_config_reload: None,
             on_first_strike: None,
             content: Vec::new(),
+            duplicate_content_block: DuplicateContentBlock::default(),
             content_index: std::collections::HashMap::new(),
             content_items: Vec::new(),
             content_item_index: std::collections::HashMap::new(),
@@ -1032,6 +1099,12 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             enchantment_support: Vec::new(),
         };
         let result = module.register(&mut staging);
+        if let Some(id) = staging.duplicate_content_block.failed_id(result) {
+            tracing::error!(
+                "moddedmc: {} observed duplicate Content.add_block id={id}",
+                module.id
+            );
+        }
         (
             result,
             staging.entity_types,
