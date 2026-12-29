@@ -8,9 +8,12 @@ import json
 import os
 import pickle
 import re
+import stat
 import sys
 import tempfile
+import threading
 import zipfile
+import zlib
 from collections import Counter, OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -297,6 +300,27 @@ def category(name):
 # by path. This bound covers ordered raw data rows and retained decoded metadata;
 # class, asset, nested archive and mixin payloads are never retained.
 _RELEASE_REUSE = ContextVar("release_metadata_reuse", default=None)
+_MEMBER_RECEIPT_REUSE = ContextVar("member_receipt_reuse", default=None)
+MAX_MEMBER_RECEIPT_ENTRIES = 32
+_RELEASE_CACHE_LOCK = threading.Lock()
+
+
+class _MultiVisitor:
+    """Fan out one verified archive pass across multiple visitors without retaining bytes."""
+
+    __slots__ = ("visitors", "selectors")
+
+    def __init__(self, visitors):
+        self.visitors = tuple(visitors)
+        self.selectors = tuple(type(v).__dict__.get("wants_release_member") for v in self.visitors)
+
+    def wants_release_member(self, kind, name):
+        return any(sel is None or sel(v, kind, name) for v, sel in zip(self.visitors, self.selectors))
+
+    def __call__(self, kind, name, raw):
+        for v, sel in zip(self.visitors, self.selectors):
+            if sel is None or sel(v, kind, name):
+                v(kind, name, raw)
 MAX_REUSE_ESTIMATE = 128 << 20
 # A full plan spans multiple complete pack-wide passes. Retain more cheap
 # verified raw archives under the same aggregate byte budget, but keep the
@@ -312,15 +336,230 @@ def reuse_release_metadata():
         yield
         return
     token = _RELEASE_REUSE.set(OrderedDict())
+    member_token = _MEMBER_RECEIPT_REUSE.set(OrderedDict())
     try:
         yield
     finally:
+        _MEMBER_RECEIPT_REUSE.reset(member_token)
         _RELEASE_REUSE.reset(token)
 
 
 def _release_stamp(source):
     info = os.fstat(source.fileno())
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+_DISK_CACHE_SCHEMA = 1
+_DISK_CACHE_MAX_BYTES = 64 << 20
+_DISK_CACHE_TRIM_BYTES = 48 << 20
+_DISK_CACHE_MAX_FILES = 128
+_DISK_CACHE_MAX_ENTRY_BYTES = 8 << 20
+# A cache is optional. Bound its decoded document independently of compression;
+# larger released metadata still uses the existing cold admission path.
+_DISK_CACHE_MAX_PAYLOAD_BYTES = 128 << 20
+_DISK_CACHE_MIN_JAR_BYTES = 64 << 10
+
+
+def _jar_disk_cache_root(jar_size=None):
+    if os.environ.get("MMC_PORT_NO_JAR_CACHE", "").strip().lower() in {"1", "true", "yes"}:
+        return None
+    override = os.environ.get("MMC_PORT_JAR_CACHE_DIR", "").strip()
+    if override:
+        return Path(override)
+    if jar_size is not None and jar_size < _DISK_CACHE_MIN_JAR_BYTES:
+        return None
+    return Path(__file__).resolve().parent.parent / "cache" / "port-jar-index"
+
+
+def _jar_disk_cache_path(root, key):
+    sha256, basin_bucket, normalize, inventory_progression = key
+    digest = hashlib.sha256(
+        (f"v{_DISK_CACHE_SCHEMA}\0{sha256}\0{basin_bucket}\0{int(normalize)}\0{int(inventory_progression)}"
+         f"\0{MAX_ENTRIES}\0{MAX_MEMBER}\0{MAX_TOTAL}").encode("utf-8")
+    ).hexdigest()[:32]
+    return root / f"{digest}.json.z"
+
+
+def _prune_jar_disk_cache(root):
+    try:
+        entries = []
+        total = 0
+        with os.scandir(root) as it:
+            for entry in it:
+                if not entry.name.endswith(".json.z") or not entry.is_file(follow_symlinks=False):
+                    continue
+                st = entry.stat(follow_symlinks=False)
+                total += st.st_size
+                entries.append((st.st_mtime_ns, st.st_size, entry.path))
+        if len(entries) <= _DISK_CACHE_MAX_FILES and total <= _DISK_CACHE_MAX_BYTES:
+            return
+        entries.sort()
+        target_files = max(1, (_DISK_CACHE_MAX_FILES * 3) // 4)
+        remaining = len(entries)
+        for _, size, path in entries:
+            if remaining <= target_files and total <= _DISK_CACHE_TRIM_BYTES:
+                break
+            try:
+                os.unlink(path)
+                total -= size
+                remaining -= 1
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def _disk_cache_entry(root, key):
+    """An optional cache may only use a regular leaf in a direct root."""
+    safe_path(root, directory=True)
+    if root.exists() and os.name == "nt" and (
+            root.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError("linked or indirect cache root")
+    path = _jar_disk_cache_path(root, key)
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return path, None
+    if not stat.S_ISREG(info.st_mode) or (os.name == "nt" and
+            info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError("not a regular disk cache entry")
+    return path, info
+
+
+def _load_jar_disk_cache(key, release, jar_size):
+    root = _jar_disk_cache_root(jar_size)
+    if root is None:
+        return False
+    try:
+        cache_path, info = _disk_cache_entry(root, key)
+        if info is None or not 0 < info.st_size <= _DISK_CACHE_MAX_ENTRY_BYTES:
+            return False
+        with cache_path.open("rb") as stream:
+            raw_blob = stream.read(_DISK_CACHE_MAX_ENTRY_BYTES + 1)
+        if not 0 < len(raw_blob) <= _DISK_CACHE_MAX_ENTRY_BYTES:
+            return False
+        inflater = zlib.decompressobj()
+        payload = inflater.decompress(raw_blob, _DISK_CACHE_MAX_PAYLOAD_BYTES + 1)
+        if (len(payload) > _DISK_CACHE_MAX_PAYLOAD_BYTES or not inflater.eof
+                or inflater.unused_data or inflater.unconsumed_tail):
+            return False
+        obj = json.loads(payload.decode("utf-8"))
+    except (OSError, zlib.error, ValueError, RuntimeError, MemoryError):
+        return False
+    if (not isinstance(obj, dict)
+            or obj.get("schema") != _DISK_CACHE_SCHEMA
+            or obj.get("sha256") != key[0]
+            or obj.get("basin_bucket") != key[1]
+            or obj.get("normalize") is not key[2]
+            or obj.get("inventory_progression") is not key[3]
+            or obj.get("limits") != [MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL]):
+        return False
+    try:
+        inline_bucket = obj["inline_bucket"]
+        issues = dict(obj["issues"])
+        converted = dict(obj["converted"])
+        hashes_raw = obj["hashes"]
+        data_raw = obj["data"]
+        if not isinstance(hashes_raw, list) or len(hashes_raw) > MAX_ENTRIES:
+            return False
+        hashes = {}
+        class_paths, manifests = [], []
+        # The original ZIP pass records these two ordered inventories from
+        # the same hash keys. A redundant cached index must not hide a class
+        # (including a versioned shadow) or advertise a different manifest.
+        for row in hashes_raw:
+            if (not isinstance(row, list) or len(row) != 3
+                    or not all(isinstance(value, str) for value in row)):
+                return False
+            kind, path, digest = row
+            if (kind, path) in hashes:
+                return False
+            hashes[kind, path] = digest
+            if kind == "class":
+                class_paths.append(path)
+            elif kind == "other" and path.upper() == port_classfile.MANIFEST_PATH:
+                manifests.append(path)
+        if obj["class_paths"] != class_paths or obj["manifests"] != manifests:
+            return False
+        if not isinstance(data_raw, list) or len(data_raw) > MAX_ENTRIES:
+            return False
+        data = ResourceRows()
+        for row in data_raw:
+            if not isinstance(row, list) or len(row) != 3:
+                return False
+            path, value, raw_text = row
+            if not isinstance(path, str) or not isinstance(raw_text, str) or path in data:
+                return False
+            data[path] = (value, raw_text.encode("utf-8"))
+    except (KeyError, TypeError, ValueError, UnicodeEncodeError, MemoryError):
+        return False
+    try:
+        hashes = port_classfile.IndexedReleaseHashes(
+            hashes, index=port_classfile.index_class_members(class_paths, manifests))
+    except MemoryError:
+        pass
+    release.inline_bucket = inline_bucket
+    release.data = data
+    release.issues = issues
+    release.converted = converted
+    release.hashes = hashes
+    try:
+        os.utime(cache_path, None)
+    except OSError:
+        pass
+    return True
+
+
+def _save_jar_disk_cache(key, release, class_paths, manifests, jar_size):
+    root = _jar_disk_cache_root(jar_size)
+    if root is None:
+        return
+    try:
+        cache_path, _ = _disk_cache_entry(root, key)
+        data_rows = []
+        for k, (val, raw) in release.data.items():
+            text = raw.decode("utf-8")
+            if text.encode("utf-8") != raw:
+                return
+            data_rows.append([k, val, text])
+        payload = {
+            "schema": _DISK_CACHE_SCHEMA,
+            "sha256": key[0],
+            "basin_bucket": key[1],
+            "normalize": key[2],
+            "inventory_progression": key[3],
+            "limits": [MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL],
+            "inline_bucket": release.inline_bucket,
+            "issues": release.issues,
+            "converted": release.converted,
+            "hashes": [[k[0], k[1], v] for k, v in release.hashes.items()],
+            "data": data_rows,
+            "class_paths": class_paths,
+            "manifests": manifests,
+        }
+        encoded = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        if len(encoded) > _DISK_CACHE_MAX_PAYLOAD_BYTES:
+            return
+        blob = zlib.compress(encoded, level=1)
+        del encoded
+        if len(blob) > _DISK_CACHE_MAX_ENTRY_BYTES:
+            return
+        root.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=".tmp-jar-", suffix=".json.z", dir=root)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(blob)
+            os.replace(tmp_name, cache_path)
+            tmp_name = None
+        finally:
+            if tmp_name is not None:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+        _prune_jar_disk_cache(root)
+    except (OSError, ValueError, TypeError, RuntimeError, MemoryError):
+        pass
 
 
 def _replay_release_visit(source, release, visit):
@@ -349,17 +588,17 @@ def _replay_release_visit(source, release, visit):
 
 def _retain_release_entry(cache, key, entry):
     """Prefer keeping whole-archive evidence over optional normalized clones."""
-    raw_tier = len(key) == 1
+    raw_tier = len(key) <= 2
     weight = entry[0]
     if weight > MAX_REUSE_ESTIMATE:
         return
     cache.pop(key, None)
-    tier = [old for old in cache if (len(old) == 1) == raw_tier]
+    tier = [old for old in cache if (len(old) <= 2) == raw_tier]
     count_limit = MAX_RAW_REUSE_ENTRIES if raw_tier else MAX_VARIANT_REUSE_ENTRIES
     if len(tier) >= count_limit:
         cache.pop(tier[0])
     while cache and sum(item[0] for item in cache.values()) + weight > MAX_REUSE_ESTIMATE:
-        if (variant := next((old for old in cache if len(old) != 1), None)) is not None:
+        if (variant := next((old for old in cache if len(old) > 2), None)) is not None:
             cache.pop(variant)
         elif raw_tier:
             cache.popitem(last=False)
@@ -368,6 +607,19 @@ def _retain_release_entry(cache, key, entry):
             # without inflating the archive again. Do not evict that evidence.
             return
     cache[key] = entry
+
+
+def _remember_member_receipt(cache, sha256, hashes):
+    weight = (sum(256 + 2 * len(path) for _, path in hashes)
+              + port_classfile.retained_class_index_bytes(hashes))
+    if weight > MAX_REUSE_ESTIMATE:
+        return
+    mcache = _MEMBER_RECEIPT_REUSE.get()
+    if mcache is not None:
+        mcache.pop(sha256, None)
+        mcache[sha256] = hashes.copy()
+        while len(mcache) > MAX_MEMBER_RECEIPT_ENTRIES:
+            mcache.popitem(last=False)
 
 
 def _remember_raw_release(cache, key, release, fabric, rows, row_weight):
@@ -620,11 +872,23 @@ class Release:
         release = cls(path, normalize=False, _members_only=True)
         return ReleaseMembers(release.source_path, release.sha256, release.hashes)
 
+    @classmethod
+    def visit_members(cls, path, visit):
+        """Visit verified class/asset/mixin bytes without cloning decoded data rows."""
+        release = cls(path, visit, normalize=False, _members_only=True)
+        return ReleaseMembers(release.source_path, release.sha256, release.hashes)
+
+    @classmethod
+    def visit_many(cls, path, visitors, *, basin_bucket=None, normalize=True, inventory_progression=False):
+        """Fan out one verified archive pass across multiple visitors."""
+        return cls(path, _MultiVisitor(visitors), basin_bucket=basin_bucket,
+                   normalize=normalize, inventory_progression=inventory_progression)
+
     def __init__(self, path, visit=None, *, basin_bucket=None, normalize=True, inventory_progression=False,
                  _members_only=False):
-        if _members_only and (visit is not None or basin_bucket is not None
+        if _members_only and (basin_bucket is not None
                               or normalize is not False or inventory_progression is not False):
-            raise ValueError("member receipt does not visit or normalize data")
+            raise ValueError("member receipt does not normalize data")
         self.source_path = Path(path)
         self.data = ResourceRows()
         self.issues = {}
@@ -645,33 +909,57 @@ class Release:
             if cache is not None and key is not None:
                 raw_key = (self.sha256,)
                 if _members_only:
-                    # Both cache tiers were stored only after complete source
-                    # admission. A member receipt has no mutable decoded data
-                    # and therefore never clones or replays that data.
-                    for receipt in (key, raw_key):
-                        if receipt in cache:
-                            self.hashes = cache[receipt][-1].copy()
-                            cache.move_to_end(receipt)
-                            if raw_key in cache:
-                                cache.move_to_end(raw_key)
-                            if _release_stamp(source) != stamp:
-                                raise ValueError("release changed during cached analysis")
-                            return
-                if _restore_release(cache, key, self):
-                    if raw_key in cache:
+                    found_hashes = None
+                    mcache = _MEMBER_RECEIPT_REUSE.get()
+                    with _RELEASE_CACHE_LOCK:
+                        for receipt in (key, raw_key):
+                            if receipt in cache:
+                                found_hashes = cache[receipt][-1].copy()
+                                cache.move_to_end(receipt)
+                                if raw_key in cache:
+                                    cache.move_to_end(raw_key)
+                                break
+                        if found_hashes is None and mcache is not None and self.sha256 in mcache:
+                            found_hashes = mcache[self.sha256].copy()
+                            mcache.move_to_end(self.sha256)
+                    if found_hashes is not None:
+                        self.hashes = found_hashes
+                        if visit:
+                            _replay_release_visit(source, self, visit)
+                        if _release_stamp(source) != stamp:
+                            raise ValueError("release changed during cached analysis")
+                        return
+                with _RELEASE_CACHE_LOCK:
+                    restored = _restore_release(cache, key, self)
+                    if restored and raw_key in cache:
                         cache.move_to_end(raw_key)
+                if restored:
                     if visit:
                         _replay_release_visit(source, self, visit)
                     if _release_stamp(source) != stamp:
                         raise ValueError("release changed during cached analysis")
                     return
-                if _restore_raw_release(cache, raw_key, self, normalize, inventory_progression):
+                with _RELEASE_CACHE_LOCK:
+                    restored_raw = _restore_raw_release(cache, raw_key, self, normalize, inventory_progression)
+                if restored_raw:
                     if visit:
                         _replay_release_visit(source, self, visit)
                     if _release_stamp(source) != stamp:
                         raise ValueError("release changed during cached analysis")
-                    _remember_release(cache, key, self)
+                    with _RELEASE_CACHE_LOCK:
+                        _remember_release(cache, key, self)
                     return
+            if key is not None and _load_jar_disk_cache(key, self, stamp[2]):
+                if visit:
+                    _replay_release_visit(source, self, visit)
+                if _release_stamp(source) != stamp:
+                    raise ValueError("release changed during cached analysis")
+                if cache is not None:
+                    with _RELEASE_CACHE_LOCK:
+                        _remember_member_receipt(cache, self.sha256, self.hashes)
+                        if not _members_only:
+                            _remember_release(cache, key, self)
+                return
             # Keep only bounded, ordered raw data rows while the full archive
             # is validated. Cold uncached readers retain no additional rows.
             rows = [] if cache is not None and key is not None else None
@@ -731,15 +1019,19 @@ class Release:
                 # Optional indexing is not release validation. The original
                 # caller-owned hash map still supports the exact fallback.
                 pass
-            if cache is not None and key is not None:
-                # Both cache tiers require the same completely verified source.
+            if key is not None:
+                # Re-verify source before committing to either memory or disk cache.
                 source.seek(0)
                 if (hashlib.file_digest(source, "sha256").hexdigest() != self.sha256
                         or _release_stamp(source) != stamp):
                     raise ValueError("release changed during cached analysis")
-                if rows is not None:
-                    _remember_raw_release(cache, (self.sha256,), self, fabric, rows, row_weight)
-                _remember_release(cache, key, self)
+                if cache is not None:
+                    with _RELEASE_CACHE_LOCK:
+                        if rows is not None:
+                            _remember_raw_release(cache, (self.sha256,), self, fabric, rows, row_weight)
+                        _remember_member_receipt(cache, self.sha256, self.hashes)
+                        _remember_release(cache, key, self)
+                _save_jar_disk_cache(key, self, class_paths, manifests, stamp[2])
 
     def _accept_data(self, name, raw, value, digest, issue, normalize, inventory_progression):
         kind = "data"
@@ -962,14 +1254,72 @@ def reason(name, value, recipe_types, maps=None, *, inventory_progression=False)
     return None
 
 
-def local_data(port):
-    root = port / "resources/data"
+def linked_data_entry(entry, *, windows):
+    # Windows junctions are reparse points, not necessarily ordinary symlinks.
+    # Inspect the directory entry itself, never ask for its target's metadata.
+    return entry.is_symlink() or (windows and bool(
+        entry.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT))
+
+
+def _local_tag_roots(root, registry, *, windows):
+    """Find only namespace/tag-registry subtrees before the normal guarded walk."""
+    if not isinstance(registry, str) or not identifier(registry):
+        raise ValueError("invalid tag registry")
+    if windows and root.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError(f"linked or indirect data directory {root}")
+    with os.scandir(root) as entries:
+        for entry in entries:
+            if linked_data_entry(entry, windows=windows):
+                raise ValueError(f"linked or indirect data path {entry.path}")
+            if not entry.is_dir(follow_symlinks=False):
+                continue
+            tags = safe_path(Path(entry.path) / "tags", directory=True)
+            if not tags.is_dir():
+                continue
+            if windows and tags.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                raise ValueError(f"linked or indirect data directory {tags}")
+            for kind in (registry, registry + "s"):
+                directory = safe_path(tags / kind, directory=True)
+                if directory.is_dir():
+                    yield str(directory)
+
+
+def local_data(port, *, tag_registry=None):
+    root = safe_path(port / "resources/data", directory=True)
+    if not root.is_dir():
+        return {}
     files = {}
-    for path in root.rglob("*.json"):
-        name = canonical(path.relative_to(root).as_posix())
-        if name in files:
-            raise ValueError(f"{port}: duplicate data alias {name}")
-        files[name] = path
+    sep = os.sep
+    windows = os.name == "nt"
+    root_str = str(root)
+    prefix_len = len(root_str) + 1
+    stack = ([root_str] if tag_registry is None
+             else list(_local_tag_roots(root, tag_registry, windows=windows)))
+    while stack:
+        cur = stack.pop()
+        directory = Path(cur)
+        # Preserve the scandir inventory, but apply the existing no-link
+        # policy *before* enumerating every directory, including the root.
+        if cur != root_str:
+            safe_path(directory, directory=True)
+        if windows and directory.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError(f"linked or indirect data directory {directory}")
+        with os.scandir(cur) as it:
+            for entry in it:
+                if linked_data_entry(entry, windows=windows):
+                    raise ValueError(f"linked or indirect data path {entry.path}")
+                if entry.is_dir(follow_symlinks=False):
+                    stack.append(entry.path)
+                elif entry.name.endswith(".json"):
+                    if not entry.is_file(follow_symlinks=False):
+                        raise ValueError(f"not a regular data file {entry.path}")
+                    rel = entry.path[prefix_len:]
+                    if sep != "/":
+                        rel = rel.replace(sep, "/")
+                    name = canonical(rel)
+                    if name in files:
+                        raise ValueError(f"{port}: duplicate data alias {name}")
+                    files[name] = Path(entry.path)
     return files
 
 

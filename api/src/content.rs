@@ -126,6 +126,232 @@ pub enum CloneItemResult {
 
 pub type CloneItem = fn(World<'_>, Pos, u32, bool) -> CloneItemResult;
 
+// Expand the caller's four two-valued literal properties in one native
+// horizontal direction order. The row macro defines the exact property names
+// and carrier selectors; each consumer keeps its own registered ordinal order.
+macro_rules! horizontal_selector_rows {
+    ($row:ident; $a:tt; $b:tt; $c:tt; $d:tt) => {
+        [
+            horizontal_selector_rows!(@pick $row ["north"]; $a; $b; $c; $d),
+            horizontal_selector_rows!(@pick $row ["east"]; $a; $b; $c; $d),
+            horizontal_selector_rows!(@pick $row ["south"]; $a; $b; $c; $d),
+            horizontal_selector_rows!(@pick $row ["west"]; $a; $b; $c; $d),
+        ]
+    };
+    (@pick $row:ident [$($value:literal),+]; [$left:literal, $right:literal] $(; $rest:tt)*) => {
+        [
+            horizontal_selector_rows!(@pick $row [$($value),+, $left] $(; $rest)*),
+            horizontal_selector_rows!(@pick $row [$($value),+, $right] $(; $rest)*),
+        ]
+    };
+    (@pick $row:ident [$($value:literal),+]) => {
+        $row!($($value),+)
+    };
+}
+
+/// Static selectors for the vanilla horizontal trapdoor state domain.
+#[derive(Clone, Copy)]
+pub struct VanillaTrapdoorSelectors {
+    pub properties: &'static str,
+    pub iron_physical: &'static str,
+    pub oak_physical: &'static str,
+}
+
+impl VanillaTrapdoorSelectors {
+    /// Facing is the native north/east/south/west registration quadrant (0..4).
+    /// The caller retains its own variant order, model pose and material.
+    pub const fn for_state(facing: usize, top: bool, open: bool, powered: bool, wet: bool) -> Self {
+        macro_rules! props {
+            ($facing:literal, $half:literal, $open:literal, $powered:literal, $wet:literal) => {
+                concat!(
+                    "facing=",
+                    $facing,
+                    ",half=",
+                    $half,
+                    ",open=",
+                    $open,
+                    ",powered=",
+                    $powered,
+                    ",waterlogged=",
+                    $wet
+                )
+            };
+        }
+        macro_rules! row {
+            ($facing:literal, $half:literal, $open:literal, $powered:literal, $wet:literal) => {
+                VanillaTrapdoorSelectors {
+                    properties: props!($facing, $half, $open, $powered, $wet),
+                    iron_physical: concat!(
+                        "minecraft:iron_trapdoor[",
+                        props!($facing, $half, $open, $powered, $wet),
+                        "]"
+                    ),
+                    oak_physical: concat!(
+                        "minecraft:oak_trapdoor[",
+                        props!($facing, $half, $open, $powered, $wet),
+                        "]"
+                    ),
+                }
+            };
+        }
+        const ROWS: [[[[[VanillaTrapdoorSelectors; 2]; 2]; 2]; 2]; 4] = horizontal_selector_rows!(
+            row;
+            ["bottom", "top"];
+            [false, true];
+            [false, true];
+            [false, true]
+        );
+        ROWS[facing][top as usize][open as usize][powered as usize][wet as usize]
+    }
+}
+
+#[cfg(test)]
+mod trapdoor_selector_tests {
+    use super::VanillaTrapdoorSelectors;
+
+    #[test]
+    fn every_native_trapdoor_registration_permutation_keeps_exact_selectors() {
+        // Each consumer enumerates the same 64 vanilla states in its own
+        // established order; Railways repeats each for its extra window bit.
+        for [top_bit, open_bit, powered_bit, wet_bit, facing_stride] in [
+            [4, 2, 8, 1, 16],
+            [16, 8, 4, 2, 32],
+            [4, 2, 1, 8, 16],
+            [8, 4, 2, 1, 16],
+        ] {
+            for index in 0..facing_stride * 4 {
+                let direction = index / facing_stride;
+                let facing = ["north", "east", "south", "west"][direction];
+                let top = index & top_bit != 0;
+                let half = if top { "top" } else { "bottom" };
+                let open = index & open_bit != 0;
+                let powered = index & powered_bit != 0;
+                let wet = index & wet_bit != 0;
+                let previous = format!(
+                    "facing={facing},half={half},open={open},powered={powered},waterlogged={wet}"
+                );
+                let row = VanillaTrapdoorSelectors::for_state(direction, top, open, powered, wet);
+                assert_eq!(row.properties, previous);
+                assert_eq!(
+                    row.iron_physical,
+                    format!("minecraft:iron_trapdoor[{previous}]")
+                );
+                assert_eq!(
+                    row.oak_physical,
+                    format!("minecraft:oak_trapdoor[{previous}]")
+                );
+            }
+        }
+    }
+}
+
+/// Static selectors for the vanilla horizontal hinged door state domain.
+#[derive(Clone, Copy)]
+pub struct VanillaDoorSelectors {
+    pub properties: &'static str,
+    pub iron_physical: &'static str,
+    pub oak_physical: &'static str,
+    pub cherry_physical: &'static str,
+}
+
+impl VanillaDoorSelectors {
+    /// Facing is north/east/south/west (0..4). Native models, additional
+    /// properties, materials and each registration order remain caller-owned.
+    pub const fn for_state(
+        facing: usize,
+        upper: bool,
+        right: bool,
+        open: bool,
+        powered: bool,
+    ) -> Self {
+        macro_rules! props {
+            ($facing:literal, $half:literal, $hinge:literal, $open:literal, $powered:literal) => {
+                concat!(
+                    "facing=",
+                    $facing,
+                    ",half=",
+                    $half,
+                    ",hinge=",
+                    $hinge,
+                    ",open=",
+                    $open,
+                    ",powered=",
+                    $powered
+                )
+            };
+        }
+        macro_rules! row {
+            ($facing:literal, $half:literal, $hinge:literal, $open:literal, $powered:literal) => {
+                VanillaDoorSelectors {
+                    properties: props!($facing, $half, $hinge, $open, $powered),
+                    iron_physical: concat!(
+                        "minecraft:iron_door[",
+                        props!($facing, $half, $hinge, $open, $powered),
+                        "]"
+                    ),
+                    oak_physical: concat!(
+                        "minecraft:oak_door[",
+                        props!($facing, $half, $hinge, $open, $powered),
+                        "]"
+                    ),
+                    cherry_physical: concat!(
+                        "minecraft:cherry_door[",
+                        props!($facing, $half, $hinge, $open, $powered),
+                        "]"
+                    ),
+                }
+            };
+        }
+        const ROWS: [[[[[VanillaDoorSelectors; 2]; 2]; 2]; 2]; 4] = horizontal_selector_rows!(
+            row;
+            ["lower", "upper"];
+            ["left", "right"];
+            [false, true];
+            [false, true]
+        );
+        ROWS[facing][upper as usize][right as usize][open as usize][powered as usize]
+    }
+}
+
+#[cfg(test)]
+mod door_selector_tests {
+    use super::VanillaDoorSelectors;
+
+    #[test]
+    fn every_native_door_registration_permutation_keeps_exact_selectors() {
+        // Create and Railways preserve their separate visible/windowed bits;
+        // Quark and the two Caves wood doors retain distinct ordinal orders.
+        for [upper_bit, right_bit, open_bit, powered_bit, facing_stride] in
+            [[8, 16, 4, 2, 32], [4, 8, 2, 1, 16], [8, 4, 2, 1, 16]]
+        {
+            for index in 0..facing_stride * 4 {
+                let direction = index / facing_stride;
+                let facing = ["north", "east", "south", "west"][direction];
+                let upper = index & upper_bit != 0;
+                let half = if upper { "upper" } else { "lower" };
+                let right = index & right_bit != 0;
+                let hinge = if right { "right" } else { "left" };
+                let open = index & open_bit != 0;
+                let powered = index & powered_bit != 0;
+                let previous = format!(
+                    "facing={facing},half={half},hinge={hinge},open={open},powered={powered}"
+                );
+                let row = VanillaDoorSelectors::for_state(direction, upper, right, open, powered);
+                assert_eq!(row.properties, previous);
+                assert_eq!(
+                    row.iron_physical,
+                    format!("minecraft:iron_door[{previous}]")
+                );
+                assert_eq!(row.oak_physical, format!("minecraft:oak_door[{previous}]"));
+                assert_eq!(
+                    row.cherry_physical,
+                    format!("minecraft:cherry_door[{previous}]")
+                );
+            }
+        }
+    }
+}
+
 pub struct State<'a> {
     pub properties: &'a str,
     pub physical: &'a str,
@@ -135,6 +361,70 @@ pub struct State<'a> {
     pub y: i16,
     pub orientation: [f32; 4],
     pub shape: &'a [ShapeBox],
+}
+
+impl<'a> State<'a> {
+    /// The native vanilla ladder physical template, in the established
+    /// north/east/south/west then dry/wet registration order.
+    /// Only the caller's model changes; placement and material are separate.
+    pub fn vanilla_ladder_states(model: &'a str) -> [Self; 8] {
+        macro_rules! ladder_state {
+            ($facing:literal, $wet:literal, $y:literal) => {
+                Self {
+                    properties: concat!("facing=", $facing, ",waterlogged=", $wet),
+                    physical: concat!(
+                        "minecraft:ladder[facing=",
+                        $facing,
+                        ",waterlogged=",
+                        $wet,
+                        "]"
+                    ),
+                    model,
+                    rotating_model: "",
+                    x: 0,
+                    y: $y,
+                    orientation: [0.0, 0.0, 0.0, 1.0],
+                    shape: &[],
+                }
+            };
+        }
+        [
+            ladder_state!("north", false, 0),
+            ladder_state!("north", true, 0),
+            ladder_state!("east", false, 90),
+            ladder_state!("east", true, 90),
+            ladder_state!("south", false, 180),
+            ladder_state!("south", true, 180),
+            ladder_state!("west", false, 270),
+            ladder_state!("west", true, 270),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod ladder_state_tests {
+    use super::State;
+
+    #[test]
+    fn vanilla_ladder_states_preserve_native_selectors_and_render_fields() {
+        let model = String::from("example:block/ladder");
+        let states = State::vanilla_ladder_states(&model);
+        // The previous three native registration loops used this exact order
+        // and the same physical selector constructed from the property string.
+        for (index, state) in states.iter().enumerate() {
+            let (facing, rotation) =
+                [("north", 0), ("east", 90), ("south", 180), ("west", 270)][index / 2];
+            let wet = index % 2 != 0;
+            let properties = format!("facing={facing},waterlogged={wet}");
+            assert_eq!(state.properties, properties);
+            assert_eq!(state.physical, format!("minecraft:ladder[{properties}]"));
+            assert_eq!(state.model, model);
+            assert_eq!(state.rotating_model, "");
+            assert_eq!((state.x, state.y), (0, rotation));
+            assert_eq!(state.orientation, [0.0, 0.0, 0.0, 1.0]);
+            assert!(state.shape.is_empty());
+        }
+    }
 }
 
 /// Block world functions added after the first ABI 1 release. Require the ones a mod uses in
@@ -228,6 +518,7 @@ pub enum WorldExtension {
     RingBell,
     EntityTicking,
     StateLightEmission,
+    FindTaggedBlock,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -477,6 +768,10 @@ impl WorldExtension {
             Self::StateLightEmission => (
                 std::mem::offset_of!(abi::BlockWorldV1, state_light_emission),
                 "moddedmc:block_world.state_light_emission",
+            ),
+            Self::FindTaggedBlock => (
+                std::mem::offset_of!(abi::BlockWorldV1, find_tagged_block),
+                "moddedmc:block_world.find_tagged_block",
             ),
             Self::EntityTicking => (
                 std::mem::offset_of!(abi::BlockWorldV1, entity_ticking),
@@ -1636,8 +1931,8 @@ impl Content {
             })
     }
 
-    /// Bind a staged single-state flower pot to a plant item.
-    /// The flower pot has no generated item and its pick stack is the plant.
+    /// Bind a staged flower pot to a plant item. Multiple states must share the native
+    /// potted-plant physical template. The pot has no generated item and picks the plant.
     pub fn set_potted_plant(
         self,
         reg: &mut Registry<'_>,
@@ -3655,6 +3950,43 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, entity_ticking))?;
         // SAFETY: the field is size-checked and the world is borrowed for this call.
         Some(unsafe { ((&raw const (*table).entity_ticking).read())(self.raw, pos) })
+    }
+
+    /// Find the nearest loaded block matching a block tag within horizontal Chebyshev `radius`
+    /// across `y_offsets`, ordered by `(radius, offset_idx, dx, dz)`.
+    /// Returns `None` when the host does not support the query or inputs are invalid,
+    /// `Some(Some(pos))` when found, or `Some(None)` when no loaded matching block exists.
+    pub fn find_tagged_block(
+        self,
+        origin: Pos,
+        radius: i32,
+        y_offsets: &[i32],
+        tag: &str,
+    ) -> Option<Option<Pos>> {
+        if !(0..=64).contains(&radius) || y_offsets.is_empty() || y_offsets.len() > 64 {
+            return None;
+        }
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, find_tagged_block))?;
+        let mut out = Pos::default();
+        // SAFETY: the field is size-checked and the world, slices, and out pointer are live.
+        let status = unsafe {
+            ((&raw const (*table).find_tagged_block).read())(
+                self.raw,
+                origin,
+                radius,
+                y_offsets.as_ptr(),
+                y_offsets.len(),
+                abi::Str::new(tag.as_bytes()),
+                &raw mut out,
+            )
+        };
+        match status {
+            1 => Some(Some(out)),
+            0 => Some(None),
+            _ => None,
+        }
     }
 
     pub fn id(self) -> usize {

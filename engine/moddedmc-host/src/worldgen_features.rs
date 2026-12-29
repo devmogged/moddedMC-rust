@@ -60,17 +60,20 @@ impl Callbacks {
 
 impl Handler for Callbacks {
     fn sources(&self, source: Source) -> Vec<Vector3<i32>> {
+        let mut out = Vec::new();
+        self.sources_into(source, &mut out);
+        out
+    }
+
+    fn sources_into(&self, source: Source, out: &mut Vec<Vector3<i32>>) {
+        out.clear();
         let mut anchors = [Pos::default(); native_features::MAX_SOURCES];
         // SAFETY: the registered mod remains loaded and the output array is live.
         let count =
             unsafe { (self.sources)(self.source(source), anchors.as_mut_ptr(), anchors.len()) };
-        anchors
-            .get(..count)
-            .unwrap_or_default()
-            .iter()
-            .copied()
-            .map(vector)
-            .collect()
+        if let Some(slice) = anchors.get(..count) {
+            out.extend(slice.iter().copied().map(vector));
+        }
     }
 
     fn generate(&self, region: &mut Region<'_>, placement: Placement) {
@@ -347,4 +350,98 @@ unsafe extern "C" fn surface_height(raw: *mut c_void, x: i32, z: i32) -> i32 {
     unsafe { raw.cast::<Region<'_>>().as_ref() }
         .and_then(|region| region.surface_height(x, z))
         .unwrap_or(i32::MIN)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WORLD_SEED: u64 = 918_272_645;
+    const TAG: u64 = 97;
+
+    unsafe extern "C" fn normal_sources(
+        source: abi::WorldgenSource,
+        out: *mut Pos,
+        capacity: usize,
+    ) -> usize {
+        if source.world_seed != WORLD_SEED
+            || source.tag != TAG
+            || source.bottom_y != -64
+            || source.top_y != 320
+        {
+            return 0;
+        }
+        let anchors: &[Pos] = match (source.seed, source.chunk_x, source.chunk_z) {
+            (41, -3, 5) => &[
+                Pos {
+                    x: -47,
+                    y: 70,
+                    z: 82,
+                },
+                Pos {
+                    x: -34,
+                    y: 73,
+                    z: 94,
+                },
+            ],
+            (42, -2, 5) => &[Pos {
+                x: -31,
+                y: 80,
+                z: 84,
+            }],
+            _ => &[],
+        };
+        if anchors.is_empty() || anchors.len() > capacity {
+            return 0;
+        }
+        // SAFETY: Callbacks supplies a live output array with at least this capacity.
+        unsafe { std::ptr::copy_nonoverlapping(anchors.as_ptr(), out, anchors.len()) };
+        anchors.len()
+    }
+
+    unsafe extern "C" fn unused_generate(_: *mut c_void, _: abi::WorldgenPlacement) {}
+
+    #[test]
+    fn worldgen_source_buffer_reuse_preserves_normal_anchor_order_and_context() {
+        let callbacks = Callbacks {
+            tag: TAG,
+            sources: normal_sources,
+            generate: unused_generate,
+        };
+        let source = |seed, chunk_x, chunk_z| Source {
+            world_seed: WORLD_SEED,
+            seed,
+            chunk_x,
+            chunk_z,
+            bottom_y: -64,
+            top_y: 320,
+        };
+        let cases = [
+            (
+                source(41, -3, 5),
+                vec![Vector3::new(-47, 70, 82), Vector3::new(-34, 73, 94)],
+            ),
+            (source(42, -2, 5), vec![Vector3::new(-31, 80, 84)]),
+            (source(43, -2, 6), vec![]),
+        ];
+        let mut reused = Vec::with_capacity(4);
+        let allocation = reused.as_ptr();
+        let capacity = reused.capacity();
+        for (source, expected) in cases {
+            let forwarded = callbacks.source(source);
+            assert_eq!(forwarded.world_seed, source.world_seed);
+            assert_eq!(forwarded.seed, source.seed);
+            assert_eq!(forwarded.chunk_x, source.chunk_x);
+            assert_eq!(forwarded.chunk_z, source.chunk_z);
+            assert_eq!(forwarded.bottom_y, source.bottom_y);
+            assert_eq!(forwarded.top_y, source.top_y);
+            assert_eq!(forwarded.tag, TAG);
+
+            callbacks.sources_into(source, &mut reused);
+            assert_eq!(reused, expected);
+            assert_eq!(callbacks.sources(source), expected);
+            assert_eq!(reused.as_ptr(), allocation);
+            assert_eq!(reused.capacity(), capacity);
+        }
+    }
 }

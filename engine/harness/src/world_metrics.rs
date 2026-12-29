@@ -85,6 +85,63 @@ fn inspect_region(
     }
 }
 
+/// The region visitor supplies a completed decoded record or a genuine absence.
+/// Its order is not specified, and no callback for a requested slot means unreadable.
+struct ExactRegionScan {
+    seen: [bool; CHUNK_COUNT],
+    first_error: Option<(usize, String)>,
+    duplicate: Option<usize>,
+    out_of_range: Option<usize>,
+}
+
+impl ExactRegionScan {
+    const fn new() -> Self {
+        Self {
+            seen: [false; CHUNK_COUNT],
+            first_error: None,
+            duplicate: None,
+            out_of_range: None,
+        }
+    }
+
+    fn observe(&mut self, index: usize, inspect: impl FnOnce() -> Result<(), String>) {
+        let Some(seen) = self.seen.get_mut(index) else {
+            self.out_of_range = Some(self.out_of_range.map_or(index, |old| old.min(index)));
+            return;
+        };
+        if std::mem::replace(seen, true) {
+            self.duplicate = Some(self.duplicate.map_or(index, |old| old.min(index)));
+            return;
+        }
+        if let Err(error) = inspect()
+            && self
+                .first_error
+                .as_ref()
+                .is_none_or(|(old, _)| index < *old)
+        {
+            self.first_error = Some((index, error));
+        }
+    }
+
+    fn finish(self, diagnose: impl FnOnce(usize) -> String) -> Result<(), String> {
+        if let Some(index) = self.out_of_range {
+            return Err(format!("out-of-range exact region slot {index}"));
+        }
+        if let Some(index) = self.duplicate {
+            return Err(format!("exact region slot {index} visited twice"));
+        }
+        if let Some(index) = self.seen.iter().position(|&seen| !seen)
+            && self
+                .first_error
+                .as_ref()
+                .is_none_or(|(old, _)| index < *old)
+        {
+            return Err(diagnose(index));
+        }
+        self.first_error.map_or(Ok(()), |(_, error)| Err(error))
+    }
+}
+
 fn inspect_records<R: RegionFile>(
     region: Result<R, ChunkReadingError>,
     region_pos: Vector2<i32>,
@@ -92,43 +149,73 @@ fn inspect_records<R: RegionFile>(
     metrics: &mut WorldMetrics,
 ) -> Result<(), String> {
     let region = region.map_err(|error| error.to_string())?;
-    for index in 0..CHUNK_COUNT {
-        let Some(record) = region
-            .read_chunk_exact(index)
-            .map_err(|error| error.to_string())?
-        else {
-            continue;
-        };
-        *metrics.region_records.entry(kind).or_default() += 1;
-        let bytes = R::decode_chunk(record).map_err(|error| error.to_string())?;
-        if kind == "chunks" {
-            let bytes = if bytes.starts_with(&PUMP_CHUNK_MAGIC) {
-                let pos = Vector2::new(
-                    region_pos.x * REGION_SIZE as i32 + (index % REGION_SIZE) as i32,
-                    region_pos.y * REGION_SIZE as i32 + (index / REGION_SIZE) as i32,
-                );
-                ChunkData::internal_from_pump_bytes(&bytes, pos)
-                    .map_err(|error| error.to_string())?
-                    .internal_to_bytes()
-            } else {
-                bytes
-            };
-            let mut reader = Cursor::new(bytes.as_ref());
-            let nbt = Nbt::read(&mut NbtReadHelperJava::new(&mut reader))
-                .map_err(|error| error.to_string())?;
-            if reader.position() != bytes.len() as u64 {
-                return Err(format!("chunk slot {index} has trailing data"));
+    let indices: Vec<_> = (0..CHUNK_COUNT).collect();
+    let mut scan = ExactRegionScan::new();
+    // Pump's exact visitor decodes each requested v3 group once instead of
+    // performing random-access group reads in row-major order. The other
+    // formats retain their exact decoded reads. No decoded records are kept.
+    region.visit_decoded_chunks_exact(&indices, |index, record| {
+        scan.observe(index, || {
+            if let Some(bytes) = record {
+                inspect_decoded_record(index, region_pos, kind, bytes.as_ref(), metrics)?;
             }
-            inspect_terrain(nbt.root_tag, metrics)?;
-        } else {
-            *metrics.nbt_bytes_by_kind.entry(kind).or_default() += bytes.len() as u64;
+            Ok(())
+        });
+    });
+    // The interface omits the callback on a failed read or decode. Recover
+    // the old diagnostic for the first unreadable slot with one exact read,
+    // never treat that missing callback as a genuine absence.
+    scan.finish(|index| {
+        match region
+            .read_chunk_exact(index)
+            .and_then(|record| record.map(R::decode_chunk).transpose())
+        {
+            Err(error) => error.to_string(),
+            Ok(_) => format!("chunk slot {index} lacks an exact decoded callback"),
         }
+    })
+}
+
+fn inspect_decoded_record(
+    index: usize,
+    region_pos: Vector2<i32>,
+    kind: &'static str,
+    bytes: &[u8],
+    metrics: &mut WorldMetrics,
+) -> Result<(), String> {
+    *metrics.region_records.entry(kind).or_default() += 1;
+    if kind == "chunks" {
+        let converted;
+        let bytes = if bytes.starts_with(&PUMP_CHUNK_MAGIC) {
+            let pos = Vector2::new(
+                region_pos.x * REGION_SIZE as i32 + (index % REGION_SIZE) as i32,
+                region_pos.y * REGION_SIZE as i32 + (index / REGION_SIZE) as i32,
+            );
+            converted = ChunkData::internal_from_pump_bytes(bytes, pos)
+                .map_err(|error| error.to_string())?
+                .internal_to_bytes();
+            converted.as_ref()
+        } else {
+            bytes
+        };
+        let mut reader = Cursor::new(bytes);
+        let nbt = Nbt::read(&mut NbtReadHelperJava::new(&mut reader))
+            .map_err(|error| error.to_string())?;
+        if reader.position() != bytes.len() as u64 {
+            return Err(format!("chunk slot {index} has trailing data"));
+        }
+        inspect_terrain(nbt.root_tag, metrics)?;
+    } else {
+        *metrics.nbt_bytes_by_kind.entry(kind).or_default() += bytes.len() as u64;
     }
     Ok(())
 }
 
 fn inspect_terrain(mut nbt: NbtCompound, metrics: &mut WorldMetrics) -> Result<(), String> {
-    if let Some(NbtTag::List(sections)) = nbt.child_tags.remove("sections") {
+    if let Some(sections) = nbt.child_tags.remove("sections") {
+        let NbtTag::List(sections) = sections else {
+            return Err("invalid chunk sections: expected a list".into());
+        };
         for section in sections {
             let NbtTag::Compound(section) = section else {
                 return Err("invalid chunk section".into());
@@ -681,277 +768,4 @@ fn read_saved_block_entities(
 }
 
 #[cfg(test)]
-mod pump_copy_tests {
-    use super::*;
-    use pumpkin_data::Block;
-
-    type TestResult<T> = Result<T, Box<dyn std::error::Error>>;
-
-    // Exact deterministic synthetic codec-4 group produced by the normal
-    // scoped Pump writer from sample_chunk(4), index 0, timestamp 42.
-    // Workspace tests also enable the dev-pack legacy writer (codec 3).
-    // Decode the actual captured optimized vector in either feature mode.
-    const CAPTURED_OPTIMIZED_GROUP: [u8; 181] = [
-        0x00, 0x00, 0x00, 0x7f, 0x00, 0x00, 0x00, 0x6b, 0x00, 0x00, 0x00, 0x36, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x28, 0xb5, 0x2f, 0xfd, 0x20, 0x7f, 0x15, 0x03, 0x00, 0x32,
-        0x06, 0x15, 0x1d, 0x90, 0x37, 0x01, 0x64, 0x94, 0xd4, 0x44, 0xb3, 0xc9, 0x80, 0xb2, 0x48,
-        0xec, 0xfd, 0x5d, 0xa9, 0xe9, 0x39, 0x36, 0x88, 0x01, 0x3c, 0x03, 0x84, 0xe4, 0x4a, 0x29,
-        0xf9, 0x1e, 0x97, 0xbd, 0xd3, 0x57, 0xd9, 0x43, 0x7d, 0x11, 0x6e, 0x98, 0xee, 0x35, 0xc6,
-        0xac, 0xfd, 0x4f, 0x5f, 0x89, 0xcb, 0xe2, 0xf2, 0x31, 0x6e, 0x51, 0xc0, 0x44, 0x91, 0xee,
-        0x35, 0x0d, 0x19, 0x05, 0xc1, 0x1c, 0xdc, 0x14, 0x35, 0x20, 0x70, 0xe8, 0x7d, 0xc5, 0x6a,
-        0x44, 0xd3, 0xa1, 0x3e, 0x12, 0x86, 0x5f, 0x12, 0x7c, 0x11, 0xdf, 0x04, 0x00, 0x05, 0x06,
-        0x04, 0x39, 0xb9, 0x64, 0x90, 0xdd, 0x2f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x99, 0x58, 0x39, 0x20, 0x00, 0x00, 0x00, 0x00,
-        0x00,
-    ];
-    const CAPTURED_OPTIMIZED_ENTITY_HEX: &str = concat!(
-        "0a08000269640019726566696e656473746f726167653a636f6e74726f6c6c657203000179000000",
-        "6404000673746f72656400000000000000230300017a00000401030001780000040100",
-    );
-
-    fn captured_optimized_region(region: Vector2<i32>) -> TestResult<Vec<u8>> {
-        assert_eq!(
-            hex_bytes(&Sha256::digest(CAPTURED_OPTIMIZED_GROUP)),
-            "a6aace7323b22560a62b874132ec19dc38ddcd60a13777135db76b85bdd85739"
-        );
-        let group_shift = 3;
-        let mut index = pump_v2::V3RegionIndex {
-            region_x: region.x,
-            region_z: region.y,
-            group_shift,
-            presence: [0; PRESENCE_BYTES_V3],
-            groups: vec![pump_v2::V3GroupEntry::default(); pump_v2::v3_group_count(group_shift)],
-        };
-        index.set_slot(0, true);
-        let gid = pump_v2::v3_group_id(0, group_shift);
-        let offset = u64::try_from(
-            HEADER_BYTES_V3 + PRESENCE_BYTES_V3 + index.groups.len() * GROUP_ENTRY_BYTES_V3,
-        )?;
-        index.groups[gid] = pump_v2::V3GroupEntry {
-            offset,
-            compressed_len: u32::try_from(CAPTURED_OPTIMIZED_GROUP.len())?,
-            chunk_count: 1,
-            codec: 4,
-            checksum: 0x04bf_21a1_6513_7d8e,
-        };
-        let mut original = pump_v2::encode_v3_header_and_index(&index);
-        original.extend_from_slice(&CAPTURED_OPTIMIZED_GROUP);
-        assert_eq!(
-            hex_bytes(&Sha256::digest(&original)),
-            "3ef009f32bb533e9f1552ebd0b8ea85d6aeb97d182e9a096e6f7f71524ac7f71"
-        );
-        Ok(original)
-    }
-
-    fn put_state(
-        bytes: &mut Vec<u8>,
-        raw: u32,
-        wide: bool,
-    ) -> Result<(), std::num::TryFromIntError> {
-        if wide {
-            bytes.extend_from_slice(&raw.to_be_bytes());
-        } else {
-            bytes.extend_from_slice(&u16::try_from(raw)?.to_be_bytes());
-        }
-        Ok(())
-    }
-
-    fn palette(mode: u8, first: u32, second: u32, flat: usize) -> TestResult<Vec<u8>> {
-        let mut bytes = vec![mode];
-        let wide = mode >= 3;
-        match mode {
-            0 | 3 => put_state(&mut bytes, first, wide)?,
-            1 | 4 => {
-                bytes.extend_from_slice(&2u16.to_be_bytes());
-                for (raw, count) in [(first, 4095u16), (second, 1)] {
-                    put_state(&mut bytes, raw, wide)?;
-                    bytes.extend_from_slice(&count.to_be_bytes());
-                }
-                let mut indices = [0u8; 4096];
-                indices[flat] = 1;
-                bytes.extend_from_slice(&indices);
-            }
-            2 | 5 => {
-                for i in 0..4096 {
-                    put_state(&mut bytes, if i == flat { second } else { first }, wide)?;
-                }
-            }
-            _ => return Err("unsupported test palette mode".into()),
-        }
-        Ok(bytes)
-    }
-
-    #[test]
-    fn copied_pchk_raw_palette_reads_all_six_modes_and_refuses_bad_index() -> TestResult<()> {
-        let first = Block::GRASS_BLOCK.default_state.id.as_u32();
-        let flat = (4 * 16 + 1) * 16 + 1;
-        for mode in 0..=5 {
-            let second = if mode >= 3 { 100_000 } else { 65_000 };
-            let bytes = palette(mode, first, second, flat)?;
-            let mut cursor = SavedCursor(&bytes);
-            let read = RawBlockPalette::read(&mut cursor)?;
-            assert_eq!(read.at(0)?, first);
-            assert_eq!(
-                read.at(flat)?,
-                if mode == 0 || mode == 3 {
-                    first
-                } else {
-                    second
-                }
-            );
-            assert!(cursor.0.is_empty());
-        }
-        let mut bad = palette(4, first, 100_000, flat)?;
-        let last = bad.len() - 1;
-        bad[last] = 2;
-        assert!(RawBlockPalette::read(&mut SavedCursor(&bad)).is_err());
-        Ok(())
-    }
-
-    fn sample_chunk(mode: u8) -> TestResult<(Vec<u8>, Vec<u8>)> {
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(&PUMP_CHUNK_MAGIC);
-        bytes.push(1);
-        for value in [WORLD_DATA_VERSION, 64, 64, 96i32] {
-            bytes.extend_from_slice(&value.to_be_bytes());
-        }
-        bytes.extend_from_slice(&[9, 0]); // full, no optional heightmaps/tail NBT
-        bytes.extend_from_slice(&0u64.to_be_bytes());
-        bytes.extend_from_slice(&1u16.to_be_bytes());
-        let first = Block::GRASS_BLOCK.default_state.id.as_u32();
-        // Both dense and indexed wide preserve the original custom numeric ID.
-        bytes.extend_from_slice(&palette(mode, first, 100_000, (4 * 16 + 1) * 16 + 1)?);
-        bytes.extend_from_slice(&[0, 0, 0]); // homogeneous biome, no light arrays
-        bytes.extend_from_slice(&0u32.to_be_bytes()); // no block ticks
-        bytes.extend_from_slice(&0u32.to_be_bytes()); // no fluid ticks
-        bytes.extend_from_slice(&1u32.to_be_bytes());
-        let mut nbt = NbtCompound::new();
-        nbt.put_string("id", "refinedstorage:controller".to_owned());
-        nbt.put_int("x", 1025);
-        nbt.put_int("y", 100);
-        nbt.put_int("z", 1025);
-        nbt.put_long("stored", 35);
-        let entity = Nbt::new(String::new(), nbt).write_unnamed();
-        bytes.extend_from_slice(&u32::try_from(entity.len())?.to_be_bytes());
-        bytes.extend_from_slice(&entity);
-        Ok((bytes, entity.to_vec()))
-    }
-
-    #[test]
-    fn copied_pump_v3_preserves_unknown_state_and_original_entity_bytes_read_only() -> TestResult<()>
-    {
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("r.2.2.pump");
-        let region = Vector2::new(2, 2);
-        let (bytes, entity) = sample_chunk(5)?;
-        let mut pump = PumpFile::open_v2(&path, region)?;
-        pump.stage_chunk(0, PumpFile::encode_chunk(bytes.clone().into(), &())?);
-        pump.flush(true)?;
-        drop(pump);
-        let original = fs::read(&path)?;
-        // Dense-wide mode 5 deliberately exercises the real fallback codec.
-        let mut file = fs::File::open(&path)?;
-        let length = file.metadata()?.len();
-        let index = read_pump_v3_index(&mut file, length, region)?;
-        assert_eq!(
-            index.groups[pump_v2::v3_group_id(0, index.group_shift)].codec,
-            3
-        );
-        drop(file);
-        let digest = hex_bytes(&Sha256::digest(&original));
-        let wanted = [[1024, 96, 1024], [1025, 100, 1025]];
-        let result = inspect_pump_copy(&path, &digest, &wanted)?;
-        assert_eq!(result.sha256, digest);
-        assert_eq!(
-            result.cells[0].vanilla_name.as_deref(),
-            Some("minecraft:grass_block")
-        );
-        assert!(result.cells[0].block_entity_id.is_none());
-        assert_eq!(result.cells[1].raw_state_id, 100_000);
-        assert!(result.cells[1].vanilla_name.is_none());
-        assert_eq!(
-            result.cells[1].block_entity_id.as_deref(),
-            Some("refinedstorage:controller")
-        );
-        assert_eq!(
-            result.cells[1].block_entity_nbt_hex.as_deref(),
-            Some(hex_bytes(&entity).as_str())
-        );
-        assert_eq!(fs::read(&path)?, original);
-        assert!(inspect_pump_copy(&path, &"0".repeat(64), &wanted).is_err());
-        assert!(inspect_pump_copy(&path, &digest, &[[1536, 100, 1025]]).is_err());
-        assert!(inspect_pump_copy(&path, &digest, &[[1040, 100, 1025]]).is_err());
-
-        // Even a newly matching whole-file digest must not admit a broken group.
-        let corrupted_dir = tempfile::tempdir()?;
-        let corrupted_path = corrupted_dir.path().join("r.2.2.pump");
-        let mut corrupted = original;
-        let last = corrupted.len() - 1;
-        corrupted[last] ^= 1;
-        fs::write(&corrupted_path, &corrupted)?;
-        let corrupted_digest = hex_bytes(&Sha256::digest(&corrupted));
-        assert!(inspect_pump_copy(&corrupted_path, &corrupted_digest, &wanted).is_err());
-        assert!(observe_pchk(&bytes[..bytes.len() - 1], Vector2::new(64, 64), &wanted, 1).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn copied_pump_v3_optimized_codec_preserves_raw_ids_and_entity_bytes() -> TestResult<()> {
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("r.2.2.pump");
-        let region = Vector2::new(2, 2);
-        let (bytes, _) = sample_chunk(4)?;
-        fs::write(&path, captured_optimized_region(region)?)?;
-
-        let original = fs::read(&path)?;
-        let digest = hex_bytes(&Sha256::digest(&original));
-        let mut file = fs::File::open(&path)?;
-        let length = file.metadata()?.len();
-        let index = read_pump_v3_index(&mut file, length, region)?;
-        drop(file);
-        // The production optimized group codec is 4 (pump_v3_codec::CODEC_ZSTD_V3).
-        let gid = pump_v2::v3_group_id(0, index.group_shift);
-        assert_eq!(index.groups[gid].codec, 4);
-        let wanted = [[1024, 96, 1024], [1025, 100, 1025]];
-        let result = inspect_pump_copy(&path, &digest, &wanted)?;
-        assert_eq!(result.sha256, digest);
-        assert_eq!(result.cells[0].saved_chunk_timestamp, 42);
-        assert_eq!(result.cells[1].saved_chunk_timestamp, 42);
-        assert_eq!(
-            result.cells[0].vanilla_name.as_deref(),
-            Some("minecraft:grass_block")
-        );
-        assert!(result.cells[0].block_entity_id.is_none());
-        assert_eq!(result.cells[1].raw_state_id, 100_000);
-        assert!(result.cells[1].vanilla_name.is_none());
-        assert_eq!(
-            result.cells[1].block_entity_id.as_deref(),
-            Some("refinedstorage:controller")
-        );
-        assert_eq!(
-            result.cells[1].block_entity_nbt_hex.as_deref(),
-            Some(CAPTURED_OPTIMIZED_ENTITY_HEX)
-        );
-        assert_eq!(fs::read(&path)?, original);
-
-        let mut out_of_range = bytes;
-        out_of_range[17..21].copy_from_slice(&2048i32.to_be_bytes());
-        assert!(matches!(
-            observe_pchk(&out_of_range, Vector2::new(64, 64), &[[1024, 2048, 1024]], 1),
-            Err(message) if message == "copied PCHK is not a full supported saved chunk"
-        ));
-        for offset in [17, 20] {
-            let mut unsupported = original.clone();
-            unsupported[offset] = 1;
-            let unsupported_digest = hex_bytes(&Sha256::digest(&unsupported));
-            let other = tempfile::tempdir()?;
-            let other_path = other.path().join("r.2.2.pump");
-            fs::write(&other_path, &unsupported)?;
-            assert!(inspect_pump_copy(&other_path, &unsupported_digest, &wanted).is_err());
-            assert_eq!(fs::read(&other_path)?, unsupported);
-        }
-        Ok(())
-    }
-}
+mod pump_copy_tests;

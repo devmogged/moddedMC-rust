@@ -26,6 +26,30 @@ pub(crate) const CANDY_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar {
     default: 0.9,
     bounds: Some((0.0, 1.0)),
 };
+pub(crate) const CAVE_BIOME_MEAN_SEPARATION: StartupScalar<i32> = StartupScalar {
+    section: &["generation"],
+    key: "cave_biome_mean_separation",
+    default: 900,
+    bounds: Some((50, 2147483647)),
+};
+pub(crate) const CAVE_BIOME_MEAN_WIDTH: StartupScalar<f64> = StartupScalar {
+    section: &["generation"],
+    key: "cave_biome_mean_width",
+    default: 300.0,
+    bounds: Some((10.0, 1.7976931348623157e+308)),
+};
+pub(crate) const CAVE_BIOME_SPACING_RANDOMNESS: StartupScalar<f64> = StartupScalar {
+    section: &["generation"],
+    key: "cave_biome_spacing_randomness",
+    default: 0.45,
+    bounds: Some((0.0, 1.0)),
+};
+pub(crate) const CAVE_BIOME_WIDTH_RANDOMNESS: StartupScalar<f64> = StartupScalar {
+    section: &["generation"],
+    key: "cave_biome_width_randomness",
+    default: 0.15,
+    bounds: Some((0.0, 1.0)),
+};
 pub(crate) const CAVE_MAP_SEARCH_ATTEMPTS: StartupScalar<i32> = StartupScalar {
     section: &["item-behavior"],
     key: "cave_map_search_attempts",

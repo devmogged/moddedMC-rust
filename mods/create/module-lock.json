@@ -7,9 +7,16 @@
     "block_defaults": {
       "path": "src/release_block_defaults.rs",
       "rules": {
-        "block_defaults-rules.json": "48b65e1fd96fa58ab6e5fb0a06a3a0bc4692d59dd4aaba51e42021d035e25d18"
+        "block_defaults-rules.json": "e3c2e8d37c668f59bf02cb20f5e523c2d4e937580f4eaf2d6b077dee62d14807"
       },
-      "sha256": "46be209c0952873f8fd29259a81c88dd897ce3b92af71974ea23f12df60294c7"
+      "sha256": "8ac38b91136e9aadc897284a17704037667ad5c497482e63f4ce2e6880d6c4dd"
+    },
+    "block_shapes": {
+      "path": "src/release_block_shapes.rs",
+      "rules": {
+        "block_shapes-rules.json": "2579e3bb940bd37317a9aecd1379f699db63b55f123d24e4e102a30d66c2fb0d"
+      },
+      "sha256": "6586bfe7caf7d2bf05bb3662e7decf08a1eaa7e3273f5bee8a58f1a20981d61c"
     },
     "comparator": {
       "path": "src/release_comparators.rs",
@@ -46,16 +53,23 @@
         "resources/data/create/fluid_transfer_sound/honey.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
       },
       "rules": {
-        "fluids-rules.json": "30bfd8e1f2b4dd770adbcaaca8ddf6eb2eacfb61ff8f8eeb50b8da5dc75f86ae"
+        "fluids-rules.json": "6cc97640fef0089e0b2d551333edfea5e35273ec5e1642c0aa650d8b0639433d"
       },
-      "sha256": "7a46f88ad72d4de3d305b06c4edf3db44edd763ecc267217f4a5b6216395b109"
+      "sha256": "0e33326193fe59970fb505ee5a1159725a30c0b665d9640ac7d4d68c5d274b35"
+    },
+    "item_stack_limits": {
+      "path": "src/release_item_stack_limits.rs",
+      "rules": {
+        "item_stack_limits-rules.json": "38b16a59dc622bfa0b5c7b288d0ff80b6e716544e7814c11cd1425cc1216a2af"
+      },
+      "sha256": "b60c01872e07f89cc56b63d961032466b5c412d8997e28e80a6a302396708c87"
     },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "c880554ae3b92319e978731a1326bb6176f75c187f7a66bf95200e7056faa281"
+        "layouts-rules.json": "393d8aff4dd62006ac202e59bfede0f4304ccd6261b5bca6b5a56580779b24f6"
       },
-      "sha256": "aa1c1455c062054711dcd4b5bda7ffe171a7e10909b0c43f31fe2cfeb2f2775c"
+      "sha256": "972c8352bd6bc9ce7ea2b2bd97e9b72b9f18ad71cae4f7451d68d4cc6cc77d7b"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -82,9 +96,9 @@
         "resources/data/create/recipe/mixing/tea.json": "85cee4ae31c28ee6ee3660726786e3f63b77e9fbca80155f39c1f2d8294dca79"
       },
       "rules": {
-        "machine-rules.json": "b3289f4ad6f7e502a7b24850d9a30b7477137e988663905ca6d48bdd0c824552"
+        "machine-rules.json": "6185a91b690a8dd78ce13789b516cb6ac966415b830a58f33a549e854a4e78b7"
       },
-      "sha256": "1f69aad6c97b86cfd9bd7dd250d3c60804656b51275f3f714c6c6336e4a56b08"
+      "sha256": "c1a74a2ca7c46ca89ddadabf505df817b04fc5eb8e99c599d7977585b918f3f3"
     },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
@@ -96,9 +110,9 @@
     "maps": {
       "path": "src/release_item_maps.rs",
       "rules": {
-        "maps-rules.json": "1147a047a6f881c421a75979493903db27ce33ca1b2b0900108987dbb579cbfb"
+        "maps-rules.json": "ec28ff52f9c769d3305087e26aa0bffd7fc37ee81f702cbcc58ce9bf52080e4f"
       },
-      "sha256": "632abff35d3aae769683fd92236033673f5c0808490952da823430d8125f2e69"
+      "sha256": "0ed3fe5d7781f9c807634890c9d63354c7bb280ed546e96fc6af85f1ff26ae40"
     },
     "material": {
       "path": "src/release_materials.rs",
@@ -134,16 +148,16 @@
     "scalar_components": {
       "path": "src/release_scalar_components.rs",
       "rules": {
-        "scalar_components-rules.json": "31ed66c0ead37a4dcb1ca338e27fa0a5051236ab2e1bbd55a6d3f8d97d13cac0"
+        "scalar_components-rules.json": "b4125dc03a17a525c64a5b72e6e53f26472245b83e465e84e324166509c909c1"
       },
-      "sha256": "7d4592edb66731b6ab88f84917757feda80ee8a732193331b08bfd2fb3ba4676"
+      "sha256": "a2cd72b56a87396e2567d6e0a112c93afb4e59abba2040d266e8b90fa28b2e46"
     },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "203343497a644ba5395ee173ead980e2df05aa49ebce1d72c9544a4c490c2ade"
+        "settings-rules.json": "fb2308be2168cab27030297ba435d462947b5ae30883e2dc39860ac72f58c1ea"
       },
-      "sha256": "d7959e0065f5af4ad6f3e82f7edaf5aa774d1d91d754691e564553c26b886fbe"
+      "sha256": "2f65bf1eea23cefb264a06a55df648d89ac42c3b35b0d2f48bb0386224848aab"
     },
     "stress": {
       "path": "src/release_stress.rs",
@@ -158,6 +172,13 @@
         "support-rules.json": "01b10ee1d64168b5c650e9645a08d322f10445a72f979ba3eef836bb10bf2ebb"
       },
       "sha256": "bbdca2a1ff09f30c9120a5ddb0cb1d0f4209879b3fedaa72d1a56956738faced"
+    },
+    "tool": {
+      "path": "src/release_tool_properties.rs",
+      "rules": {
+        "tool-rules.json": "b8babcb81a8af33c61039510c62d193b0412f2c607c7b6f544df66985eefe5a0"
+      },
+      "sha256": "5442be3be67d7fa0ee85e2abea63565f19a44baeb9bac81f3dfc563988736c1a"
     }
   },
   "package": "create",

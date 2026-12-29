@@ -5,6 +5,7 @@ import json
 import unittest
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import port_breeding
@@ -14,6 +15,7 @@ import port_entity_bindings as bindings
 import port_goals
 import port_native
 import port_plan
+from port_classfile import IndexedReleaseHashes
 from port_test_fixture import JavaFixture
 
 
@@ -41,6 +43,59 @@ class LogicalEntityTraitsTest(unittest.TestCase):
                 self.assertNotIsInstance(invalid.exception, entities.SourceAttributes)
         self.assertEqual(entities.attributes([opening, speed, ("DOUBLE", "4"), literal, ("ARETURN",)]),
                          {"minecraft:attack_speed": 4})
+
+    def test_selected_entity_attribute_builder_refuses_numeric_version_shadows(self):
+        common = dict(size=[0.5, 1.0], eyes=0.85, options=[])
+        found = {
+            "demo:direct": {**common, "class": "demo/Direct", "holder": "demo/Registry.DIRECT",
+                            "attributes": {"minecraft:max_health": 12},
+                            "attribute_builder": "demo/Direct.createAttributes"},
+            "demo:inherited": {**common, "class": "demo/Child", "holder": "demo/Registry.CHILD",
+                               "attributes": {"minecraft:max_health": 24}, "ancestors": ["demo/Parent"],
+                               "attribute_reference": "demo/Child.createAttributes",
+                               "attribute_builder": "demo/Parent.createAttributes"},
+        }
+        rules = {key: {"class": row["class"], "carrier": "minecraft:parrot"} for key, row in found.items()}
+        original = json.dumps(found, sort_keys=True)
+        hashes = {("class", f"demo/{owner}.class"): "base" for owner in ("Direct", "Child", "Parent")}
+
+        def select(extra=(), policy=rules):
+            release = SimpleNamespace(hashes=IndexedReleaseHashes(hashes | dict(extra)))
+            return bindings.select(None, release, found, policy)
+
+        def shadow(path, kind="class"):
+            return [((kind, path), "different")]
+
+        with patch.object(bindings, "labels", return_value={}):
+            normal = select()
+            generated = bindings.module(normal)
+            self.assertIn(b'("minecraft:max_health", 12.0)', generated)
+            self.assertIn(b'("minecraft:max_health", 24.0)', generated)
+            for path, kind in (
+                ("META-INF/versions/11/demo/Other.class", "class"),
+                ("META-INF/versions/11/demo/Direct$Nested.class", "class"),
+                ("META-INF/versions/11x/demo/Direct.class", "class"),
+                ("META-INF/versions/11/demo/Direct.class.bak", "class"),
+                ("META-INF/versions/11/demo/Parent.class", "other"),
+            ):
+                with self.subTest(path=path, kind=kind):
+                    chosen = select(shadow(path, kind))
+                    self.assertEqual(chosen, normal)
+                    self.assertEqual(bindings.module(chosen), generated)
+
+            for key, owner, survivor in (
+                ("demo:direct", "demo/Direct", "demo:inherited"),
+                ("demo:inherited", "demo/Parent", "demo:direct"),
+            ):
+                for version in ("9", "21", "01", "0"):
+                    with self.subTest(key=key, version=version):
+                        versioned = shadow(f"META-INF/versions/{version}/{owner}.class")
+                        with self.assertRaisesRegex(ValueError, f"{key}: review versioned attribute builder {owner}"):
+                            select(versioned)
+                        chosen = select(versioned, {survivor: rules[survivor]})
+                        self.assertEqual(chosen, {survivor: normal[survivor]})
+                        self.assertEqual(bindings.module(chosen), bindings.module({survivor: normal[survivor]}))
+        self.assertEqual(json.dumps(found, sort_keys=True), original)
 
     def test_an_interface_on_a_tamable_body_is_not_a_spawn_category(self):
         marker = "net/minecraft/world/entity/monster/Enemy"

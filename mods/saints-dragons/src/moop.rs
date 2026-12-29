@@ -40,12 +40,50 @@ struct Fire {
     ticks: i16,
 }
 
+// The live read keeps the native positive fire-tick semantics without
+// narrowing to the saved NBT short. Keep the old fallback on older hosts.
+fn burning_from_native(native: Option<bool>, saved: impl FnOnce() -> Option<i16>) -> bool {
+    native.unwrap_or_else(|| saved().is_some_and(|ticks| ticks > 0))
+}
+
 pub fn burning(mob: Entity<'_>) -> bool {
-    // The host has no cheap fire-tick getter. The already-required storage interface can
-    // read the vanilla saved Fire field.
-    moddedmc_api::mobs::require_storage()
+    let native = moddedmc_api::entities::require_living_fire_state()
         .ok()
-        .and_then(|storage| storage.save(mob))
-        .and_then(|nbt| fastnbt::from_bytes::<Fire>(&nbt).ok())
-        .is_some_and(|fire| fire.ticks > 0)
+        .and_then(|fire| fire.burning(mob));
+    burning_from_native(native, || {
+        moddedmc_api::mobs::require_storage()
+            .ok()
+            .and_then(|storage| storage.save(mob))
+            .and_then(|nbt| fastnbt::from_bytes::<Fire>(&nbt).ok())
+            .map(|fire| fire.ticks)
+    })
+}
+
+#[cfg(test)]
+mod burning_tests {
+    use super::burning_from_native;
+
+    #[test]
+    fn known_native_fire_state_is_authoritative_without_snapshot() {
+        assert!(burning_from_native(Some(true), || panic!("no snapshot")));
+        assert!(!burning_from_native(Some(false), || panic!("no snapshot")));
+    }
+
+    #[test]
+    fn missing_native_state_retains_saved_fire_fallback() {
+        for (saved, expected) in [
+            (Some(120), true),
+            (Some(0), false),
+            (Some(-1), false),
+            (None, false),
+        ] {
+            let mut reads = 0;
+            let actual = burning_from_native(None, || {
+                reads += 1;
+                saved
+            });
+            assert_eq!(actual, expected);
+            assert_eq!(reads, 1);
+        }
+    }
 }

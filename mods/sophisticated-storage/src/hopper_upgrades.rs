@@ -12,7 +12,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
     containers::{self, Containers, MixedItemTransfer},
-    content::{self, Content, ContentEvent, World},
+    content::{self, Content, World},
 };
 use moddedmc_block_components::stack_images::native_image_from_bytes as native_stack;
 
@@ -27,6 +27,7 @@ use crate::{
 };
 
 mod batch_push;
+mod peer_storage;
 
 const BASIC: &str = "sophisticatedstorage:hopper_upgrade";
 const ADVANCED: &str = "sophisticatedstorage:advanced_hopper_upgrade";
@@ -259,7 +260,23 @@ fn installed(stack: &Compound) -> Option<Hopper> {
 }
 
 pub(crate) fn changed(world: World<'_>, position: Pos) {
-    let Some(container) = Container::load(world, position) else {
+    let container = Container::load(world, position);
+    let data = container
+        .as_ref()
+        .and_then(|c| fastnbt::from_bytes::<Compound>(c.data()).ok());
+    let slots = container.as_ref().zip(data.as_ref()).and_then(|(c, data)| {
+        stack_upgrades::read_slots(data, crate::upgrade_slots::count(c.storage, data))
+    });
+    reconcile_loaded(world, position, container.as_ref(), slots.as_deref());
+}
+
+pub(crate) fn reconcile_loaded(
+    world: World<'_>,
+    position: Pos,
+    container: Option<&Container>,
+    slots: Option<&[Option<Compound>]>,
+) {
+    let Some(container) = container else {
         remove(world, position);
         return;
     };
@@ -270,13 +287,7 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
         remove(world, container.position);
         return;
     }
-    let Some(inventory) = container.inventory() else {
-        return;
-    };
-    let Some(slots) = stack_upgrades::read_slots(
-        inventory.entity_data(),
-        crate::upgrade_slots::count(container.storage, inventory.entity_data()),
-    ) else {
+    let Some(slots) = slots else {
         return;
     };
     let Ok(mut all) = SITES.lock() else { return };
@@ -309,7 +320,7 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
     }
 }
 
-fn remove(world: World<'_>, position: Pos) {
+pub(crate) fn remove(world: World<'_>, position: Pos) {
     if !HAS_SITES.load(Ordering::Acquire) {
         return;
     }
@@ -324,22 +335,7 @@ fn remove(world: World<'_>, position: Pos) {
     }
 }
 
-pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
-    for event in events {
-        if crate::blocks::storage(event.state).is_none()
-            && crate::blocks::storage(event.previous).is_none()
-        {
-            continue;
-        }
-        match event.reason {
-            content::UNLOADED => remove(world, event.position),
-            content::LOADED
-            | content::STATE_CHANGED
-            | content::MOVED_STATE_CHANGED
-            | content::EXTERNAL_NBT_CHANGED => changed(world, event.position),
-            _ => {}
-        }
-    }
+pub(crate) fn tick_scheduled(world: World<'_>, now: u64) {
     if !HAS_SITES.load(Ordering::Acquire) {
         return;
     }
@@ -397,6 +393,7 @@ fn run(world: World<'_>, position: Pos, upgrade: UpgradeTick) -> bool {
     };
     let initialized = initialize_faces(settings, bottom, top);
     let settings = settings.clone();
+    let wrapper = stack.clone();
     if initialized {
         // Pay no stock here. Persist the real installed wrapper against the
         // exact owning snapshot/archive before using the new directions.
@@ -421,7 +418,7 @@ fn run(world: World<'_>, position: Pos, upgrade: UpgradeTick) -> bool {
                         position,
                         target,
                         face ^ 1,
-                        upgrade.hopper,
+                        (upgrade, &wrapper),
                         push,
                         config,
                     )
@@ -451,62 +448,118 @@ fn adjacent(pos: Pos, face: u8) -> Option<Pos> {
     })
 }
 
+// Keep potentially side-effecting endpoint resolution after source admission and
+// the passive batch preflight. A handled peer or batch result (even false)
+// is terminal; only an unhandled route may resolve the ordinary endpoint.
+enum PreparedTransfer<S, T> {
+    Finished(bool),
+    Ready(S, u32, T),
+}
+
+fn prepare_transfer<S, T>(
+    source: impl FnOnce() -> Option<S>,
+    read_state: impl FnOnce() -> Option<u32>,
+    peer: impl FnOnce(&S, u32) -> Option<bool>,
+    batch: impl FnOnce(&S, u32) -> Option<bool>,
+    endpoint: impl FnOnce(&S) -> Option<T>,
+) -> PreparedTransfer<S, T> {
+    let Some(source) = source() else {
+        return PreparedTransfer::Finished(false);
+    };
+    let Some(state) = read_state() else {
+        return PreparedTransfer::Finished(false);
+    };
+    if let Some(result) = peer(&source, state) {
+        return PreparedTransfer::Finished(result);
+    }
+    if let Some(result) = batch(&source, state) {
+        return PreparedTransfer::Finished(result);
+    }
+    match endpoint(&source) {
+        Some(target) => PreparedTransfer::Ready(source, state, target),
+        None => PreparedTransfer::Finished(false),
+    }
+}
+
 fn transfer(
     world: World<'_>,
     storage: Pos,
     vanilla: Pos,
     face: u8,
-    hopper: Hopper,
+    owner: (UpgradeTick, &Compound),
     push: bool,
     config: Option<&Compound>,
 ) -> bool {
+    let hopper = owner.0.hopper;
     let Some(api) = CAPABILITIES.get() else {
         return false;
     };
-    let Some(container) = Container::load(world, storage) else {
-        return false;
-    };
-    let Some(inventory) = container.inventory() else {
-        return false;
-    };
-    if compression::has_mode(inventory.entity_data())
-        && !compression::admits_view(&container, &inventory)
-    {
-        return false;
-    }
-    let mut state = [content::UNLOADED_STATE];
-    if !world.read(&[vanilla], &mut state) || state[0] == content::UNLOADED_STATE {
-        return false;
-    }
-    if push
-        && container.shared_bank_id().is_none()
-        && !compression::has_mode(inventory.entity_data())
-        && let Some(result) = batch_push::try_push(
-            world,
-            &container,
-            &inventory,
-            (vanilla, face, state[0]),
-            hopper,
-            config,
-        )
-    {
-        return result;
-    }
-    let target = if let Some(block) = api.containers.at(world, vanilla, face) {
-        // A full/empty block handler still wins over an intersecting vehicle.
-        Endpoint::Block(block)
-    } else {
-        // Own storage handlers aren't exposed via cross-mod automation. They
-        // are real block providers in the release, not vehicle fallback cells.
-        if crate::blocks::storage(state[0]).is_some()
-            || (container.shared_bank_id().is_some() && api.adjacent_archive.is_none())
-        {
-            return false;
-        }
-        let Some(vehicle) = api.adjacent.and_then(|api| api.at(world, vanilla, face)) else {
-            return false;
-        };
-        Endpoint::Vehicle(vehicle)
+    let ((container, inventory), state, target) = match prepare_transfer(
+        || {
+            let container = Container::load(world, storage)?;
+            let inventory = container.inventory()?;
+            if compression::has_mode(inventory.entity_data())
+                && !compression::admits_view(&container, &inventory)
+            {
+                return None;
+            }
+            Some((container, inventory))
+        },
+        || {
+            let mut state = [content::UNLOADED_STATE];
+            if !world.read(&[vanilla], &mut state) || state[0] == content::UNLOADED_STATE {
+                return None;
+            }
+            Some(state[0])
+        },
+        |(container, inventory), state| {
+            // Same-owner registered Storage must never fall through to
+            // a foreign handler or intersecting vehicle.
+            crate::blocks::storage(state).map(|_| {
+                peer_storage::transfer(
+                    world,
+                    container,
+                    inventory,
+                    (vanilla, state),
+                    owner,
+                    push,
+                    config,
+                )
+            })
+        },
+        |(container, inventory), state| {
+            if push
+                && container.shared_bank_id().is_none()
+                && !compression::has_mode(inventory.entity_data())
+            {
+                batch_push::try_push(
+                    world,
+                    container,
+                    inventory,
+                    (vanilla, face, state),
+                    hopper,
+                    config,
+                )
+            } else {
+                None
+            }
+        },
+        |(container, _)| {
+            if let Some(block) = api.containers.at(world, vanilla, face) {
+                // A full/empty block handler still wins over an intersecting vehicle.
+                Some(Endpoint::Block(block))
+            } else {
+                if container.shared_bank_id().is_some() && api.adjacent_archive.is_none() {
+                    return None;
+                }
+                api.adjacent
+                    .and_then(|api| api.at(world, vanilla, face))
+                    .map(Endpoint::Vehicle)
+            }
+        },
+    ) {
+        PreparedTransfer::Ready(source, state, target) => (source, [state], target),
+        PreparedTransfer::Finished(result) => return result,
     };
     let Some(transfer) = (if push {
         plan_push(
@@ -741,9 +794,7 @@ fn plan_push(
             };
             if (1..=offered).contains(&accepted) {
                 let mut shadow = inventory.clone();
-                let moved = if projected.is_some()
-                    && compression::protected(inventory.entity_data(), source)
-                {
+                let moved = if projected.is_some() && compression::protected(inventory, source) {
                     let accepted = limited::remainder(&bytes, accepted as i32)?;
                     let Some(paid) = compression::quote_transfer_take(
                         world,
@@ -888,6 +939,111 @@ fn plan_pull(
 #[cfg(test)]
 mod direction_tests {
     use super::*;
+
+    #[test]
+    fn transfer_preparation_stops_before_endpoint_on_refused_or_handled_routes() {
+        use std::cell::RefCell;
+
+        for (source, state, peer, batch, endpoint, expected, order) in [
+            (false, true, None, None, true, Err(false), &["source"][..]),
+            (
+                true,
+                false,
+                None,
+                None,
+                true,
+                Err(false),
+                &["source", "state"],
+            ),
+            (
+                true,
+                true,
+                Some(true),
+                None,
+                true,
+                Err(true),
+                &["source", "state", "peer"],
+            ),
+            (
+                true,
+                true,
+                Some(false),
+                None,
+                true,
+                Err(false),
+                &["source", "state", "peer"],
+            ),
+            (
+                true,
+                true,
+                None,
+                Some(true),
+                true,
+                Err(true),
+                &["source", "state", "peer", "batch"],
+            ),
+            (
+                true,
+                true,
+                None,
+                Some(false),
+                true,
+                Err(false),
+                &["source", "state", "peer", "batch"],
+            ),
+            (
+                true,
+                true,
+                None,
+                None,
+                false,
+                Err(false),
+                &["source", "state", "peer", "batch", "endpoint"],
+            ),
+            (
+                true,
+                true,
+                None,
+                None,
+                true,
+                Ok(("source", 7, "endpoint")),
+                &["source", "state", "peer", "batch", "endpoint"],
+            ),
+        ] {
+            let calls = RefCell::new(Vec::new());
+            let prepared = prepare_transfer(
+                || {
+                    calls.borrow_mut().push("source");
+                    source.then_some("source")
+                },
+                || {
+                    calls.borrow_mut().push("state");
+                    state.then_some(7)
+                },
+                |source, state| {
+                    assert_eq!((*source, state), ("source", 7));
+                    calls.borrow_mut().push("peer");
+                    peer
+                },
+                |source, state| {
+                    assert_eq!((*source, state), ("source", 7));
+                    calls.borrow_mut().push("batch");
+                    batch
+                },
+                |source| {
+                    assert_eq!(*source, "source");
+                    calls.borrow_mut().push("endpoint");
+                    endpoint.then_some("endpoint")
+                },
+            );
+            let result = match prepared {
+                PreparedTransfer::Finished(result) => Err(result),
+                PreparedTransfer::Ready(source, state, endpoint) => Ok((source, state, endpoint)),
+            };
+            assert_eq!(result, expected);
+            assert_eq!(calls.into_inner().as_slice(), order);
+        }
+    }
 
     #[test]
     fn first_physical_orientation_persists_and_partial_saved_sets_do_not_default() {

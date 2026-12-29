@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
+    content::{self, WorldExtension},
     effects::{self, EffectCategory, Effects},
     entities::{self, EntitiesExtension},
     interaction::{
@@ -13,7 +14,6 @@ use moddedmc_api::{
     items::{Item, ItemDefaults},
     mobs::{self, Mobs, MobsExtension},
 };
-use rand::seq::IndexedRandom;
 
 const MELON_JUICE: &str = "farmersdelight:melon_juice";
 const HOT_COCOA: &str = "farmersdelight:hot_cocoa";
@@ -24,6 +24,7 @@ static MOBS: OnceLock<Mobs> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_extension(WorldExtension::Random)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::ItemUseStages)?;
     entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
@@ -150,14 +151,11 @@ fn use_item(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemU
         }
         MILK_BOTTLE | HOT_COCOA => {
             // Effects supported by the host are curable by its vanilla milk bucket.
+            let draw = |bound| context.world.random_int(bound);
             if let Some(active) = EFFECTS
                 .get()
                 .and_then(|effects| effects.active_effects(player))
-                && let Some((_, effect)) = active
-                    .into_iter()
-                    .filter(|(category, _)| clears_category(context.item, *category))
-                    .collect::<Vec<_>>()
-                    .choose(&mut rand::rng())
+                && let Some(effect) = select_effect(context.item, &active, draw)
             {
                 player.remove_effect(effect);
             }
@@ -174,9 +172,29 @@ fn clears_category(drink: &str, category: u64) -> bool {
     drink == MILK_BOTTLE || (drink == HOT_COCOA && category == EffectCategory::Harmful as u64)
 }
 
+/// Match the release's one world-stream draw, including a single eligible effect.
+/// An empty candidate list never consumes a draw; an invalid draw never clears an effect.
+fn select_effect<'a>(
+    drink: &str,
+    active: &'a [(u64, String)],
+    draw: impl FnOnce(i32) -> Option<i32>,
+) -> Option<&'a str> {
+    let eligible: Vec<_> = active
+        .iter()
+        .filter(|(category, _)| clears_category(drink, *category))
+        .map(|(_, id)| id.as_str())
+        .collect();
+    let bound = i32::try_from(eligible.len()).ok()?;
+    if bound == 0 {
+        return None;
+    }
+    let index = usize::try_from(draw(bound)?).ok()?;
+    eligible.get(index).copied()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{EffectCategory, HOT_COCOA, MILK_BOTTLE, clears_category};
+    use super::{EffectCategory, HOT_COCOA, MILK_BOTTLE, clears_category, select_effect};
 
     #[test]
     fn cocoa_uses_the_host_category_but_milk_keeps_its_existing_scope() {
@@ -194,5 +212,68 @@ mod tests {
             assert!(!clears_category("farmersdelight:melon_juice", ordinal));
         }
         assert!(!clears_category(HOT_COCOA, u64::MAX));
+    }
+
+    #[test]
+    fn empty_eligible_list_does_not_draw_from_the_world() {
+        let beneficial = [(EffectCategory::Beneficial as u64, "minecraft:speed".into())];
+        let mut calls = 0;
+        assert_eq!(
+            select_effect(HOT_COCOA, &beneficial, |_| {
+                calls += 1;
+                Some(0)
+            }),
+            None
+        );
+        assert_eq!(
+            select_effect(MILK_BOTTLE, &[], |_| {
+                calls += 1;
+                Some(0)
+            }),
+            None
+        );
+        assert_eq!(calls, 0);
+    }
+
+    #[test]
+    fn valid_selection_draws_once_with_the_filtered_bound_even_for_one_effect() {
+        let active = [
+            (EffectCategory::Beneficial as u64, "minecraft:speed".into()),
+            (EffectCategory::Harmful as u64, "minecraft:poison".into()),
+            (EffectCategory::Neutral as u64, "example:neutral".into()),
+        ];
+        let mut bounds = Vec::new();
+        assert_eq!(
+            select_effect(HOT_COCOA, &active, |bound| {
+                bounds.push(bound);
+                Some(0)
+            }),
+            Some("minecraft:poison")
+        );
+        assert_eq!(
+            select_effect(MILK_BOTTLE, &active, |bound| {
+                bounds.push(bound);
+                Some(2)
+            }),
+            Some("example:neutral")
+        );
+        assert_eq!(bounds, [1, 3]);
+    }
+
+    #[test]
+    fn absent_negative_or_out_of_bound_draw_does_not_select_an_effect() {
+        let active = [(EffectCategory::Harmful as u64, "minecraft:poison".into())];
+        let mut calls = 0;
+        for invalid in [None, Some(-1), Some(1), Some(i32::MAX)] {
+            assert_eq!(
+                select_effect(HOT_COCOA, &active, |bound| {
+                    assert_eq!(bound, 1);
+                    calls += 1;
+                    invalid
+                }),
+                None
+            );
+        }
+        assert_eq!(calls, 4);
     }
 }

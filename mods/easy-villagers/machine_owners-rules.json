@@ -32,5 +32,44 @@
         "onRegisterCapabilities"
       ]
     }
-  ]
+  ],
+  "native_registration_unions": {
+    "AUTOMATION_NATIVE_IDS": [
+      "AUTO_TRADER_ITEM_PORTS",
+      "BREEDER_ITEM_PORTS",
+      "INCUBATOR_ITEM_PORTS",
+      "CONVERTER_ITEM_PORTS",
+      "FARMER_ITEM_PORTS",
+      "IRON_FARM_ITEM_PORTS",
+      "INVENTORY_VIEWER_ITEM_PORTS"
+    ],
+    "ACTIVE_NATIVE_IDS": [
+      "AUTO_TRADER",
+      "BREEDER",
+      "INCUBATOR",
+      "CONVERTER",
+      "TRADER",
+      "FARMER",
+      "IRON_FARM"
+    ],
+    "UTILITY_NATIVE_IDS": [
+      "TRADER",
+      "BREEDER",
+      "INCUBATOR",
+      "CONVERTER",
+      "FARMER",
+      "IRON_FARM",
+      "INVENTORY_VIEWER"
+    ],
+    "ALL_NATIVE_IDS": [
+      "AUTO_TRADER",
+      "TRADER",
+      "BREEDER",
+      "INCUBATOR",
+      "CONVERTER",
+      "FARMER",
+      "IRON_FARM",
+      "INVENTORY_VIEWER"
+    ]
+  }
 }

@@ -5,6 +5,7 @@ import struct
 from collections import defaultdict
 from pathlib import Path
 
+from port_classfile import class_members
 from port_diets import digest
 from port_goal_bindings import custom_name
 from port_jar import changed_files, decode, write_files
@@ -133,6 +134,7 @@ def travel(owner, name, ops):
 
 
 def analyze(methods, hashes, entities):
+    shadows = class_members(hashes).numeric_shadows
     details = defaultdict(dict)
     for (owner, name, desc), code in methods.items():
         if name in ("<init>", "<dynamicController>", "travel", "m_7023_"):
@@ -157,8 +159,16 @@ def analyze(methods, hashes, entities):
             row["control"] = controller(owner, entries, hashes)
         except ValueError as error:
             row["control_review"] = str(error)
+        # Preserve the base travel and controller receipts, but they do not
+        # qualify a native binding if either exact consulted class is shadowed.
+        selected_owners = {owner}
+        if "control" in row:
+            selected_owners.add(row["control"]["helper"])
+        if blocked := shadows & selected_owners:
+            row["versioned_shadows"] = sorted(blocked)
     return dict(species=species, candidates={kind: row["owner"] for kind, row in species.items()
-                                             if "travel" in row and "control" in row})
+                                             if ("travel" in row and "control" in row
+                                                 and "versioned_shadows" not in row)})
 
 
 def select(report, policy):
@@ -173,6 +183,8 @@ def select(report, policy):
         row = report["species"].get(kind)
         if not resource(kind) or not row or owner != row["owner"]:
             raise ValueError(f"{kind}: missing or changed entity factory")
+        if blocked := row.get("versioned_shadows"):
+            raise ValueError(f"{kind}: review versioned travel/controller classes: {', '.join(blocked)}")
         if custom:
             if spec["sha256"] != row["sha256"] or "digest" not in row:
                 raise ValueError(f"{kind}: review changed or ambiguous travel method")

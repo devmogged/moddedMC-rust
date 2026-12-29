@@ -1,5 +1,13 @@
 //! The Primitive Club's Swiftwood, Dazing Sweep and Bonking from Alex's Caves 2.0.2.
 
+use std::{
+    collections::HashSet,
+    sync::{
+        LazyLock, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
 use moddedmc_api::{
     RegistrationError, Registry,
     abi::{ENTITY_ALIVE, ENTITY_NON_LIVING, ENTITY_PUSH_IGNORED},
@@ -44,11 +52,26 @@ fn held_enchantments(equipment: equipment::Equipment, entity: Entity<'_>) -> Clu
     }
     equipment
         .living_held_stack(entity, true)
-        .and_then(|stack| fastnbt::from_bytes::<ClubStack>(&stack).ok())
+        .map_or_else(ClubEnchantments::default, |stack| {
+            stack_enchantments(&stack)
+        })
+}
+
+fn stack_enchantments(stack: &[u8]) -> ClubEnchantments {
+    fastnbt::from_bytes::<ClubStack>(stack)
+        .ok()
         .filter(|stack| stack.id == CLUB)
         .and_then(|stack| stack.components)
         .map(|components| components.enchantments)
         .unwrap_or_default()
+}
+
+pub(crate) fn held_dazing(attacker: Entity<'_>) -> i32 {
+    equipment::require().map_or(0, |gear| held_enchantments(gear, attacker).dazing)
+}
+
+pub(crate) fn surviving_dazing(stack: &[u8]) -> i32 {
+    stack_enchantments(stack).dazing
 }
 
 pub(crate) fn register_death_observer(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -76,6 +99,9 @@ fn swiftwood_bonus(level: i32) -> f64 {
     f64::from((-3.75 + 0.15 * level.clamp(0, 3) as f32).min(0.0)) + 3.75
 }
 
+static ACTIVE_SWIFTWOOD: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
+static HAS_SWIFTWOOD: AtomicBool = AtomicBool::new(false);
+
 pub(crate) fn tick(world: World<'_>) {
     let (Ok(entities), Ok(equipment), Ok(modifiers)) = (
         entities::require(),
@@ -96,23 +122,36 @@ pub(crate) fn tick(world: World<'_>) {
                     AttributeOperation::AddValue,
                     false,
                 );
-            } else {
-                modifiers.remove(player, ATTACK_SPEED, SWIFTWOOD);
+                let mut active = ACTIVE_SWIFTWOOD
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                active.insert(id);
+                HAS_SWIFTWOOD.store(true, Ordering::Release);
+            } else if HAS_SWIFTWOOD.load(Ordering::Acquire) {
+                let mut active = ACTIVE_SWIFTWOOD
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                let removed = active.remove(&id);
+                if active.is_empty() {
+                    HAS_SWIFTWOOD.store(false, Ordering::Release);
+                }
+                drop(active);
+                if removed {
+                    modifiers.remove(player, ATTACK_SPEED, SWIFTWOOD);
+                }
             }
         });
     }
 }
 
-pub(crate) fn sweep(world: World<'_>, attacker: Entity<'_>, primary: Entity<'_>) {
-    let (Ok(entities), Ok(equipment), Ok(mobs), Some(centre)) = (
+pub(crate) fn sweep(world: World<'_>, attacker: Entity<'_>, primary: Entity<'_>, level: i32) {
+    let (Ok(entities), Ok(mobs), Some(centre)) = (
         entities::require(),
-        equipment::require(),
         mobs::require(),
         primary.view().map(|view| view.position),
     ) else {
         return;
     };
-    let level = held_enchantments(equipment, attacker).dazing;
     if level <= 0 {
         return;
     }

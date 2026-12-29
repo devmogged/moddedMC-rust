@@ -1,5 +1,6 @@
 {
   "namespace": "farmersdelight",
   "tags": ["farmersdelight:cabinets/wooden"],
-  "item_fuels": ["farmersdelight:canvas", "farmersdelight:straw", "farmersdelight:tree_bark"]
+  "item_fuels": ["farmersdelight:canvas", "farmersdelight:straw", "farmersdelight:tree_bark"],
+  "native_item_fuel_defaults": true
 }

@@ -17,7 +17,7 @@ pub const DEEP: u64 = 650904;
 const BIOMES: &str = "minecraft:deep_ocean|minecraft:deep_cold_ocean|minecraft:deep_lukewarm_ocean|minecraft:deep_frozen_ocean";
 const PREY: &str = "alexsmobs:giant_squid_targets";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     last_hurt: Option<i32>,
@@ -31,10 +31,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn release(&mut self) {
         self.grab = false;
@@ -211,11 +211,15 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State, wet: bool) {
     let prey = !wet && super::random(70) == 0;
     let mut best = None;
     if guardian || prey {
-        for id in es.entities_in(
+        for id in es.entities_matching(
             world,
             v.position.map(|x| x - range),
             v.position.map(|x| x + range),
             mob.id(),
+            entities::ENTITY_HANGING
+                | entities::ENTITY_PUSH_IGNORED
+                | entities::ENTITY_NON_LIVING
+                | entities::ENTITY_IS_PLAYER,
         ) {
             let Some(Some((priority, d))) = es.with_entity(world, id, |e| {
                 if !valid(e) {
@@ -252,6 +256,22 @@ fn strike(hold: u16) -> bool {
 fn grab_offset(progress: f64) -> f64 {
     2. + (1. - progress * 0.2) * 7.
 }
+fn gravity_water(
+    no_ai: Option<bool>,
+    contact: impl FnOnce() -> Option<(bool, bool, bool)>,
+    fallback: impl FnOnce() -> bool,
+) -> Option<bool> {
+    match no_ai {
+        Some(true) => None,
+        Some(false) => Some(contact().map_or_else(fallback, |(body, _, _)| body)),
+        None => Some(fallback()),
+    }
+}
+
+fn land_pose(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
+    !contact.map_or_else(fallback, |(body, _, _)| body)
+}
+
 fn pressure(depth: u32) -> f64 {
     1. - f64::from(depth.min(10)) / 10.
 }
@@ -282,7 +302,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let p = pos(v.position);
     let wet = water(world, p);
     if let Ok(m) = mobs::require() {
-        m.set_no_gravity(mob, wet);
+        let no_ai = mobs::require_lifecycle().ok().and_then(|l| l.no_ai(mob));
+        if let Some(no_gravity) = gravity_water(no_ai, || mob.water_contact(), || wet) {
+            m.set_no_gravity(mob, no_gravity);
+        }
         if mob.age().is_some_and(|a| a % 100 == 0) {
             m.heal(mob, 2.);
         }
@@ -360,7 +383,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             mob,
             if s.grab {
                 "grab"
-            } else if !wet {
+            } else if land_pose(mob.water_contact(), || wet) {
                 "land"
             } else {
                 ""
@@ -426,19 +449,28 @@ fn nearest_whale(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<i32>
     let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
         return None;
     };
-    es.entities_in(world, at.map(|x| x - 50.), at.map(|x| x + 50.), mob.id())
-        .into_iter()
-        .filter_map(|id| {
-            es.with_entity(world, id, |e| {
-                (m.kind(e) == Some(super::cachalot_whale::KIND)
-                    && e.flags() & entities::ENTITY_ALIVE != 0)
-                    .then(|| e.view().map(|v| (id, dist(at, v.position))))
-                    .flatten()
-            })
-            .flatten()
+    es.entities_matching(
+        world,
+        at.map(|x| x - 50.),
+        at.map(|x| x + 50.),
+        mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
+    )
+    .into_iter()
+    .filter_map(|id| {
+        es.with_entity(world, id, |e| {
+            (m.kind(e) == Some(super::cachalot_whale::KIND)
+                && e.flags() & entities::ENTITY_ALIVE != 0)
+                .then(|| e.view().map(|v| (id, dist(at, v.position))))
+                .flatten()
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(id, _)| id)
+        .flatten()
+    })
+    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .map(|(id, _)| id)
 }
 fn whale_position(world: World<'_>, id: i32) -> Option<[f64; 3]> {
     entities::require()
@@ -565,4 +597,112 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     s.save(mob);
     false
+}
+
+#[cfg(test)]
+mod land_pose_tests {
+    use super::land_pose;
+    use std::cell::Cell;
+
+    #[test]
+    fn known_body_contact_selects_land_without_using_point_fluid() {
+        assert!(!land_pose(Some((true, false, false)), || {
+            panic!("known body water must not use the fallback")
+        }));
+        assert!(land_pose(Some((false, true, true)), || {
+            panic!("eyes and lava must not replace the body water flag")
+        }));
+        assert!(land_pose(Some((false, false, false)), || {
+            panic!("known dry body must not use the fallback")
+        }));
+    }
+
+    #[test]
+    fn unavailable_body_contact_preserves_the_existing_land_predicate() {
+        for wet in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                land_pose(None, || {
+                    reads.set(reads.get() + 1);
+                    wet
+                }),
+                !wet
+            );
+            assert_eq!(reads.get(), 1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod gravity_water_tests {
+    use super::gravity_water;
+    use std::cell::Cell;
+
+    #[test]
+    fn known_no_ai_skips_gravity_write_and_contact_queries() {
+        assert_eq!(
+            gravity_water(
+                Some(true),
+                || panic!("NoAI must not query body contact"),
+                || panic!("NoAI must not use the fallback"),
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn enabled_ai_uses_known_body_water_only() {
+        for (contact, expected) in [
+            ((true, false, false), true),
+            ((false, true, true), false),
+            ((false, false, false), false),
+        ] {
+            assert_eq!(
+                gravity_water(
+                    Some(false),
+                    || Some(contact),
+                    || panic!("known body contact must not use the fallback"),
+                ),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn enabled_ai_unknown_contact_retains_point_water() {
+        for wet in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                gravity_water(
+                    Some(false),
+                    || None,
+                    || {
+                        reads.set(reads.get() + 1);
+                        wet
+                    },
+                ),
+                Some(wet)
+            );
+            assert_eq!(reads.get(), 1);
+        }
+    }
+
+    #[test]
+    fn unknown_no_ai_preserves_the_previous_point_based_write() {
+        for wet in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                gravity_water(
+                    None,
+                    || panic!("unknown NoAI must not assume enabled AI"),
+                    || {
+                        reads.set(reads.get() + 1);
+                        wet
+                    },
+                ),
+                Some(wet)
+            );
+            assert_eq!(reads.get(), 1);
+        }
+    }
 }

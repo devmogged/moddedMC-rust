@@ -6,7 +6,7 @@ use moddedmc_api::{
     effects::{self, EffectCategory},
     entities::{self, Entity, EntityChange},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
-    mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
 };
 
@@ -126,11 +126,12 @@ fn quake(world: World<'_>, mob: Entity<'_>, v: abi::EntityView, body: abi::Entit
     };
     let spread = [6., 8., 6.];
     let mut affected = false;
-    for id in es.entities_in(
+    for id in es.entities_matching(
         world,
         std::array::from_fn(|i| body.min[i] - spread[i]),
         std::array::from_fn(|i| body.max[i] + spread[i]),
         mob.id(),
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
     ) {
         es.with_entity(world, id, |other| {
             if living(other) && m.kind(other) != Some(KIND) {
@@ -237,7 +238,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     });
     if s.limit > 0 && s.cooldown == 0 {
         ai.stop(mob);
-        if angry && s.earthquake == 0 && m.movement_collided(mob) == Some(true) {
+        if angry && s.earthquake == 0 && mob.horizontal_collision() == Some(true) {
             s.earthquake = s.limit;
             quake(world, mob, v, body);
         }
@@ -265,11 +266,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             });
         }
         if angry && living(mob) {
-            for id in es.entities_in(
+            for id in es.entities_matching(
                 world,
                 body.min.map(|x| x - 0.3),
                 body.max.map(|x| x + 0.3),
                 mob.id(),
+                entities::ENTITY_HANGING
+                    | entities::ENTITY_PUSH_IGNORED
+                    | entities::ENTITY_NON_LIVING,
             ) {
                 es.with_entity(world, id, |other| {
                     if !living(other) || m.allied(mob, other) {
@@ -486,7 +490,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     ] {
         c.require_extension(e)?;
     }
-    mobs::require()?.require_extension(MobsExtension::MovementCollision)?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;

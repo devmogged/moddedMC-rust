@@ -32,9 +32,9 @@
         "resources/data/createaddition/fluid_transfer_sound/seed_oil.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
       },
       "rules": {
-        "fluids-rules.json": "c29e8cc2f4bca2ee027004fe16db00cad14d6f7de31cb3213716b568bffc3d6d"
+        "fluids-rules.json": "90c82e9505e4d74fe7332f449fbbb97136f4afaf6333b5ed948d6a392df3a9c4"
       },
-      "sha256": "78d232bd1f14be532f8c0c766c08a083212e914d4ad67c2afaf394e37667268b"
+      "sha256": "08a69fe4181c1322aef4ba9a4f1fd3d9a05179a6fe4c897ba15e79e1afe56326"
     },
     "layouts": {
       "path": "src/release_layouts.rs",
@@ -69,23 +69,23 @@
         "resources/data/createaddition/recipe/mixing/netherrack.json": "b961f38e94aecaa1cef6b41716ac0835444aa6f1cdc7577dd734463b2230bf6c"
       },
       "rules": {
-        "machine-rules.json": "93243e4cfccec4bf012fdf462d1e47190db3272f55ef7781f6ba7657f53dc832"
+        "machine-rules.json": "dafc07fd27d2d3c24d105b9cbc76f4c02ac5a7ab6127032fe9bff278817bd5e3"
       },
-      "sha256": "d82791996694bf20fc892e9a0ac689186a70aeab0ec9b7cd67c57d41e93760f3"
+      "sha256": "8467e1c360b2caa847043710261a4aa4dcae81db318631a96b649d5bfbc8687c"
     },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "69fbf70ed9a1c7df7527e3c69cbd2dde34c139ea1c6183ed7337d3858e567c17"
+        "machine_owners-rules.json": "cf234d2ebd5eeefb01a819ac328ed203a0ae4c71190446cc3040aefcf59f2c00"
       },
-      "sha256": "84f849e0576dcaafcc0f384d663584e7c1cc3da5fe3f2c61a64f5bedbc04a48f"
+      "sha256": "88d89144d8be6fd425068a38e005cf45df51eb6ea5128fc3fe60d4ccccb2cd20"
     },
     "maps": {
       "path": "src/release_item_maps.rs",
       "rules": {
-        "maps-rules.json": "198aa9e20fd1edeca9e37b11817f6886396ca6369e63f4fa9257c6bbb0c00ef6"
+        "maps-rules.json": "7d8de2573fa357971457b90798f7a377bd3a2513d48855ff77a5b6b3620cc60f"
       },
-      "sha256": "d04b82e8c2f561df2833d3e5f4debab3be8aaca27a710854f576930789cfb276"
+      "sha256": "c21da0967c8670b7782a94d0eb8416a7a0c5ec74e24b98859147a1af275b744f"
     },
     "material": {
       "path": "src/release_materials.rs",
@@ -101,9 +101,9 @@
         "resources/assets/createaddition/moddedmc/multipart_native.json": "88cfda98460883bed99f21730f1d519e8d356e29b7a0d296238f1ebe6dfb1a9a"
       },
       "rules": {
-        "models-rules.json": "482fb2c1b80fa7a5f8c1441d91b4c1b0fbad1ba6663c99bfa89e7ed6eb027abf"
+        "models-rules.json": "6a464a56d439ac4f540cdf71009fbb07aaa9e06efdac860c0fa26f2329ef03ef"
       },
-      "sha256": "88e9054cf5f16f31da0f59d72dceef02056a86556e1e70a983686283da317d0f"
+      "sha256": "d866f9ed4e96191522044893ba6a7e6aae2e0951999d97db9632977859b0202e"
     },
     "parts": {
       "path": "src/release_display_parts.rs",

@@ -1,9 +1,11 @@
 package dev.moddedmc.companion;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.moddedmc.companion.mixin.ItemRenderLayerAccessor;
 import dev.moddedmc.companion.mixin.ItemRenderStateAccessor;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -57,19 +59,44 @@ public final class TimedBlockModels {
         if (fields == null || !fields.has("timed_model")) return null;
         try {
             var data = fields.getAsJsonObject("timed_model");
-            var model = Identifier.tryParse(data.get("model").getAsString());
-            String incarnation = data.get("incarnation").getAsString();
-            int remaining = data.get("remaining").getAsInt(), lifetime = data.get("lifetime").getAsInt();
-            float amplitude = data.get("amplitude").getAsFloat(), frequency = data.get("frequency").getAsFloat();
-            boolean cloud = data.has("cloud") && data.get("cloud").getAsBoolean();
-            if (model == null || incarnation.isEmpty() || incarnation.length() > 32 || lifetime < 1
-                    || lifetime > 12000 || remaining < 0 || remaining > lifetime
-                    || !Float.isFinite(amplitude) || amplitude < 0 || amplitude > lifetime / 2f
-                    || !Float.isFinite(frequency) || frequency < 0 || frequency > 2) return null;
+            var model = Identifier.tryParse(string(data.get("model")));
+            String incarnation = string(data.get("incarnation"));
+            int remaining = integer(data.get("remaining")), lifetime = integer(data.get("lifetime"));
+            if (model == null || model.getPath().isEmpty() || incarnation.isEmpty() || incarnation.length() > 32
+                    || lifetime < 1
+                    || lifetime > 12000 || remaining < 0 || remaining > lifetime) return null;
+            float amplitude = boundedNumber(data.get("amplitude"), lifetime / 2f);
+            float frequency = boundedNumber(data.get("frequency"), 2);
+            boolean cloud = data.has("cloud") && bool(data.get("cloud"));
             return new Spec(model, incarnation, remaining, lifetime, amplitude, frequency, cloud);
         } catch (RuntimeException invalid) {
             return null;
         }
+    }
+
+    private static String string(JsonElement value) {
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) throw new IllegalArgumentException();
+        return value.getAsString();
+    }
+
+    private static int integer(JsonElement value) {
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) throw new IllegalArgumentException();
+        return value.getAsBigDecimal().intValueExact();
+    }
+
+    private static float boundedNumber(JsonElement value, float max) {
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) throw new IllegalArgumentException();
+        var number = value.getAsBigDecimal();
+        // Check the authored numeric value before float rounding can hide a boundary violation.
+        if (number.signum() < 0 || number.compareTo(BigDecimal.valueOf(max)) > 0) throw new IllegalArgumentException();
+        float result = number.floatValue();
+        if (!Float.isFinite(result)) throw new IllegalArgumentException();
+        return result;
+    }
+
+    private static boolean bool(JsonElement value) {
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) throw new IllegalArgumentException();
+        return value.getAsBoolean();
     }
 
     static void update(ClientLevel level, BlockPos pos, JsonObject fields) {

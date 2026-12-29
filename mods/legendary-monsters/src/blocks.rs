@@ -224,6 +224,24 @@ fn wall_variants() -> Vec<(String, String)> {
     variants
 }
 
+// The two released Ancient Dripstone stairs copy the vanilla dripstone
+// material. Our physical stair donor already matches its note instrument;
+// restore only the differing map color (pinned 26.3 donor: 48) per state.
+// Do not select a BlockMaterial template: that also delegates mining tags.
+fn stair_map_overrides(
+    base: &str,
+    id: &str,
+    variants: &[(String, String, String, i16, i16)],
+) -> Vec<(String, &'static str)> {
+    if !matches!(base, "ancient_dripstone_brick" | "ancient_dripstone_tile") {
+        return Vec::new();
+    }
+    variants
+        .iter()
+        .map(|(props, ..)| (format!("{id}[{props}]"), "terracotta_brown"))
+        .collect()
+}
+
 fn register_stairs_and_walls(
     content: Content,
     physics: BlockPhysics,
@@ -257,6 +275,9 @@ fn register_stairs_and_walls(
             },
             None,
         )?;
+        for (selector, color) in stair_map_overrides(base, &id, &variants) {
+            content.set_state_map_color(registry, &selector, color)?;
+        }
         let (hardness, blast) = if base.starts_with("ancient_dripstone") {
             (1.5, 1.0)
         } else {
@@ -852,4 +873,34 @@ pub fn register(
     register_slabs(content, physics, registry)?;
     register_stairs_and_walls(content, physics, registry)?;
     register_soul_candle(content, registry)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    #[test]
+    fn only_released_dripstone_stairs_restore_all_map_colors() {
+        for &(base, ..) in SLABS {
+            let id = format!("legendary_monsters:{base}_stairs");
+            let variants = stair_variants(base);
+            assert_eq!(variants.len(), 80);
+            let overrides = stair_map_overrides(base, &id, &variants);
+            if matches!(base, "ancient_dripstone_brick" | "ancient_dripstone_tile") {
+                assert_eq!(overrides.len(), 80);
+                let selectors: BTreeSet<_> =
+                    overrides.iter().map(|(selector, _)| selector).collect();
+                assert_eq!(selectors.len(), 80);
+                for ((props, physical, ..), (selector, color)) in variants.iter().zip(&overrides) {
+                    assert_eq!(*color, "terracotta_brown");
+                    assert_eq!(selector, &format!("{id}[{props}]"));
+                    assert_eq!(physical, &format!("minecraft:stone_stairs[{props}]"));
+                }
+            } else {
+                assert!(overrides.is_empty(), "{base}");
+            }
+        }
+    }
 }

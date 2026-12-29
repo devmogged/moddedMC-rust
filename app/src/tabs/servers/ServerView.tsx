@@ -223,7 +223,7 @@ function CompanionChip() {
         toast("Companion setup link copied. Send it to your players.");
       }}
       className="flex items-center gap-1.5 rounded-md border border-dashed px-2 py-0.5 text-muted-foreground text-sm hover:bg-accent hover:text-foreground"
-      title="Copy setup instructions for Fabric 26.3 and the moddedMC companion mod."
+      title="Copy setup instructions for Fabric 26.4.1 and the moddedMC companion mod."
     >
       <Link className="size-3.5" /> Players need the companion
     </button>

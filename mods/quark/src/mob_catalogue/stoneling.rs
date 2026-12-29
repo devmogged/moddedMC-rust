@@ -136,6 +136,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     }
     for ext in [
         EntitiesExtension::MayBuild,
+        EntitiesExtension::Carriers,
         EntitiesExtension::NativeMotion,
         EntitiesExtension::DisplayName,
     ] {
