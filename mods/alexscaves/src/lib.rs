@@ -72,6 +72,7 @@ mod frostmint_spear;
 mod galena;
 mod galena_gauntlet;
 mod gammaroach;
+mod geothermal_vent;
 mod gloomoth_light;
 mod gobthumper;
 mod gossamer_worm;
@@ -221,6 +222,7 @@ impl Mod for AlexsCaves {
         content.require_axe_stripping()?;
         cave_signs::require(content)?;
         cave_devices::require(content)?;
+        geothermal_vent::require()?;
         confection_oven::require(content)?;
         gobthumper::require(content)?;
         candy_cane_hook::require(content)?;
@@ -351,6 +353,7 @@ impl Mod for AlexsCaves {
         face_decor::register(content, physics, registry)?;
         formations::register(content, physics, light, registry)?;
         toxic_materials::register(content, physics, light, registry)?;
+        geothermal_vent::register(content, physics, registry)?;
         wood_fixtures::register(content, physics, registry)?;
         cave_wood_doors::register(content, physics, registry)?;
         paintings::register(content, physics, registry)?;
@@ -534,6 +537,7 @@ fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResul
         .or_else(|| licowitch::crucible::use_block(args))
         .or_else(|| nuclear_furnace::use_block(args))
         .or_else(|| nuclear_bomb::use_block(args))
+        .or_else(|| geothermal_vent::use_block(args))
         .or_else(|| barrels::use_block(args))
         .unwrap_or_else(|| magnet::use_block(args))
 }
@@ -590,6 +594,7 @@ fn native_place(placement: content::placement::Context<'_>) -> Option<u32> {
         .or_else(|| abyssmarine::select(&placement))
         .or_else(|| dinosaur_chops::select(&placement))
         .or_else(|| cave_devices::select(&placement))
+        .or_else(|| geothermal_vent::select(&placement))
         .or_else(|| cave_connections::select(&placement))
         .or_else(|| cave_hardware::select(&placement))
         .or_else(|| cave_scaffolding::select(&placement))
@@ -644,6 +649,7 @@ fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
         .or_else(|| pewen_branch::update_shape(&update))
         .or_else(|| attached_plants::update_shape(&update))
         .or_else(|| cave_devices::update_shape(&update))
+        .or_else(|| geothermal_vent::update_shape(&update))
         .or_else(|| cave_connections::update_shape(&update))
         .or_else(|| cave_hardware::update_shape(&update))
         .or_else(|| cave_wood_controls::update_shape(&update))
