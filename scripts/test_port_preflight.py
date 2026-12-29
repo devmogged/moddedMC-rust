@@ -225,6 +225,7 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
         git("config", "user.name", "Scope fixture")
         git("config", "user.email", "scope@example.invalid")
         git("config", "core.autocrlf", "false")
+        git("config", "gc.auto", "0")
         control = {path: f"# fixture {path}\n".encode()
                    for path in sorted(port_delta._COFIT_CONTROL_ROOTS)}
         control.update({"scripts/a.py": b"# control a\n", "scripts/b.sh": b"# control b\n",
@@ -250,7 +251,8 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             "tests/scenarios/demo.txt": b"start\nstop\n",
         }
         unrelated = {"shared/unrelated-bp.rs": b"pub fn unrelated() {}\n",
-                     "mods/other/src/lib.rs": b'#[path = "../../../shared/unrelated-bp.rs"]\nmod unrelated;\n'}
+                     "mods/other/src/lib.rs": b'#[path = "../../../shared/unrelated-bp.rs"]\nmod unrelated;\n',
+                     "mods/demo/src/excluded.txt": b"unselected non-Rust local object\n"}
         write(dict(product, **unrelated))
         git("add", *product, *unrelated)
         git("commit", "-m", "exact selected product")
@@ -267,6 +269,17 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
         resource = "mods/demo/resources/data/demo/test.json"
         inventory = [dict(path=resource, mode=by_path[resource]["mode"],
                           git_blob=by_path[resource]["oid"], bytes=len(product[resource]))]
+        # A cold partial store can lack excluded tracked bodies even when
+        # the complete tree metadata and independently selected objects exist.
+        def loose_object(path):
+            value = oid(f"{head}:{path}")
+            return root / ".git" / "objects" / value[:2] / value[2:]
+
+        for path in ("scripts/test_excluded.py", "mods/demo/src/excluded.txt"):
+            loose_object(path).unlink()
+            self.assertNotEqual(subprocess.run(["git", "cat-file", "-t", oid(f"{head}:{path}")],
+                                               cwd=root, capture_output=True).returncode, 0)
+
         # These reads bind the explicit commit, never working-tree bodies.
         (root / "mods/demo/src/lib.rs").write_bytes(b"unrelated dirty bytes\n")
         refs = git("for-each-ref", "--format=%(refname) %(objectname)")
@@ -361,6 +374,18 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
                 altered["selected_rows"].append(row("shared/unrelated-bp.rs"))
                 self.assertEqual(invoke(wrong, save(scope_file, altered))[0], 1)
                 self.assertFalse(wrong.exists())
+            # Excluded blobs may be absent, but selected production control
+            # and Rust objects must still be present with exact local sizes.
+            for path in ("scripts/b.sh", "mods/demo/src/local.rs"):
+                with self.subTest(missing_selected_object=path):
+                    target = loose_object(path)
+                    saved = target.read_bytes()
+                    target.unlink()
+                    try:
+                        with self.assertRaisesRegex(ValueError, "cofit selected local Git object metadata unavailable"):
+                            port_delta.cofit_scope_receipt(root, scope, inventory=inventory)
+                    finally:
+                        target.write_bytes(saved)
             admission.assert_not_called()
             fetch.assert_not_called()
         self.assertEqual(git("for-each-ref", "--format=%(refname) %(objectname)"), refs)
