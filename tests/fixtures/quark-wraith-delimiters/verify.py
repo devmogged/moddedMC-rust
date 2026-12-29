@@ -68,8 +68,8 @@ def verify(raw):
         require(not FAIL.search(line) and not any(s in line for s in STORAGE_FAILURES)
                 and ("trapped" not in line.lower() or CHEST_LOG.fullmatch(line)),
                 "native, packaging or bot failure")
-        if line.startswith("[mods] SHA256") and "quark.mmc" in line:
-            require(PACKAGE.fullmatch(line), "malformed package line")
+        if line.startswith("[mods] SHA256"):
+            require(PACKAGE.fullmatch(line), "unexpected package or malformed package line")
         if line.startswith("[scenario] packaged-assets-only="):
             require(BOOT.fullmatch(line), "malformed pack-only boot")
     packages = [(i, m[1].lower()) for i, line in enumerate(lines)
@@ -102,6 +102,8 @@ def verify(raw):
         first, second = [i for i, _ in fences]
         event = "[bot] sound: entity.cow.death" if arm else "[bot] sound: entity.pig.hurt"
         sounds = [i for i in range(state + 1, end) if lines[i] == event]
+        wrong = {"[bot] sound: entity.cow.hurt", "[bot] sound: entity.pig.death"}
+        require(not any(line in wrong for line in lines[first + 1:end]), "alternate voice observed")
         if arm:
             require(len(sounds) == 1 and first < sounds[0] < second, "missing distinct lethal event")
         else:
