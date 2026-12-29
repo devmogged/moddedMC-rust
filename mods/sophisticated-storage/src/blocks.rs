@@ -336,11 +336,12 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             Family::Barrel if storage.is_limited() => HORIZONTAL
                 .into_iter()
                 .flat_map(|(horizontal, y)| {
-                    let [no, up, down] = crate::release_block_defaults::LIMITED_VERTICAL_FACING;
+                    let [no, up, down] =
+                        crate::release_block_defaults::LIMITED_VERTICAL_FACING_NATIVE_PROPERTIES;
                     [(no, horizontal, 90), (up, "up", 0), (down, "down", 180)].map(
                         move |(vertical, face, x)| {
                             (
-                                format!("facing={horizontal},vertical_facing={vertical}"),
+                                format!("facing={horizontal},{vertical}"),
                                 format!("{template}[facing={face},open=false]"),
                                 x,
                                 y,
@@ -634,7 +635,8 @@ pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
     let horizontal = HORIZONTAL[horizontal_facing(p.yaw)].0;
     let properties = match storage.family {
         Family::Barrel if storage.is_limited() => {
-            let [no, up, down] = crate::release_block_defaults::LIMITED_VERTICAL_FACING;
+            let [no, up, down] =
+                crate::release_block_defaults::LIMITED_VERTICAL_FACING_NATIVE_PROPERTIES;
             let vertical = match crate::release_placement::LIMITED_VERTICAL
                 .project(p.yaw, p.pitch)?
                 .face()
@@ -643,7 +645,7 @@ pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
                 0 => down,
                 _ => no,
             };
-            format!("facing={horizontal},vertical_facing={vertical}")
+            format!("facing={horizontal},{vertical}")
         }
         Family::Barrel => format!("facing={}", barrel_face(p.yaw, p.pitch)?),
         Family::Shulker => {
@@ -669,6 +671,14 @@ fn released_limited_vertical_domain_keeps_existing_state_order() {
     assert_eq!(
         crate::release_block_defaults::LIMITED_VERTICAL_FACING,
         ["no", "up", "down"]
+    );
+    assert_eq!(
+        crate::release_block_defaults::LIMITED_VERTICAL_FACING_NATIVE_PROPERTIES,
+        [
+            "vertical_facing=no",
+            "vertical_facing=up",
+            "vertical_facing=down",
+        ]
     );
 }
 
