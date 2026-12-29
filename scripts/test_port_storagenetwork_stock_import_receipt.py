@@ -67,6 +67,20 @@ class StockVoidReceipt(unittest.TestCase):
                                     'Barrel has the following block data: "Sharpness"\n'
                                     'Barrel has the following block data: "Sharpness"', 1)
         self.assertEqual(verify(repeated), "a" * 64)
+        self.assertEqual(verify(log.replace(pair, pair + "\n[bot] joined\n" + pair, 1)), "a" * 64)
+        self.assertEqual(verify(log.replace(pair, pair.replace("\n", "\n[bot] joined\n"), 1)), "a" * 64)
+
+    def test_marker_retries_cannot_hide_intervening_custody_receipts(self):
+        log = synthetic_log()
+        pair = ("12:00:01 INFO [Not Secure] [Server] ssn-stock-strict-source\n"
+                "12:00:01 INFO [Server] ssn-stock-strict-source")
+        for evidence in ('Barrel has the following block data: "Wrong state"',
+                         "Found 999 matching items", "No items were found",
+                         "[bot] chat: Storage cable upgrade installed"):
+            for replacement in (pair + "\n" + evidence + "\n" + pair,
+                                pair.replace("\n", "\n" + evidence + "\n")):
+                with self.subTest(evidence=evidence, replacement=replacement), self.assertRaises(ValueError):
+                    verify(log.replace(pair, replacement, 1))
 
     def test_refuses_mixed_or_missing_provenance_and_wrong_state_receipts(self):
         log = synthetic_log()

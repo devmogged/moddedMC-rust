@@ -62,6 +62,11 @@ def name_literal(value: str, name: str) -> bool:
     return re.search(r'\\?"' + re.escape(name) + r'\\?"', value) is not None
 
 
+def is_custody_receipt(line: str) -> bool:
+    return bool(DATA.fullmatch(line) or FOUND.match(line) or NONE.match(line)
+                or "Storage cable upgrade installed" in line)
+
+
 def marker_receipts(lines: list[str]) -> list[tuple[int, int, str]]:
     # Current console /say logs the accepted unsigned broadcast first,
     # then the ordinary announcement. Whole paired read-only retries are
@@ -73,7 +78,12 @@ def marker_receipts(lines: list[str]) -> list[tuple[int, int, str]]:
     for first, echo in zip(raw[::2], raw[1::2]):
         require(first[2] and not echo[2] and first[1] == echo[1],
                 "missing, reversed or mismatched Stock/Void announcement echo")
+        require(not any(is_custody_receipt(line) for line in lines[first[0] + 1:echo[0]]),
+                "custody evidence embedded inside a Stock/Void announcement pair")
         if paired and paired[-1][2] == first[1]:
+            require(not any(is_custody_receipt(line)
+                            for line in lines[paired[-1][1] + 1:first[0]]),
+                    "contrary or ambiguous custody evidence between marker retries")
             paired[-1] = (paired[-1][0], echo[0], first[1])
         else:
             paired.append((first[0], echo[0], first[1]))

@@ -25,8 +25,9 @@ even when the wrapper reports exit 0),
 the strict source/destination name/empty data receipts, the loose paid
 and cold name receipts, and the initial paper/Stock and separate
 Void-upgrade item/installation receipt order. It tolerates consecutive
-identical read-only retries with complete paired announcements, not single,
-reversed or mismatched marker echoes, a mixed package, missing/changed
+identical read-only retries with complete paired announcements only when
+no raw data or payment evidence is hidden between those receipts or within
+the pair. Single, reversed or mismatched marker echoes, a mixed package, missing/changed
 or reordered distinct receipt, invalid stop, or fabricated later
 phase. Name literals are exact quoted text tokens in the actual
 raw data responses, not arbitrary substrings; this is not a full
