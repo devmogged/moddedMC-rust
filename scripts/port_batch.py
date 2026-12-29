@@ -441,6 +441,7 @@ def locked_binding_main(argv, family):
         "layouts": ("render-locked-saved-banks", "fixed saved banks"),
         "native_screen_slots": ("render-locked-native-screen-slots", "native screen slots"),
         "block_defaults": ("render-locked-boolean-variants", "native boolean variants"),
+        "block_domain_fragments": ("render-locked-domain-fragments", "native domain property fragments"),
         "item_stack_limits": ("render-locked-native-stack-limits", "native stack limits"),
         "machine_owners": ("render-locked-native-machine-owner-unions", "native machine owner unions"),
         "tool": ("render-locked-native-armor-components", "native armor components"),
@@ -481,6 +482,7 @@ def locked_binding_main(argv, family):
             "layouts": port_modules.render_locked_saved_banks,
             "native_screen_slots": port_modules.render_locked_native_screen_slots,
             "block_defaults": port_modules.render_locked_boolean_variants,
+            "block_domain_fragments": port_modules.render_locked_domain_fragments,
             "item_stack_limits": port_modules.render_locked_native_stack_limits,
             "machine_owners": port_modules.render_locked_native_machine_owner_unions,
             "tool": port_modules.render_locked_native_armor_components,
@@ -541,6 +543,8 @@ def main(argv=None):
         return locked_binding_main(argv[1:], "native_screen_slots")
     if argv[:1] == ["--render-locked-boolean-variants"]:
         return locked_binding_main(argv[1:], "block_defaults")
+    if argv[:1] == ["--render-locked-domain-fragments"]:
+        return locked_binding_main(argv[1:], "block_domain_fragments")
     if argv[:1] == ["--render-locked-native-stack-limits"]:
         return locked_binding_main(argv[1:], "item_stack_limits")
     if argv[:1] == ["--render-locked-native-machine-owner-unions"]:

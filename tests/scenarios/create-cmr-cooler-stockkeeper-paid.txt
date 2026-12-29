@@ -1,0 +1,413 @@
+# -Seed 20270141
+# Ordinary captured Snowman Cooler stock keeper: real Survival capture and paid placements, same-height uniquely adjacent Ticker, actual ordinary fuel/goggles priority and menu. Controlled seller and stock infrastructure only; real shopping list, real payment and exact package/cash/till cold custody. No multi-ticker, offhand, nonordinary or screen-art claim.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start frozen
+await 30 moddedmc: loaded create-more-recipes
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 157 15
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 8104001: 0 tick\(s\)$ && tick query completed 8104001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd weather clear
+cmd gamemode survival tester
+await-cmd 30 \bCmrKeeperEmptyArena$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[0] unless entity @e[type=minecraft:snow_golem,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say CmrKeeperEmptyArena
+cmd fill 0 148 0 15 148 15 minecraft:smooth_stone
+cmd fill 0 149 0 15 157 15 minecraft:air
+cmd fillbiome 0 148 0 15 157 15 minecraft:snowy_plains
+cmd setblock 3 149 2 minecraft:chest[facing=south,type=single,waterlogged=false]
+cmd setblock 3 149 3 create:packager[facing=south,powered=false]
+cmd setblock 3 150 3 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 12 149 11 create:stock_ticker[facing=south]
+cmd setblock 11 149 3 create:red_table_cloth[entity=true]
+cmd item replace block 3 149 2 container.0 with minecraft:diamond 8
+cmd item replace block 3 149 2 container.26 with minecraft:iron_ingot[minecraft:custom_data={CS:7599}] 13
+cmd summon minecraft:snow_golem 8.5 149 10.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,7411],Tags:["CS_PRIMARY"]}
+cmd summon minecraft:snow_golem 3.5 149 11.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,7412],Tags:["CS_CONTROL"]}
+await-cmd 30 ^Test passed$ && execute if biome 8 149 10 minecraft:snowy_plains if biome 3 149 11 minecraft:snowy_plains
+cmd item replace entity tester hotbar.0 with cmr:empty_snowman_cooler[minecraft:custom_data={CS:7500}] 1
+cmd item replace entity tester hotbar.1 with cmr:empty_snowman_cooler[minecraft:custom_data={CS:7501}] 1
+cmd item replace entity tester hotbar.2 with create:stock_ticker[minecraft:custom_data={CS:7502}] 1
+cmd item replace entity tester hotbar.3 with minecraft:snowball[minecraft:custom_data={CS:7503}] 2
+cmd item replace entity tester hotbar.4 with create:goggles[minecraft:custom_data={CS:7504}] 1
+cmd item replace entity tester hotbar.5 with minecraft:emerald 2
+cmd item replace entity tester hotbar.6 with cmr:empty_snowman_cooler[minecraft:custom_data={CS:7506}] 1
+cmd item replace entity tester hotbar.7 with minecraft:emerald[minecraft:custom_data={CS:7507}] 5
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104002: 4 tick\(s\)$ && tick query completed 8104002
+await-cmd 30 ^The game time is 4 tick\(s\)$ && time query gametime
+cmd data merge block 3 150 3 {Freq:[I;10,20,30,40]}
+cmd data merge block 12 149 11 {Freq:[I;10,20,30,40],PreviousAddress:"Dummy"}
+cmd data merge block 11 149 3 {OwnerUUID:[I;-1461471029,-141479830,-1916076228,-1353281887],Filter:{id:"minecraft:emerald",count:1},FilterAmount:2,RequestData:{encoded_request:{ordered_stacks:{entries:[{item_stack:{id:"minecraft:diamond",count:1},count:2}]},ordered_crafts:[]},encoded_target_address:"CoolerDepot",target_offset:[I;-4,0,4],target_dim:"minecraft:overworld",is_valid:1b},Facing:0}
+await-cmd 30 \bCmrKeeperRealFunds$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity tester Inventory[{Slot:0b,id:"cmr:empty_snowman_cooler",count:1,components:{"minecraft:custom_data":{CS:7500}}}] if data entity tester Inventory[{Slot:1b,id:"cmr:empty_snowman_cooler",count:1,components:{"minecraft:custom_data":{CS:7501}}}] if data entity tester Inventory[{Slot:2b,id:"create:stock_ticker",count:1,components:{"minecraft:custom_data":{CS:7502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:6b,id:"cmr:empty_snowman_cooler",count:1,components:{"minecraft:custom_data":{CS:7506}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[7] unless data entity tester Inventory[8] if data entity tester {SelectedItemSlot:0} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:8}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] if entity @e[type=minecraft:snow_golem,tag=CS_PRIMARY,nbt={UUID:[I;0,0,0,7411]}] if entity @e[type=minecraft:snow_golem,tag=CS_CONTROL,nbt={UUID:[I;0,0,0,7412]}] run say CmrKeeperRealFunds
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:snow_golem,x=0,y=148,z=0,dx=15,dy=10,dz=15]
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+cmd tp tester 8.5 149 13.5
+await 15 \[bot\] teleported to .*
+bot expect pos 8.5 149 13.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[8\.5d,\s*149d,\s*13\.5d\]$ && data get entity tester Pos
+bot expect entity-within 15 minecraft:snow_golem near 8.5 149 10.5 within 0.6 count 1
+await 20 \[bot\] expect entity ok minecraft:snow_golem.*1 visible
+bot look-at 8.5 150 10.5
+await 8 \[bot\] did: look-at
+bot use-entity minecraft:snow_golem 8.5 149 10.5 main
+await 8 \[bot\] did: use-entity
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104003: 8 tick\(s\)$ && tick query completed 8104003
+await-cmd 30 ^The game time is 8 tick\(s\)$ && time query gametime
+await-cmd 30 \bCmrKeeperPrimaryPaidCapture$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity tester Inventory[{Slot:0b,id:"cmr:snowman_cooler",count:1}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:1b,id:"cmr:empty_snowman_cooler",count:1,components:{"minecraft:custom_data":{CS:7501}}}] if data entity tester Inventory[{Slot:2b,id:"create:stock_ticker",count:1,components:{"minecraft:custom_data":{CS:7502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:6b,id:"cmr:empty_snowman_cooler",count:1,components:{"minecraft:custom_data":{CS:7506}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[7] unless data entity tester Inventory[8] if data entity tester {SelectedItemSlot:0} unless entity @e[tag=CS_PRIMARY] if entity @e[type=minecraft:snow_golem,tag=CS_CONTROL,nbt={UUID:[I;0,0,0,7412]}] run say CmrKeeperPrimaryPaidCapture
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+cmd tp tester 3.5 149 14.5
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 149 14.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[3\.5d,\s*149d,\s*14\.5d\]$ && data get entity tester Pos
+bot expect entity-within 15 minecraft:snow_golem near 3.5 149 11.5 within 0.6 count 1
+await 20 \[bot\] expect entity ok minecraft:snow_golem.*1 visible
+bot look-at 3.5 150 11.5
+await 8 \[bot\] did: look-at
+bot use-entity minecraft:snow_golem 3.5 149 11.5 main
+await 8 \[bot\] did: use-entity
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104004: 12 tick\(s\)$ && tick query completed 8104004
+await-cmd 30 ^The game time is 12 tick\(s\)$ && time query gametime
+await-cmd 30 \bCmrKeeperControlPaidCapture$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity tester Inventory[{Slot:0b,id:"cmr:snowman_cooler",count:1}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:1b,id:"cmr:snowman_cooler",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:2b,id:"create:stock_ticker",count:1,components:{"minecraft:custom_data":{CS:7502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:6b,id:"cmr:empty_snowman_cooler",count:1,components:{"minecraft:custom_data":{CS:7506}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[7] unless data entity tester Inventory[8] if data entity tester {SelectedItemSlot:1} unless entity @e[tag=CS_PRIMARY] unless entity @e[tag=CS_CONTROL] unless entity @e[type=minecraft:snow_golem,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say CmrKeeperControlPaidCapture
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+cmd tp tester 8.5 149 10.5
+await 15 \[bot\] teleported to .*
+bot expect pos 8.5 149 10.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[8\.5d,\s*149d,\s*10\.5d\]$ && data get entity tester Pos
+bot look-at 8.5 148.999 7.5
+await 8 \[bot\] did: look-at
+bot use 8 148 7 up main 0.5 0.999 0.5
+await 8 \[bot\] did: use
+await-cmd 30 \bCmrKeeperPrimaryPaidPlacement$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] if data entity tester Inventory[{Slot:1b,id:"cmr:snowman_cooler",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:2b,id:"create:stock_ticker",count:1,components:{"minecraft:custom_data":{CS:7502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:6b,id:"cmr:empty_snowman_cooler",count:1,components:{"minecraft:custom_data":{CS:7506}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[6] unless data entity tester Inventory[7] if data entity tester {SelectedItemSlot:0} if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] unless entity @e[type=minecraft:snow_golem,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say CmrKeeperPrimaryPaidPlacement
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104005: 16 tick\(s\)$ && tick query completed 8104005
+await-cmd 30 ^The game time is 16 tick\(s\)$ && time query gametime
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+cmd tp tester 3.5 149 14.5
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 149 14.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[3\.5d,\s*149d,\s*14\.5d\]$ && data get entity tester Pos
+bot look-at 3.5 148.999 11.5
+await 8 \[bot\] did: look-at
+bot use 3 148 11 up main 0.5 0.999 0.5
+await 8 \[bot\] did: use
+await-cmd 30 \bCmrKeeperControlPaidPlacement$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] if data entity tester Inventory[{Slot:2b,id:"create:stock_ticker",count:1,components:{"minecraft:custom_data":{CS:7502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:6b,id:"cmr:empty_snowman_cooler",count:1,components:{"minecraft:custom_data":{CS:7506}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[5] unless data entity tester Inventory[6] if data entity tester {SelectedItemSlot:1} if block 3 149 11 cmr:snowman_cooler[facing=south,snowman=idle] unless entity @e[type=minecraft:snow_golem,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say CmrKeeperControlPaidPlacement
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104006: 20 tick\(s\)$ && tick query completed 8104006
+await-cmd 30 ^The game time is 20 tick\(s\)$ && time query gametime
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+cmd tp tester 3.5 149 6.5
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 149 6.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[3\.5d,\s*149d,\s*6\.5d\]$ && data get entity tester Pos
+bot look-at 3.5 150.2 3.9375
+await 8 \[bot\] did: look-at
+bot use 3 150 3 south main 0.5 0.2 0.9375
+await 8 \[bot\] did: use
+await-cmd 30 \bCmrKeeperPaidTickerTuned$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] if data entity tester Inventory[{Slot:2b,id:"create:stock_ticker",count:1,components:{"minecraft:custom_data":{CS:7502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:6b,id:"cmr:empty_snowman_cooler",count:1,components:{"minecraft:custom_data":{CS:7506}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[5] unless data entity tester Inventory[6] if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:2b}].components."minecraft:block_entity_data"{id:"create:stock_ticker",Freq:[I;10,20,30,40]} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:8}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] run say CmrKeeperPaidTickerTuned
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104007: 24 tick\(s\)$ && tick query completed 8104007
+await-cmd 30 ^The game time is 24 tick\(s\)$ && time query gametime
+cmd tp tester 7.5 149 10.5
+await 15 \[bot\] teleported to .*
+bot expect pos 7.5 149 10.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[7\.5d,\s*149d,\s*10\.5d\]$ && data get entity tester Pos
+bot look-at 7.5 148.999 7.5
+await 8 \[bot\] did: look-at
+bot use 7 148 7 up main 0.5 0.999 0.5
+await 8 \[bot\] did: use
+await-cmd 30 \bCmrKeeperPaidTickerPlaced$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:6b,id:"cmr:empty_snowman_cooler",count:1,components:{"minecraft:custom_data":{CS:7506}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[4] unless data entity tester Inventory[5] if data entity tester {SelectedItemSlot:2} if block 7 149 7 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40]} if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:8}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] run say CmrKeeperPaidTickerPlaced
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104008: 28 tick\(s\)$ && tick query completed 8104008
+await-cmd 30 ^The game time is 28 tick\(s\)$ && time query gametime
+cmd data merge block 7 149 7 {PreviousAddress:"CoolerDepot"}
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:6}
+cmd tp tester 13.5 149 14.5
+await 15 \[bot\] teleported to .*
+bot expect pos 13.5 149 14.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[13\.5d,\s*149d,\s*14\.5d\]$ && data get entity tester Pos
+bot look-at 13.5 148.999 11.5
+await 8 \[bot\] did: look-at
+bot use 13 148 11 up main 0.5 0.999 0.5
+await 8 \[bot\] did: use
+await-cmd 30 \bCmrKeeperPaidEmptyPlaced$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:6} if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] run say CmrKeeperPaidEmptyPlaced
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104009: 32 tick\(s\)$ && tick query completed 8104009
+await-cmd 30 ^The game time is 32 tick\(s\)$ && time query gametime
+cmd tick sprint 20t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104010: 52 tick\(s\)$ && tick query completed 8104010
+await-cmd 30 ^The game time is 52 tick\(s\)$ && time query gametime
+await-cmd 30 \bCmrKeepersReady$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:6} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:8}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if block 7 149 7 create:stock_ticker[facing=south] if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40],PreviousAddress:"CoolerDepot"} if data block 3 150 3 {Freq:[I;10,20,30,40]} if data block 12 149 11 {Freq:[I;10,20,30,40]} if data block 11 149 3 {Filter:{id:"minecraft:emerald",count:1},FilterAmount:2,OwnerUUID:[I;-1461471029,-141479830,-1916076228,-1353281887]} if data block 11 149 3 {RequestData:{encoded_target_address:"CoolerDepot",target_offset:[I;-4,0,4],target_dim:"minecraft:overworld",is_valid:1b,encoded_request:{ordered_stacks:{entries:[{item_stack:{id:"minecraft:diamond",count:1},count:2}]}}}} if block 3 149 11 cmr:snowman_cooler[facing=south,snowman=idle] unless data block 3 149 3 HeldBox unless data block 7 149 7 ReceivedPayments run say CmrKeepersReady
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:8}
+cmd tp tester 12.5 149 14.5
+await 15 \[bot\] teleported to .*
+bot expect pos 12.5 149 14.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[12\.5d,\s*149d,\s*14\.5d\]$ && data get entity tester Pos
+bot look-at 12.5 149.6 11.875
+await 8 \[bot\] did: look-at
+bot use 12 149 11 south main 0.5 0.6 0.875
+await 15 Stock keeper missing
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104011: 56 tick\(s\)$ && tick query completed 8104011
+await-cmd 30 ^The game time is 56 tick\(s\)$ && time query gametime
+await-cmd 30 \bCmrKeeperEmptyRefused$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:8} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:8}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if block 7 149 7 create:stock_ticker[facing=south] if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40],PreviousAddress:"CoolerDepot"} if data block 3 150 3 {Freq:[I;10,20,30,40]} if data block 12 149 11 {Freq:[I;10,20,30,40]} unless data block 12 149 11 ReceivedPayments unless data block 7 149 7 ReceivedPayments run say CmrKeeperEmptyRefused
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:4}
+cmd tp tester 8.5 149 10.5
+await 15 \[bot\] teleported to .*
+bot expect pos 8.5 149 10.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[8\.5d,\s*149d,\s*10\.5d\]$ && data get entity tester Pos
+bot look-at 8.5 149.65 7.9375
+await 8 \[bot\] did: look-at
+bot use 8 149 7 south main 0.5 0.65 0.9375
+await 8 \[bot\] did: use
+await-cmd 30 \bCmrKeeperGogglesFirst$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:4} if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if block 7 149 7 create:stock_ticker[facing=south] if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40],PreviousAddress:"CoolerDepot"} if data block 3 150 3 {Freq:[I;10,20,30,40]} if data block 12 149 11 {Freq:[I;10,20,30,40]} if block 8 149 7 cmr:snowman_cooler if data block 8 149 7 {fuelLevel:0,burnTimeRemaining:0,Goggles:1b} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:8}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] unless data block 7 149 7 ReceivedPayments run say CmrKeeperGogglesFirst
+await-cmd 30 ^8, 149, 7 has the following block data: 1b$ && data get block 8 149 7 Goggles
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104012: 60 tick\(s\)$ && tick query completed 8104012
+await-cmd 30 ^The game time is 60 tick\(s\)$ && time query gametime
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:3}
+cmd tp tester 3.5 149 14.5
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 149 14.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[3\.5d,\s*149d,\s*14\.5d\]$ && data get entity tester Pos
+bot look-at 3.5 149.65 11.9375
+await 8 \[bot\] did: look-at
+bot use 3 149 11 south main 0.5 0.65 0.9375
+await 8 \[bot\] did: use
+await-cmd 30 \bCmrKeeperOrdinaryPaidFuel$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:3} if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if block 7 149 7 create:stock_ticker[facing=south] if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40],PreviousAddress:"CoolerDepot"} if data block 3 150 3 {Freq:[I;10,20,30,40]} if data block 12 149 11 {Freq:[I;10,20,30,40]} if block 3 149 11 cmr:snowman_cooler if data block 3 149 11 {fuelLevel:1,burnTimeRemaining:1600} if block 8 149 7 cmr:snowman_cooler if data block 8 149 7 {fuelLevel:0,burnTimeRemaining:0,Goggles:1b} if block 3 149 11 cmr:snowman_cooler[facing=south,snowman=cooling] if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:8}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] run say CmrKeeperOrdinaryPaidFuel
+await-cmd 30 ^3, 149, 11 has the following block data: 1600$ && data get block 3 149 11 burnTimeRemaining
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104999: 64 tick\(s\)$ && tick query completed 8104999
+await-cmd 30 ^The game time is 64 tick\(s\)$ && time query gametime
+cmd tp tester 8.5 149 10.5
+await 15 \[bot\] teleported to .*
+bot expect pos 8.5 149 10.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[8\.5d,\s*149d,\s*10\.5d\]$ && data get entity tester Pos
+bot look-at 8.5 149.65 7.9375
+await 8 \[bot\] did: look-at
+bot use 8 149 7 south main 0.5 0.65 0.9375
+await 8 \[bot\] did: use
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104013: 72 tick\(s\)$ && tick query completed 8104013
+await-cmd 30 ^The game time is 72 tick\(s\)$ && time query gametime
+await-cmd 30 \bCmrKeeperSnowballMenuNoFuel$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:3} if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if block 7 149 7 create:stock_ticker[facing=south] if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40],PreviousAddress:"CoolerDepot"} if data block 3 150 3 {Freq:[I;10,20,30,40]} if data block 12 149 11 {Freq:[I;10,20,30,40]} if block 8 149 7 cmr:snowman_cooler if data block 8 149 7 {fuelLevel:0,burnTimeRemaining:0,Goggles:1b} if block 3 149 11 cmr:snowman_cooler if data block 3 149 11 {fuelLevel:1,burnTimeRemaining:1588} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:8}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] unless data block 7 149 7 ReceivedPayments unless data block 3 149 3 HeldBox run say CmrKeeperSnowballMenuNoFuel
+bot click-label minecraft:diamond x 8 [request 0]
+await 8 \[bot\] did: click-label
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104014: 76 tick\(s\)$ && tick query completed 8104014
+await-cmd 30 ^The game time is 76 tick\(s\)$ && time query gametime
+bot click-label +1
+await 8 \[bot\] did: click-label
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104015: 80 tick\(s\)$ && tick query completed 8104015
+await-cmd 30 ^The game time is 80 tick\(s\)$ && time query gametime
+bot click-label Back to stock
+await 8 \[bot\] did: click-label
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104016: 84 tick\(s\)$ && tick query completed 8104016
+await-cmd 30 ^The game time is 84 tick\(s\)$ && time query gametime
+bot click-label minecraft:diamond x 8 [request 1]
+await 8 \[bot\] did: click-label
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104017: 88 tick\(s\)$ && tick query completed 8104017
+await-cmd 30 ^The game time is 88 tick\(s\)$ && time query gametime
+bot click-label Back to stock
+await 8 \[bot\] did: click-label
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104018: 92 tick\(s\)$ && tick query completed 8104018
+await-cmd 30 ^The game time is 92 tick\(s\)$ && time query gametime
+bot click-label Clear order
+await 8 \[bot\] did: click-label
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104019: 96 tick\(s\)$ && tick query completed 8104019
+await-cmd 30 ^The game time is 96 tick\(s\)$ && time query gametime
+bot click-label minecraft:diamond x 8 [request 0]
+await 8 \[bot\] did: click-label
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104020: 100 tick\(s\)$ && tick query completed 8104020
+await-cmd 30 ^The game time is 100 tick\(s\)$ && time query gametime
+bot click-label Back to stock
+await 8 \[bot\] did: click-label
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104021: 104 tick\(s\)$ && tick query completed 8104021
+await-cmd 30 ^The game time is 104 tick\(s\)$ && time query gametime
+await-cmd 30 \bCmrKeeperMenuCartCleared$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:3} if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if block 7 149 7 create:stock_ticker[facing=south] if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40],PreviousAddress:"CoolerDepot"} if data block 3 150 3 {Freq:[I;10,20,30,40]} if data block 12 149 11 {Freq:[I;10,20,30,40]} if block 8 149 7 cmr:snowman_cooler if data block 8 149 7 {fuelLevel:0,burnTimeRemaining:0,Goggles:1b} if block 3 149 11 cmr:snowman_cooler if data block 3 149 11 {fuelLevel:1,burnTimeRemaining:1556} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:8}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] unless data block 7 149 7 ReceivedPayments unless data block 3 149 3 HeldBox run say CmrKeeperMenuCartCleared
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^3, 149, 2 has the following block data: \[\{.*\}\]$ && data get block 3 149 2 Items
+await-cmd 30 ^3, 149, 11 has the following block data: 1556$ && data get block 3 149 11 burnTimeRemaining
+bot quit
+await 30 tester left the game
+stop
+start frozen
+await 30 moddedmc: loaded create-more-recipes
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 157 15
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 8104022: 104 tick\(s\)$ && tick query completed 8104022
+await-cmd 30 ^The game time is 104 tick\(s\)$ && time query gametime
+await-cmd 30 \bCmrKeeperWarmColdReady$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:3} if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if block 7 149 7 create:stock_ticker[facing=south] if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40],PreviousAddress:"CoolerDepot"} if data block 3 150 3 {Freq:[I;10,20,30,40]} if data block 12 149 11 {Freq:[I;10,20,30,40]} if data block 11 149 3 {Filter:{id:"minecraft:emerald",count:1},FilterAmount:2,OwnerUUID:[I;-1461471029,-141479830,-1916076228,-1353281887]} if data block 11 149 3 {RequestData:{encoded_target_address:"CoolerDepot",target_offset:[I;-4,0,4],target_dim:"minecraft:overworld",is_valid:1b,encoded_request:{ordered_stacks:{entries:[{item_stack:{id:"minecraft:diamond",count:1},count:2}]}}}} if block 8 149 7 cmr:snowman_cooler if data block 8 149 7 {fuelLevel:0,burnTimeRemaining:0,Goggles:1b} if block 3 149 11 cmr:snowman_cooler if data block 3 149 11 {fuelLevel:1,burnTimeRemaining:1556} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:8}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] unless data block 7 149 7 ReceivedPayments unless data block 3 149 3 HeldBox run say CmrKeeperWarmColdReady
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^3, 149, 2 has the following block data: \[\{.*\}\]$ && data get block 3 149 2 Items
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:6}
+await-cmd 30 \bCmrKeeperBeforeRealBasket$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:6} if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if block 7 149 7 create:stock_ticker[facing=south] if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40],PreviousAddress:"CoolerDepot"} if data block 3 150 3 {Freq:[I;10,20,30,40]} if data block 12 149 11 {Freq:[I;10,20,30,40]} if data block 11 149 3 {Filter:{id:"minecraft:emerald",count:1},FilterAmount:2,OwnerUUID:[I;-1461471029,-141479830,-1916076228,-1353281887]} if data block 11 149 3 {RequestData:{encoded_target_address:"CoolerDepot",target_offset:[I;-4,0,4],target_dim:"minecraft:overworld",is_valid:1b,encoded_request:{ordered_stacks:{entries:[{item_stack:{id:"minecraft:diamond",count:1},count:2}]}}}} if block 8 149 7 cmr:snowman_cooler if data block 8 149 7 {fuelLevel:0,burnTimeRemaining:0,Goggles:1b} if block 3 149 11 cmr:snowman_cooler if data block 3 149 11 {fuelLevel:1,burnTimeRemaining:1556} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:8}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] unless data block 7 149 7 ReceivedPayments unless data block 3 149 3 HeldBox run say CmrKeeperBeforeRealBasket
+cmd tp tester 11.5 149 6.5
+await 15 \[bot\] teleported to .*
+bot expect pos 11.5 149 6.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[11\.5d,\s*149d,\s*6\.5d\]$ && data get entity tester Pos
+bot look-at 11.5 149.0625 3.5
+await 8 \[bot\] did: look-at
+bot use 11 149 3 up main 0.5 0.0625 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104023: 112 tick\(s\)$ && tick query completed 8104023
+await-cmd 30 ^The game time is 112 tick\(s\)$ && time query gametime
+await-cmd 30 \bCmrKeeperRealBasket$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:emerald",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:6b,id:"create:shopping_list",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[4] unless data entity tester Inventory[5] if data entity tester {SelectedItemSlot:6} if data entity tester Inventory[{Slot:6b,id:"create:shopping_list",count:1,components:{"minecraft:custom_data":{"create:shopping_list":{purchases:[{position:[I;11,149,3],count:1}],shop_owner:[I;-1461471029,-141479830,-1916076228,-1353281887],shop_network:[I;10,20,30,40],dimension:"minecraft:overworld",address:"CoolerDepot"}}}}] unless data entity tester Inventory[{Slot:6b}].components."minecraft:custom_data"."create:shopping_list".purchases[1] if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if block 7 149 7 create:stock_ticker[facing=south] if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40],PreviousAddress:"CoolerDepot"} if data block 3 150 3 {Freq:[I;10,20,30,40]} if data block 12 149 11 {Freq:[I;10,20,30,40]} if data block 11 149 3 {Filter:{id:"minecraft:emerald",count:1},FilterAmount:2,OwnerUUID:[I;-1461471029,-141479830,-1916076228,-1353281887]} if data block 11 149 3 {RequestData:{encoded_target_address:"CoolerDepot",target_offset:[I;-4,0,4],target_dim:"minecraft:overworld",is_valid:1b,encoded_request:{ordered_stacks:{entries:[{item_stack:{id:"minecraft:diamond",count:1},count:2}]}}}} if block 8 149 7 cmr:snowman_cooler if data block 8 149 7 {fuelLevel:0,burnTimeRemaining:0,Goggles:1b} if block 3 149 11 cmr:snowman_cooler if data block 3 149 11 {fuelLevel:1,burnTimeRemaining:1548} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:8}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] unless data block 7 149 7 ReceivedPayments unless data block 3 149 3 HeldBox run say CmrKeeperRealBasket
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \{.*\}$ && data get entity tester Inventory[{Slot:6b}].components."minecraft:custom_data"."create:shopping_list"
+cmd tp tester 8.5 149 10.5
+await 15 \[bot\] teleported to .*
+bot expect pos 8.5 149 10.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[8\.5d,\s*149d,\s*10\.5d\]$ && data get entity tester Pos
+bot look-at 8.5 149.65 7.9375
+await 8 \[bot\] did: look-at
+bot use 8 149 7 south main 0.5 0.65 0.9375
+await 8 \[bot\] did: use
+cmd tick sprint 30t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104024: 142 tick\(s\)$ && tick query completed 8104024
+await-cmd 30 ^The game time is 142 tick\(s\)$ && time query gametime
+await-cmd 30 \bCmrKeeperRealPaidCheckout$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if data entity tester {SelectedItemSlot:6} if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if block 7 149 7 create:stock_ticker[facing=south] if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40],PreviousAddress:"CoolerDepot"} if data block 3 150 3 {Freq:[I;10,20,30,40]} if data block 12 149 11 {Freq:[I;10,20,30,40]} if data block 11 149 3 {Filter:{id:"minecraft:emerald",count:1},FilterAmount:2,OwnerUUID:[I;-1461471029,-141479830,-1916076228,-1353281887]} if data block 11 149 3 {RequestData:{encoded_target_address:"CoolerDepot",target_offset:[I;-4,0,4],target_dim:"minecraft:overworld",is_valid:1b,encoded_request:{ordered_stacks:{entries:[{item_stack:{id:"minecraft:diamond",count:1},count:2}]}}}} if block 8 149 7 cmr:snowman_cooler if data block 8 149 7 {fuelLevel:0,burnTimeRemaining:0,Goggles:1b} if block 3 149 11 cmr:snowman_cooler if data block 3 149 11 {fuelLevel:1,burnTimeRemaining:1518} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:6}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] if data block 7 149 7 ReceivedPayments{Size:27,Items:[{Slot:0,id:"minecraft:emerald",count:2}]} unless data block 7 149 7 ReceivedPayments.Items[1] unless data block 7 149 7 ReceivedPayments.Items[{Slot:0}].components."minecraft:custom_data" if data block 3 149 3 HeldBox.components."minecraft:custom_data"."create:package"{package_address:"CoolerDepot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:2}}]} unless data block 3 149 3 HeldBox.components."minecraft:custom_data"."create:package".package_contents[1] unless data block 3 149 3 HeldBox.components."minecraft:custom_data"."create:package".package_contents[{slot:0}].item.components."minecraft:custom_data" unless data block 12 149 11 ReceivedPayments unless entity @e[type=minecraft:snow_golem,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say CmrKeeperRealPaidCheckout
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^3, 149, 2 has the following block data: \[\{.*\}\]$ && data get block 3 149 2 Items
+await-cmd 30 ^7, 149, 7 has the following block data: \{.*\}$ && data get block 7 149 7 ReceivedPayments
+await-cmd 30 ^3, 149, 3 has the following block data: \{.*\}$ && data get block 3 149 3 HeldBox
+await-cmd 30 ^8, 149, 7 has the following block data: 1b$ && data get block 8 149 7 Goggles
+await-cmd 30 ^3, 149, 11 has the following block data: 1518$ && data get block 3 149 11 burnTimeRemaining
+bot quit
+await 30 tester left the game
+stop
+start frozen
+await 30 moddedmc: loaded create-more-recipes
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 157 15
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 8104025: 142 tick\(s\)$ && tick query completed 8104025
+await-cmd 30 ^The game time is 142 tick\(s\)$ && time query gametime
+await-cmd 30 \bCmrKeeperPaidColdCustody$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if data entity tester {SelectedItemSlot:6} if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if block 7 149 7 create:stock_ticker[facing=south] if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40],PreviousAddress:"CoolerDepot"} if data block 3 150 3 {Freq:[I;10,20,30,40]} if data block 12 149 11 {Freq:[I;10,20,30,40]} if data block 11 149 3 {Filter:{id:"minecraft:emerald",count:1},FilterAmount:2,OwnerUUID:[I;-1461471029,-141479830,-1916076228,-1353281887]} if data block 11 149 3 {RequestData:{encoded_target_address:"CoolerDepot",target_offset:[I;-4,0,4],target_dim:"minecraft:overworld",is_valid:1b,encoded_request:{ordered_stacks:{entries:[{item_stack:{id:"minecraft:diamond",count:1},count:2}]}}}} if block 8 149 7 cmr:snowman_cooler if data block 8 149 7 {fuelLevel:0,burnTimeRemaining:0,Goggles:1b} if block 3 149 11 cmr:snowman_cooler if data block 3 149 11 {fuelLevel:1,burnTimeRemaining:1518} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:6}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] if data block 7 149 7 ReceivedPayments{Size:27,Items:[{Slot:0,id:"minecraft:emerald",count:2}]} unless data block 7 149 7 ReceivedPayments.Items[1] unless data block 7 149 7 ReceivedPayments.Items[{Slot:0}].components."minecraft:custom_data" if data block 3 149 3 HeldBox.components."minecraft:custom_data"."create:package"{package_address:"CoolerDepot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:2}}]} unless data block 3 149 3 HeldBox.components."minecraft:custom_data"."create:package".package_contents[1] unless data block 3 149 3 HeldBox.components."minecraft:custom_data"."create:package".package_contents[{slot:0}].item.components."minecraft:custom_data" unless data block 12 149 11 ReceivedPayments unless entity @e[type=minecraft:snow_golem,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say CmrKeeperPaidColdCustody
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^3, 149, 2 has the following block data: \[\{.*\}\]$ && data get block 3 149 2 Items
+await-cmd 30 ^7, 149, 7 has the following block data: \{.*\}$ && data get block 7 149 7 ReceivedPayments
+await-cmd 30 ^3, 149, 3 has the following block data: \{.*\}$ && data get block 3 149 3 HeldBox
+# Establish the loaded ordinary keeper after the release SmartBlockEntity initial tick before the same cold empty-hand use.
+cmd tick sprint 1t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104029: 143 tick\(s\)$ && tick query completed 8104029
+await-cmd 30 ^The game time is 143 tick\(s\)$ && time query gametime
+await-cmd 30 ^3, 149, 11 has the following block data: 1517$ && data get block 3 149 11 burnTimeRemaining
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:6}
+cmd tp tester 8.5 149 10.5
+await 15 \[bot\] teleported to .*
+bot expect pos 8.5 149 10.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[8\.5d,\s*149d,\s*10\.5d\]$ && data get entity tester Pos
+bot look-at 8.5 149.65 7.9375
+await 8 \[bot\] did: look-at
+bot use 8 149 7 south main 0.5 0.65 0.9375
+await 8 \[bot\] did: use
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104026: 151 tick\(s\)$ && tick query completed 8104026
+await-cmd 30 ^The game time is 151 tick\(s\)$ && time query gametime
+bot click-label minecraft:diamond x 6 [request 0]
+await 8 \[bot\] did: click-label
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104027: 155 tick\(s\)$ && tick query completed 8104027
+await-cmd 30 ^The game time is 155 tick\(s\)$ && time query gametime
+bot click-label Back to stock
+await 8 \[bot\] did: click-label
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8104028: 159 tick\(s\)$ && tick query completed 8104028
+await-cmd 30 ^The game time is 159 tick\(s\)$ && time query gametime
+await-cmd 30 \bCmrKeeperEmptyHandRetainsGogglesAndTill$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{CS:7503}}}] if data entity tester Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{CS:7504}}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{CS:7507}}}] unless data entity tester Inventory[{Slot:8b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if data entity tester {SelectedItemSlot:6} if block 8 149 7 cmr:snowman_cooler[facing=south,snowman=idle] if block 7 149 7 create:stock_ticker[facing=south] if block 13 149 11 cmr:empty_snowman_cooler if block 12 149 11 create:stock_ticker[facing=south] if data block 7 149 7 {Freq:[I;10,20,30,40],PreviousAddress:"CoolerDepot"} if data block 3 150 3 {Freq:[I;10,20,30,40]} if data block 12 149 11 {Freq:[I;10,20,30,40]} if data block 11 149 3 {Filter:{id:"minecraft:emerald",count:1},FilterAmount:2,OwnerUUID:[I;-1461471029,-141479830,-1916076228,-1353281887]} if data block 11 149 3 {RequestData:{encoded_target_address:"CoolerDepot",target_offset:[I;-4,0,4],target_dim:"minecraft:overworld",is_valid:1b,encoded_request:{ordered_stacks:{entries:[{item_stack:{id:"minecraft:diamond",count:1},count:2}]}}}} if block 8 149 7 cmr:snowman_cooler if data block 8 149 7 {fuelLevel:0,burnTimeRemaining:0,Goggles:1b} if block 3 149 11 cmr:snowman_cooler if data block 3 149 11 {fuelLevel:1,burnTimeRemaining:1501} if data block 3 149 2 Items[{Slot:0b,id:"minecraft:diamond",count:6}] unless data block 3 149 2 Items[{Slot:0b}].components."minecraft:custom_data" if data block 3 149 2 Items[{Slot:26b,id:"minecraft:iron_ingot",count:13,components:{"minecraft:custom_data":{CS:7599}}}] if data block 3 149 2 Items[1] unless data block 3 149 2 Items[2] if data block 7 149 7 ReceivedPayments{Size:27,Items:[{Slot:0,id:"minecraft:emerald",count:2}]} unless data block 7 149 7 ReceivedPayments.Items[1] unless data block 7 149 7 ReceivedPayments.Items[{Slot:0}].components."minecraft:custom_data" if data block 3 149 3 HeldBox.components."minecraft:custom_data"."create:package"{package_address:"CoolerDepot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:2}}]} unless data block 3 149 3 HeldBox.components."minecraft:custom_data"."create:package".package_contents[1] unless data block 3 149 3 HeldBox.components."minecraft:custom_data"."create:package".package_contents[{slot:0}].item.components."minecraft:custom_data" unless data block 12 149 11 ReceivedPayments unless entity @e[type=minecraft:snow_golem,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say CmrKeeperEmptyHandRetainsGogglesAndTill
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^3, 149, 2 has the following block data: \[\{.*\}\]$ && data get block 3 149 2 Items
+await-cmd 30 ^7, 149, 7 has the following block data: \{.*\}$ && data get block 7 149 7 ReceivedPayments
+await-cmd 30 ^3, 149, 3 has the following block data: \{.*\}$ && data get block 3 149 3 HeldBox
+await-cmd 30 ^8, 149, 7 has the following block data: 1b$ && data get block 8 149 7 Goggles
+await-cmd 30 ^3, 149, 11 has the following block data: 1501$ && data get block 3 149 11 burnTimeRemaining
+reject (?i)panicked|trapped|failed to register|registration failed|dependencies missing
+bot quit
+await 30 tester left the game
+stop

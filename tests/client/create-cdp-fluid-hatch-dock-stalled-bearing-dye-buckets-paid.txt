@@ -1,0 +1,439 @@
+# packages: create-dragons-plus.mmc create.mmc
+# Actual ordinary Dragons Plus registered blue dye bucket through real paid Fluid Hatch and native dock-stalled bearing, admin initial 6500 mB marked tank only; exact 1000 mB paid transfers and red registered wrong-fluid refusal despite free capacity, normal cold custody.
+seed 20270144
+area 0 148 0 15 160 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 150 5 if loaded 8 152 5 unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockArena
+expect \bCdpDyeDockArena$
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd fill 4 153 2 7 153 2 minecraft:smooth_stone
+cmd setblock 11 151 5 minecraft:smooth_stone
+cmd setblock 5 150 5 create:creative_motor[facing=up]
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd kinetics 5 150 5
+expect ^create:creative_motor.*at 5 150 5 Speed=16 Stress=
+cmd kinetics 5 150 5 0
+expect ^create:creative_motor.*at 5 150 5 Speed=0 Stress=
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 7 tick\(s\)$
+cmd setblock 5 151 5 create:mechanical_bearing[facing=up]
+cmd setblock 5 152 5 create:fluid_tank
+cmd setblock 6 152 5 create:portable_fluid_interface[facing=east]
+cmd setblock 8 152 5 create:portable_fluid_interface[facing=west]
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 12 tick\(s\)$
+cmd kinetics 5 151 5
+expect ^create:mechanical_bearing.*at 5 151 5 Speed=0 Stress=
+cmd data merge block 5 152 5 {Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:6500}},CdpDyeDockControl:1106}
+cmd fluidpipe 5 152 5
+expect Tank\(create_dragons_plus:blue_dye 6500/8000 mB\) at 5 152 5
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 152 5 create:fluid_tank if data block 5 152 5 {Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:6500}},CdpDyeDockControl:1106} if block 6 152 5 create:portable_fluid_interface[facing=east] unless block 6 152 5 create:portable_fluid_interface[facing=east,connected=true] if block 8 152 5 create:portable_fluid_interface[facing=west] unless block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockStationaryControl
+expect \bCdpDyeDockStationaryControl$
+cmd data get block 5 152 5
+expect ^5, 152, 5 has the following block data: \{.*\}$
+cmd item replace entity TestClient hotbar.4 with create:super_glue[minecraft:custom_data={CdpDyeDock:1104}] 1
+expect Replaced a slot on TestClient with \[Super Glue\]$
+cmd item replace entity TestClient hotbar.5 with create_dragons_plus:fluid_hatch[minecraft:custom_data={CdpDyeDock:1105}] 1
+expect Replaced a slot on TestClient with \[Fluid Hatch\]$
+cmd item replace entity TestClient hotbar.0 with create_dragons_plus:blue_dye_bucket[minecraft:custom_data={CdpDyeDock:1100}] 1
+expect Replaced a slot on TestClient with \[Blue Dye Bucket\]$
+cmd item replace entity TestClient hotbar.1 with create_dragons_plus:blue_dye_bucket[minecraft:custom_data={CdpDyeDock:1101}] 1
+expect Replaced a slot on TestClient with \[Blue Dye Bucket\]$
+cmd item replace entity TestClient hotbar.2 with create_dragons_plus:red_dye_bucket[minecraft:custom_data={CdpDyeDock:1102}] 1
+expect Replaced a slot on TestClient with \[Red Dye Bucket\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104}}}] if data entity TestClient Inventory[{Slot:5b,id:"create_dragons_plus:fluid_hatch",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1105}}}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockRealFunds
+expect \bCdpDyeDockRealFunds$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 5.5 154 2.5 0 45
+client wait_position {"pos":[5.5,154,2.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=5.5,y=154,z=2.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*154d,\s*2\.5d\]$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+client look_at {"pos":[5.5,152.999,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,152,5],"face":"up"}}
+client use {"phase":"tap"}
+client look_at {"pos":[6.5,152.999,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[6,152,5],"face":"up"}}
+client use {"phase":"tap"}
+cmd execute if entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] if entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:5b,id:"create_dragons_plus:fluid_hatch",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1105}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockRealGlue
+expect \bCdpDyeDockRealGlue$
+cmd tp TestClient 11.5 152 5.5 90 25
+client wait_position {"pos":[11.5,152,5.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=11.5,y=152,z=5.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[11\.5d,\s*152d,\s*5\.5d\]$
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5}
+expect ^Test passed$
+client look_at {"pos":[8.999,152.5,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,152,5],"face":"east"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1105}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] if block 8 152 5 create:portable_fluid_interface[facing=west] unless block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 5 152 5 create:fluid_tank if block 6 152 5 create:portable_fluid_interface[facing=east] unless block 6 152 5 create:portable_fluid_interface[facing=east,connected=true] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockRealPlaced
+expect \bCdpDyeDockRealPlaced$
+cmd data get block 9 152 5
+expect ^9, 152, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 12 tick\(s\)$
+cmd kinetics 5 150 5 1
+expect ^create:creative_motor.*at 5 150 5 Speed=1 Stress=
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is 15 tick\(s\)$
+cmd kinetics 5 151 5
+expect ^create:mechanical_bearing.*at 5 151 5 Speed=1 Stress=
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",CdpDyeDockControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockDockStalled
+expect \bCdpDyeDockDockStalled$
+cmd data get block 5 151 5
+expect ^5, 151, 5 has the following block data: \{.*\}$
+cmd data get block 8 152 5
+expect ^8, 152, 5 has the following block data: \{.*\}$
+cmd data get block 9 152 5
+expect ^9, 152, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect ^5, 151, 5 has the following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+expect ^5, 151, 5 has the following block data: 6500$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",CdpDyeDockControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockDockAngleUnchanged
+expect \bCdpDyeDockDockAngleUnchanged$
+cmd data get block 5 151 5
+expect ^5, 151, 5 has the following block data: \{.*\}$
+cmd data get block 8 152 5
+expect ^8, 152, 5 has the following block data: \{.*\}$
+cmd data get block 9 152 5
+expect ^9, 152, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect ^5, 151, 5 has the following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+expect ^5, 151, 5 has the following block data: 6500$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] if data entity TestClient {SelectedItemSlot:0} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockFirstOffer
+expect \bCdpDyeDockFirstOffer$
+client look_at {"pos":[9.4999,152.45,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,152,5],"face":"east"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",CdpDyeDockControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockFirstPaid
+expect \bCdpDyeDockFirstPaid$
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect ^TestClient has the following entity data: \{\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd data get block 5 151 5
+expect ^5, 151, 5 has the following block data: \{.*\}$
+cmd data get block 8 152 5
+expect ^8, 152, 5 has the following block data: \{.*\}$
+cmd data get block 9 152 5
+expect ^9, 152, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect ^5, 151, 5 has the following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+expect ^5, 151, 5 has the following block data: 7500$
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data entity TestClient {SelectedItemSlot:1} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockHalfSpaceOffer
+expect \bCdpDyeDockHalfSpaceOffer$
+client look_at {"pos":[9.4999,152.45,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,152,5],"face":"east"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",CdpDyeDockControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockHalfSpaceRefused
+expect \bCdpDyeDockHalfSpaceRefused$
+cmd data get block 5 151 5
+expect ^5, 151, 5 has the following block data: \{.*\}$
+cmd data get block 8 152 5
+expect ^8, 152, 5 has the following block data: \{.*\}$
+cmd data get block 9 152 5
+expect ^9, 152, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect ^5, 151, 5 has the following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+expect ^5, 151, 5 has the following block data: 7500$
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[11.5,152,5.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=11.5,y=152,z=5.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[11\.5d,\s*152d,\s*5\.5d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",CdpDyeDockControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockColdPaid
+expect \bCdpDyeDockColdPaid$
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect ^TestClient has the following entity data: \{\}$
+cmd data get block 5 151 5
+expect ^5, 151, 5 has the following block data: \{.*\}$
+cmd data get block 8 152 5
+expect ^8, 152, 5 has the following block data: \{.*\}$
+cmd data get block 9 152 5
+expect ^9, 152, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect ^5, 151, 5 has the following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+expect ^5, 151, 5 has the following block data: 7500$
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+cmd kinetics 5 151 5
+expect ^create:mechanical_bearing.*at 5 151 5 Speed=1 Stress=
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockColdDockRestored
+expect \bCdpDyeDockColdDockRestored$
+cmd data get block 5 151 5
+expect ^5, 151, 5 has the following block data: \{.*\}$
+cmd data get block 8 152 5
+expect ^8, 152, 5 has the following block data: \{.*\}$
+cmd data get block 9 152 5
+expect ^9, 152, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect ^5, 151, 5 has the following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+expect ^5, 151, 5 has the following block data: 7500$
+cmd tp TestClient 11.5 152 5.5 90 25
+client wait_position {"pos":[11.5,152,5.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=11.5,y=152,z=5.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[11\.5d,\s*152d,\s*5\.5d\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data entity TestClient {SelectedItemSlot:0} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockFirstReclaimOffer
+expect \bCdpDyeDockFirstReclaimOffer$
+client look_at {"pos":[9.4999,152.45,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,152,5],"face":"east"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"create_dragons_plus:blue_dye_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",CdpDyeDockControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockFirstRealReturn
+expect \bCdpDyeDockFirstRealReturn$
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect ^TestClient has the following entity data: \{\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+cmd data get block 5 151 5
+expect ^5, 151, 5 has the following block data: \{.*\}$
+cmd data get block 8 152 5
+expect ^8, 152, 5 has the following block data: \{.*\}$
+cmd data get block 9 152 5
+expect ^9, 152, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect ^5, 151, 5 has the following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+expect ^5, 151, 5 has the following block data: 6500$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"create_dragons_plus:blue_dye_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data entity TestClient {SelectedItemSlot:2} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockWrongFluidOffer
+expect \bCdpDyeDockWrongFluidOffer$
+client look_at {"pos":[9.4999,152.45,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,152,5],"face":"east"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"create_dragons_plus:blue_dye_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",CdpDyeDockControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockWrongFluidRefused
+expect \bCdpDyeDockWrongFluidRefused$
+cmd data get block 5 151 5
+expect ^5, 151, 5 has the following block data: \{.*\}$
+cmd data get block 8 152 5
+expect ^8, 152, 5 has the following block data: \{.*\}$
+cmd data get block 9 152 5
+expect ^9, 152, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect ^5, 151, 5 has the following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+expect ^5, 151, 5 has the following block data: 6500$
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"create_dragons_plus:blue_dye_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] if data entity TestClient {SelectedItemSlot:1} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockSecondOffer
+expect \bCdpDyeDockSecondOffer$
+client look_at {"pos":[9.4999,152.45,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,152,5],"face":"east"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"create_dragons_plus:blue_dye_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockSecondPaid
+expect \bCdpDyeDockSecondPaid$
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect ^TestClient has the following entity data: \{\}$
+cmd data get entity TestClient Inventory[{Slot:1b}].components
+expect ^TestClient has the following entity data: \{\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+cmd data get block 5 151 5
+expect ^5, 151, 5 has the following block data: \{.*\}$
+cmd data get block 8 152 5
+expect ^8, 152, 5 has the following block data: \{.*\}$
+cmd data get block 9 152 5
+expect ^9, 152, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect ^5, 151, 5 has the following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+expect ^5, 151, 5 has the following block data: 7500$
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+client look_at {"pos":[9.4999,152.45,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,152,5],"face":"east"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"create_dragons_plus:blue_dye_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",CdpDyeDockControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockSecondRealReturn
+expect \bCdpDyeDockSecondRealReturn$
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect ^TestClient has the following entity data: \{\}$
+cmd data get entity TestClient Inventory[{Slot:1b}].components
+expect ^TestClient has the following entity data: \{\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+cmd data get block 5 151 5
+expect ^5, 151, 5 has the following block data: \{.*\}$
+cmd data get block 8 152 5
+expect ^8, 152, 5 has the following block data: \{.*\}$
+cmd data get block 9 152 5
+expect ^9, 152, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect ^5, 151, 5 has the following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+expect ^5, 151, 5 has the following block data: 6500$
+cmd clear TestClient create_dragons_plus:blue_dye_bucket 0
+expect Found 2 matching item\(s\) on player TestClient$
+cmd clear TestClient create_dragons_plus:red_dye_bucket 0
+expect Found 1 matching item
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[11.5,152,5.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=11.5,y=152,z=5.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[11\.5d,\s*152d,\s*5\.5d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"create_dragons_plus:blue_dye",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:0b,id:"create_dragons_plus:blue_dye_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create_dragons_plus:blue_dye_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create_dragons_plus:red_dye_bucket",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{CdpDyeDock:1104},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1100}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CdpDyeDock:1101}}}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",CdpDyeDockControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CdpDyeDockFinalCold
+expect \bCdpDyeDockFinalCold$
+cmd data get entity TestClient Inventory[{Slot:0b}].components
+expect ^TestClient has the following entity data: \{\}$
+cmd data get entity TestClient Inventory[{Slot:1b}].components
+expect ^TestClient has the following entity data: \{\}$
+cmd data get block 5 151 5
+expect ^5, 151, 5 has the following block data: \{.*\}$
+cmd data get block 8 152 5
+expect ^8, 152, 5 has the following block data: \{.*\}$
+cmd data get block 9 152 5
+expect ^9, 152, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect ^5, 151, 5 has the following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+expect ^5, 151, 5 has the following block data: 6500$
+cmd clear TestClient create_dragons_plus:blue_dye_bucket 0
+expect Found 2 matching item\(s\) on player TestClient$
+cmd clear TestClient create_dragons_plus:red_dye_bucket 0
+expect Found 1 matching item
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+client disconnect
+stop

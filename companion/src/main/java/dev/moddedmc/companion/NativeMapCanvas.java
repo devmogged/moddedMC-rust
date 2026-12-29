@@ -54,7 +54,7 @@ public final class NativeMapCanvas {
     private static int uploads;
 
     private record Label(int x, int y, float rotation, Component text) {}
-    private record Marker(int centerX, int centerZ, float scale, float yawOffset, Identifier dimension, Identifier texture) {}
+    record Marker(int centerX, int centerZ, float scale, float yawOffset, Identifier dimension, Identifier texture) {}
     private record Canvas(CustomData data, boolean frame, List<Label> labels, int labelColor, int labelOutline, Marker marker) {}
     private record Tile(int width, int height, int[] pixels) {
         int color(int x, int y) {
@@ -115,7 +115,7 @@ public final class NativeMapCanvas {
 
     static Raster readRaster(CompoundTag data) {
         var root = data.getCompound(KEY).orElse(null);
-        if (root == null || root.getIntOr("version", 0) != 1) return null;
+        if (root == null || root.getDoubleOr("version", 0.0) != 1.0) return null;
         var colors = root.getIntArray("palette").orElse(null);
         var indices = root.getByteArray("indices").orElse(null);
         if (colors == null || colors.length == 0 || colors.length > 256
@@ -239,16 +239,26 @@ public final class NativeMapCanvas {
         return List.copyOf(labels);
     }
 
-    private static Marker marker(CompoundTag tag) {
+    // Marker centers are required signed coordinates, not optional defaults.
+    // Keep mathematically exact numeric encodings without truncation or wrapping.
+    static Marker marker(CompoundTag tag) {
         var dimension = Identifier.tryParse(tag.getStringOr("dimension", ""));
         var texture = pngResource(tag.getStringOr("texture", ""));
         float scale = tag.getFloatOr("blocks_per_pixel", 0);
         float yawOffset = tag.getFloatOr("yaw_offset", 0);
+        double centerX = tag.getDoubleOr("center_x", Double.NaN);
+        double centerZ = tag.getDoubleOr("center_z", Double.NaN);
         if (dimension == null || texture == null || !Float.isFinite(yawOffset)
-                || !Float.isFinite(scale) || scale < 0.25f || scale > 4096) {
+                || !Float.isFinite(scale) || scale < 0.25f || scale > 4096
+                || !validCenter(centerX) || !validCenter(centerZ)) {
             return null;
         }
-        return new Marker(tag.getIntOr("center_x", 0), tag.getIntOr("center_z", 0), scale, yawOffset % 360, dimension, texture);
+        return new Marker((int) centerX, (int) centerZ, scale, yawOffset % 360, dimension, texture);
+    }
+
+    private static boolean validCenter(double coordinate) {
+        return coordinate >= Integer.MIN_VALUE && coordinate <= Integer.MAX_VALUE
+                && coordinate == Math.rint(coordinate);
     }
 
     public static void submit(MapRenderState state, PoseStack pose, SubmitNodeCollector collector, boolean frame, int light) {

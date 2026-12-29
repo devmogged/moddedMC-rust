@@ -364,17 +364,34 @@ fn walk(
     site: Pos,
     budget: &mut usize,
 ) -> Result<(), Error> {
-    let mut probed = HashMap::new();
-    topology::extend(
+    let mut probed = HashMap::<Pos, Option<topology::Node>>::new();
+    let mut missing = [site; 6];
+    let mut states = [content::UNLOADED_STATE; 6];
+    topology::extend_batched(
         graph,
-        |pos| {
-            *probed.entry(pos).or_insert_with(|| {
-                let mut state = [content::UNLOADED_STATE];
-                world
-                    .read(&[pos], &mut state)
-                    .then(|| blocks::node(api.content, state[0]))
-                    .flatten()
-            })
+        |positions, out| {
+            out.clear();
+            let mut miss_len = 0usize;
+            for &pos in positions {
+                if !probed.contains_key(&pos) {
+                    missing[miss_len] = pos;
+                    miss_len += 1;
+                }
+            }
+            if miss_len > 0 {
+                if world.read(&missing[..miss_len], &mut states[..miss_len]) {
+                    for (&pos, &state) in missing[..miss_len].iter().zip(&states[..miss_len]) {
+                        probed.insert(pos, blocks::node(api.content, state));
+                    }
+                } else {
+                    for &pos in &missing[..miss_len] {
+                        probed.insert(pos, None);
+                    }
+                }
+            }
+            for &pos in positions {
+                out.push(probed.get(&pos).copied().flatten());
+            }
         },
         site,
         budget,

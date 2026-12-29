@@ -111,3 +111,13 @@ pub fn register_bucket_items(registry: &mut Registry<'_>) -> Result<(), Registra
     }
     Ok(())
 }
+
+pub(crate) fn register_native_fluids(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let fluids = moddedmc_api::fluid_world::require_placement()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    register_bucket_items(registry)?;
+    for fluid in RELEASE_FLUIDS {
+        fluids.register(registry, fluid)?;
+    }
+    Ok(())
+}
