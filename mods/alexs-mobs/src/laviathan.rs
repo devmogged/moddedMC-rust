@@ -258,7 +258,16 @@ fn panic_herd(world: World<'_>, mob: Entity<'_>, s: &State, at: [f64; 3]) {
     let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
         return;
     };
-    for id in es.entities_in(world, at.map(|v| v - 15.), at.map(|v| v + 15.), mob.id()) {
+    for id in es.entities_matching(
+        world,
+        at.map(|v| v - 15.),
+        at.map(|v| v + 15.),
+        mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
+    ) {
         es.with_entity(world, id, |other| {
             if m.kind(other) == Some(KIND) && other.flags() & entities::ENTITY_ALIVE != 0 {
                 let mut herd = State::load(other);

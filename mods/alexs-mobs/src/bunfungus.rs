@@ -228,11 +228,12 @@ fn nearest(
     let v = mob.view()?;
     let es = entities::require().ok()?;
     let mut best = None;
-    for id in es.entities_in(
+    for id in es.entities_matching(
         world,
         v.position.map(|x| x - 32.),
         v.position.map(|x| x + 32.),
         mob.id(),
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
     ) {
         if let Some(Some((p, d))) = es.with_entity(world, id, |t| {
             if !predicate(t) {
@@ -362,11 +363,12 @@ fn strike(world: World<'_>, mob: Entity<'_>, target: i32, animation: Animation, 
         return;
     }
     let mut hit = false;
-    for id in es.entities_in(
+    for id in es.entities_matching(
         world,
         body.min.map(|p| p - 2.),
         body.max.map(|p| p + 2.),
         mob.id(),
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
     ) {
         es.with_entity(world, id, |t| {
             let kind = mobs::require()

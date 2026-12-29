@@ -400,11 +400,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     {
         s.last_alert = Some((id, stamp));
         let [x, y, z] = v.position;
-        for other in es.entities_in(
+        for other in es.entities_matching(
             world,
             [x - 64., y - 10., z - 64.],
             [x + 64., y + 10., z + 64.],
             mob.id(),
+            entities::ENTITY_HANGING
+                | entities::ENTITY_PUSH_IGNORED
+                | entities::ENTITY_NON_LIVING
+                | entities::ENTITY_IS_PLAYER,
         ) {
             es.with_entity(world, other, |ally| {
                 if m.kind(ally) == Some(KIND)

@@ -185,11 +185,15 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             && s.last_hurt != Some(stamp)
         {
             s.last_hurt = Some(stamp);
-            for other in es.entities_in(
+            for other in es.entities_matching(
                 world,
                 v.position.map(|x| x - 32.),
                 v.position.map(|x| x + 32.),
                 mob.id(),
+                entities::ENTITY_HANGING
+                    | entities::ENTITY_PUSH_IGNORED
+                    | entities::ENTITY_NON_LIVING
+                    | entities::ENTITY_IS_PLAYER,
             ) {
                 es.with_entity(world, other, |adult| {
                     if m.kind(adult) == Some(KIND) && !baby(adult) && ai.target(adult).is_none() {
@@ -251,7 +255,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     }
     if (s.target_priority == 0 || s.target_priority > 2)
         && random(50) == 0
-        && let Some((id, _)) = items::nearest(world, mob, range, |e| {
+        && let Some((id, _)) = items::nearest_mob(world, mob, range, |e| {
             raider(e) && valid(mob, e, s) && visible(mob, e.id())
         })
     {
@@ -263,9 +267,8 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         && s.trusted[0].is_none()
         && m.is_in_love(mob) != Some(true)
         && random(80) == 0
-        && let Some((id, _)) = items::nearest(world, mob, 3., |e| {
-            e.registry_id() == "minecraft:player" && valid(mob, e, s) && visible(mob, e.id())
-        })
+        && let Some((id, _)) =
+            items::nearest_player(world, mob, 3., |e| valid(mob, e, s) && visible(mob, e.id()))
     {
         ai.set_target(world, mob, Some(id));
         s.target_priority = 3;
@@ -404,11 +407,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                     let damage = if raider(enemy) { 10. } else { 8. };
                     strike(world, mob, enemy, &mut s, damage, angle, 1.);
                     if let Some(body) = mob.body() {
-                        for nearby in es.entities_in(
+                        for nearby in es.entities_matching(
                             world,
                             body.min.map(|x| x - 1.),
                             body.max.map(|x| x + 1.),
                             mob.id(),
+                            entities::ENTITY_HANGING
+                                | entities::ENTITY_PUSH_IGNORED
+                                | entities::ENTITY_NON_LIVING,
                         ) {
                             if nearby == id {
                                 continue;

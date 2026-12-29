@@ -360,11 +360,12 @@ fn nearest(
 ) -> Option<(i32, [f64; 3])> {
     let es = entities::require().ok()?;
     let at = e.view()?.position;
-    es.entities_in(
+    es.entities_matching(
         world,
         at.map(|x| x - radius),
         at.map(|x| x + radius),
         e.id(),
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
     )
     .into_iter()
     .filter_map(|id| {
@@ -692,11 +693,15 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                 ai.set_target(world, e, Some(id));
             }
             if let Ok(es) = entities::require() {
-                for other in es.entities_in(
+                for other in es.entities_matching(
                     world,
                     v.position.map(|x| x - 32.),
                     v.position.map(|x| x + 32.),
                     e.id(),
+                    entities::ENTITY_HANGING
+                        | entities::ENTITY_PUSH_IGNORED
+                        | entities::ENTITY_NON_LIVING
+                        | entities::ENTITY_IS_PLAYER,
                 ) {
                     es.with_entity(world, other, |ally| {
                         if m.kind(ally) == Some(KIND)
