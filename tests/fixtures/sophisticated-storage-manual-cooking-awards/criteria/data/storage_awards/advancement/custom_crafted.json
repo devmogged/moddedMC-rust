@@ -1,0 +1,21 @@
+{
+  "criteria": {
+    "crafted": {
+      "trigger": "minecraft:recipe_crafted",
+      "conditions": {
+        "recipes": "storage_awards:live_feather"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "crafted"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "rewards": {
+    "loot": [
+      "storage_awards:custom_result"
+    ]
+  }
+}

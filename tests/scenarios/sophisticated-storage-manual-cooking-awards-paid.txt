@@ -1,0 +1,486 @@
+# -Seed 2161
+# Genuine manual Storage cooking recipe history: vanilla and custom same-output completions, retired ID, actual partial take + cold no-repeat.
+mods target/mods/sophisticated-storage.mmc
+datapack tests/fixtures/sophisticated-storage-manual-cooking-awards/live storage-awards-live
+datapack tests/fixtures/sophisticated-storage-manual-cooking-awards/retired storage-awards-retired
+datapack tests/fixtures/sophisticated-storage-manual-cooking-awards/criteria storage-awards-criteria
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 7010001: 0 tick\(s\)$ && tick query completed 7010001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 7010002: 5 tick\(s\)$ && tick query completed 7010002
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+await-cmd 30 ^There are [0-9]+ data pack\(s\) enabled: .*\[file/storage-awards-retired\].*$ && datapack list enabled
+await-cmd 30 \bCOOK_AWARD_ARENA_LOADED$ && execute if loaded 4 150 4 if block 4 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_ARENA_LOADED
+botstart CookKeeper
+await 30 \[bot\] joined as CookKeeper
+bot physics manual
+cmd gamemode survival CookKeeper
+cmd tp CookKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 CookKeeper has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity CookKeeper Pos
+await-cmd 30 CookKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CookKeeper UUID
+cmd experience set CookKeeper 0 levels
+cmd experience set CookKeeper 0 points
+await-cmd 30 ^CookKeeper has 0 experience points$ && experience query CookKeeper points
+await-cmd 30 ^CookKeeper has 0 experience levels$ && experience query CookKeeper levels
+cmd item replace entity CookKeeper hotbar.0 with sophisticatedstorage:iron_barrel 1
+cmd item replace entity CookKeeper hotbar.1 with sophisticatedstorage:smelting_upgrade[minecraft:custom_data={CookAward:7010}] 1
+cmd item replace entity CookKeeper hotbar.2 with minecraft:raw_gold 2
+cmd item replace entity CookKeeper hotbar.3 with minecraft:coal 1
+cmd item replace entity CookKeeper hotbar.4 with minecraft:feather 1
+cmd item replace entity CookKeeper hotbar.5 with minecraft:string 1
+cmd item replace entity CookKeeper hotbar.6 with minecraft:emerald[minecraft:custom_data={CookAward:7016}] 2
+await-cmd 30 \bCOOK_AWARD_REAL_FUNDS$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if data entity CookKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_barrel",count:1}] if data entity CookKeeper Inventory[{Slot:1b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] if data entity CookKeeper Inventory[{Slot:2b,id:"minecraft:raw_gold",count:2}] if data entity CookKeeper Inventory[{Slot:3b,id:"minecraft:coal",count:1}] if data entity CookKeeper Inventory[{Slot:4b,id:"minecraft:feather",count:1}] if data entity CookKeeper Inventory[{Slot:5b,id:"minecraft:string",count:1}] if data entity CookKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CookAward:7016}}}] unless data entity CookKeeper Inventory[7] if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_REAL_FUNDS
+await-cmd 30 CookKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CookKeeper Inventory
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010101: 29 tick\(s\)$ && tick query completed 7010101
+await-cmd 30 \bCOOK_AWARD_REAL_BARREL$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data entity CookKeeper Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_REAL_BARREL
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010102: 53 tick\(s\)$ && tick query completed 7010102
+await-cmd 30 \bCOOK_AWARD_REAL_WRAPPER$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] unless data entity CookKeeper Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_REAL_WRAPPER
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*UpgradeItems.*\}$ && data get block 4 150 4
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010103: 77 tick\(s\)$ && tick query completed 7010103
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010104: 97 tick\(s\)$ && tick query completed 7010104
+bot expect inventory-within 12 menu-after 63
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 63$
+bot expect inventory-within 12 slot 18 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:lime_dye 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 56 minecraft:raw_gold 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 56 minecraft:raw_gold 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot inventory-click 56 left
+await 15 ^\[bot\] did: inventory-click 56 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010105: 117 tick\(s\)$ && tick query completed 7010105
+bot expect inventory-within 12 cursor minecraft:raw_gold 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:raw_gold 2$
+bot expect inventory-within 12 slot 56 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 56 minecraft:air 0$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010106: 137 tick\(s\)$ && tick query completed 7010106
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:raw_gold 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:raw_gold 2$
+await-cmd 30 \bCOOK_AWARD_REAL_VANILLA_INPUT$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{Items:[{Slot:0b,id:"minecraft:raw_gold",count:2}],xp:0.0f}}}}] unless data entity CookKeeper Inventory[{Slot:2b}] if data entity CookKeeper Inventory[{Slot:3b,id:"minecraft:coal",count:1}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipes_used if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_REAL_VANILLA_INPUT
+bot expect inventory-within 12 slot 57 minecraft:coal 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 57 minecraft:coal 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot inventory-click 57 left
+await 15 ^\[bot\] did: inventory-click 57 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010107: 157 tick\(s\)$ && tick query completed 7010107
+bot expect inventory-within 12 cursor minecraft:coal 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:coal 1$
+bot expect inventory-within 12 slot 57 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 57 minecraft:air 0$
+bot inventory-click 19 left
+await 15 ^\[bot\] did: inventory-click 19 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010108: 177 tick\(s\)$ && tick query completed 7010108
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bCOOK_AWARD_REAL_FUEL$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{Items:[{Slot:0b,id:"minecraft:raw_gold",count:2}],xp:0.0f}}}}] unless data entity CookKeeper Inventory[{Slot:2b}] unless data entity CookKeeper Inventory[{Slot:3b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipes_used if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_REAL_FUEL
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*UpgradeItems.*\}$ && data get block 4 150 4
+await-cmd 45 ^Completed overworld game time 7010003: 177 tick\(s\)$ && tick query completed 7010003
+await-cmd 30 ^The game time is 177 tick\(s\)$ && time query gametime
+cmd tick sprint 440t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010109: 617 tick\(s\)$ && tick query completed 7010109
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:gold_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:gold_ingot 2$
+await-cmd 30 \bCOOK_AWARD_VANILLA_TWO_COMPLETE$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{Items:[{Slot:2b,id:"minecraft:gold_ingot",count:2}],xp:2.0f,recipes_used:{"minecraft:gold_ingot_from_smelting_raw_gold":2}}}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data entity CookKeeper Inventory[{Slot:2b}] unless data entity CookKeeper Inventory[{Slot:3b}] if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless data entity CookKeeper Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_VANILLA_TWO_COMPLETE
+await-cmd 30 \b4, 150, 4 has the following block data: \{\s*(?:"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2)\s*\}$ && data get block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipes_used
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*UpgradeItems.*\}$ && data get block 4 150 4
+await-cmd 45 ^Completed overworld game time 7010004: 617 tick\(s\)$ && tick query completed 7010004
+await-cmd 30 ^The game time is 617 tick\(s\)$ && time query gametime
+bot expect inventory-within 12 slot 58 minecraft:feather 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 58 minecraft:feather 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot inventory-click 58 left
+await 15 ^\[bot\] did: inventory-click 58 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010110: 637 tick\(s\)$ && tick query completed 7010110
+bot expect inventory-within 12 cursor minecraft:feather 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:feather 1$
+bot expect inventory-within 12 slot 58 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 58 minecraft:air 0$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010111: 657 tick\(s\)$ && tick query completed 7010111
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:feather 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:feather 1$
+bot expect inventory-within 12 slot 14 minecraft:gold_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:gold_ingot 2$
+await-cmd 30 \bCOOK_AWARD_REAL_CUSTOM_INPUT$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{Items:[{Slot:0b,id:"minecraft:feather",count:1},{Slot:2b,id:"minecraft:gold_ingot",count:2}],xp:2.0f,recipes_used:{"minecraft:gold_ingot_from_smelting_raw_gold":2}}}}}] unless data entity CookKeeper Inventory[{Slot:4b}] if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless data entity CookKeeper Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_REAL_CUSTOM_INPUT
+cmd tick sprint 120t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010112: 777 tick\(s\)$ && tick query completed 7010112
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:gold_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:gold_ingot 3$
+await-cmd 30 \bCOOK_AWARD_CUSTOM_ONE_COMPLETE$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{Items:[{Slot:2b,id:"minecraft:gold_ingot",count:3}],xp:3.0f,recipes_used:{"minecraft:gold_ingot_from_smelting_raw_gold":2,"storage_awards:live_feather":1}}}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data entity CookKeeper Inventory[{Slot:4b}] if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless data entity CookKeeper Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_CUSTOM_ONE_COMPLETE
+await-cmd 30 \b4, 150, 4 has the following block data: \{\s*(?:"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2,\s*"?storage_awards:live_feather"?:\s*1|"?storage_awards:live_feather"?:\s*1,\s*"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2)\s*\}$ && data get block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipes_used
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*UpgradeItems.*\}$ && data get block 4 150 4
+await-cmd 45 ^Completed overworld game time 7010005: 777 tick\(s\)$ && tick query completed 7010005
+await-cmd 30 ^The game time is 777 tick\(s\)$ && time query gametime
+bot expect inventory-within 12 slot 59 minecraft:string 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 59 minecraft:string 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot inventory-click 59 left
+await 15 ^\[bot\] did: inventory-click 59 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010113: 797 tick\(s\)$ && tick query completed 7010113
+bot expect inventory-within 12 cursor minecraft:string 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:string 1$
+bot expect inventory-within 12 slot 59 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 59 minecraft:air 0$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010114: 817 tick\(s\)$ && tick query completed 7010114
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:string 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:string 1$
+bot expect inventory-within 12 slot 14 minecraft:gold_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:gold_ingot 3$
+await-cmd 30 \bCOOK_AWARD_REAL_RETIRABLE_INPUT$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{Items:[{Slot:0b,id:"minecraft:string",count:1},{Slot:2b,id:"minecraft:gold_ingot",count:3}],xp:3.0f,recipes_used:{"minecraft:gold_ingot_from_smelting_raw_gold":2,"storage_awards:live_feather":1}}}}}] unless data entity CookKeeper Inventory[{Slot:5b}] if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless data entity CookKeeper Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_REAL_RETIRABLE_INPUT
+cmd tick sprint 120t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010115: 937 tick\(s\)$ && tick query completed 7010115
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:gold_ingot 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:gold_ingot 4$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bCOOK_AWARD_ALL_FOUR_COMPLETE_NO_CREDIT$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{Items:[{Slot:2b,id:"minecraft:gold_ingot",count:4}],xp:4.0f,recipes_used:{"minecraft:gold_ingot_from_smelting_raw_gold":2,"storage_awards:live_feather":1,"storage_awards:retired_string":1}}}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data entity CookKeeper Inventory[{Slot:0b}] unless data entity CookKeeper Inventory[{Slot:1b}] unless data entity CookKeeper Inventory[{Slot:2b}] unless data entity CookKeeper Inventory[{Slot:3b}] unless data entity CookKeeper Inventory[{Slot:4b}] unless data entity CookKeeper Inventory[{Slot:5b}] if data entity CookKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CookAward:7016}}}] unless data entity CookKeeper Inventory[1] unless data entity CookKeeper Inventory[{id:"minecraft:gold_ingot"}] unless data entity CookKeeper Inventory[{id:"minecraft:lapis_lazuli"}] unless data entity CookKeeper Inventory[{id:"minecraft:amethyst_shard"}] if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_ALL_FOUR_COMPLETE_NO_CREDIT
+await-cmd 30 \b4, 150, 4 has the following block data: \{\s*(?:"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2,\s*"?storage_awards:live_feather"?:\s*1,\s*"?storage_awards:retired_string"?:\s*1|"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2,\s*"?storage_awards:retired_string"?:\s*1,\s*"?storage_awards:live_feather"?:\s*1|"?storage_awards:live_feather"?:\s*1,\s*"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2,\s*"?storage_awards:retired_string"?:\s*1|"?storage_awards:live_feather"?:\s*1,\s*"?storage_awards:retired_string"?:\s*1,\s*"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2|"?storage_awards:retired_string"?:\s*1,\s*"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2,\s*"?storage_awards:live_feather"?:\s*1|"?storage_awards:retired_string"?:\s*1,\s*"?storage_awards:live_feather"?:\s*1,\s*"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2)\s*\}$ && data get block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipes_used
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*UpgradeItems.*\}$ && data get block 4 150 4
+await-cmd 30 CookKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CookKeeper Inventory
+await-cmd 30 ^CookKeeper has 0 experience points$ && experience query CookKeeper points
+await-cmd 30 ^CookKeeper has 0 experience levels$ && experience query CookKeeper levels
+await-cmd 45 ^Completed overworld game time 7010006: 937 tick\(s\)$ && tick query completed 7010006
+await-cmd 30 ^The game time is 937 tick\(s\)$ && time query gametime
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 CookKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CookKeeper UUID
+bot quit
+cmd datapack disable "file/storage-awards-retired"
+await 30 ^Disabling data pack \[file/storage-awards-retired\]$
+await-cmd 30 ^There are [0-9]+ data pack\(s\) available: .*\[file/storage-awards-retired\].*$ && datapack list available
+await-cmd 45 ^Completed overworld game time 7010007: 937 tick\(s\)$ && tick query completed 7010007
+await-cmd 30 ^The game time is 937 tick\(s\)$ && time query gametime
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 7010008: 937 tick\(s\)$ && tick query completed 7010008
+await-cmd 30 ^The game time is 937 tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 7010009: 942 tick\(s\)$ && tick query completed 7010009
+await-cmd 30 ^The game time is 942 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4
+botstart CookKeeper
+await 30 \[bot\] joined as CookKeeper
+bot physics manual
+await-cmd 30 CookKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CookKeeper UUID
+await-cmd 30 ^There are [0-9]+ data pack\(s\) available: .*\[file/storage-awards-retired\].*$ && datapack list available
+await-cmd 30 \bCOOK_AWARD_FIRST_COLD_CLAIMS_NO_CREDIT$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{Items:[{Slot:2b,id:"minecraft:gold_ingot",count:4}],xp:4.0f,recipes_used:{"minecraft:gold_ingot_from_smelting_raw_gold":2,"storage_awards:live_feather":1,"storage_awards:retired_string":1}}}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data entity CookKeeper Inventory[{Slot:0b}] unless data entity CookKeeper Inventory[{Slot:1b}] unless data entity CookKeeper Inventory[{Slot:2b}] unless data entity CookKeeper Inventory[{Slot:3b}] unless data entity CookKeeper Inventory[{Slot:4b}] unless data entity CookKeeper Inventory[{Slot:5b}] if data entity CookKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CookAward:7016}}}] unless data entity CookKeeper Inventory[1] unless data entity CookKeeper Inventory[{id:"minecraft:gold_ingot"}] unless data entity CookKeeper Inventory[{id:"minecraft:lapis_lazuli"}] unless data entity CookKeeper Inventory[{id:"minecraft:amethyst_shard"}] if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_FIRST_COLD_CLAIMS_NO_CREDIT
+await-cmd 30 \b4, 150, 4 has the following block data: \{\s*(?:"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2,\s*"?storage_awards:live_feather"?:\s*1,\s*"?storage_awards:retired_string"?:\s*1|"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2,\s*"?storage_awards:retired_string"?:\s*1,\s*"?storage_awards:live_feather"?:\s*1|"?storage_awards:live_feather"?:\s*1,\s*"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2,\s*"?storage_awards:retired_string"?:\s*1|"?storage_awards:live_feather"?:\s*1,\s*"?storage_awards:retired_string"?:\s*1,\s*"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2|"?storage_awards:retired_string"?:\s*1,\s*"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2,\s*"?storage_awards:live_feather"?:\s*1|"?storage_awards:retired_string"?:\s*1,\s*"?storage_awards:live_feather"?:\s*1,\s*"?minecraft:gold_ingot_from_smelting_raw_gold"?:\s*2)\s*\}$ && data get block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipes_used
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*UpgradeItems.*\}$ && data get block 4 150 4
+await-cmd 30 CookKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CookKeeper Inventory
+await-cmd 30 ^CookKeeper has 0 experience points$ && experience query CookKeeper points
+await-cmd 30 ^CookKeeper has 0 experience levels$ && experience query CookKeeper levels
+cmd tp CookKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 CookKeeper has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity CookKeeper Pos
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010116: 966 tick\(s\)$ && tick query completed 7010116
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010117: 986 tick\(s\)$ && tick query completed 7010117
+bot expect inventory-within 12 menu-after 63
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 63$
+bot expect inventory-within 12 slot 18 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:lime_dye 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:gold_ingot 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:gold_ingot 4$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 14 right
+await 15 ^\[bot\] did: inventory-click 14 right$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010118: 1006 tick\(s\)$ && tick query completed 7010118
+bot expect inventory-within 12 cursor minecraft:gold_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_ingot 2$
+bot expect inventory-within 12 slot 14 minecraft:gold_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:gold_ingot 2$
+bot expect inventory-within 12 slot 53 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 53 minecraft:air 0$
+bot inventory-click 53 left
+await 15 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010119: 1026 tick\(s\)$ && tick query completed 7010119
+bot expect inventory-within 12 slot 53 minecraft:gold_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 53 minecraft:gold_ingot 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+cmd tick sprint 60t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010120: 1086 tick\(s\)$ && tick query completed 7010120
+await-cmd 30 ^CookKeeper has 4 experience points$ && experience query CookKeeper points
+await-cmd 30 ^CookKeeper has 0 experience levels$ && experience query CookKeeper levels
+await-cmd 30 \bCOOK_AWARD_FIRST_REAL_PARTIAL_TAKE_CREDIT$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{Items:[{Slot:2b,id:"minecraft:gold_ingot",count:2}],xp:0.0f}}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipes_used if data entity CookKeeper Inventory[{Slot:35b,id:"minecraft:gold_ingot",count:2}] if data entity CookKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CookAward:7016}}}] if data entity CookKeeper Inventory[{id:"minecraft:lapis_lazuli",count:1}] if data entity CookKeeper Inventory[{id:"minecraft:amethyst_shard",count:1}] if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=true,storage_awards:vanilla_unlocked=true,storage_awards:custom_crafted=true,storage_awards:custom_unlocked=true,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_FIRST_REAL_PARTIAL_TAKE_CREDIT
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*UpgradeItems.*\}$ && data get block 4 150 4
+await-cmd 30 CookKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CookKeeper Inventory
+await-cmd 30 ^Found 2 matching item\(s\) on player CookKeeper$ && clear CookKeeper minecraft:gold_ingot 0
+await-cmd 30 ^CookKeeper has the following entity data: \{Slot: (?:[0-9]|[12][0-9]|3[0-5])b, components: \{\}, count: 1, id: "minecraft:lapis_lazuli"\}$ && data get entity CookKeeper Inventory[{id:"minecraft:lapis_lazuli"}]
+await-cmd 30 ^CookKeeper has the following entity data: \{Slot: (?:[0-9]|[12][0-9]|3[0-5])b, components: \{\}, count: 1, id: "minecraft:amethyst_shard"\}$ && data get entity CookKeeper Inventory[{id:"minecraft:amethyst_shard"}]
+await-cmd 45 ^Completed overworld game time 7010010: 1086 tick\(s\)$ && tick query completed 7010010
+await-cmd 30 ^The game time is 1086 tick\(s\)$ && time query gametime
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+# Test-only observer reset after genuine first achievements and reward custody; no recipe, item, machine or clock mutation.
+cmd advancement revoke CookKeeper only storage_awards:vanilla_crafted
+await 30 ^Revoked the advancement .* from CookKeeper$
+cmd advancement revoke CookKeeper only storage_awards:custom_crafted
+await 30 ^Revoked the advancement .* from CookKeeper$
+cmd advancement revoke CookKeeper only storage_awards:custom_unlocked
+await 30 ^Revoked the advancement .* from CookKeeper$
+await-cmd 30 \bCOOK_AWARD_OBSERVER_RESET_ONLY$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{Items:[{Slot:2b,id:"minecraft:gold_ingot",count:2}],xp:0.0f}}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipes_used if data entity CookKeeper Inventory[{Slot:35b,id:"minecraft:gold_ingot",count:2}] if data entity CookKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CookAward:7016}}}] if data entity CookKeeper Inventory[{id:"minecraft:lapis_lazuli",count:1}] if data entity CookKeeper Inventory[{id:"minecraft:amethyst_shard",count:1}] if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_OBSERVER_RESET_ONLY
+await-cmd 30 CookKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CookKeeper Inventory
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*UpgradeItems.*\}$ && data get block 4 150 4
+await-cmd 30 CookKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CookKeeper UUID
+await-cmd 45 ^Completed overworld game time 7010011: 1086 tick\(s\)$ && tick query completed 7010011
+await-cmd 30 ^The game time is 1086 tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 7010012: 1086 tick\(s\)$ && tick query completed 7010012
+await-cmd 30 ^The game time is 1086 tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 7010013: 1091 tick\(s\)$ && tick query completed 7010013
+await-cmd 30 ^The game time is 1091 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4
+botstart CookKeeper
+await 30 \[bot\] joined as CookKeeper
+bot physics manual
+await-cmd 30 CookKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CookKeeper UUID
+await-cmd 30 \bCOOK_AWARD_SECOND_COLD_REMAINDER_NO_CLAIMS$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{Items:[{Slot:2b,id:"minecraft:gold_ingot",count:2}],xp:0.0f}}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipes_used if data entity CookKeeper Inventory[{Slot:35b,id:"minecraft:gold_ingot",count:2}] if data entity CookKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CookAward:7016}}}] if data entity CookKeeper Inventory[{id:"minecraft:lapis_lazuli",count:1}] if data entity CookKeeper Inventory[{id:"minecraft:amethyst_shard",count:1}] if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_SECOND_COLD_REMAINDER_NO_CLAIMS
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*UpgradeItems.*\}$ && data get block 4 150 4
+await-cmd 30 CookKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CookKeeper Inventory
+await-cmd 30 ^CookKeeper has 4 experience points$ && experience query CookKeeper points
+await-cmd 30 ^CookKeeper has 0 experience levels$ && experience query CookKeeper levels
+cmd tp CookKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 CookKeeper has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity CookKeeper Pos
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010121: 1115 tick\(s\)$ && tick query completed 7010121
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010122: 1135 tick\(s\)$ && tick query completed 7010122
+bot expect inventory-within 12 menu-after 63
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 63$
+bot expect inventory-within 12 slot 18 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:lime_dye 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:gold_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:gold_ingot 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 14 shift-left
+await 15 ^\[bot\] did: inventory-click 14 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010123: 1155 tick\(s\)$ && tick query completed 7010123
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+cmd tick sprint 60t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 ^Completed overworld game time 7010124: 1215 tick\(s\)$ && tick query completed 7010124
+await-cmd 30 ^CookKeeper has 4 experience points$ && experience query CookKeeper points
+await-cmd 30 ^CookKeeper has 0 experience levels$ && experience query CookKeeper levels
+await-cmd 30 \bCOOK_AWARD_SECOND_REAL_TAKE_NO_REPEAT$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{xp:0.0f}}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipes_used unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[0] if data entity CookKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CookAward:7016}}}] if data entity CookKeeper Inventory[{id:"minecraft:lapis_lazuli",count:1}] if data entity CookKeeper Inventory[{id:"minecraft:amethyst_shard",count:1}] if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless data entity CookKeeper Inventory[{id:"sophisticatedstorage:iron_barrel"}] unless data entity CookKeeper Inventory[{id:"sophisticatedstorage:smelting_upgrade"}] unless data entity CookKeeper Inventory[{id:"minecraft:raw_gold"}] unless data entity CookKeeper Inventory[{id:"minecraft:coal"}] unless data entity CookKeeper Inventory[{id:"minecraft:feather"}] unless data entity CookKeeper Inventory[{id:"minecraft:string"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_SECOND_REAL_TAKE_NO_REPEAT
+await-cmd 30 ^Found 4 matching item\(s\) on player CookKeeper$ && clear CookKeeper minecraft:gold_ingot 0
+await-cmd 30 ^CookKeeper has the following entity data: \{Slot: (?:[0-9]|[12][0-9]|3[0-5])b, components: \{\}, count: 1, id: "minecraft:lapis_lazuli"\}$ && data get entity CookKeeper Inventory[{id:"minecraft:lapis_lazuli"}]
+await-cmd 30 ^CookKeeper has the following entity data: \{Slot: (?:[0-9]|[12][0-9]|3[0-5])b, components: \{\}, count: 1, id: "minecraft:amethyst_shard"\}$ && data get entity CookKeeper Inventory[{id:"minecraft:amethyst_shard"}]
+await-cmd 30 ^Found 2 matching item\(s\) on player CookKeeper$ && clear CookKeeper minecraft:emerald 0
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*UpgradeItems.*\}$ && data get block 4 150 4
+await-cmd 30 CookKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CookKeeper Inventory
+await-cmd 45 ^Completed overworld game time 7010014: 1215 tick\(s\)$ && tick query completed 7010014
+await-cmd 30 ^The game time is 1215 tick\(s\)$ && time query gametime
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 CookKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CookKeeper UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 7010015: 1215 tick\(s\)$ && tick query completed 7010015
+await-cmd 30 ^The game time is 1215 tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 7010016: 1220 tick\(s\)$ && tick query completed 7010016
+await-cmd 30 ^The game time is 1220 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4
+botstart CookKeeper
+await 30 \[bot\] joined as CookKeeper
+bot physics manual
+await-cmd 30 CookKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CookKeeper UUID
+await-cmd 30 \bCOOK_AWARD_FINAL_COLD_NO_COPY$ && execute if entity @a[name=CookKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 Items[0] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010}}}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CookAward:7010,"sophisticatedstorage:cooking":{xp:0.0f}}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".recipes_used unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[0] if data entity CookKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CookAward:7016}}}] if data entity CookKeeper Inventory[{id:"minecraft:lapis_lazuli",count:1}] if data entity CookKeeper Inventory[{id:"minecraft:amethyst_shard",count:1}] if entity @a[name=CookKeeper,advancements={storage_awards:vanilla_crafted=false,storage_awards:custom_crafted=false,storage_awards:custom_unlocked=false,storage_awards:retired_crafted=false,storage_awards:retired_unlocked=false,storage_awards:unpaid_crafted=false}] unless data entity CookKeeper Inventory[{id:"sophisticatedstorage:iron_barrel"}] unless data entity CookKeeper Inventory[{id:"sophisticatedstorage:smelting_upgrade"}] unless data entity CookKeeper Inventory[{id:"minecraft:raw_gold"}] unless data entity CookKeeper Inventory[{id:"minecraft:coal"}] unless data entity CookKeeper Inventory[{id:"minecraft:feather"}] unless data entity CookKeeper Inventory[{id:"minecraft:string"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say COOK_AWARD_FINAL_COLD_NO_COPY
+await-cmd 30 ^Found 4 matching item\(s\) on player CookKeeper$ && clear CookKeeper minecraft:gold_ingot 0
+await-cmd 30 ^CookKeeper has the following entity data: \{Slot: (?:[0-9]|[12][0-9]|3[0-5])b, components: \{\}, count: 1, id: "minecraft:lapis_lazuli"\}$ && data get entity CookKeeper Inventory[{id:"minecraft:lapis_lazuli"}]
+await-cmd 30 ^CookKeeper has the following entity data: \{Slot: (?:[0-9]|[12][0-9]|3[0-5])b, components: \{\}, count: 1, id: "minecraft:amethyst_shard"\}$ && data get entity CookKeeper Inventory[{id:"minecraft:amethyst_shard"}]
+await-cmd 30 ^Found 2 matching item\(s\) on player CookKeeper$ && clear CookKeeper minecraft:emerald 0
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*UpgradeItems.*\}$ && data get block 4 150 4
+await-cmd 30 CookKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CookKeeper Inventory
+await-cmd 30 CookKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CookKeeper UUID
+await-cmd 30 ^CookKeeper has 4 experience points$ && experience query CookKeeper points
+await-cmd 30 ^CookKeeper has 0 experience levels$ && experience query CookKeeper levels
+await-cmd 45 ^Completed overworld game time 7010017: 1220 tick\(s\)$ && tick query completed 7010017
+await-cmd 30 ^The game time is 1220 tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to register|failed.*recovery|\[bot\] error:
+bot quit
+stop
