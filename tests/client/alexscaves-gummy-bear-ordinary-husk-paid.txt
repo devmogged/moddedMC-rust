@@ -1,0 +1,232 @@
+# Ordinary Gummy Bear proactive exact vanilla Husk attack. Three marked real eggs, no attack target/attacker/damage injected. High equal prey health is explicit fixture preimage only; native real ordinary aggression, same UUID, neutral Zombie, marked payer custody, warm/cold. One bounded visible opportunity is not RNG, exact animation or all-target parity.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 147 1024 1055 156 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd weather clear
+cmd forceload add 1024 1024 1055 1055
+cmd gamerule minecraft:respawn_radius 0
+expect ^Game rule respawn_radius is now set to 0$
+cmd execute if loaded 1024 149 1024 if loaded 1024 149 1040 if loaded 1040 149 1024 if loaded 1040 149 1040 run say GBH_LOADED_BEFORE_PENS
+expect \bGBH_LOADED_BEFORE_PENS$
+cmd fill 1026 149 1026 1052 149 1048 minecraft:bedrock
+cmd fill 1026 150 1026 1052 153 1048 minecraft:air
+cmd fill 1026 154 1026 1052 154 1048 minecraft:bedrock
+cmd fill 1026 150 1026 1026 153 1048 minecraft:bedrock
+cmd fill 1052 150 1026 1052 153 1048 minecraft:bedrock
+cmd fill 1026 150 1026 1052 153 1026 minecraft:bedrock
+cmd fill 1026 150 1048 1052 153 1048 minecraft:bedrock
+cmd fill 1038 150 1026 1038 153 1048 minecraft:bedrock
+cmd setworldspawn 1043 150 1033
+cmd execute if loaded 1024 149 1024 if loaded 1024 149 1040 if loaded 1040 149 1024 if loaded 1040 149 1040 if block 1040 149 1033 minecraft:bedrock if block 1040 149 1036 minecraft:bedrock if block 1035 149 1035 minecraft:bedrock if block 1038 151 1034 minecraft:bedrock if block 1038 152 1035 minecraft:bedrock if block 1035 154 1035 minecraft:bedrock if block 1040 150 1033 minecraft:air if block 1040 150 1036 minecraft:air if block 1035 150 1035 minecraft:air unless entity @e[type=alexscaves:gummy_bear] unless entity @e[type=minecraft:husk,x=1026,y=149,z=1026,dx=26,dy=5,dz=22] unless entity @e[type=minecraft:zombie,x=1026,y=149,z=1026,dx=26,dy=5,dz=22] run say GBH_CLOSED_DRY_PHYSICAL_ARENA
+expect \bGBH_CLOSED_DRY_PHYSICAL_ARENA$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1043.5,150,1033.5],"tolerance":0.05}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+cmd item replace entity TestClient hotbar.0 with minecraft:husk_spawn_egg[minecraft:custom_data={BearHusk:9921}]
+cmd item replace entity TestClient hotbar.1 with minecraft:zombie_spawn_egg[minecraft:custom_data={BearHusk:9922}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={BearHusk:9923}]
+cmd item replace entity TestClient hotbar.8 with minecraft:gold_ingot[minecraft:custom_data={BearHusk:9924}] 17
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:husk_spawn_egg",count:1,components:{"minecraft:custom_data":{BearHusk:9921}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:zombie_spawn_egg",count:1,components:{"minecraft:custom_data":{BearHusk:9922}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{BearHusk:9923}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{BearHusk:9924}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9922}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9923}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9924}}}}] run say GBH_MARKED_SURVIVAL_INPUTS
+expect \bGBH_MARKED_SURVIVAL_INPUTS$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:husk_spawn_egg",count:1,components:{"minecraft:custom_data":{BearHusk:9921}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:zombie_spawn_egg",count:1,components:{"minecraft:custom_data":{BearHusk:9922}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{BearHusk:9923}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{BearHusk:9924}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9922}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9923}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9924}}}}] if data entity TestClient {SelectedItemSlot:0} run say GBH_EGG_1_SELECTED
+expect \bGBH_EGG_1_SELECTED$
+client look_at {"pos":[1040.5,149.99,1033.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,149,1033],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+tick 2
+cmd time query gametime
+expect ^The game time is 2 tick\(s\)$
+cmd execute if entity @e[type=minecraft:husk,x=1026,y=149,z=1026,dx=26,dy=5,dz=22]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:husk,x=1026,y=149,z=1026,dx=26,dy=5,dz=22,limit=1] add gbh_husk
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9921}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:zombie_spawn_egg",count:1,components:{"minecraft:custom_data":{BearHusk:9922}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{BearHusk:9923}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{BearHusk:9924}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9922}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9923}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9924}}}}] if data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] {Health:20f,DeathTime:0s} unless data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] last_hurt_by_mob run say GBH_EGG_1_DEBIT
+expect \bGBH_EGG_1_DEBIT$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] Health
+expect following entity data: 20f$
+cmd data merge entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd attribute @e[type=minecraft:husk,tag=gbh_husk,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] {Health:100f}
+cmd tp @e[type=minecraft:husk,tag=gbh_husk,limit=1] 1040.5 150 1033.5
+cmd tp TestClient 1043.5 150 1036.5 0 0
+client wait_position {"pos":[1043.5,150,1036.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9921}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:zombie_spawn_egg",count:1,components:{"minecraft:custom_data":{BearHusk:9922}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{BearHusk:9923}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{BearHusk:9924}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9922}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9923}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9924}}}}] if data entity TestClient {SelectedItemSlot:1} run say GBH_EGG_2_SELECTED
+expect \bGBH_EGG_2_SELECTED$
+client look_at {"pos":[1040.5,149.99,1036.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,149,1036],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+tick 2
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd execute if entity @e[type=minecraft:zombie,x=1026,y=149,z=1026,dx=26,dy=5,dz=22]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:zombie,x=1026,y=149,z=1026,dx=26,dy=5,dz=22,limit=1] add gbh_zombie
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9921}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9922}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{BearHusk:9923}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{BearHusk:9924}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9922}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9923}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9924}}}}] if data entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] {Health:20f,DeathTime:0s} unless data entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] last_hurt_by_mob run say GBH_EGG_2_DEBIT
+expect \bGBH_EGG_2_DEBIT$
+cmd data get entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] Health
+expect following entity data: 20f$
+cmd data merge entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd attribute @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] {Health:100f}
+cmd tp @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] 1040.5 150 1036.5
+cmd tp TestClient 1032.5 150 1035.5 0 0
+client wait_position {"pos":[1032.5,150,1035.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9921}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9922}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{BearHusk:9923}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{BearHusk:9924}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9922}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9923}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9924}}}}] if data entity TestClient {SelectedItemSlot:2} run say GBH_EGG_3_SELECTED
+expect \bGBH_EGG_3_SELECTED$
+client look_at {"pos":[1035.5,149.99,1035.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1035,149,1035],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+tick 2
+cmd time query gametime
+expect ^The game time is 6 tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gummy_bear,x=1026,y=149,z=1026,dx=26,dy=5,dz=22]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gummy_bear,x=1026,y=149,z=1026,dx=26,dy=5,dz=22,limit=1] add gbh_bear
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9921}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9922}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9923}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{BearHusk:9924}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9922}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9923}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9924}}}}] if data entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] {Health:36f,DeathTime:0s} unless data entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] last_hurt_by_mob run say GBH_EGG_3_DEBIT
+expect \bGBH_EGG_3_DEBIT$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] Health
+expect following entity data: 36f$
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] {PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] 1035.5 150 1035.5
+cmd attribute @e[type=minecraft:husk,tag=gbh_husk,limit=1] minecraft:max_health get
+expect (?:^| )is 100(?:\.0)?$
+cmd attribute @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] minecraft:max_health get
+expect (?:^| )is 100(?:\.0)?$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] Health
+expect following entity data: 100f$
+cmd data get entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] Health
+expect following entity data: 100f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] Health
+expect following entity data: 36f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9921}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9922}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9923}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{BearHusk:9924}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9922}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9923}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9924}}}}] if data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] {Health:100f,DeathTime:0s} if data entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] {Health:100f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] {NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] last_hurt_by_mob unless data entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] last_hurt_by_mob if block 1038 151 1034 minecraft:bedrock run say GBH_EQUAL_PREY_HEALTH_PREIMAGE
+expect \bGBH_EQUAL_PREY_HEALTH_PREIMAGE$
+cmd tp TestClient 1035.5 155 1035.5 0 0
+client wait_position {"pos":[1035.5,155,1035.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+tick 30
+cmd time query gametime
+expect ^The game time is 36 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9921}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9922}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9923}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{BearHusk:9924}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9922}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9923}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9924}}}}] if data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] {Health:100f,DeathTime:0s} if data entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] {Health:100f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] {Health:36f,DeathTime:0s} unless data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] last_hurt_by_mob unless data entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] last_hurt_by_mob if block 1038 151 1034 minecraft:bedrock if block 1038 152 1035 minecraft:bedrock run say GBH_CLOSED_WALL_UNHARMED
+expect \bGBH_CLOSED_WALL_UNHARMED$
+cmd fill 1038 150 1032 1038 153 1038 minecraft:air
+cmd execute if loaded 1024 149 1024 if loaded 1024 149 1040 if loaded 1040 149 1024 if loaded 1040 149 1040 if block 1038 150 1033 minecraft:air if block 1038 151 1034 minecraft:air if block 1038 152 1035 minecraft:air if block 1038 153 1036 minecraft:air if block 1038 149 1034 minecraft:bedrock if block 1038 154 1034 minecraft:bedrock run say GBH_OPEN_VISIBLE_PASSAGE
+expect \bGBH_OPEN_VISIBLE_PASSAGE$
+tick 90
+cmd time query gametime
+expect ^The game time is 126 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9921}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9922}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9923}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{BearHusk:9924}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9922}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9923}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9924}}}}] if data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] {NoAI:1b,PersistenceRequired:1b,DeathTime:0s} unless data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] {Health:100f} unless data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] {Health:0f} if data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] {Health:100f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] {Health:36f,DeathTime:0s} unless data entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] last_hurt_by_mob unless data entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] last_hurt_by_mob run say GBH_WARM_PROACTIVE_HUSK_ONLY
+expect \bGBH_WARM_PROACTIVE_HUSK_ONLY$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] Health
+expect following entity data: (?:[1-9]\d?(?:\.\d+)?|0\.\d*[1-9]\d*)f$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] last_hurt_by_mob_game_time
+expect following entity data: (?:3[7-9]|[4-9]\d|1[01]\d|12[0-6])[lL]$
+cmd data get entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] Health
+expect following entity data: 100f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] Health
+expect following entity data: 36f$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1035.5,155,1035.5],"tolerance":0.05}
+client wait_chunks
+cmd time query gametime
+expect ^The game time is 126 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9921}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9922}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearHusk:9923}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{BearHusk:9924}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9922}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9923}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BearHusk:9924}}}}] if data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] {NoAI:1b,PersistenceRequired:1b,DeathTime:0s} unless data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] {Health:100f} unless data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] {Health:0f} if data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] {Health:100f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] {Health:36f,DeathTime:0s} unless data entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] last_hurt_by_mob unless data entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] last_hurt_by_mob if block 1038 151 1034 minecraft:air run say GBH_COLD_PROACTIVE_HUSK_CUSTODY
+expect \bGBH_COLD_PROACTIVE_HUSK_CUSTODY$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] Health
+expect following entity data: (?:[1-9]\d?(?:\.\d+)?|0\.\d*[1-9]\d*)f$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] last_hurt_by_mob_game_time
+expect following entity data: (?:3[7-9]|[4-9]\d|1[01]\d|12[0-6])[lL]$
+cmd data get entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] Health
+expect following entity data: 100f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] Health
+expect following entity data: 36f$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:husk,tag=gbh_husk,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:zombie,tag=gbh_zombie,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=gbh_bear,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client disconnect
+stop
