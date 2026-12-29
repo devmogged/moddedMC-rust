@@ -1,0 +1,198 @@
+# Ordinary paid Notor same-world projection resolution. One real paid scan and Lure, then the same actual payer moves dimensions. Controlled safe rooms, actor positions, hostile NoAI and follow-range preimages only; no injected target, projection, timer, or final expected state. No renderer claim.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 148 1024 1055 155 1055
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:respawn_radius 0
+expect ^Game rule respawn_radius is now set to 0$
+cmd forceload add 1024 1024 1055 1055
+cmd execute in minecraft:the_nether run forceload add -1 -1 1 1
+cmd execute if loaded 1024 149 1024 if loaded 1024 149 1040 if loaded 1040 149 1024 if loaded 1040 149 1040 run say NP_ROOM_LOADED
+expect \bNP_ROOM_LOADED$
+cmd fill 1035 149 1035 1045 149 1045 minecraft:bedrock
+cmd fill 1035 150 1035 1045 154 1045 minecraft:air
+cmd fill 1035 150 1035 1035 154 1045 minecraft:bedrock
+cmd fill 1045 150 1035 1045 154 1045 minecraft:bedrock
+cmd fill 1035 150 1035 1045 154 1035 minecraft:bedrock
+cmd fill 1035 150 1045 1045 154 1045 minecraft:bedrock
+cmd fill 1035 154 1035 1045 154 1045 minecraft:bedrock
+cmd setworldspawn 1040 150 1040
+cmd time set midnight
+cmd execute if block 1040 149 1040 minecraft:bedrock if block 1040 150 1040 minecraft:air if block 1040 151 1040 minecraft:air if block 1035 152 1040 minecraft:bedrock if block 1040 154 1040 minecraft:bedrock unless entity @e[type=alexscaves:notor] unless entity @e[type=minecraft:husk,x=1035,y=149,z=1035,dx=10,dy=6,dz=10] run say NP_ROOM_SAFE
+expect \bNP_ROOM_SAFE$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+tick 40
+cmd execute in minecraft:overworld run time query gametime
+expect ^The game time is 40 tick\(s\)$
+cmd execute in minecraft:the_nether if loaded -1 129 -1 if loaded -1 129 1 if loaded 1 129 -1 if loaded 1 129 1 run say NP_NETHER_LOADED
+expect \bNP_NETHER_LOADED$
+cmd execute in minecraft:the_nether run fill -1 129 -1 1 129 1 minecraft:bedrock
+cmd execute in minecraft:the_nether run fill -1 130 -1 1 133 1 minecraft:air
+cmd execute in minecraft:the_nether if block 0 129 0 minecraft:bedrock if block 0 130 0 minecraft:air if block 0 131 0 minecraft:air run say NP_REMOTE_SAFE
+expect \bNP_REMOTE_SAFE$
+cmd execute in minecraft:overworld run tp TestClient 1040.5 150 1042.5 0 0
+client wait_position {"pos":[1040.5,150,1042.5],"tolerance":0.05}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_notor[minecraft:custom_data={NotorScope:9601}]
+cmd item replace entity TestClient hotbar.1 with minecraft:husk_spawn_egg[minecraft:custom_data={NotorScope:9602}]
+cmd item replace entity TestClient hotbar.8 with minecraft:gold_ingot[minecraft:custom_data={NotorScope:9603}] 17
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_notor",count:1,components:{"minecraft:custom_data":{NotorScope:9601}}}] run say NP_NOTOR_TestClient
+expect \bNP_NOTOR_TestClient$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1037.5,149.99,1040.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1037,149,1040],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+tick 5
+cmd execute in minecraft:overworld run time query gametime
+expect ^The game time is 45 tick\(s\)$
+cmd execute if entity @e[type=alexscaves:notor]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:notor,limit=1] add np_notor
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{NotorScope:9603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScope:9601}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{NotorScope:9601}}}}] if entity @e[type=alexscaves:notor,tag=np_notor,limit=1] run say NP_NOTOR_PAID
+expect \bNP_NOTOR_PAID$
+cmd data get entity @e[type=alexscaves:notor,tag=np_notor,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data merge entity @e[type=alexscaves:notor,tag=np_notor,limit=1] {PersistenceRequired:1b}
+cmd execute in minecraft:overworld run tp TestClient 1040.5 150 1040.5 0 0
+client wait_position {"pos":[1040.5,150,1040.5],"tolerance":0.05}
+client wait_chunks
+tick 350
+cmd execute in minecraft:overworld run time query gametime
+expect ^The game time is 395 tick\(s\)$
+tick 350
+cmd execute in minecraft:overworld run time query gametime
+expect ^The game time is 745 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{NotorScope:9603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScope:9601}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{NotorScope:9601}}}}] if entity @e[type=alexscaves:notor,tag=np_notor,limit=1] if data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[22] run say NP_REAL_SCAN
+expect \bNP_REAL_SCAN$
+cmd data get entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"
+expect following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){21}\]$
+cmd data get entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[5]
+expect following entity data: 1b$
+cmd data merge entity @e[type=alexscaves:notor,tag=np_notor,limit=1] {NoAI:1b}
+cmd execute in minecraft:overworld run tp TestClient 1043.5 150 1043.5 0 0
+client wait_position {"pos":[1043.5,150,1043.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:husk_spawn_egg",count:1,components:{"minecraft:custom_data":{NotorScope:9602}}}] run say NP_HUSK_TestClient
+expect \bNP_HUSK_TestClient$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1043.5,149.99,1040.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1043,149,1040],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+tick 5
+cmd execute in minecraft:overworld run time query gametime
+expect ^The game time is 750 tick\(s\)$
+cmd execute if entity @e[type=minecraft:husk,x=1035,y=149,z=1035,dx=10,dy=6,dz=10]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:husk,x=1035,y=149,z=1035,dx=10,dy=6,dz=10,limit=1] add np_husk
+cmd data merge entity @e[type=minecraft:husk,tag=np_husk,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd attribute @e[type=minecraft:husk,tag=np_husk,limit=1] minecraft:follow_range base set 2
+cmd attribute @e[type=minecraft:husk,tag=np_husk,limit=1] minecraft:follow_range get
+expect ^Value of attribute .+ for (?:entity )?.+ is 2(?:\.0)?$
+cmd tp @e[type=alexscaves:notor,tag=np_notor,limit=1] 1037.5 150 1040.5 0 0
+cmd tp @e[type=minecraft:husk,tag=np_husk,limit=1] 1043.5 150 1040.5 0 0
+cmd execute in minecraft:overworld run tp TestClient 1040.5 150 1043.5 0 0
+client wait_position {"pos":[1040.5,150,1043.5],"tolerance":0.05}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{NotorScope:9603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScope:9601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScope:9602}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{NotorScope:9601}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{NotorScope:9602}}}}] if entity @e[type=alexscaves:notor,tag=np_notor,limit=1] if entity @e[type=minecraft:husk,tag=np_husk,limit=1] if data entity @e[type=minecraft:husk,tag=np_husk,limit=1] {NoAI:1b,attributes:[{id:"minecraft:follow_range",base:2d}]} if data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[21] run say NP_HUSK_PAID_BASE
+expect \bNP_HUSK_PAID_BASE$
+cmd data get entity @e[type=minecraft:husk,tag=np_husk,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data merge entity @e[type=alexscaves:notor,tag=np_notor,limit=1] {NoAI:0b}
+tick 250
+cmd execute in minecraft:overworld run time query gametime
+expect ^The game time is 1000 tick\(s\)$
+cmd execute as @e[type=minecraft:husk,tag=np_husk,limit=1] on target if entity @s[name=TestClient,gamemode=survival,limit=1] run say NP_LOCAL_ACTUAL_TARGET
+expect \bNP_LOCAL_ACTUAL_TARGET$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{NotorScope:9603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScope:9601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScope:9602}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{NotorScope:9601}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{NotorScope:9602}}}}] if entity @e[type=alexscaves:notor,tag=np_notor,limit=1] if entity @e[type=minecraft:husk,tag=np_husk,limit=1] if data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[22] if data entity @e[type=minecraft:husk,tag=np_husk,limit=1] {NoAI:1b,attributes:[{id:"minecraft:follow_range",base:2d}]} run say NP_LOCAL_PROJECTION_RETAINED
+expect \bNP_LOCAL_PROJECTION_RETAINED$
+cmd data get entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"
+expect following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){21}\]$
+cmd data get entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[5]
+expect following entity data: 1b$
+cmd attribute @e[type=minecraft:husk,tag=np_husk,limit=1] minecraft:follow_range get
+expect ^Value of attribute .+ for (?:entity )?.+ is 2(?:\.0)?$
+cmd execute in minecraft:the_nether run tp TestClient 0.5 130 0.5 0 0
+cmd execute at TestClient if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{NotorScope:9603}}}] if dimension minecraft:the_nether run say NP_REMOTE_PLAYER
+expect \bNP_REMOTE_PLAYER$
+cmd execute in minecraft:overworld if entity @e[type=alexscaves:notor,tag=np_notor,limit=1] if entity @e[type=minecraft:husk,tag=np_husk,limit=1] if data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[22] run say NP_PRE_CROSS_FROZEN
+expect \bNP_PRE_CROSS_FROZEN$
+cmd execute in minecraft:overworld run data get entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"
+expect following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){21}\]$
+cmd execute in minecraft:overworld run time query gametime
+expect ^The game time is 1000 tick\(s\)$
+tick 10
+cmd execute in minecraft:overworld run time query gametime
+expect ^The game time is 1010 tick\(s\)$
+cmd execute in minecraft:overworld if entity @e[type=alexscaves:notor,tag=np_notor,limit=1] if entity @e[type=minecraft:husk,tag=np_husk,limit=1] if data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[5] unless data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[6] unless data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[21] run say NP_REMOTE_PROJECTION_CLEARED
+expect \bNP_REMOTE_PROJECTION_CLEARED$
+cmd execute in minecraft:overworld run data get entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"
+expect following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){5}\]$
+cmd execute in minecraft:overworld run data get entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[5]
+expect following entity data: 0b$
+cmd execute in minecraft:overworld run data get entity @e[type=alexscaves:notor,tag=np_notor,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute in minecraft:overworld run data get entity @e[type=minecraft:husk,tag=np_husk,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd execute in minecraft:overworld run data merge entity @e[type=alexscaves:notor,tag=np_notor,limit=1] {NoAI:1b}
+client-step 100 wait_chunks
+cmd execute in minecraft:overworld run time query gametime
+expect ^The game time is 1110 tick\(s\)$
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+client wait_position {"pos":[0.5,130,0.5],"tolerance":0.05}
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute in minecraft:overworld run time query gametime
+expect ^The game time is 1110 tick\(s\)$
+client-step 100 wait_chunks
+cmd execute in minecraft:overworld run time query gametime
+expect ^The game time is 1210 tick\(s\)$
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+client wait_position {"pos":[0.5,130,0.5],"tolerance":0.05}
+cmd execute at TestClient if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{NotorScope:9603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScope:9601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScope:9602}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{NotorScope:9601}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{NotorScope:9602}}}}] if dimension minecraft:the_nether run say NP_COLD_REMOTE
+expect \bNP_COLD_REMOTE$
+cmd execute in minecraft:overworld if entity @e[type=alexscaves:notor,tag=np_notor,limit=1] if entity @e[type=minecraft:husk,tag=np_husk,limit=1] if data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] {NoAI:1b} if data entity @e[type=minecraft:husk,tag=np_husk,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[5] unless data entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[6] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{NotorScope:9601}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{NotorScope:9602}}}}] run say NP_COLD_OWN_LEVEL_NO_PROJECTION
+expect \bNP_COLD_OWN_LEVEL_NO_PROJECTION$
+cmd execute in minecraft:overworld run data get entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"
+expect following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){5}\]$
+cmd execute in minecraft:overworld run data get entity @e[type=alexscaves:notor,tag=np_notor,limit=1] data."alexscaves:notor_mind"[5]
+expect following entity data: 0b$
+cmd execute in minecraft:overworld run data get entity @e[type=alexscaves:notor,tag=np_notor,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute in minecraft:overworld run data get entity @e[type=minecraft:husk,tag=np_husk,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client assert_no_render_errors
+client disconnect
+stop
