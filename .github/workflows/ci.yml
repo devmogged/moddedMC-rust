@@ -98,17 +98,15 @@ jobs:
         with:
           path: ~/.rustup/toolchains/1.100.0-*
           key: rustup-v1-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
-      - name: Configure bundled rust-lld and deterministic mtimes
+      - name: Configure bundled rust-lld
         shell: bash
         run: |
           TOOLCHAIN_BIN="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin"
           echo "$TOOLCHAIN_BIN/gcc-ld" >> "$GITHUB_PATH"
           echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
-          python3 .github/scripts/ci-cache-helper.py stamp-mtimes
       # Cargo 1.100 stores compiled crates under target/debug/build/<crate>/<hash>/, which
-      # Swatinem/rust-cache@v2.7.8 does not preserve. Restore/save target/debug/build with
-      # deterministic source mtimes and keep workspace .rlib/.rmeta artifacts so untouched crates
-      # stay warm across runs.
+      # Swatinem/rust-cache@v2.7.8 does not preserve. Restore/save target/debug/build;
+      # refresh mutable local inputs after restore while retaining dependency artifacts.
       - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         id: cargo_cache
         with:
@@ -121,6 +119,8 @@ jobs:
           restore-keys: |
             cargo-v2-root-lld-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}-
             cargo-v2-root-lld-${{ runner.os }}-
+      - name: Refresh local Cargo inputs after cache restore
+        run: python3 -B .github/scripts/ci-cache-helper.py refresh-local-mtimes --target-root target/debug
       # PRs check changed crates and their dependents (base is the merge commit's first parent);
       # main and the merge queue check every crate when this job runs. check.ps1 falls back to all
       # crates on shared files.
@@ -171,13 +171,12 @@ jobs:
         with:
           path: ~/.rustup/toolchains/1.100.0-*
           key: rustup-v1-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
-      - name: Configure bundled rust-lld and deterministic mtimes
+      - name: Configure bundled rust-lld
         shell: bash
         run: |
           TOOLCHAIN_BIN="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin"
           echo "$TOOLCHAIN_BIN/gcc-ld" >> "$GITHUB_PATH"
           echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
-          python3 .github/scripts/ci-cache-helper.py stamp-mtimes --exclude-prefix engine/pumpkin
       - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         id: cargo_cache
         with:
@@ -201,7 +200,7 @@ jobs:
           key: pumpkin-datapack-v1-${{ env.MC_VERSION }}-${{ steps.pumpkin.outputs.sha }}
           restore-keys: |
             pumpkin-datapack-v1-${{ env.MC_VERSION }}-
-      - name: Fetch Minecraft server jar and stabilize engine mtimes
+      - name: Fetch Minecraft server jar and prepare engine data
         shell: bash
         run: |
           jar="$GITHUB_WORKSPACE/cache/mc-$MC_VERSION/server.jar"
@@ -217,6 +216,11 @@ jobs:
           fi
           echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
           python3 .github/scripts/prep-pumpkin-datapack.py --pumpkin engine/pumpkin --server-jar "$jar" --mc-version "$MC_VERSION"
+          # Keep the merge checkout helper for optional later historical source checkouts.
+          cp .github/scripts/ci-cache-helper.py "$RUNNER_TEMP/mmc-ci-cache-helper.py"
+          python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
+      - name: Test local Cargo cache freshness with a small offline dependency
+        run: python3 -B .github/scripts/test-ci-cache-helper.py
       - run: cargo fmt --all --check
         working-directory: engine
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -232,10 +236,11 @@ jobs:
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags --depth=1 origin "$PR_HEAD"
           merged=$(git rev-parse HEAD)
-          trap 'git checkout --quiet --detach "$merged"' EXIT
+          trap 'rc=$?; if ! git checkout --quiet --detach "$merged" || ! python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack; then if (( rc == 0 )); then rc=1; fi; fi; exit "$rc"' EXIT
           git checkout --quiet --detach "$PR_HEAD"
           test "$(git rev-parse HEAD)" = "$PR_HEAD"
           test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-reader-language-target"
@@ -255,10 +260,11 @@ jobs:
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags --depth=1 origin "$PR_HEAD"
           merged=$(git rev-parse HEAD)
-          trap 'git checkout --quiet --detach "$merged"' EXIT
+          trap 'rc=$?; if ! git checkout --quiet --detach "$merged" || ! python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack; then if (( rc == 0 )); then rc=1; fi; fi; exit "$rc"' EXIT
           git checkout --quiet --detach "$PR_HEAD"
           test "$(git rev-parse HEAD)" = "$PR_HEAD"
           test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-host-calls-target"
@@ -285,10 +291,11 @@ jobs:
           before=665c8442e6abd204f6e127784a273a75bbdc1737
           git fetch --no-tags --depth=1 origin "$PR_HEAD" "$before"
           merged=$(git rev-parse HEAD)
-          trap 'git checkout --quiet --detach "$merged"' EXIT
+          trap 'rc=$?; if ! git checkout --quiet --detach "$merged" || ! python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack; then if (( rc == 0 )); then rc=1; fi; fi; exit "$rc"' EXIT
           git checkout --quiet --detach "$PR_HEAD"
           test "$(git rev-parse HEAD)" = "$PR_HEAD"
           test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           bash scripts/qualify-alex-enderiophage.sh "$before" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
@@ -307,10 +314,11 @@ jobs:
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags --depth=1 origin "$PR_HEAD"
           merged=$(git rev-parse HEAD)
-          trap 'git checkout --quiet --detach "$merged"' EXIT
+          trap 'rc=$?; if ! git checkout --quiet --detach "$merged" || ! python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack; then if (( rc == 0 )); then rc=1; fi; fi; exit "$rc"' EXIT
           git checkout --quiet --detach "$PR_HEAD"
           test "$(git rev-parse HEAD)" = "$PR_HEAD"
           test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-combat-target"
@@ -353,12 +361,11 @@ jobs:
         with:
           path: ~/.rustup/toolchains/1.100.0-*
           key: rustup-v1-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
-      - name: Configure bundled rust-lld and deterministic mtimes
+      - name: Configure bundled rust-lld
         shell: bash
         run: |
           TOOLCHAIN_BIN="$(rustc --print sysroot)/lib/rustlib/x86_64-pc-windows-msvc/bin"
           echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$TOOLCHAIN_BIN/rust-lld.exe" >> "$GITHUB_ENV"
-          python .github/scripts/ci-cache-helper.py stamp-mtimes
       # Cargo 1.100 stores compiled crates under target/debug/build/<crate>/<hash>/, which
       # Swatinem/rust-cache@v2.7.8 does not preserve. Cache target/debug/build directly and prune
       # bulky binaries before saving so third-party Tauri dependencies stay warm across runs.
@@ -384,6 +391,8 @@ jobs:
         run: |
           npm ci
           npm run check
+      - name: Refresh local Cargo inputs after cache restore
+        run: python -B .github/scripts/ci-cache-helper.py refresh-local-mtimes --target-root target/debug
       # The bundled playit files come from a release download; empty stand-ins satisfy the build.
       - name: Tauri crate
         working-directory: app/src-tauri
