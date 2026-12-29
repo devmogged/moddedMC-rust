@@ -66,9 +66,16 @@ Found on the way:
 - Pumpkin sends the teleport before the chat line, as vanilla does; vanilla then resyncs the
   position once more. The oracle spec checks teleport-then-chat on both servers.
 
-Known shortcuts (each marked `shortcut:` in code): root literals only (no arguments reach
-Brigadier yet), plain-text components, absolute teleports, player handles valid for one
-command.
+Commands with Java-side child nodes or redirects register an executable root and one greedy
+tail on Pumpkin. Both routes forward the original command input to the mod's Brigadier
+dispatcher; root-only commands keep their original registration. This is argument forwarding,
+not a mirror of Java's typed command tree, completion or permission semantics. Additional
+Minecraft/Fabric command builder and source methods may still be missing. The unchanged
+sethome fixture has no arguments; greedy forwarding has not been exercised against a real
+converted command mod yet.
+
+Other known shortcuts (marked `shortcut:` in code) include plain-text components, absolute
+teleports, and player handles valid for one command.
 
 ## Corpus (frozen)
 
@@ -79,7 +86,9 @@ runs `Analyze.java`, which resolves every class and member reference in each jar
 included, against the shim, Brigadier and TeaVM's class library. Results: `corpus/report.md`
 (summary) and `corpus/report.tsv` (per mod).
 
-What it says (2026-11-18):
+What the last checked-in [corpus report](corpus/report.md) says (regenerated 2026-11-29
+in [#222](https://github.com/devmogged/moddedMC-rust/pull/222) with corrected JVM member
+resolution and converter-entrypoint checks):
 
 - 45 of 500 contain no Java code: datapacks and resource packs shipped as mods. They need
   datapack support in the engine, not the recompiler.
@@ -87,9 +96,11 @@ What it says (2026-11-18):
   Minecraft's own bytecode at injection points.
 - 60 more have no Mixin but call into another mod (a library such as Cloth Config), so they need
   that mod recompiled alongside them.
-- 17 are self-contained Mixin-free mods, the shim's direct target. 5 are covered today, but
-  those are one-class stubs. Covering all 17 takes 582 more members, mostly registries, blocks,
-  items and creative tabs.
+- 17 are self-contained Mixin-free mods, the shim's direct target. The corrected report
+  counts 0 as fully covered: the earlier count of 5 relied on analyzer gaps. The report's
+  coverage curve records 633 missing members, reaching 13 of 17 (76%) if all were
+  implemented; the remaining 4 require missing loader features. This is the last
+  recorded analysis, not a new measurement or proof of runtime compatibility.
 
 So the shim alone reaches about 4% of mods with code. Most of the corpus depends on
 supporting Mixin. That means either running Mixin against a recompiled Minecraft, or mapping

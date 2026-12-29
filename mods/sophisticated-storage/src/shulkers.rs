@@ -494,7 +494,17 @@ fn quick_stash(
         return None;
     }
     let mut inventory = Inventory::read_storage(&fastnbt::to_bytes(&data).ok()?, storage)?;
-    let StashQuote::Admitted(rest) = stash_offer(world, storage, &mut inventory, other)? else {
+    let carried_auxiliary =
+        world.is_some() && inventory.admit_carried_iron_shulker_layout(storage, &data);
+    let StashQuote::Admitted(rest) = stash_offer_in(
+        world,
+        storage,
+        &mut inventory,
+        other,
+        carried_auxiliary,
+        true,
+    )?
+    else {
         return None;
     };
     // The host's attach operation only accepts a bare stack. Reattach
@@ -517,23 +527,67 @@ fn quick_stash(
     })
 }
 
-fn supported_stash_upgrade(entry: &Value, live_compacting: bool, live_compression: bool) -> bool {
+fn supported_stash_upgrade(
+    entry: &Value,
+    live_compacting: bool,
+    live_compression: bool,
+    carried_auxiliary: bool,
+) -> bool {
     let Value::Compound(upgrade) = entry else {
         return false;
     };
     let Some(item) = crate::filters::item_id(upgrade) else {
         return false;
     };
-    // Compression owns the layout and can only coexist with partition-aware
-    // upgrades. For an ordinary inventory, reuse the same installed families
-    // as the storage menu. Their block-side filters, tickers and workstations
-    // do not intercept manual insertion; Void and Compacting are handled below.
+    // Compression ordinarily owns its partition-aware layout. Only the
+    // exact locally observed Iron Shulker pair can carry a validated passive
+    // Stonecutter or Crafting grid. Other block-side filters, tickers and
+    // workstations do not intercept
+    // manual insertion; Void and Compacting are handled below.
     if live_compression {
         return crate::compression::is_upgrade(upgrade)
-            || crate::compression::accepts_beside_partition(upgrade);
+            || crate::compression::accepts_beside_partition(upgrade)
+            || carried_auxiliary && crate::compression::passive_shulker::is_auxiliary(upgrade);
     }
     crate::stack_upgrades::supports_ordinary(upgrade)
         && (live_compacting || crate::compacting::label(item).is_none())
+}
+
+#[test]
+fn carried_auxiliary_stash_requires_the_exact_existing_local_grant() {
+    let wrapper = |id: &str| {
+        Value::Compound(Compound::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(1)),
+        ]))
+    };
+    let crafting = wrapper("sophisticatedstorage:crafting_upgrade");
+    let stonecutter = wrapper("sophisticatedstorage:stonecutter_upgrade");
+    let unrelated = wrapper("sophisticatedstorage:feeding_upgrade");
+    for entry in [&crafting, &stonecutter] {
+        assert!(supported_stash_upgrade(entry, false, true, true));
+        assert!(!supported_stash_upgrade(entry, false, true, false));
+    }
+    assert!(!supported_stash_upgrade(&unrelated, false, true, true));
+    let Value::Compound(mut malformed) = crafting else {
+        unreachable!()
+    };
+    malformed.insert(
+        "components".into(),
+        Value::Compound(Compound::from([(
+            "minecraft:custom_data".into(),
+            Value::Compound(Compound::from([(
+                "sophisticatedstorage:crafting".into(),
+                Value::String("invalid".into()),
+            )])),
+        )])),
+    );
+    assert!(!supported_stash_upgrade(
+        &Value::Compound(malformed),
+        false,
+        true,
+        true,
+    ));
 }
 
 pub(crate) enum StashQuote {
@@ -542,25 +596,44 @@ pub(crate) enum StashQuote {
 }
 
 /// The released portable and canonical wrappers share upgrade-processing
-/// admission. A valid quote that fits nothing is distinct from an unavailable
-/// rule or invalid stack; only the former can return to the vanilla gesture.
+/// admission. The new carried auxiliary grant is deliberately private to
+/// quick_stash, not any canonical or linked caller of this function.
+/// A valid quote that fits nothing is distinct from an unavailable rule or
+/// invalid stack; only the former can return to the vanilla gesture.
 pub(crate) fn stash_offer(
     world: Option<World<'_>>,
     storage: &Storage,
     inventory: &mut Inventory,
     item: &[u8],
 ) -> Option<StashQuote> {
+    stash_offer_in(world, storage, inventory, item, false, false)
+}
+
+fn stash_offer_in(
+    world: Option<World<'_>>,
+    storage: &Storage,
+    inventory: &mut Inventory,
+    item: &[u8],
+    carried_auxiliary: bool,
+    local_carried: bool,
+) -> Option<StashQuote> {
     if !accepts(storage, item) {
         return None;
     }
     let data = inventory.entity_data();
     let compressed = crate::compression::has_mode(data);
-    if (compressed
-        && (world.is_none()
-            || !crate::compression::active_for_capacity(storage, data, inventory.capacity())))
+    let active_compression = || {
+        if carried_auxiliary {
+            crate::compression::passive_shulker::paid_pair(storage, data)
+                && crate::compression::active_inventory(storage, inventory)
+        } else {
+            crate::compression::active_for_capacity(storage, data, inventory.capacity())
+        }
+    };
+    if (compressed && (world.is_none() || !active_compression()))
         || data.get("UpgradeItems").is_some_and(|upgrades| {
             !matches!(upgrades, Value::List(entries) if entries.iter().all(|entry| {
-                supported_stash_upgrade(entry, world.is_some() && !compressed, compressed)
+                supported_stash_upgrade(entry, world.is_some() && !compressed, compressed, carried_auxiliary)
             }))
         })
     {
@@ -589,7 +662,8 @@ pub(crate) fn stash_offer(
         }
         return Some(StashQuote::Admitted(rest));
     }
-    let (_, remaining) = crate::voiding::offer_stash(world, inventory, storage, item, limit)?;
+    let (_, remaining) =
+        crate::voiding::offer_stash(world, inventory, storage, item, limit, local_carried)?;
     if remaining == original {
         return Some(StashQuote::NoRoom);
     }

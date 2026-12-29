@@ -7,6 +7,7 @@ use moddedmc_api::{
     effects::{self, Effects, SOUND_BLOCKS},
     entities::{self, Entity},
     interaction::PreUseRay,
+    resources,
     tags::{self, Tags},
 };
 
@@ -29,6 +30,7 @@ static CONFIG: OnceLock<Config> = OnceLock::new();
 struct Config {
     doors: bool,
     gates: bool,
+    ignore_overlap: bool,
 }
 
 impl Default for Config {
@@ -36,6 +38,7 @@ impl Default for Config {
         Self {
             doors: true,
             gates: true,
+            ignore_overlap: false,
         }
     }
 }
@@ -43,15 +46,31 @@ impl Default for Config {
 impl Config {
     fn parse(text: &str) -> Option<Self> {
         let value: serde_json::Value = serde_json::from_str(text).ok()?;
+        let mut enabled = true;
         let mut config = Self::default();
         for (key, value) in value.as_object()? {
             match key.as_str() {
+                "enabled" => enabled = value.as_bool()?,
+                "ignoreAntiOverlap" => config.ignore_overlap = value.as_bool()?,
                 "enableDoors" => config.doors = value.as_bool()?,
                 "enableFenceGates" => config.gates = value.as_bool()?,
                 _ => return None,
             }
         }
+        config.doors &= enabled;
+        config.gates &= enabled;
         Some(config)
+    }
+
+    fn apply_overlap(
+        &mut self,
+        present: impl FnOnce() -> Result<bool, InterfaceUnavailable>,
+    ) -> Result<(), InterfaceUnavailable> {
+        if (self.doors || self.gates) && !self.ignore_overlap && present()? {
+            self.doors = false;
+            self.gates = false;
+        }
+        Ok(())
     }
 
     fn load() -> Self {
@@ -75,7 +94,19 @@ impl Config {
 }
 
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
-    let config = Config::load();
+    let mut config = Config::load();
+    // Match the native packaged-mod discovery policy used by Map Washing.
+    // This is a startup manifest check, not an assertion that the mod loaded.
+    config.apply_overlap(|| {
+        let resources = resources::require()?;
+        resources.require_packaged_mod_presence()?;
+        resources
+            .packaged_mod_present("utilitix")
+            .ok_or(InterfaceUnavailable {
+                name: moddedmc_api::abi::RESOURCES,
+                version: 1,
+            })
+    })?;
     if config.doors || config.gates {
         content.require_extension(WorldExtension::DescribeState)?;
         entities::require()?;
@@ -300,4 +331,87 @@ pub fn click(args: &PreUseRay<'_>) -> bool {
     }
     // Vanilla still handles the player's actual target and any hand effects.
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn module_opt_out_disables_both_individual_options() {
+        for text in [
+            r#"{"enabled":false}"#,
+            r#"{"enabled":false,"enableDoors":true,"enableFenceGates":true}"#,
+            r#"{"enableDoors":true,"enableFenceGates":true,"enabled":false}"#,
+        ] {
+            let config = Config::parse(text).unwrap();
+            assert!(!config.doors);
+            assert!(!config.gates);
+        }
+    }
+
+    #[test]
+    fn enabled_or_absent_preserves_independent_options_and_defaults() {
+        for (text, doors, gates) in [
+            (r#"{}"#, true, true),
+            (r#"{"enableDoors":false}"#, false, true),
+            (r#"{"enabled":true,"enableFenceGates":false}"#, true, false),
+            (
+                r#"{"enableDoors":false,"enableFenceGates":false}"#,
+                false,
+                false,
+            ),
+        ] {
+            let config = Config::parse(text).unwrap();
+            assert_eq!((config.doors, config.gates), (doors, gates));
+        }
+    }
+
+    #[test]
+    fn invalid_or_unrelated_options_remain_rejected() {
+        for text in [
+            r#"{"enabled":"false"}"#,
+            r#"{"enabled":null}"#,
+            r#"{"enabled":false,"unknown":true}"#,
+            r#"{"enabled":false,"enableDoors":1}"#,
+        ] {
+            assert!(Config::parse(text).is_none());
+        }
+    }
+
+    #[test]
+    fn discovered_utilitix_suppresses_only_enabled_nonoverridden_flags() {
+        let mut absent = Config::parse(r#"{"enableFenceGates":false}"#).unwrap();
+        absent.apply_overlap(|| Ok(false)).unwrap();
+        assert!(absent.doors);
+        assert!(!absent.gates);
+
+        for raw in [r#"{}"#, r#"{"ignoreAntiOverlap":false}"#] {
+            let mut present = Config::parse(raw).unwrap();
+            present.apply_overlap(|| Ok(true)).unwrap();
+            assert!(!present.doors);
+            assert!(!present.gates);
+        }
+
+        let raw = r#"{"ignoreAntiOverlap":true,"enableDoors":false}"#;
+        let mut overridden = Config::parse(raw).unwrap();
+        overridden
+            .apply_overlap(|| panic!("override skips discovery"))
+            .unwrap();
+        assert!(!overridden.doors);
+        assert!(overridden.gates);
+    }
+
+    #[test]
+    fn disabled_double_doors_and_overlap_override_never_reenable_flags() {
+        let raw = r#"{"enabled":false,"ignoreAntiOverlap":true}"#;
+        let mut disabled = Config::parse(raw).unwrap();
+        disabled
+            .apply_overlap(|| panic!("explicit opt-out skips discovery"))
+            .unwrap();
+        assert!(!disabled.doors);
+        assert!(!disabled.gates);
+        assert!(Config::parse(r#"{"ignoreAntiOverlap":"true"}"#).is_none());
+        assert!(Config::parse(r#"{"ignoreAntiOverlap":true,"unknown":false}"#).is_none());
+    }
 }

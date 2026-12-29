@@ -338,7 +338,9 @@ pub(super) fn valid(bag: &Bag) -> bool {
         return false;
     }
     let cols = columns(bag.items.len());
-    let rows = bag.items.len() / cols;
+    // The release includes a partially occupied final row; each physical
+    // index still has to exist in the saved profile.
+    let rows = bag.items.len().div_ceil(cols);
     let mut seen = std::collections::BTreeSet::new();
     let mut uuids = std::collections::BTreeSet::new();
     for mob in &bag.captured_mobs {
@@ -356,7 +358,7 @@ pub(super) fn valid(bag: &Bag) -> bool {
         for y in mob.y..mob.y + mob.height {
             for x in mob.x..mob.x + mob.width {
                 let index = y * cols + x;
-                if bag.items[index].is_some() || !seen.insert(index) {
+                if bag.items.get(index).is_none_or(Option::is_some) || !seen.insert(index) {
                     return false;
                 }
             }
@@ -406,13 +408,13 @@ fn footprint(width: f64, height: f64, cost: usize) -> (usize, usize) {
 
 fn find_space(bag: &Bag, width: usize, height: usize) -> Option<(usize, usize)> {
     let cols = columns(bag.items.len());
-    let rows = bag.items.len() / cols;
+    let rows = bag.items.len().div_ceil(cols);
     for y in 0..=rows.checked_sub(height)? {
         for x in 0..=cols.checked_sub(width)? {
             if (y..y + height).all(|row| {
                 (x..x + width).all(|col| {
                     let i = row * cols + col;
-                    bag.items[i].is_none() && !blocked(bag, i)
+                    bag.items.get(i).is_some_and(Option::is_none) && !blocked(bag, i)
                 })
             }) {
                 return Some((x, y));
@@ -1054,4 +1056,75 @@ fn release_stored(
         requester.action_bar("Released mob.");
     }
     UseResult::Consume
+}
+
+#[cfg(test)]
+mod partial_row_tests {
+    use super::*;
+
+    fn holder(slots: usize) -> Bag {
+        let mut bag = Bag::with_profile(
+            0,
+            tier_config::Profile {
+                inventory_slot_count: slots,
+                upgrade_slot_count: 1,
+            },
+        );
+        bag.upgrades[0] = marker(BASIC);
+        bag
+    }
+
+    fn captured_rabbit(x: usize, y: usize) -> Result<Captured, &'static str> {
+        let nbt = fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String("minecraft:rabbit".into())),
+            (
+                "UUID",
+                Value::IntArray(fastnbt::IntArray::new(vec![0, 0, 0, 1])),
+            ),
+        ]))
+        .map_err(|_| "rabbit snapshot")?;
+        Ok(Captured {
+            kind: "minecraft:rabbit".into(),
+            uuid: 1u128.to_be_bytes(),
+            nbt,
+            x,
+            y,
+            width: 2,
+            height: 2,
+            cost: 3,
+            hostile: false,
+        })
+    }
+
+    #[test]
+    fn a_partial_row_can_hold_only_a_complete_physical_rectangle() -> Result<(), &'static str> {
+        assert_eq!(footprint(0.49, 0.6, 3), (2, 2));
+        let mut eleven = holder(11);
+        let mut ten = holder(10);
+        assert_eq!(find_space(&eleven, 2, 2), Some((0, 0)));
+        assert_eq!(find_space(&ten, 2, 2), None);
+        assert_eq!(find_space(&holder(18), 2, 2), Some((0, 0)));
+
+        eleven.items[10] = marker("minecraft:diamond");
+        assert!(eleven.items[10].is_some());
+        assert_eq!(find_space(&eleven, 2, 2), None);
+        eleven.items[10] = None;
+        eleven.captured_mobs.push(captured_rabbit(0, 0)?);
+        assert!(eleven.valid());
+        for index in [0, 1, 9, 10] {
+            assert!(blocked(&eleven, index));
+        }
+        assert!(!blocked(&eleven, 2));
+        assert_eq!(find_space(&eleven, 2, 2), None);
+        eleven.items[10] = marker("minecraft:diamond");
+        assert!(!eleven.valid());
+        eleven.items[10] = None;
+
+        ten.captured_mobs.push(captured_rabbit(0, 0)?);
+        assert!(!ten.valid());
+        let mut crossing = holder(11);
+        crossing.captured_mobs.push(captured_rabbit(1, 0)?);
+        assert!(!crossing.valid());
+        Ok(())
+    }
 }

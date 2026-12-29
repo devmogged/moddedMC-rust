@@ -448,6 +448,44 @@ class StateModels(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Rust variant"):
             models.select(jar, {"demo:owner": {"states": ["owner=self"], "domain": "enum"}})
 
+    def test_enum_domain_cannot_shadow_emitted_return_types(self):
+        jar = self.root / "domain-shadow.jar"
+        with zipfile.ZipFile(jar, "w") as z:
+            z.writestr("fabric.mod.json", '{"id":"demo"}')
+            for block, axis, values in [
+                ("option_enum", "option", ("first", "second")),
+                ("option_numeric", "option", ("0", "1")),
+                ("result_enum", "result", ("first", "second")),
+                ("ordinary_enum", "mode", ("first", "second")),
+            ]:
+                z.writestr(f"assets/demo/blockstates/{block}.json", json.dumps({
+                    "variants": {f"{axis}={value}": {"model": "minecraft:block/stone"}
+                                 for value in values}}))
+            z.writestr("assets/demo/blockstates/local_multipart.json", json.dumps({
+                "multipart": [{"apply": {"model": "minecraft:block/stone"}}]}))
+
+        option = {"demo:option_enum": {"states": ["option=first", "option=second"], "domain": "enum"}}
+        with self.assertRaisesRegex(ValueError, "Option shadows a generated return type"):
+            models.select(jar, option)
+
+        result = {"demo:result_enum": {"states": ["result=first", "result=second"], "domain": "enum"}}
+        ordinary = {"demo:ordinary_enum": {"states": ["mode=first", "mode=second"], "domain": "enum"}}
+        multipart = {"demo:local_multipart": {"multipart": {
+            "axes": {"open": ["false", "true"]}, "local": "minecraft:block/stone"}}}
+        with self.assertRaisesRegex(ValueError, "Result shadows a generated return type"):
+            models.select(jar, {**result, **multipart})
+
+        # Result is not used by an ordinary model-only module. Numeric
+        # option_domain is a nested module, so it also does not shadow Option.
+        standalone = models.module(models.select(jar, result))
+        self.assertIn(b"pub(crate) enum Result {", standalone)
+        self.assertNotIn(b"-> Result<", standalone)
+        numeric = {"demo:option_numeric": {"states": ["option=0", "option=1"], "domain": "numeric"}}
+        self.assertIn(b"pub(crate) mod option_domain {", models.module(models.select(jar, numeric)))
+        mixed = models.module(models.select(jar, {**ordinary, **multipart}))
+        self.assertIn(b"pub(crate) enum Mode {", mixed)
+        self.assertIn(b"-> Result<(), moddedmc_api::RegistrationError>", mixed)
+
     def test_incomplete_art_policy_and_source_drift_fail(self):
         jar = self.jar()
         with self.assertRaisesRegex(ValueError, "release changed"):

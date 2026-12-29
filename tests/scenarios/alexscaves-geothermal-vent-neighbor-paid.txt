@@ -1,0 +1,341 @@
+# Alex's Caves 2.0.2 ordinary geothermal vent neighbor smoke: real three paid widths and a real torch, ordered Acid/Water/Lava/no-fluid transitions, solid vs non-motion-blocking vanilla cap, marked Survival Radon custody. No natural fluid/renderer/mixed custom cap or waterlogged breadth.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd tick freeze
+await 15 The game is frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+cmd forceload add 1024 1024 1039 1039
+await-cmd 35 \bVENTNEIGH_SETUP_LOADED_ONE_CHUNK$ && execute if loaded 1032 148 1032 run say VENTNEIGH_SETUP_LOADED_ONE_CHUNK
+cmd fill 1024 148 1024 1039 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1039 155 1039 minecraft:air
+cmd setblock 1033 150 1032 minecraft:smooth_stone
+cmd setblock 1032 150 1035 minecraft:smooth_stone
+cmd fill 1032 150 1029 1032 152 1029 minecraft:smooth_stone
+cmd setblock 1032 149 1032 alexscaves:acid
+botstart ventkeeper
+await 30 \[bot\] joined as ventkeeper
+bot physics manual
+cmd gamemode survival ventkeeper
+cmd tp ventkeeper 1029.5 150 1032.5 0 0
+await 25 \[bot\] teleported to .*1029\.5.*150.*1032\.5
+bot expect block-within 25 1029 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1029 149 1032 smooth_stone$
+await-cmd 35 ^ventkeeper has the following entity data: \[1029\.5d,\s*150d,\s*1032\.5d\]$ && data get entity @a[name=ventkeeper,x=1029.5,y=150,z=1032.5,distance=..0.01,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 970101: [0-9]+ tick\(s\)$ && tick query completed 970101
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd item replace entity ventkeeper hotbar.0 with alexscaves:geothermal_vent_thin[minecraft:custom_data={VentNeighborPaid:970001}] 1
+cmd item replace entity ventkeeper hotbar.1 with alexscaves:geothermal_vent_medium[minecraft:custom_data={VentNeighborPaid:970002}] 1
+cmd item replace entity ventkeeper hotbar.2 with alexscaves:geothermal_vent[minecraft:custom_data={VentNeighborPaid:970003}] 1
+cmd item replace entity ventkeeper hotbar.3 with minecraft:glass_bottle[minecraft:custom_data={VentNeighborPaid:970004}] 7
+cmd item replace entity ventkeeper hotbar.4 with minecraft:torch[minecraft:custom_data={VentNeighborPaid:970005}] 1
+await-cmd 35 \bVENTNEIGH_ACTUAL_FUNDS$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper Inventory[{Slot:0b,id:"alexscaves:geothermal_vent_thin",count:1,components:{"minecraft:custom_data":{VentNeighborPaid:970001}}}] if data entity ventkeeper Inventory[{Slot:1b,id:"alexscaves:geothermal_vent_medium",count:1,components:{"minecraft:custom_data":{VentNeighborPaid:970002}}}] if data entity ventkeeper Inventory[{Slot:2b,id:"alexscaves:geothermal_vent",count:1,components:{"minecraft:custom_data":{VentNeighborPaid:970003}}}] if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:7,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if data entity ventkeeper Inventory[{Slot:4b,id:"minecraft:torch",count:1,components:{"minecraft:custom_data":{VentNeighborPaid:970005}}}] if block 1032 149 1032 alexscaves:acid if block 1032 150 1032 minecraft:air if block 1032 151 1032 minecraft:air if block 1032 152 1032 minecraft:air if block 1032 153 1032 minecraft:air unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_ACTUAL_FUNDS
+await-cmd 35 ^No items were found && clear ventkeeper alexscaves:radon_bottle 0
+await-cmd 35 ^Found 7 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ventkeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ventkeeper UUID
+await-cmd 35 ventkeeper has the following entity data: (?:\[\]|\[\{.*\}\])$ && data get entity ventkeeper Inventory
+await-cmd 45 ^Completed overworld game time 970102: [0-9]+ tick\(s\)$ && tick query completed 970102
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+# A real marked thin block starts above the sealed Acid cell. The east full support supplies the west placement face; no vent state was written by console.
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 35 \bVENTNEIGH_THIN_PLACE_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:0} if data entity ventkeeper Inventory[{Slot:0b,id:"alexscaves:geothermal_vent_thin",count:1,components:{"minecraft:custom_data":{VentNeighborPaid:970001}}}] if block 1032 149 1032 alexscaves:acid if block 1032 150 1032 minecraft:air if block 1032 151 1032 minecraft:air if block 1033 150 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_THIN_PLACE_BEFORE
+bot look-at 1033.01 150.6 1032.5
+await 15 ^\[bot\] did: look-at 1033\.01\s+150\.6\s+1032\.5$
+bot use 1033 150 1032 west main 0.0 0.6 0.5
+await 15 ^\[bot\] did: use 1033\s+150\s+1032\s+west\s+main\s+0\.0\s+0\.6\s+0\.5$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970103: [0-9]+ tick\(s\)$ && tick query completed 970103
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_THIN_REAL_PAID$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] unless data entity ventkeeper Inventory[{components:{"minecraft:custom_data":{VentNeighborPaid:970001}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] if block 1032 149 1032 alexscaves:acid if block 1032 151 1032 minecraft:air unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_THIN_REAL_PAID
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bVENTNEIGH_THIN_ACID_OPEN_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:7,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] if block 1032 149 1032 alexscaves:acid if block 1032 151 1032 minecraft:air unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_THIN_ACID_OPEN_BEFORE
+await-cmd 35 ^No items were found && clear ventkeeper alexscaves:radon_bottle 0
+bot look-at 1032.26 150.6 1032.5
+await 15 ^\[bot\] did: look-at 1032\.26\s+150\.6\s+1032\.5$
+bot use 1032 150 1032 west main 0.25 0.6 0.5
+await 15 ^\[bot\] did: use 1032\s+150\s+1032\s+west\s+main\s+0\.25\s+0\.6\s+0\.5$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970104: [0-9]+ tick\(s\)$ && tick query completed 970104
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_THIN_ACID_OPEN_PAID$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:6,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] if block 1032 149 1032 alexscaves:acid if block 1032 151 1032 minecraft:air unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_THIN_ACID_OPEN_PAID
+await-cmd 35 ^Found 6 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ^Found 1 matching item && clear ventkeeper alexscaves:radon_bottle 0
+cmd tp ventkeeper 1032.5 151 1035.5 0 0
+await 25 \[bot\] teleported to .*1032\.5.*151.*1035\.5
+bot expect block-within 25 1032 150 1035 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 150 1035 smooth_stone$
+await-cmd 35 ^ventkeeper has the following entity data: \[1032\.5d,\s*151d,\s*1035\.5d\]$ && data get entity @a[name=ventkeeper,x=1032.5,y=151,z=1035.5,distance=..0.01,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 970105: [0-9]+ tick\(s\)$ && tick query completed 970105
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+await-cmd 35 \bVENTNEIGH_MEDIUM_PLACE_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:1} if data entity ventkeeper Inventory[{Slot:1b,id:"alexscaves:geothermal_vent_medium",count:1,components:{"minecraft:custom_data":{VentNeighborPaid:970002}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] if block 1032 151 1032 minecraft:air if block 1032 152 1032 minecraft:air unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_MEDIUM_PLACE_BEFORE
+bot look-at 1032.5 150.99 1032.5
+await 15 ^\[bot\] did: look-at 1032\.5\s+150\.99\s+1032\.5$
+bot use 1032 150 1032 up main 0.5 1.0 0.5
+await 15 ^\[bot\] did: use 1032\s+150\s+1032\s+up\s+main\s+0\.5\s+1\.0\s+0\.5$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970106: [0-9]+ tick\(s\)$ && tick query completed 970106
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_MEDIUM_REAL_PAID$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] unless data entity ventkeeper Inventory[{components:{"minecraft:custom_data":{VentNeighborPaid:970002}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=true,waterlogged=false] if block 1032 152 1032 minecraft:air unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_MEDIUM_REAL_PAID
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bVENTNEIGH_MEDIUM_INHERITED_OPEN_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:6,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=true,waterlogged=false] if block 1032 152 1032 minecraft:air if block 1032 149 1032 alexscaves:acid unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_MEDIUM_INHERITED_OPEN_BEFORE
+await-cmd 35 ^Found 1 matching item && clear ventkeeper alexscaves:radon_bottle 0
+bot look-at 1032.5 151.55 1032.87
+await 15 ^\[bot\] did: look-at 1032\.5\s+151\.55\s+1032\.87$
+bot use 1032 151 1032 south main 0.5 0.55 0.875
+await 15 ^\[bot\] did: use 1032\s+151\s+1032\s+south\s+main\s+0\.5\s+0\.55\s+0\.875$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970107: [0-9]+ tick\(s\)$ && tick query completed 970107
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_MEDIUM_INHERITED_OPEN_PAID$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:5,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=true,waterlogged=false] if block 1032 152 1032 minecraft:air if block 1032 149 1032 alexscaves:acid unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_MEDIUM_INHERITED_OPEN_PAID
+await-cmd 35 ^Found 5 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ^Found 2 matching item && clear ventkeeper alexscaves:radon_bottle 0
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+await-cmd 35 \bVENTNEIGH_FULL_PLACE_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:2} if data entity ventkeeper Inventory[{Slot:2b,id:"alexscaves:geothermal_vent",count:1,components:{"minecraft:custom_data":{VentNeighborPaid:970003}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=true,waterlogged=false] if block 1032 152 1032 minecraft:air if block 1032 153 1032 minecraft:air unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_FULL_PLACE_BEFORE
+bot look-at 1032.5 151.99 1032.5
+await 15 ^\[bot\] did: look-at 1032\.5\s+151\.99\s+1032\.5$
+bot use 1032 151 1032 up main 0.5 1.0 0.5
+await 15 ^\[bot\] did: use 1032\s+151\s+1032\s+up\s+main\s+0\.5\s+1\.0\s+0\.5$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970108: [0-9]+ tick\(s\)$ && tick query completed 970108
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_FULL_REAL_PAID$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] unless data entity ventkeeper Inventory[{components:{"minecraft:custom_data":{VentNeighborPaid:970003}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:air unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_FULL_REAL_PAID
+cmd tp ventkeeper 1032.5 153 1029.5 0 0
+await 25 \[bot\] teleported to .*1032\.5.*153.*1029\.5
+bot expect block-within 25 1032 152 1029 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 152 1029 smooth_stone$
+await-cmd 35 ^ventkeeper has the following entity data: \[1032\.5d,\s*153d,\s*1029\.5d\]$ && data get entity @a[name=ventkeeper,x=1032.5,y=153,z=1029.5,distance=..0.01,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 970109: [0-9]+ tick\(s\)$ && tick query completed 970109
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bVENTNEIGH_FULL_INHERITED_OPEN_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:5,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:air unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_FULL_INHERITED_OPEN_BEFORE
+await-cmd 35 ^Found 2 matching item && clear ventkeeper alexscaves:radon_bottle 0
+bot look-at 1032.5 152.55 1032.01
+await 15 ^\[bot\] did: look-at 1032\.5\s+152\.55\s+1032\.01$
+bot use 1032 152 1032 north main 0.5 0.55 0.0
+await 15 ^\[bot\] did: use 1032\s+152\s+1032\s+north\s+main\s+0\.5\s+0\.55\s+0\.0$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970110: [0-9]+ tick\(s\)$ && tick query completed 970110
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_FULL_INHERITED_OPEN_PAID$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:4,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:air unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_FULL_INHERITED_OPEN_PAID
+await-cmd 35 ^Found 4 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ^Found 3 matching item && clear ventkeeper alexscaves:radon_bottle 0
+# Only environmental cap and substrate controls use console block mutations. The three placed vents, paid torch and all bottle interactions remain ordinary physical Survival.
+cmd setblock 1032 153 1032 minecraft:smooth_stone
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970111: [0-9]+ tick\(s\)$ && tick query completed 970111
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bVENTNEIGH_SOLID_CAP_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:4,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_SOLID_CAP_BEFORE
+await-cmd 35 ^Found 3 matching item && clear ventkeeper alexscaves:radon_bottle 0
+bot look-at 1032.5 152.55 1032.01
+await 15 ^\[bot\] did: look-at 1032\.5\s+152\.55\s+1032\.01$
+bot use 1032 152 1032 north main 0.5 0.55 0.0
+await 15 ^\[bot\] did: use 1032\s+152\s+1032\s+north\s+main\s+0\.5\s+0\.55\s+0\.0$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970112: [0-9]+ tick\(s\)$ && tick query completed 970112
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_SOLID_CAP_REFUSED$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:4,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=false] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_SOLID_CAP_REFUSED
+await-cmd 35 ^Found 4 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ^Found 3 matching item && clear ventkeeper alexscaves:radon_bottle 0
+cmd setblock 1032 153 1032 minecraft:cobweb
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970113: [0-9]+ tick\(s\)$ && tick query completed 970113
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bVENTNEIGH_COBWEB_CAP_EXPLICIT_RELEASE_EXCEPTION_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:4,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:cobweb unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_COBWEB_CAP_EXPLICIT_RELEASE_EXCEPTION_BEFORE
+await-cmd 35 ^Found 3 matching item && clear ventkeeper alexscaves:radon_bottle 0
+bot look-at 1032.5 152.55 1032.01
+await 15 ^\[bot\] did: look-at 1032\.5\s+152\.55\s+1032\.01$
+bot use 1032 152 1032 north main 0.5 0.55 0.0
+await 15 ^\[bot\] did: use 1032\s+152\s+1032\s+north\s+main\s+0\.5\s+0\.55\s+0\.0$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970114: [0-9]+ tick\(s\)$ && tick query completed 970114
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_COBWEB_CAP_EXPLICIT_RELEASE_EXCEPTION_PAID$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:3,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:cobweb unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_COBWEB_CAP_EXPLICIT_RELEASE_EXCEPTION_PAID
+await-cmd 35 ^Found 3 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ^Found 4 matching item && clear ventkeeper alexscaves:radon_bottle 0
+cmd setblock 1032 153 1032 minecraft:air
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970115: [0-9]+ tick\(s\)$ && tick query completed 970115
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+await-cmd 35 \bVENTNEIGH_TORCH_PLACE_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:4} if data entity ventkeeper Inventory[{Slot:4b,id:"minecraft:torch",count:1,components:{"minecraft:custom_data":{VentNeighborPaid:970005}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:air unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_TORCH_PLACE_BEFORE
+bot look-at 1032.5 152.99 1032.5
+await 15 ^\[bot\] did: look-at 1032\.5\s+152\.99\s+1032\.5$
+bot use 1032 152 1032 up main 0.5 1.0 0.5
+await 15 ^\[bot\] did: use 1032\s+152\s+1032\s+up\s+main\s+0\.5\s+1\.0\s+0\.5$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970116: [0-9]+ tick\(s\)$ && tick query completed 970116
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_TORCH_REAL_PAID_OPEN$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] unless data entity ventkeeper Inventory[{components:{"minecraft:custom_data":{VentNeighborPaid:970005}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_TORCH_REAL_PAID_OPEN
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bVENTNEIGH_TORCH_NONMOTION_CAP_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:3,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_TORCH_NONMOTION_CAP_BEFORE
+await-cmd 35 ^Found 4 matching item && clear ventkeeper alexscaves:radon_bottle 0
+bot look-at 1032.5 152.55 1032.01
+await 15 ^\[bot\] did: look-at 1032\.5\s+152\.55\s+1032\.01$
+bot use 1032 152 1032 north main 0.5 0.55 0.0
+await 15 ^\[bot\] did: use 1032\s+152\s+1032\s+north\s+main\s+0\.5\s+0\.55\s+0\.0$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970117: [0-9]+ tick\(s\)$ && tick query completed 970117
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_TORCH_NONMOTION_CAP_PAID$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_TORCH_NONMOTION_CAP_PAID
+await-cmd 35 ^Found 2 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ^Found 5 matching item && clear ventkeeper alexscaves:radon_bottle 0
+cmd setblock 1032 149 1032 minecraft:water
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970118: [0-9]+ tick\(s\)$ && tick query completed 970118
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bVENTNEIGH_WATER_INHERITED_WRONG_SMOKE_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=1,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=1,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=1,spawning_particles=true] if block 1032 149 1032 minecraft:water if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_WATER_INHERITED_WRONG_SMOKE_BEFORE
+await-cmd 35 ^Found 5 matching item && clear ventkeeper alexscaves:radon_bottle 0
+bot look-at 1032.5 152.55 1032.01
+await 15 ^\[bot\] did: look-at 1032\.5\s+152\.55\s+1032\.01$
+bot use 1032 152 1032 north main 0.5 0.55 0.0
+await 15 ^\[bot\] did: use 1032\s+152\s+1032\s+north\s+main\s+0\.5\s+0\.55\s+0\.0$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970119: [0-9]+ tick\(s\)$ && tick query completed 970119
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_WATER_INHERITED_WRONG_SMOKE_REFUSED$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=1,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=1,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=1,spawning_particles=true] if block 1032 149 1032 minecraft:water if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_WATER_INHERITED_WRONG_SMOKE_REFUSED
+await-cmd 35 ^Found 2 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ^Found 5 matching item && clear ventkeeper alexscaves:radon_bottle 0
+cmd setblock 1032 149 1032 minecraft:lava
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970120: [0-9]+ tick\(s\)$ && tick query completed 970120
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bVENTNEIGH_LAVA_INHERITED_WRONG_SMOKE_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=2,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=2,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=2,spawning_particles=true] if block 1032 149 1032 minecraft:lava if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_LAVA_INHERITED_WRONG_SMOKE_BEFORE
+await-cmd 35 ^Found 5 matching item && clear ventkeeper alexscaves:radon_bottle 0
+bot look-at 1032.5 152.55 1032.01
+await 15 ^\[bot\] did: look-at 1032\.5\s+152\.55\s+1032\.01$
+bot use 1032 152 1032 north main 0.5 0.55 0.0
+await 15 ^\[bot\] did: use 1032\s+152\s+1032\s+north\s+main\s+0\.5\s+0\.55\s+0\.0$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970121: [0-9]+ tick\(s\)$ && tick query completed 970121
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_LAVA_INHERITED_WRONG_SMOKE_REFUSED$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=2,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=2,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=2,spawning_particles=true] if block 1032 149 1032 minecraft:lava if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_LAVA_INHERITED_WRONG_SMOKE_REFUSED
+await-cmd 35 ^Found 2 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ^Found 5 matching item && clear ventkeeper alexscaves:radon_bottle 0
+cmd setblock 1032 149 1032 minecraft:smooth_stone
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970122: [0-9]+ tick\(s\)$ && tick query completed 970122
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bVENTNEIGH_NO_FLUID_INHERITED_WRONG_SMOKE_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=0,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=0,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=0,spawning_particles=true] if block 1032 149 1032 minecraft:smooth_stone if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_NO_FLUID_INHERITED_WRONG_SMOKE_BEFORE
+await-cmd 35 ^Found 5 matching item && clear ventkeeper alexscaves:radon_bottle 0
+bot look-at 1032.5 152.55 1032.01
+await 15 ^\[bot\] did: look-at 1032\.5\s+152\.55\s+1032\.01$
+bot use 1032 152 1032 north main 0.5 0.55 0.0
+await 15 ^\[bot\] did: use 1032\s+152\s+1032\s+north\s+main\s+0\.5\s+0\.55\s+0\.0$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970123: [0-9]+ tick\(s\)$ && tick query completed 970123
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_NO_FLUID_INHERITED_WRONG_SMOKE_REFUSED$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=0,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=0,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=0,spawning_particles=true] if block 1032 149 1032 minecraft:smooth_stone if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_NO_FLUID_INHERITED_WRONG_SMOKE_REFUSED
+await-cmd 35 ^Found 2 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ^Found 5 matching item && clear ventkeeper alexscaves:radon_bottle 0
+cmd setblock 1032 149 1032 alexscaves:acid
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970124: [0-9]+ tick\(s\)$ && tick query completed 970124
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bVENTNEIGH_ACID_RESTORED_INHERITED_BEFORE$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_ACID_RESTORED_INHERITED_BEFORE
+await-cmd 35 ^Found 5 matching item && clear ventkeeper alexscaves:radon_bottle 0
+bot look-at 1032.5 152.55 1032.01
+await 15 ^\[bot\] did: look-at 1032\.5\s+152\.55\s+1032\.01$
+bot use 1032 152 1032 north main 0.5 0.55 0.0
+await 15 ^\[bot\] did: use 1032\s+152\s+1032\s+north\s+main\s+0\.5\s+0\.55\s+0\.0$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 970125: [0-9]+ tick\(s\)$ && tick query completed 970125
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bVENTNEIGH_ACID_RESTORED_INHERITED_PAID$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_ACID_RESTORED_INHERITED_PAID
+await-cmd 35 ^Found 1 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ^Found 6 matching item && clear ventkeeper alexscaves:radon_bottle 0
+await-cmd 35 \bVENTNEIGH_WARM_FINAL_REAL_CUSTODY$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] unless data entity ventkeeper Inventory[{components:{"minecraft:custom_data":{VentNeighborPaid:970001}}}] unless data entity ventkeeper Inventory[{components:{"minecraft:custom_data":{VentNeighborPaid:970002}}}] unless data entity ventkeeper Inventory[{components:{"minecraft:custom_data":{VentNeighborPaid:970003}}}] unless data entity ventkeeper Inventory[{components:{"minecraft:custom_data":{VentNeighborPaid:970005}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_WARM_FINAL_REAL_CUSTODY
+await-cmd 35 ^Found 1 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ^Found 6 matching item && clear ventkeeper alexscaves:radon_bottle 0
+await-cmd 35 ventkeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ventkeeper UUID
+await-cmd 35 ventkeeper has the following entity data: (?:\[\]|\[\{.*\}\])$ && data get entity ventkeeper Inventory
+await-cmd 45 ^Completed overworld game time 970126: [0-9]+ tick\(s\)$ && tick query completed 970126
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+await 20 ventkeeper left the game
+stop
+start
+cmd tick freeze
+await 15 The game is frozen
+cmd forceload add 1024 1024 1039 1039
+await-cmd 35 \bVENTNEIGH_COLD_LOADED_ONE_CHUNK$ && execute if loaded 1032 148 1032 run say VENTNEIGH_COLD_LOADED_ONE_CHUNK
+botstart ventkeeper
+await 30 \[bot\] joined as ventkeeper
+bot physics manual
+await-cmd 35 \bVENTNEIGH_COLD_FINAL_REAL_CUSTODY$ && execute if entity @a[name=ventkeeper,gamemode=survival,limit=1] if data entity ventkeeper {SelectedItemSlot:3} if data entity ventkeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{VentNeighborPaid:970004}}}] unless data entity ventkeeper Inventory[{components:{"minecraft:custom_data":{VentNeighborPaid:970001}}}] unless data entity ventkeeper Inventory[{components:{"minecraft:custom_data":{VentNeighborPaid:970002}}}] unless data entity ventkeeper Inventory[{components:{"minecraft:custom_data":{VentNeighborPaid:970003}}}] unless data entity ventkeeper Inventory[{components:{"minecraft:custom_data":{VentNeighborPaid:970005}}}] if block 1032 150 1032 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 151 1032 alexscaves:geothermal_vent_medium[smoke_type=3,spawning_particles=false,waterlogged=false] if block 1032 152 1032 alexscaves:geothermal_vent[smoke_type=3,spawning_particles=true] if block 1032 149 1032 alexscaves:acid if block 1032 153 1032 minecraft:torch unless entity @e[type=minecraft:item,x=1032,y=150,z=1032,distance=..12] run say VENTNEIGH_COLD_FINAL_REAL_CUSTODY
+await-cmd 35 ^Found 1 matching item && clear ventkeeper minecraft:glass_bottle 0
+await-cmd 35 ^Found 6 matching item && clear ventkeeper alexscaves:radon_bottle 0
+await-cmd 35 ventkeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ventkeeper UUID
+await-cmd 35 ventkeeper has the following entity data: (?:\[\]|\[\{.*\}\])$ && data get entity ventkeeper Inventory
+await-cmd 45 ^Completed overworld game time 970127: [0-9]+ tick\(s\)$ && tick query completed 970127
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+await 20 ventkeeper left the game
+stop

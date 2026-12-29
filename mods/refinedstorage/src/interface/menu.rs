@@ -244,6 +244,22 @@ fn live(api: Runtime, world: World<'_>, session: &Session) -> Option<EntitySnaps
     .then_some(before)
 }
 
+/// A successful managed edit may have been serialized in a different compound
+/// key order than the Host's next canonical snapshot. Keep the exact observed
+/// bytes only when they still describe the complete committed image.
+fn committed_snapshot(
+    before: &EntitySnapshot,
+    proposed: &[u8],
+    observed: EntitySnapshot,
+) -> Option<Vec<u8>> {
+    if observed.state != before.state || observed.incarnation != before.incarnation {
+        return None;
+    }
+    let proposed = fastnbt::from_bytes::<settings::Compound>(proposed).ok()?;
+    let actual = fastnbt::from_bytes::<settings::Compound>(&observed.nbt).ok()?;
+    (actual == proposed).then_some(observed.nbt)
+}
+
 pub(crate) fn changed(mut event: ManagedChange<'_>, api: Runtime, session: &Session) -> Option<()> {
     let world = event.change.world;
     let _guard = OPERATIONS.try_lock().ok()?;
@@ -263,9 +279,21 @@ pub(crate) fn changed(mut event: ManagedChange<'_>, api: Runtime, session: &Sess
     state.apply_slots(event.change.slots().skip(OUTPUT))?;
     let bytes = state.replacement(&before.nbt)?;
     if event.commit_block_entity(session.site, &before, &bytes)
-        && let Some(saved) = SESSIONS.lock().ok()?.get_mut(&event.change.inventory)
+        && let Some(snapshot) = world
+            .entity_snapshot(session.site)
+            .and_then(|observed| committed_snapshot(&before, &bytes, observed))
+        && let Ok(mut sessions) = SESSIONS.lock()
+        && let Some(saved) = sessions.get_mut(&event.change.inventory)
+        && saved.role == Role::Interface
+        && saved.site == session.site
+        && saved.dimension == session.dimension
+        && saved.incarnation == session.incarnation
+        && saved.state == session.state
+        && saved.created == session.created
+        && saved.owner_uuid == session.owner_uuid
+        && saved.snapshot == before.nbt
     {
-        saved.snapshot = bytes;
+        saved.snapshot = snapshot;
     }
     Some(())
 }
@@ -486,4 +514,65 @@ pub(crate) fn action(api: Runtime, ctx: &Action<'_>, session: &Session) -> Optio
         queue(ctx.world, session.site);
     }
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn committed_interface_view_keeps_only_exact_current_canonical_image() {
+        // Two complete named-root NBT images with nested and outer keys in
+        // different order. The unknown outer integer is still part of ownership.
+        let root = |first: &[u8], second: &[u8]| {
+            [b"\x0a\x00\x00".as_slice(), first, second, b"\x00"].concat()
+        };
+        let opaque = b"\x03\x00\x01z\x00\x00\x00\x09";
+        let proposed_device =
+            b"\x0a\x00\x01a\x03\x00\x01y\x00\x00\x00\x07\x03\x00\x01x\x00\x00\x00\x03\x00";
+        let observed_device =
+            b"\x0a\x00\x01a\x03\x00\x01x\x00\x00\x00\x03\x03\x00\x01y\x00\x00\x00\x07\x00";
+        let proposed = root(opaque, proposed_device);
+        let canonical = root(observed_device, opaque);
+        let snapshot = |state, incarnation, nbt| EntitySnapshot {
+            state,
+            incarnation,
+            nbt,
+        };
+        let prior_device =
+            b"\x0a\x00\x01a\x03\x00\x01x\x00\x00\x00\x02\x03\x00\x01y\x00\x00\x00\x07\x00";
+        let before = snapshot(42, 9, root(prior_device, opaque));
+        assert_ne!(proposed, canonical);
+        assert!(committed_snapshot(&before, &proposed, before.clone()).is_none());
+        assert_eq!(
+            committed_snapshot(&before, &proposed, snapshot(42, 9, canonical.clone())),
+            Some(canonical.clone())
+        );
+        assert!(
+            committed_snapshot(&before, &proposed, snapshot(43, 9, canonical.clone())).is_none()
+        );
+        assert!(
+            committed_snapshot(&before, &proposed, snapshot(42, 10, canonical.clone())).is_none()
+        );
+        let changed_opaque = b"\x03\x00\x01z\x00\x00\x00\x08";
+        assert!(
+            committed_snapshot(
+                &before,
+                &proposed,
+                snapshot(42, 9, root(observed_device, changed_opaque))
+            )
+            .is_none()
+        );
+        let changed_device =
+            b"\x0a\x00\x01a\x03\x00\x01x\x00\x00\x00\x04\x03\x00\x01y\x00\x00\x00\x07\x00";
+        assert!(
+            committed_snapshot(
+                &before,
+                &proposed,
+                snapshot(42, 9, root(changed_device, opaque))
+            )
+            .is_none()
+        );
+        assert!(committed_snapshot(&before, &proposed, snapshot(42, 9, vec![0])).is_none());
+    }
 }

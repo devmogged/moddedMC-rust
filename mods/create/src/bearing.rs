@@ -33,8 +33,14 @@ pub(crate) enum HatchDock {
     Fluid,
 }
 
+#[derive(Clone, Copy)]
+enum HeldDock {
+    Hatch(HatchDock),
+    CaaEnergy,
+}
+
 /// The detached full saved and live images of a real, powered, dock-stalled
-/// ordinary Bearing. Only a selected ordinary hand settlement may publish it.
+/// ordinary Bearing. Only an admitted complete owner settlement may publish it.
 pub(crate) struct HatchBody {
     pub(crate) expected: EntitySnapshot,
     pub(crate) data: BearingData,
@@ -47,6 +53,25 @@ pub(crate) fn prepare_hatch_body(
     controller: Pos,
     target: Pos,
     dock: HatchDock,
+) -> Option<HatchBody> {
+    prepare_held_body(world, kinetics, controller, target, HeldDock::Hatch(dock))
+}
+
+pub(crate) fn prepare_caa_energy_body(
+    world: World<'_>,
+    kinetics: &Kinetics,
+    controller: Pos,
+    target: Pos,
+) -> Option<HatchBody> {
+    prepare_held_body(world, kinetics, controller, target, HeldDock::CaaEnergy)
+}
+
+fn prepare_held_body(
+    world: World<'_>,
+    kinetics: &Kinetics,
+    controller: Pos,
+    target: Pos,
+    dock: HeldDock,
 ) -> Option<HatchBody> {
     let be = kinetics.get(controller)?;
     let Kind::Bearing(facing) = be.kind else {
@@ -68,13 +93,10 @@ pub(crate) fn prepare_hatch_body(
     if !complete_hatch_preimage(&saved, &current, controller) {
         return None;
     }
-    let data = be.bearing.as_ref()?.ordinary_stalled_hatch_body(
-        world,
-        facing,
-        be.get_speed(),
-        target,
-        dock,
-    )?;
+    let data =
+        be.bearing
+            .as_ref()?
+            .ordinary_stalled_body(world, facing, be.get_speed(), target, dock)?;
     Some(HatchBody {
         expected,
         data,
@@ -187,6 +209,7 @@ pub struct MechanicalBearing {
     contact_origin: Option<Pos>,
     assemble_next_tick: bool,
     previous_speed: f32,
+    angle_flush_countdown: u8,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -358,15 +381,15 @@ impl MechanicalBearing {
         self.data.valid_external_body().then_some(self.data.angle)
     }
 
-    /// A standard native dock can hold an ordinary powered bearing at one
-    /// real transform. A zero RPM bearing ordinarily disassembles instead.
-    fn ordinary_stalled_hatch_body(
+    /// A live collar can hold an ordinary powered bearing at one real
+    /// transform. A zero RPM bearing ordinarily disassembles instead.
+    fn ordinary_stalled_body(
         &self,
         world: World<'_>,
         facing: u8,
         speed: f32,
         target: Pos,
-        dock: HatchDock,
+        dock: HeldDock,
     ) -> Option<BearingData> {
         if !self.data.valid_external_body()
             || self.assemble_next_tick
@@ -387,7 +410,16 @@ impl MechanicalBearing {
         let before = collider::Frame::rotating(anchor, face_axis(facing), angle);
         let after = collider::Frame::rotating(anchor, face_axis(facing), next);
         let held = match dock {
-            HatchDock::Fluid => crate::addon_mounted_energy::held_standard_fluid_dock(
+            HeldDock::Hatch(HatchDock::Fluid) => {
+                crate::addon_mounted_energy::held_standard_fluid_dock(
+                    &contraption.blocks,
+                    world,
+                    target,
+                    before,
+                    after,
+                )
+            }
+            HeldDock::CaaEnergy => crate::addon_mounted_energy::held_caa_energy_dock(
                 &contraption.blocks,
                 world,
                 target,
@@ -781,7 +813,7 @@ impl MechanicalBearing {
                     self.data.angle = before;
                     moved = false;
                 }
-                collider::collide_rotating(
+                dirty |= collider::collide_rotating(
                     world,
                     &mut contraption.blocks,
                     anchor,
@@ -802,9 +834,37 @@ impl MechanicalBearing {
             let windmill_step =
                 windmill.then_some(if self.data.angle == before { 0.0 } else { step });
             self.show(world, axis, windmill_step);
-            dirty |= speed != 0.0;
+            // Large steady-state contraptions avoid re-serializing hundreds of blocks every tick
+            // when only the angle advanced; flush immediately on any structural or state change.
+            const LARGE_CONTRAPTION_BLOCKS: usize = 64;
+            let large_steady = previous_speed == speed
+                && self.data.sequenced_angle_limit.is_none()
+                && self
+                    .data
+                    .contraption
+                    .as_ref()
+                    .is_some_and(|c| c.blocks.block_list.len() > LARGE_CONTRAPTION_BLOCKS);
+            dirty = angle_flush_due(&mut self.angle_flush_countdown, speed, large_steady, dirty);
         }
         dirty
+    }
+}
+
+fn angle_flush_due(countdown: &mut u8, speed: f32, large_steady: bool, dirty: bool) -> bool {
+    const LARGE_ANGLE_FLUSH_INTERVAL: u8 = 20;
+    if speed == 0.0 {
+        return dirty;
+    }
+    if dirty || !large_steady {
+        *countdown = 0;
+        return true;
+    }
+    if *countdown == 0 {
+        *countdown = LARGE_ANGLE_FLUSH_INTERVAL - 1;
+        true
+    } else {
+        *countdown -= 1;
+        false
     }
 }
 
@@ -888,4 +948,33 @@ pub fn tick(
         }
     }
     kinetics.recycle_positions(positions);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_angle_flush_never_defers_actor_changes() {
+        let mut countdown = 0;
+        assert!(angle_flush_due(&mut countdown, 1.0, true, false));
+        assert_eq!(countdown, 19);
+        assert!(!angle_flush_due(&mut countdown, 1.0, true, false));
+        assert_eq!(countdown, 18);
+
+        // A carried actor change chooses the ordinary immediate-save path.
+        assert!(angle_flush_due(&mut countdown, 1.0, true, true));
+        assert_eq!(countdown, 0);
+        assert!(angle_flush_due(&mut countdown, 1.0, true, false));
+        for _ in 0..19 {
+            assert!(!angle_flush_due(&mut countdown, 1.0, true, false));
+        }
+        assert!(angle_flush_due(&mut countdown, 1.0, true, false));
+
+        assert!(angle_flush_due(&mut countdown, 1.0, false, false));
+        assert_eq!(countdown, 0);
+        assert!(!angle_flush_due(&mut countdown, 0.0, true, false));
+        assert!(angle_flush_due(&mut countdown, 0.0, true, true));
+        assert_eq!(countdown, 0);
+    }
 }

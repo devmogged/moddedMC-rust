@@ -56,6 +56,89 @@ class PackModTests(unittest.TestCase):
                 self.assertEqual(zf.read(entry_lib_name), b"ELF-FAKE-BYTES")
                 self.assertEqual(zf.getinfo(entry_lib_name).compress_type, zipfile.ZIP_STORED)
 
+    def test_unproved_mmc_cache_never_bypasses_cargo_or_sdk_guard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "api" / "src").mkdir(parents=True)
+            (root / "api" / "src" / "abi.rs").write_text("pub const ABI_VERSION: u32 = 42;\n")
+            (root / "Cargo.toml").write_text("[workspace]\n")
+            target, cache = root / "target", root / "old-cache"
+            (target / "pack").mkdir(parents=True)
+            cache.mkdir()
+            _, entry, pattern = pack_mod.host_lib_spec()
+            # Representative current local dependencies shared by three pack owners.
+            shared = {"block-components": b"old-block", "recipe-conditions": b"old-recipe",
+                      "sophisticated-template-data": b"old-template"}
+            inputs = {"create": ["block-components", "recipe-conditions"],
+                      "refinedstorage": ["block-components"],
+                      "sophisticated-backpacks": ["recipe-conditions", "sophisticated-template-data"]}
+            names = list(inputs)
+            for dependency, content in shared.items():
+                directory = root / "shared" / dependency
+                directory.mkdir(parents=True)
+                (directory / "Cargo.toml").write_text(f'[package]\nname="{dependency}"\nversion="1.0.0"\n')
+                (directory / "lib.rs").write_bytes(content)
+            for name, dependencies in inputs.items():
+                crate = root / "mods" / name
+                crate.mkdir(parents=True)
+                manifest = f'[package]\nname="{name}"\nversion="1.0.0"\n[dependencies]\n'
+                manifest += "".join(f'{dep}={{path="../../shared/{dep}"}}\n' for dep in dependencies)
+                (crate / "Cargo.toml").write_text(manifest)
+
+            def old_key(name):
+                return pack_mod.compute_mod_artifact_key(crate=name, root=root, profile="pack",
+                                                         dependencies=[], features=["test"], deflate=None)
+
+            def outputs_for(name):
+                return name.encode() + b":" + b";".join(
+                    (root / "shared" / dep / "lib.rs").read_bytes() for dep in inputs[name])
+
+            with (mock.patch.dict(os.environ, {"MMC_MOD_CACHE_DIR": str(cache),
+                                               "CARGO_TARGET_DIR": str(target)}, clear=True),
+                  mock.patch.object(pack_mod, "_rustc_version_key", return_value="rustc fixture")):
+                keys = {name: old_key(name) for name in names}
+                for name, key in keys.items():
+                    # These are genuine old-format candidates the former restore
+                    # accepted: mod.json exists, but the native library is stale.
+                    with zipfile.ZipFile(cache / f"{name}-{key}.mmc", "w") as archive:
+                        archive.writestr("mod.json", json.dumps({"id": name, "version": "1.0.0", "abi": 42}))
+                        archive.writestr(entry, outputs_for(name))
+                before = {p.name: p.read_bytes() for p in cache.iterdir()}
+                for dependency in shared:
+                    (root / "shared" / dependency / "lib.rs").write_bytes(b"changed-" + dependency.encode())
+                self.assertEqual({name: old_key(name) for name in names}, keys)
+
+                def build(command, **kwargs):
+                    # The ordinary Cargo invocation is the only operation allowed
+                    # to determine the selected libraries. Model its changed outputs.
+                    for index, arg in enumerate(command[:-1]):
+                        if arg == "-p":
+                            name = command[index + 1]
+                            (target / "pack" / pattern.format(stem=name.replace("-", "_"))).write_bytes(outputs_for(name))
+                    return mock.Mock(returncode=0)
+
+                with (mock.patch.object(pack_mod, "_try_restore_cached_mmc") as restore,
+                      mock.patch.object(pack_mod, "_store_cached_mmc") as store,
+                      mock.patch.object(pack_mod, "guard_shared_sdk_cache", return_value=None) as guard,
+                      mock.patch.object(pack_mod.subprocess, "run", side_effect=build) as cargo):
+                    outputs = pack_mod.pack_crates(crates=names, root=root, features=["test"], artifact_cache=cache)
+                    self.assertEqual(cargo.call_args.args[0], ["cargo", "build", "--profile", "pack",
+                                                               "-p", names[0], "-p", names[1], "-p", names[2],
+                                                               "--features", "test"])
+                    pack_mod.pack_crate(crate=names[0], root=root, features=["test"])
+                    self.assertEqual(cargo.call_args.args[0], ["cargo", "build", "--profile", "pack",
+                                                               "-p", names[0], "--features", "test"])
+                    self.assertEqual(cargo.call_count, 2)
+                    self.assertEqual(guard.call_count, 2)
+                    restore.assert_not_called()
+                    store.assert_not_called()
+                self.assertEqual({p.name: p.read_bytes() for p in cache.iterdir()}, before)
+                for name, path in zip(names, outputs):
+                    with zipfile.ZipFile(path) as archive:
+                        self.assertEqual(archive.read(entry), outputs_for(name))
+                    with zipfile.ZipFile(cache / f"{name}-{keys[name]}.mmc") as old:
+                        self.assertNotEqual(old.read(entry), outputs_for(name))
+
     def test_pack_crate_rejects_self_dependency(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -67,6 +150,87 @@ class PackModTests(unittest.TestCase):
 
     def test_tracked_generated_module_lock_preflight(self):
         self._with_isolated_git_fixture(self._exercise_tracked_generated_module_lock_preflight)
+
+    def test_fixture_preflight_reads_tracked_locks_from_the_actual_checkout(self):
+        self._with_isolated_git_fixture(self._exercise_fixture_preflight_git_context)
+
+    def _exercise_fixture_preflight_git_context(self, root):
+        import subprocess
+        from port_modules import LOCK
+
+        def git(repo, *args):
+            return subprocess.run(["git", "--no-replace-objects", "--literal-pathspecs", *args], cwd=repo,
+                                  check=True, capture_output=True).stdout
+
+        def prepare(repo, message):
+            git(repo, "init")
+            git(repo, "config", "user.name", "Fixture Test")
+            git(repo, "config", "user.email", "fixture@example.invalid")
+            git(repo, "config", "core.autocrlf", "false")
+            for name, data in (("Cargo.toml", b'[package]\nname="demo"\n'),
+                               ("src/lib.rs", b"// owned fixture source\n")):
+                path = repo / "mods/demo" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            git(repo, "add", ".")
+            git(repo, "commit", "-m", message)
+            return git(repo, "rev-parse", "HEAD").decode("ascii").strip()
+
+        original = prepare(root, "actual selected fixture")
+        # The actual checkout now has an invalid *tracked* lock, unlike the
+        # independent shadow checkout with the same selected Rust and manifest.
+        lock = root / "mods/demo" / LOCK
+        lock.write_bytes(b"{}")
+        git(root, "add", str(lock.relative_to(root)))
+        git(root, "commit", "-m", "actual tracked invalid lock")
+        shadow = root.parent / "shadow"
+        shadow.mkdir()
+        shadow_head = prepare(shadow, "different selected shadow fixture")
+        self.assertNotEqual(shadow_head, git(root, "rev-parse", "HEAD").decode("ascii").strip())
+
+        hostile = {
+            "GIT_DIR": str(shadow / ".git"),
+            "GIT_WORK_TREE": str(root),
+            "GIT_INDEX_FILE": str(shadow / ".git/index"),
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.worktree",
+            "GIT_CONFIG_VALUE_0": str(root),
+            "GIT_NO_REPLACE_OBJECTS": "0",
+            "git_no_lazy_fetch": "0",
+            "GIT_ALLOW_PROTOCOL": "file",
+        }
+        with mock.patch.dict(os.environ, hostile):
+            # Raw Git accepts the requested top level but reads the shadow
+            # commit, which omits the actual checkout's invalid tracked lock.
+            self.assertEqual(Path(git(root, "rev-parse", "--show-toplevel").decode().strip()).resolve(), root)
+            self.assertEqual(git(root, "rev-parse", "HEAD").decode("ascii").strip(), shadow_head)
+            self.assertEqual(git(root, "ls-tree", "-rz", "--full-tree", shadow_head, "--", f"mods/demo/{LOCK}"), b"")
+            with self.assertRaisesRegex(ValueError, "invalid .*module-lock"):
+                pack_mod.check_test_fixture_includes(root, ["demo"])
+
+        # Every actual fixture checkout mutation occurs outside the hostile
+        # context; the shared isolation helper protects the owned caller.
+        git(root, "checkout", "--detach", original)
+        with (mock.patch.dict(os.environ, hostile),
+              mock.patch.object(pack_mod.subprocess, "run", wraps=pack_mod.subprocess.run) as calls):
+            receipt = pack_mod.check_test_fixture_includes(root, ["demo"])
+        self.assertEqual(receipt["revision"], original)
+        self.assertEqual(receipt["module_locks"], [{"crate": "demo", "status": "not_tracked"}])
+        self.assertEqual(receipt["source_files"], 1)
+        self.assertTrue(calls.call_args_list)
+        redirected = {key.upper() for key in hostile} - {
+            "GIT_NO_REPLACE_OBJECTS", "GIT_NO_LAZY_FETCH", "GIT_ALLOW_PROTOCOL",
+        }
+        for call in calls.call_args_list:
+            env = call.kwargs["env"]
+            self.assertFalse(redirected & {key.upper() for key in env})
+            self.assertEqual(env["GIT_NO_REPLACE_OBJECTS"], "1")
+            self.assertEqual(env["GIT_NO_LAZY_FETCH"], "1")
+            self.assertEqual(env["GIT_ALLOW_PROTOCOL"], "")
+            self.assertEqual(env["GIT_CONFIG_GLOBAL"], os.devnull)
+            self.assertEqual(env["GIT_CONFIG_NOSYSTEM"], "1")
+            self.assertEqual(env["GIT_OPTIONAL_LOCKS"], "0")
+            self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
 
     def _with_isolated_git_fixture(self, exercise):
         import subprocess

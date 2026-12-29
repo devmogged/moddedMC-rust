@@ -1,8 +1,10 @@
 //! Hinged doors and trapdoors from the three WoodSetHandler registrations.
+use std::borrow::Cow;
+
 use moddedmc_api::{
     RegistrationError, Registry, block_fire,
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, Content, State},
+    content::{Block, BlockMaterial, Content, State, VanillaTrapdoorSelectors},
 };
 
 use crate::{IDENTITY, module_enabled, vertical_planks};
@@ -40,10 +42,11 @@ pub(crate) fn register(
                     let half = if upper { "top" } else { "bottom" };
                     let suffix = if open { "open" } else { half };
                     let flip = open && upper;
+                    let selectors =
+                        VanillaTrapdoorSelectors::for_state(i / 16, upper, open, powered, extra);
                     (
-                        format!(
-                            "facing={facing},half={half},open={open},powered={powered},waterlogged={extra}"
-                        ),
+                        Cow::Borrowed(selectors.properties),
+                        Cow::Borrowed(selectors.oak_physical),
                         format!("quark:block/{name}_{suffix}"),
                         if flip { 180 } else { 0 },
                         (rotation + if flip { 180 } else { 0 }) % 360,
@@ -60,24 +63,24 @@ pub(crate) fn register(
                     } else {
                         90
                     };
+                    let properties = format!(
+                        "facing={facing},half={half},hinge={hinge},open={open},powered={powered}"
+                    );
+                    let physical = format!("{template}[{properties}]");
                     (
-                        format!(
-                            "facing={facing},half={half},hinge={hinge},open={open},powered={powered}"
-                        ),
+                        Cow::Owned(properties),
+                        Cow::Owned(physical),
                         format!("quark:block/{name}_{model_half}_{hinge}{opening}"),
                         0,
                         (rotation + 270 + swing) % 360,
                     )
                 }
             });
-            let physics_states = selectors
-                .each_ref()
-                .map(|(properties, _, _, _)| format!("{template}[{properties}]"));
             let states = std::array::from_fn::<_, 64, _>(|i| {
-                let (properties, model, x, y) = &selectors[i];
+                let (properties, physical, model, x, y) = &selectors[i];
                 State {
                     properties,
-                    physical: &physics_states[i],
+                    physical,
                     model,
                     rotating_model: "",
                     x: *x,

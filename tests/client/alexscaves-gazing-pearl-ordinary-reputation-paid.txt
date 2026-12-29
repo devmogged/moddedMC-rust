@@ -1,0 +1,351 @@
+# Gazing Pearl ordinary Overworld actual carried reputation. Genuine marked eggs and ordinary hits, paid chest transfer of two untouched other marked pearls, dense exact 100→101 refresh boundaries, actual actor/payer identity, preserved authored lore and cold custody. No cross-dimension/global, malformed/custom-capacity visual or original color claim.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 149 1024 1039 156 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1039 1039
+cmd execute if loaded 1032 149 1032 run say GAZE_SETUP_LOADED
+expect \bGAZE_SETUP_LOADED$
+cmd fill 1024 149 1024 1039 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1039 156 1039 minecraft:air
+cmd fill 1031 150 1032 1031 153 1033 minecraft:smooth_stone
+cmd fill 1033 150 1032 1033 153 1033 minecraft:smooth_stone
+cmd fill 1032 150 1033 1032 153 1033 minecraft:smooth_stone
+cmd fill 1037 150 1032 1037 152 1033 minecraft:smooth_stone
+cmd fill 1039 150 1032 1039 152 1033 minecraft:smooth_stone
+cmd fill 1038 150 1033 1038 152 1033 minecraft:smooth_stone
+cmd setblock 1036 150 1032 minecraft:chest[facing=north]
+cmd setworldspawn 1032 150 1030
+cmd item replace block 1036 150 1032 container.0 with alexscaves:gazing_pearl[minecraft:custom_data={GazePaid:7832},minecraft:lore=[{text:"Private lore",color:"gold",italic:0b}]] 1
+cmd item replace block 1036 150 1032 container.1 with alexscaves:gazing_pearl[minecraft:custom_data={GazePaid:7833}] 1
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:gazing_pearl[minecraft:custom_data={GazePaid:7831}] 1
+cmd item replace entity TestClient hotbar.2 with alexscaves:spawn_egg_deep_one[minecraft:custom_data={GazePaid:7835}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:cow_spawn_egg[minecraft:custom_data={GazePaid:7836}] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={GazePaid:7834}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831}}}] if data entity TestClient Inventory[{id:"alexscaves:spawn_egg_deep_one",count:1,components:{"minecraft:custom_data":{GazePaid:7835}}}] if data entity TestClient Inventory[{id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{GazePaid:7836}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":7}}] if data block 1036 150 1032 Items[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832}, "minecraft:lore":[{text:"Private lore",color:"gold",italic:0b}]}}] unless data block 1036 150 1032 Items[{Slot:0b,components:{"minecraft:custom_data":{HasReputation:1b}}}] if data block 1036 150 1032 Items[{Slot:1b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data block 1036 150 1032 Items[{Slot:1b,components:{"minecraft:custom_data":{HasReputation:1b}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7832}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HasReputation:1b}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:7b}] run say GAZE_REAL_FUNDS_UNTOUCHED_CHEST
+expect \bGAZE_REAL_FUNDS_UNTOUCHED_CHEST$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get block 1036 150 1032 Items
+expect following block data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client hotbar_select {"slot":2}
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":7}}] if data block 1036 150 1032 Items[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832}, "minecraft:lore":[{text:"Private lore",color:"gold",italic:0b}]}}] unless data block 1036 150 1032 Items[{Slot:0b,components:{"minecraft:custom_data":{HasReputation:1b}}}] if data block 1036 150 1032 Items[{Slot:1b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data block 1036 150 1032 Items[{Slot:1b,components:{"minecraft:custom_data":{HasReputation:1b}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7832}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7833}}}] run say GAZE_A_FIRST_ZERO_UNSELECTED
+expect \bGAZE_A_FIRST_ZERO_UNSELECTED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get block 1036 150 1032 Items
+expect following block data: \[(?:\{.*\})?\]$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:spawn_egg_deep_one",count:1,components:{"minecraft:custom_data":{GazePaid:7835}}}] unless entity @e[type=alexscaves:deep_one,x=1031,y=149,z=1031,dx=2,dy=4,dz=2] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_DEEP_EGG_PAID_PRE
+expect \bGAZE_DEEP_EGG_PAID_PRE$
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:deep_one,x=1031,y=149,z=1031,dx=2,dy=4,dz=2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:deep_one,x=1031,y=149,z=1031,dx=2,dy=4,dz=2,limit=1] add gaze_deep
+cmd data merge entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {Health:30f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7835}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_DEEP_REAL_ACTOR_AND_DEBIT
+expect \bGAZE_DEEP_REAL_ACTOR_AND_DEBIT$
+cmd data get entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1]
+expect following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_deep".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1038.5 150 1030.5 0 0
+client wait_position {"pos":[1038.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[1038.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1038,149,1032],"face":"up"}}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{GazePaid:7836}}}] unless entity @e[type=minecraft:cow,x=1037,y=149,z=1031,dx=2,dy=3,dz=2] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_COW_EGG_PAID_PRE
+expect \bGAZE_COW_EGG_PAID_PRE$
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,x=1037,y=149,z=1031,dx=2,dy=3,dz=2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,x=1037,y=149,z=1031,dx=2,dy=3,dz=2,limit=1] add gaze_cow
+cmd data merge entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7836}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_COW_REAL_ACTOR_AND_DEBIT
+expect \bGAZE_COW_REAL_ACTOR_AND_DEBIT$
+cmd data get entity @e[type=minecraft:cow,tag=gaze_cow,limit=1]
+expect following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_cow".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":5}
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1032.5,151.05,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3.5]}}
+cmd execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {Health:30f} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] run say GAZE_DEEP_FIRST_DIRECT_HIT_PRE
+expect \bGAZE_DEEP_FIRST_DIRECT_HIT_PRE$
+client-step 1 attack {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {Health:30f} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":8}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_DEEP_FIRST_ACCEPTED_PAID_A_STALE
+expect \bGAZE_DEEP_FIRST_ACCEPTED_PAID_A_STALE$
+cmd data get entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1]
+expect following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_deep".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1036.5 150 1030.5 0 0
+client wait_position {"pos":[1036.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client look_at {"pos":[1036.5,150.6,1032.01]}
+client assert_pick {"expected":{"type":"block","block_pos":[1036,150,1032],"face":"north"}}
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/0/tooltip/1","equals":"Private lore"}
+client assert_result {"pointer":"/slots/54/tooltip/1","equals":"The gleam of the pearl wanes cautiously..."}
+cmd execute if data block 1036 150 1032 Items[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832}, "minecraft:lore":[{text:"Private lore",color:"gold",italic:0b}]}}] unless data block 1036 150 1032 Items[{Slot:0b,components:{"minecraft:custom_data":{HasReputation:1b}}}] if data block 1036 150 1032 Items[{Slot:1b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data block 1036 150 1032 Items[{Slot:1b,components:{"minecraft:custom_data":{HasReputation:1b}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7832}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7833}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless data entity TestClient Inventory[{Slot:8b}] run say GAZE_B_NOT_CARRIED_UNTIL_REAL_TRANSFER
+expect \bGAZE_B_NOT_CARRIED_UNTIL_REAL_TRANSFER$
+cmd data get block 1036 150 1032 Items
+expect following block data: \[(?:\{.*\})?\]$
+client-step 1 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/54/tooltip/1","equals":"The gleam of the pearl wanes cautiously..."}
+client assert_result {"pointer":"/slots/62/tooltip/1","equals":"Private lore"}
+client assert_result {"pointer":"/slots/62/tooltip/2","equals":"The gleam of the pearl wanes cautiously..."}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data block 1036 150 1032 Items[{Slot:0b}] if data block 1036 150 1032 Items[{Slot:1b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data block 1036 150 1032 Items[{Slot:1b,components:{"minecraft:custom_data":{HasReputation:1b}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":8}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_B_FIRST_REAL_MINUS_FIVE_A_STALE
+expect \bGAZE_B_FIRST_REAL_MINUS_FIVE_A_STALE$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get block 1036 150 1032 Items
+expect following block data: \[(?:\{.*\})?\]$
+client close_screen
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":5}
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1032.5,151.05,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3.5]}}
+cmd execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {Health:30f} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":8}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] run say GAZE_DEEP_SECOND_DIRECT_HIT_PRE
+expect \bGAZE_DEEP_SECOND_DIRECT_HIT_PRE$
+client-step 1 attack {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {Health:30f} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":9}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_DEEP_SECOND_ACCEPTED_PAID_OLD_PEARLS
+expect \bGAZE_DEEP_SECOND_ACCEPTED_PAID_OLD_PEARLS$
+cmd data get entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1]
+expect following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_deep".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1038.5 150 1030.5 0 0
+client wait_position {"pos":[1038.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":5}
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1038.5,150.85,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3.5]}}
+cmd execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {Health:10f} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":9}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] run say GAZE_COW_DIRECT_HIT_PRE
+expect \bGAZE_COW_DIRECT_HIT_PRE$
+client-step 1 attack {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} unless data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {Health:10f} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_COW_ACCEPTED_PAID_OLD_PEARLS
+expect \bGAZE_COW_ACCEPTED_PAID_OLD_PEARLS$
+cmd data get entity @e[type=minecraft:cow,tag=gaze_cow,limit=1]
+expect following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_cow".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1036.5 150 1030.5 0 0
+client wait_position {"pos":[1036.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client look_at {"pos":[1036.5,150.6,1032.01]}
+client assert_pick {"expected":{"type":"block","block_pos":[1036,150,1032],"face":"north"}}
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/54/tooltip/1","equals":"The gleam of the pearl wanes cautiously..."}
+client assert_result {"pointer":"/slots/62/tooltip/1","equals":"Private lore"}
+client assert_result {"pointer":"/slots/62/tooltip/2","equals":"The gleam of the pearl wanes cautiously..."}
+cmd execute if data block 1036 150 1032 Items[{Slot:1b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data block 1036 150 1032 Items[{Slot:1b,components:{"minecraft:custom_data":{HasReputation:1b}}}] unless data block 1036 150 1032 Items[{Slot:0b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7833}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless data entity TestClient Inventory[{Slot:7b}] run say GAZE_C_UNTOUCHED_UNTIL_REAL_TRANSFER
+expect \bGAZE_C_UNTOUCHED_UNTIL_REAL_TRANSFER$
+cmd data get block 1036 150 1032 Items
+expect following block data: \[(?:\{.*\})?\]$
+client-step 1 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/54/tooltip/1","equals":"The gleam of the pearl wanes cautiously..."}
+client assert_result {"pointer":"/slots/62/tooltip/1","equals":"Private lore"}
+client assert_result {"pointer":"/slots/62/tooltip/2","equals":"The gleam of the pearl wanes cautiously..."}
+client assert_result {"pointer":"/slots/61/tooltip/1","equals":"The pearl glistens with malevolence..."}
+cmd execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless data block 1036 150 1032 Items[{Slot:0b}] unless data block 1036 150 1032 Items[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_C_FIRST_MINUS_TEN_COW_NO_PENALTY
+expect \bGAZE_C_FIRST_MINUS_TEN_COW_NO_PENALTY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get block 1036 150 1032 Items
+expect following block data: \[(?:\{.*\})?\]$
+client close_screen
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 29
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_A_STILL_ZERO_AT_100
+expect \bGAZE_A_STILL_ZERO_AT_100$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_A_REFRESH_MINUS_TEN_AT_101
+expect \bGAZE_A_REFRESH_MINUS_TEN_AT_101$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+tick 24
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_B_STILL_MINUS_FIVE_AT_100
+expect \bGAZE_B_STILL_MINUS_FIVE_AT_100$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-10},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_B_REFRESH_MINUS_TEN_AT_101_CUSTOM_LORE
+expect \bGAZE_B_REFRESH_MINUS_TEN_AT_101_CUSTOM_LORE$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1036.5 150 1030.5 0 0
+client wait_position {"pos":[1036.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client look_at {"pos":[1036.5,150.6,1032.01]}
+client assert_pick {"expected":{"type":"block","block_pos":[1036,150,1032],"face":"north"}}
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/54/tooltip/1","equals":"The pearl glistens with malevolence..."}
+client assert_result {"pointer":"/slots/62/tooltip/1","equals":"Private lore"}
+client assert_result {"pointer":"/slots/62/tooltip/2","equals":"The pearl glistens with malevolence..."}
+client assert_result {"pointer":"/slots/61/tooltip/1","equals":"The pearl glistens with malevolence..."}
+cmd execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-10},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7835}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7836}}}] unless data block 1036 150 1032 Items[{Slot:0b}] unless data block 1036 150 1032 Items[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_ALL_PAID_WARM_FINAL
+expect \bGAZE_ALL_PAID_WARM_FINAL$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get block 1036 150 1032 Items
+expect following block data: \[(?:\{.*\})?\]$
+client close_screen
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1]
+expect following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_deep".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:cow,tag=gaze_cow,limit=1]
+expect following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_cow".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get block 1036 150 1032 Items
+expect following block data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 1024 1024 1039 1039
+cmd execute if loaded 1032 149 1032 run say GAZE_COLD_ARENA_LOADED
+expect \bGAZE_COLD_ARENA_LOADED$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1036.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1]
+expect following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_deep".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:cow,tag=gaze_cow,limit=1]
+expect following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_cow".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get block 1036 150 1032 Items
+expect following block data: \[(?:\{.*\})?\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-10},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7835}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GazePaid:7836}}}] unless data block 1036 150 1032 Items[{Slot:0b}] unless data block 1036 150 1032 Items[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_COLD_SAME_THREE_MARKED_PEARLS_AND_PAYER
+expect \bGAZE_COLD_SAME_THREE_MARKED_PEARLS_AND_PAYER$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:cow,tag=gaze_cow]
+expect ^Test passed\. Count: 1$
+client open_screen {"screen":"inventory","expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/36/tooltip/1","equals":"The pearl glistens with malevolence..."}
+client assert_result {"pointer":"/slots/44/tooltip/1","equals":"Private lore"}
+client assert_result {"pointer":"/slots/44/tooltip/2","equals":"The pearl glistens with malevolence..."}
+client assert_result {"pointer":"/slots/43/tooltip/1","equals":"The pearl glistens with malevolence..."}
+client close_screen
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+stop

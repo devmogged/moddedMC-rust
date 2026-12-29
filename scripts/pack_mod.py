@@ -230,8 +230,14 @@ def check_test_fixture_includes(root: Path, crates: list[str]) -> dict:
         raise ValueError("fixture preflight supports at most 32 selected crates")
 
     def git(*args: str) -> bytes:
-        raw = subprocess.run(["git", "--no-replace-objects", "--literal-pathspecs", *args], cwd=root, check=True,
-                             capture_output=True, timeout=60).stdout
+        # A paired ambient GIT_DIR/GIT_WORK_TREE can pass the worktree check
+        # while choosing a different commit and omitting declared locks.
+        env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                   GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1",
+                   GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="")
+        raw = subprocess.run(["git", "--no-replace-objects", "--literal-pathspecs", *args], cwd=root, env=env,
+                             check=True, capture_output=True, timeout=60).stdout
         if len(raw) > 16 * 1024 * 1024:
             raise ValueError("fixture preflight Git receipt exceeds bound")
         return raw
@@ -642,6 +648,129 @@ def resolve_default_profile(explicit: str | None = None) -> str:
     return env_profile or "pack"
 
 
+_RUSTC_VER_CACHE: dict[str, str] = {}
+
+
+def _rustc_version_key() -> str:
+    rustc = os.environ.get("RUSTC", "rustc")
+    if rustc not in _RUSTC_VER_CACHE:
+        try:
+            _RUSTC_VER_CACHE[rustc] = subprocess.run(
+                [rustc, "-vV"], capture_output=True, text=True, check=True, timeout=15,
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            _RUSTC_VER_CACHE[rustc] = "unknown"
+    return _RUSTC_VER_CACHE[rustc]
+
+
+def _hash_tree(root: Path, rel_dirs: tuple[str, ...], digest: "hashlib._Hash") -> None:
+    for rel in rel_dirs:
+        base = root / rel
+        if base.is_file():
+            digest.update(f"F:{rel}\0".encode("utf-8"))
+            with base.open("rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    digest.update(chunk)
+            digest.update(b"\0")
+        elif base.is_dir():
+            files: list[Path] = []
+            for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+                dirnames[:] = sorted(d for d in dirnames if d != "target")
+                for fn in sorted(filenames):
+                    p = Path(dirpath) / fn
+                    if p.is_file() and not p.is_symlink():
+                        files.append(p)
+            for p in files:
+                rel_p = p.relative_to(root).as_posix()
+                digest.update(f"F:{rel_p}\0".encode("utf-8"))
+                with p.open("rb") as f:
+                    for chunk in iter(lambda: f.read(1 << 20), b""):
+                        digest.update(chunk)
+                digest.update(b"\0")
+
+
+def compute_mod_artifact_key(
+    *,
+    crate: str,
+    root: Path,
+    profile: str,
+    dependencies: list[str],
+    features: list[str] | None,
+    deflate: bool | None,
+) -> str:
+    """Content-addressed cache key for an unchanged workspace .mmc across worktrees."""
+    h = hashlib.sha256()
+    _, entry_lib, _ = host_lib_spec()
+    meta = {
+        "v": 1,
+        "crate": crate,
+        "profile": profile,
+        "dependencies": list(dependencies),
+        "features": sorted(features or ()),
+        "deflate": (profile == "release") if deflate is None else bool(deflate),
+        "host": entry_lib,
+        "rustc": _rustc_version_key(),
+        "rustflags": os.environ.get("RUSTFLAGS", ""),
+    }
+    h.update(json.dumps(meta, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    h.update(b"\0")
+    _hash_tree(
+        root,
+        ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "api", f"mods/{crate}"),
+        h,
+    )
+    return h.hexdigest()[:32]
+
+
+def _artifact_cache_dir(explicit: Path | None = None) -> Path | None:
+    # A per-crate prebuild key cannot prove Cargo's transitive path,
+    # feature-unification and effective build inputs. Preserve the ordinary
+    # build/SDK guard even for a previously configured cache. Until an actual
+    # postbuild content receipt is qualified, never restore or write .mmc cache.
+    return None
+
+
+def _try_restore_cached_mmc(cache_dir: Path, crate: str, key: str, dest_dir: Path) -> Path | None:
+    cached = cache_dir / f"{crate}-{key}.mmc"
+    if not cached.is_file() or cached.is_symlink():
+        return None
+    try:
+        with zipfile.ZipFile(cached, "r") as zf:
+            if "mod.json" not in zf.namelist():
+                return None
+    except (OSError, zipfile.BadZipFile):
+        return None
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    out_path = dest_dir / f"{crate}.mmc"
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{crate}.", suffix=".mmc.tmp", dir=dest_dir)
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        shutil.copyfile(cached, tmp_path)
+        os.replace(tmp_path, out_path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+    return out_path
+
+
+def _store_cached_mmc(cache_dir: Path, crate: str, key: str, built_path: Path) -> None:
+    try:
+        cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        target = cache_dir / f"{crate}-{key}.mmc"
+        if target.is_file():
+            return
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{crate}.", suffix=".mmc.cache", dir=cache_dir)
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        try:
+            shutil.copyfile(built_path, tmp_path)
+            os.replace(tmp_path, target)
+        finally:
+            tmp_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def pack_crates(
     *,
     crates: list[str],
@@ -653,6 +782,8 @@ def pack_crates(
     manifest_path: Path | None = None,
     no_build: bool = False,
     deflate: bool | None = None,
+    artifact_cache: Path | None = None,
+    exclusive_output: bool = False,
 ) -> list[Path]:
     """Build all requested workspace crates in a single cargo invocation, then pack each .mmc."""
     unique: list[str] = []
@@ -678,6 +809,8 @@ def pack_crates(
                 manifest_path=manifest_path,
                 no_build=no_build,
                 deflate=deflate,
+                artifact_cache=artifact_cache,
+                exclusive_output=exclusive_output,
             )
         ]
     if manifest_path is not None:
@@ -686,9 +819,31 @@ def pack_crates(
         crate_root = root / "mods" / crate
         if not (crate_root / "Cargo.toml").is_file():
             raise FileNotFoundError(f"Missing Cargo.toml at {crate_root}")
-    if not no_build:
+
+    cache_dir = _artifact_cache_dir(artifact_cache) if not no_build else None
+    if exclusive_output and cache_dir is not None:
+        raise ValueError("exclusive postbuild output refuses a prebuild cache")
+    dest_dir = (out_dir if out_dir is not None else root / "target" / "mods").resolve()
+    cached_outputs: dict[str, Path] = {}
+    cache_keys: dict[str, str] = {}
+    to_build: list[str] = []
+    for crate in unique:
+        if cache_dir is not None:
+            deps = resolve_dependencies(crate, dependencies, root)
+            key = compute_mod_artifact_key(
+                crate=crate, root=root, profile=effective_profile,
+                dependencies=deps, features=features, deflate=deflate,
+            )
+            cache_keys[crate] = key
+            hit = _try_restore_cached_mmc(cache_dir, crate, key, dest_dir)
+            if hit is not None:
+                cached_outputs[crate] = hit
+                continue
+        to_build.append(crate)
+
+    if not no_build and to_build:
         cmd = ["cargo", "build", "--profile", effective_profile]
-        for crate in unique:
+        for crate in to_build:
             cmd.extend(["-p", crate])
         if features:
             cmd.extend(["--features", ",".join(features)])
@@ -697,8 +852,13 @@ def pack_crates(
         if receipt is not None:
             print(json.dumps(receipt, sort_keys=True), file=sys.stderr)
         subprocess.run(cmd, cwd=root, env=env, check=True)
-    return [
-        pack_crate(
+
+    outputs: list[Path] = []
+    for crate in unique:
+        if crate in cached_outputs:
+            outputs.append(cached_outputs[crate])
+            continue
+        built = pack_crate(
             crate=crate,
             root=root,
             out_dir=out_dir,
@@ -708,9 +868,12 @@ def pack_crates(
             manifest_path=None,
             no_build=True,
             deflate=deflate,
+            exclusive_output=exclusive_output,
         )
-        for crate in unique
-    ]
+        if cache_dir is not None and crate in cache_keys:
+            _store_cached_mmc(cache_dir, crate, cache_keys[crate], built)
+        outputs.append(built)
+    return outputs
 
 
 def pack_crate(
@@ -724,6 +887,8 @@ def pack_crate(
     manifest_path: Path | None = None,
     no_build: bool = False,
     deflate: bool | None = None,
+    artifact_cache: Path | None = None,
+    exclusive_output: bool = False,
 ) -> Path:
     if manifest_path is not None:
         manifest_path = manifest_path.resolve()
@@ -733,6 +898,21 @@ def pack_crate(
 
     if not (crate_root / "Cargo.toml").is_file():
         raise FileNotFoundError(f"Missing Cargo.toml at {crate_root}")
+
+    deps = resolve_dependencies(crate, dependencies, root)
+    dest_dir = (out_dir if out_dir is not None else root / "target" / "mods").resolve()
+    cache_dir = _artifact_cache_dir(artifact_cache) if (not no_build and manifest_path is None) else None
+    if exclusive_output and cache_dir is not None:
+        raise ValueError("exclusive postbuild output refuses a prebuild cache")
+    cache_key: str | None = None
+    if cache_dir is not None:
+        cache_key = compute_mod_artifact_key(
+            crate=crate, root=root, profile=profile,
+            dependencies=deps, features=features, deflate=deflate,
+        )
+        hit = _try_restore_cached_mmc(cache_dir, crate, cache_key, dest_dir)
+        if hit is not None:
+            return hit
 
     if not no_build:
         cmd = ["cargo"]
@@ -761,37 +941,253 @@ def pack_crate(
 
     version = read_crate_version(crate_root, root)
     abi = read_abi_version(root)
-    deps = resolve_dependencies(crate, dependencies, root)
 
     metadata: dict[str, object] = {"id": crate, "version": version, "abi": abi}
     if deps:
         metadata["dependencies"] = deps
     metadata_bytes = json.dumps(metadata, separators=(",", ":")).encode("utf-8")
 
-    dest_dir = (out_dir if out_dir is not None else root / "target" / "mods").resolve()
     dest_dir.mkdir(parents=True, exist_ok=True)
     out_path = dest_dir / f"{crate}.mmc"
 
     use_deflate = (profile == "release") if deflate is None else deflate
     compression = zipfile.ZIP_DEFLATED if use_deflate else zipfile.ZIP_STORED
 
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{crate}.", suffix=".mmc.tmp", dir=dest_dir)
-    os.close(fd)
-    tmp_path = Path(tmp_name)
-    try:
-        with zipfile.ZipFile(tmp_path, "w", compression=compression) as zf:
-            zf.writestr("mod.json", metadata_bytes)
-            zf.write(lib_path, entry_lib_name)
-            for full, rel in collect_resource_files(crate_root):
-                zf.write(full, rel)
-            license_path = crate_root / "LICENSE.md"
-            if license_path.is_file():
-                zf.write(license_path, "LICENSE.md")
-        os.replace(tmp_path, out_path)
-    finally:
-        if tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
+    def populate(zf):
+        zf.writestr("mod.json", metadata_bytes)
+        zf.write(lib_path, entry_lib_name)
+        for full, rel in collect_resource_files(crate_root):
+            zf.write(full, rel)
+        license_path = crate_root / "LICENSE.md"
+        if license_path.is_file():
+            zf.write(license_path, "LICENSE.md")
+
+    if exclusive_output:
+        # A partial exclusive package has no postbuild manifest and cannot
+        # qualify; never replace an existing file, even on a volume mount.
+        fd = os.open(out_path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w+b") as complete:
+            with zipfile.ZipFile(complete, "w", compression=compression) as zf:
+                populate(zf)
+            complete.flush()
+            os.fsync(complete.fileno())
+    else:
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{crate}.", suffix=".mmc.tmp", dir=dest_dir)
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        try:
+            with zipfile.ZipFile(tmp_path, "w", compression=compression) as zf:
+                populate(zf)
+            os.replace(tmp_path, out_path)
+        finally:
+            if tmp_path.exists():
+                tmp_path.unlink(missing_ok=True)
+    if cache_dir is not None and cache_key is not None:
+        _store_cached_mmc(cache_dir, crate, cache_key, out_path)
     return out_path
+
+
+# Explicit new postbuild custody only. Normal pack and the disabled
+# per-mod prebuild cache are unchanged.
+_POSTBUILD_MAX_PACKAGE = 512 << 20
+_POSTBUILD_MAX_TOTAL = 2 << 30
+_POSTBUILD_MANIFEST = "postbuild.json"
+
+
+def postbuild_crates(raw: list[str]) -> list[str]:
+    names = [part.strip() for item in raw for part in item.split(",")]
+    if (not 1 <= len(names) <= 32 or len(names) != len(set(names))
+            or any(not re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", name) for name in names)):
+        raise ValueError("postbuild kit needs distinct explicit mod crate names")
+    return sorted(names)
+
+
+def postbuild_source_identity(root: Path, crates: list[str], revision: str,
+                              tree: str, engine: str) -> dict:
+    """Prove the explicit selected clean app source; never fetch the engine."""
+    from port_jar import safe_path
+    from verify_runtime_receipt import check_engine_filters, engine_pin, git, object_id
+
+    if not all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{40}", v)
+               for v in (revision, tree, engine)):
+        raise ValueError("postbuild requires exact source revision, tree and engine gitlink")
+    root = safe_path(root.absolute(), directory=True)
+    if (Path(git(root, "rev-parse", "--show-toplevel").strip()).resolve(strict=True) != root
+            or object_id(root, "HEAD^{commit}") != revision
+            or object_id(root, revision + "^{tree}") != tree
+            or engine_pin(root, revision) != engine):
+        raise ValueError("postbuild selected source identity changed")
+    # Current product worktrees are intentionally sparse outside the chosen
+    # crate/API/controls. The nested engine may not exist at all; its actual
+    # compiled common artifact remains separately verified by the caller.
+    check_engine_filters(root, label="root")
+    link = git(root, "ls-files", "--stage", "-z", "--", "engine/pumpkin")
+    if link != f"160000 {engine} 0\tengine/pumpkin\0":
+        raise ValueError("postbuild staged engine gitlink differs")
+    if git(root, "-c", "core.fsmonitor=false", "status", "--porcelain=v1",
+           "--untracked-files=normal", "--ignore-submodules=all"):
+        raise ValueError("postbuild selected app checkout is dirty")
+    required = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml",
+                "api/Cargo.toml", "api/src/abi.rs", "scripts/pack_mod.py", "scripts/mod-dependencies.json",
+                *(f"mods/{crate}/Cargo.toml" for crate in crates)]
+    selected = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo", "api",
+                "scripts/pack_mod.py", "scripts/mod-dependencies.json", *(f"mods/{crate}" for crate in crates)]
+    index = git(root, "-c", "core.fsmonitor=false", "ls-files", "-v", "--stage", "-z", "--", *selected)
+    if not index.endswith("\0") or len(index) > 8 << 20:
+        raise ValueError("postbuild selected tracked index unavailable")
+    seen = set()
+    for entry in index.split("\0")[:-1]:
+        metadata, sep, name = entry.partition("\t")
+        fields = metadata.split(" ")
+        if (not sep or not name or name in seen or len(fields) != 4 or fields[0] != "H"
+                or fields[1] not in ("100644", "100755") or not re.fullmatch(r"[0-9a-f]{40}", fields[2])
+                or fields[3] != "0"):
+            raise ValueError("postbuild selected index has hidden, linked or unresolved files")
+        seen.add(name)
+    if not set(required).issubset(seen):
+        raise ValueError("postbuild selected tracked inputs missing")
+    if git(root, "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", *selected):
+        raise ValueError("postbuild selected source or resources contain ignored files")
+    api = object_id(root, revision + ":api")
+    crate_trees = {crate: object_id(root, revision + ":mods/" + crate) for crate in crates}
+    if object_id(root, "HEAD^{commit}") != revision:
+        raise ValueError("postbuild source HEAD changed during inspection")
+    return dict(revision=revision, tree=tree, api_tree=api, crate_trees=crate_trees,
+                engine_gitlink=engine, engine_gitlink_only=True, nested_engine_verified=False)
+
+
+def postbuild_destination(root: Path, kit: Path) -> Path:
+    from port_jar import safe_path
+    from verify_runtime_receipt import git_environment
+
+    kit = safe_path(kit.absolute(), directory=True)
+    if kit.exists() or not safe_path(kit.parent, directory=True).is_dir():
+        raise ValueError("postbuild kit requires a new directory in an existing canonical parent")
+    if kit.is_relative_to(root):
+        check = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--", str(kit / _POSTBUILD_MANIFEST)],
+                               env=git_environment(), capture_output=True)
+        if check.returncode or check.stdout or check.stderr:
+            raise ValueError("postbuild kit must be ignored or outside the checkout")
+    return kit
+
+
+def _postbuild_package(root: Path, path: Path, crate: str) -> dict:
+    from port_jar import safe_path
+    from verify_runtime_receipt import package_identity, plain_artifact, unique_fields
+
+    path = plain_artifact(safe_path(path))
+    before = path.lstat()
+
+    def identity(st):
+        return st.st_dev, st.st_ino, st.st_mode, st.st_nlink, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+    if not 1 <= before.st_size <= _POSTBUILD_MAX_PACKAGE:
+        raise ValueError("postbuild package size exceeds bound")
+    expected = dict(id=crate, version=read_crate_version(root / "mods" / crate, root), abi=read_abi_version(root))
+    dependencies = resolve_dependencies(crate, None, root)
+    if dependencies:
+        expected["dependencies"] = dependencies
+    _, native, _ = host_lib_spec()
+    with path.open("rb") as stream:
+        if identity(os.fstat(stream.fileno())) != identity(before):
+            raise ValueError("postbuild package changed before read")
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        stream.seek(0)
+        with zipfile.ZipFile(stream) as archive:
+            names = archive.namelist()
+            if len(names) > 65536 or len(names) != len(set(names)) or not {"mod.json", native} <= set(names):
+                raise ValueError("postbuild package member set is incomplete or ambiguous")
+            metadata, member = (archive.getinfo(name) for name in ("mod.json", native))
+            if (not 1 <= metadata.file_size <= 65536 or not 1 <= member.file_size <= _POSTBUILD_MAX_PACKAGE
+                    or any(info.is_dir() or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                           for info in (metadata, member))):
+                raise ValueError("postbuild package metadata or native library shape changed")
+            actual = json.loads(archive.read(metadata), object_pairs_hook=unique_fields)
+            if package_identity(actual) != package_identity(expected) or actual != expected:
+                raise ValueError("postbuild package identity differs from selected crate")
+            with archive.open(member) as library:
+                native_digest = hashlib.file_digest(library, "sha256").hexdigest()
+        if identity(os.fstat(stream.fileno())) != identity(before):
+            raise ValueError("postbuild package changed during read")
+    if identity(path.lstat()) != identity(before):
+        raise ValueError("postbuild package changed after read")
+    return dict(name=path.name, bytes=before.st_size, sha256=digest, id=crate,
+                version=expected["version"], abi=expected["abi"], native_member=native,
+                native_bytes=member.file_size, native_sha256=native_digest)
+
+
+def _postbuild_kit_receipt(root: Path, kit: Path, crates: list[str], profile: str,
+                           source: dict) -> tuple[bytes, dict]:
+    from port_jar import safe_path
+
+    kit = safe_path(kit.absolute(), directory=True)
+    mods = safe_path(kit / "mods", directory=True)
+    if not mods.is_dir() or not kit.is_dir():
+        raise ValueError("postbuild kit directory missing")
+    if postbuild_source_identity(root, crates, source["revision"], source["tree"], source["engine_gitlink"]) != source:
+        raise ValueError("postbuild source changed")
+    filenames = {crate + ".mmc" for crate in crates}
+    if {p.name for p in mods.iterdir()} != filenames:
+        raise ValueError("postbuild package set differs from fresh selected crates")
+    if sum((mods / name).lstat().st_size for name in filenames) > _POSTBUILD_MAX_TOTAL:
+        raise ValueError("postbuild selected package bytes exceed bound")
+    rows = [_postbuild_package(root, mods / (crate + ".mmc"), crate) for crate in crates]
+    if sum(row["bytes"] for row in rows) > _POSTBUILD_MAX_TOTAL:
+        raise ValueError("postbuild selected package bytes exceed bound")
+    if postbuild_source_identity(root, crates, source["revision"], source["tree"], source["engine_gitlink"]) != source:
+        raise ValueError("postbuild source changed while pinning packages")
+    receipt = dict(version=1, postbuild_only=True, prebuild_cache_hit=False, package_bytes_verified=True,
+                   source=source, profile=profile,
+                   mods_directory=str(mods), crates=crates, packages={row["name"]: row["sha256"] for row in rows},
+                   artifacts=rows, native_gameplay="not_run", stock_gameplay="not_run", runtime_ready=False)
+    return (json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8"), receipt
+
+
+def _postbuild_readback(path: Path, expected: bytes, receipt: dict) -> dict:
+    from verify_runtime_receipt import plain_artifact
+
+    path = plain_artifact(path)
+    with path.open("rb") as file:
+        actual = file.read(len(expected) + 1)
+    if actual != expected:
+        raise ValueError("postbuild manifest differs from actual selected package pins")
+    return dict(receipt, manifest=str(path), manifest_bytes=len(actual),
+                manifest_sha256=hashlib.sha256(actual).hexdigest())
+
+
+def publish_postbuild_kit(root: Path, kit: Path, crates: list[str], profile: str,
+                          source: dict, outputs: list[Path]) -> dict:
+    from port_jar import safe_path
+
+    kit = safe_path(kit.absolute(), directory=True)
+    if {p.name for p in kit.iterdir()} != {"mods"}:
+        raise ValueError("postbuild output is not the exclusive fresh kit directory")
+    if sorted(outputs) != sorted(kit / "mods" / (crate + ".mmc") for crate in crates):
+        raise ValueError("actual pack outputs differ from the exclusive postbuild kit")
+    raw, receipt = _postbuild_kit_receipt(root, kit, crates, profile, source)
+    manifest = kit / _POSTBUILD_MANIFEST
+    if manifest.exists() or manifest.is_symlink():
+        raise ValueError("postbuild manifest already exists")
+    # Exclusive creation also works on private volume mounts. A partial
+    # manifest is never ready: independently reconstructed exact bytes
+    # must pass the full readback before this successful pack returns.
+    fd = os.open(manifest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as file:
+        file.write(raw)
+        file.flush()
+        os.fsync(file.fileno())
+    return _postbuild_readback(manifest, raw, receipt)
+
+
+def verify_postbuild_kit(root: Path, kit: Path, crates: list[str], profile: str, source: dict) -> dict:
+    """Independent current byte/source readback of a completed postbuild only."""
+    from port_jar import safe_path
+
+    kit = safe_path(kit.absolute(), directory=True)
+    if {p.name for p in kit.iterdir()} != {"mods", _POSTBUILD_MANIFEST}:
+        raise ValueError("postbuild kit is incomplete or has extra artifacts")
+    raw, receipt = _postbuild_kit_receipt(root, kit, crates, profile, source)
+    return _postbuild_readback(kit / _POSTBUILD_MANIFEST, raw, receipt)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -808,6 +1204,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-test-fixture-includes", action="store_true",
                         help="with -c, check tracked test fixture includes and declared Rust/rule locks; no pack")
     parser.add_argument("-o", "--out-dir", type=Path, help="Output directory (default: target/mods)")
+    parser.add_argument("--postbuild-kit", type=Path, help="new exclusive directory for actual packages and postbuild manifest")
+    parser.add_argument("--postbuild-source-revision", help="exact selected app commit for --postbuild-kit")
+    parser.add_argument("--postbuild-source-tree", help="exact selected app tree for --postbuild-kit")
+    parser.add_argument("--postbuild-engine-gitlink", help="exact selected app engine gitlink for --postbuild-kit")
     parser.add_argument(
         "--profile",
         default=None,
@@ -823,6 +1223,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     profile = "release" if args.release else resolve_default_profile(args.profile)
+    postbuild = (args.postbuild_kit, args.postbuild_source_revision, args.postbuild_source_tree,
+                 args.postbuild_engine_gitlink)
+    if any(value is not None for value in postbuild) and (
+            not all(value is not None for value in postbuild) or not args.crate
+            or args.out_dir is not None or args.check_test_fixture_includes or args.guard_shared_sdk_cache
+            or args.manifest_path is not None or args.no_build or args.dependencies or args.features
+            or args.release or args.deflate is not None or profile not in ("pack", "dev-pack")):
+        parser.error("postbuild kit requires explicit normal crate pack, source revision/tree/gitlink and new directory")
     if args.check_test_fixture_includes:
         if (not args.crate or args.out_dir or args.profile is not None or args.release
                 or args.dependencies or args.features or args.manifest_path or args.no_build
@@ -842,16 +1250,31 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(receipt, sort_keys=True))
         return 0
     deflate = True if args.release else args.deflate
+    kit = source = None
+    selected = args.crate
+    if args.postbuild_kit is not None:
+        if _artifact_cache_dir() is not None:
+            raise ValueError("postbuild kit refuses a prebuild artifact cache")
+        selected = postbuild_crates(args.crate)
+        source = postbuild_source_identity(ROOT, selected, args.postbuild_source_revision,
+                                           args.postbuild_source_tree, args.postbuild_engine_gitlink)
+        kit = postbuild_destination(ROOT, args.postbuild_kit)
+        kit.mkdir(mode=0o700, exist_ok=False)
+        (kit / "mods").mkdir(mode=0o700, exist_ok=False)
     outputs = pack_crates(
-        crates=args.crate,
-        out_dir=args.out_dir,
+        crates=selected,
+        root=ROOT,
+        out_dir=kit / "mods" if kit is not None else args.out_dir,
         profile=profile,
         dependencies=args.dependencies,
         features=args.features,
         manifest_path=args.manifest_path,
         no_build=args.no_build,
         deflate=deflate,
+        exclusive_output=kit is not None,
     )
+    if kit is not None:
+        print(json.dumps(publish_postbuild_kit(ROOT, kit, selected, profile, source, outputs), sort_keys=True))
     for out in outputs:
         print(f"packed {out} ({out.stat().st_size} bytes)")
     return 0

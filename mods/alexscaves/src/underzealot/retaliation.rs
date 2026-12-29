@@ -104,7 +104,13 @@ impl StatefulGoal for Revenge {
         let spread = [range, 10., range];
         let min = std::array::from_fn(|i| body.min[i] - spread[i]);
         let max = std::array::from_fn(|i| body.max[i] + spread[i]);
-        for id in es.entities_in(world, min, max, mob.id()) {
+        for id in es.entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+        ) {
             es.with_entity(world, id, |peer| {
                 if crate::mob_catalog::logical_entity_id(peer) == super::ID
                     && peer.flags() & ENTITY_ALIVE != 0

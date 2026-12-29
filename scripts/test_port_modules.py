@@ -1014,6 +1014,171 @@ class ReleasedScalarComponentsProof(JavaFixture):
                     self.assertIn(f"Value::{width}(value)".encode(), raw)
                 self.assertIn(f"fn write_{name}".encode(), raw)
 
+    def test_native_scalar_stack_paths_real_compiled_inputs_and_retained_pair(self):
+        from test_port_fast_tooling import PackModTests
+
+        self.fixture()
+        PackModTests()._with_isolated_git_fixture(self._exercise_native_scalar_stack_paths)
+
+    def _exercise_native_scalar_stack_paths(self, root):
+        def raw(value):
+            return json.dumps(value).encode()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        def commit(message):
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+            return git("rev-parse", "HEAD")
+
+        def primary(name, version):
+            jar, _ = self.source_jar(name, version=version)
+            with zipfile.ZipFile(jar, "a") as archive:
+                archive.writestr("assets/trial/blockstates/oak.json", raw({
+                    "variants": {"": {"model": "minecraft:block/stone"}}}))
+            return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
+
+        git("init", "-q")
+        main, pin = primary("stack-primary", "1")
+        separate, separate_pin = self.source_jar("stack-separate", version="2")
+        originals, entries = [], []
+        with patch.object(port_modules, "ROOT", root):
+            for dialect, name, profile in (
+                ("wrapped", "air", {"write": "existing_only"}),
+                ("direct", "energy", {"read": "optional_compounds", "write": "ensure_preserve"}),
+                ("deferred", "color", {"write": "ensure_revive"}),
+            ):
+                before = self.policy(dialect, pin)
+                if dialect == "deferred":
+                    before.pop("sha256")
+                    before["archive"] = {"file": separate.name, "sha256": separate_pin}
+                after = dict(before, native_stack_bindings={name: profile})
+                baseline, selected = port_factory_components.released_scalar_components_module(main, before, pin)
+                current, same = port_factory_components.released_scalar_components_module(main, after, pin)
+                self.assertEqual(selected, same)
+                self.assertTrue(current.startswith(baseline))
+                self.assertEqual(current, port_factory_components.render_locked_native_scalar_stack_bindings(
+                    baseline, before, after))
+                suffix = current[len(baseline):]
+                self.assertIn(f"fn write_stack_{name}(".encode(), suffix)
+                self.assertIn(f"let data = stack_custom_data_mut_{name}(stack)?;".encode(), suffix)
+                self.assertIn(f"write_{name}(data, value);".encode(), suffix)
+                self.assertEqual(b'.entry("components".into())' in suffix, dialect != "wrapped")
+                self.assertEqual(b'components.remove("!minecraft:custom_data");' in suffix, dialect == "deferred")
+                self.assertEqual(b"return Some(None)" in suffix, dialect == "direct")
+                if dialect == "deferred":
+                    self.assertLess(suffix.index(b'components.remove("!minecraft:custom_data");'),
+                                    suffix.index(b'.entry("minecraft:custom_data".into())'))
+                if dialect == "wrapped":
+                    self.assertIn(b'stack.get_mut("components")? else', suffix)
+                for invalid in (
+                    dict(after, native_stack_bindings={}),
+                    dict(after, native_stack_bindings={"not_registered": profile}),
+                    dict(after, native_stack_bindings={name: {"write": "unknown"}}),
+                    dict(after, native_stack_bindings={name: {"write": "ensure_revive",
+                                                             "read": "optional_compounds"}}),
+                ):
+                    with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                        port_factory_components.released_scalar_components_module(main, invalid, pin)
+                    with self.assertRaises(ValueError):
+                        port_factory_components.render_locked_native_scalar_stack_bindings(baseline, before, invalid)
+                # Two distinct actual released registrations are fine until an
+                # opted wrapper would duplicate the other's old accessor name.
+                other_dialect = "wrapped" if dialect == "deferred" else "deferred"
+                other = next(iter(self.policy(other_dialect, pin)["bindings"].values()))
+                two = dict(before, bindings={**before["bindings"], f"stack_{name}": other})
+                unopted, _ = port_factory_components.released_scalar_components_module(main, two, pin)
+                self.assertIn(f"fn write_stack_{name}(".encode(), unopted)
+                collision = dict(two, native_stack_bindings={name: profile})
+                with self.assertRaisesRegex(ValueError, "accessor name collides"):
+                    port_factory_components.released_scalar_components_module(main, collision, pin)
+                with self.assertRaisesRegex(ValueError, "accessor name collides"):
+                    port_factory_components.render_locked_native_scalar_stack_bindings(unopted, two, collision)
+                changed = dict(after, bindings={name: dict(before["bindings"][name], field="OTHER")})
+                with self.assertRaises(ValueError):
+                    port_factory_components.render_locked_native_scalar_stack_bindings(baseline, before, changed)
+                with self.assertRaises(ValueError):
+                    port_factory_components.render_locked_native_scalar_stack_bindings(baseline + b"\n", before, after)
+                port = root / "mods" / dialect
+                (port / "src").mkdir(parents=True)
+                (port / "Cargo.toml").write_text(f'[package]\nname="{dialect}"\n', encoding="utf-8")
+                rule = port / "scalar_components-rules.json"
+                rule.write_bytes(raw(before))
+                (port / "models-rules.json").write_bytes(raw({"trial:oak": [""]}))
+                entry = {"port": str(port), "jar": str(main)}
+                if dialect == "deferred":
+                    # First retain the primary receipt, then explicitly adopt the exact
+                    # separate gameplay archive, never a substituted primary.
+                    port_modules.initial_modules(port, main, ["models"], expected=pin, write=True)
+                    port_modules.refresh([entry], adopt=("models",), write=True, explicit=True)
+                    port_modules.initial_modules(port, separate, ["scalar_components"],
+                                                 expected=separate_pin, write=True)
+                    port_modules.refresh([dict(port=str(port), jar=str(separate))],
+                                         adopt=("scalar_components",), write=True, explicit=True)
+                else:
+                    port_modules.initial_modules(port, main, ["scalar_components", "models"], expected=pin, write=True)
+                    port_modules.refresh([entry], adopt=("scalar_components", "models"), write=True, explicit=True)
+                output, lock = port / port_factory_components.SCALAR_COMPONENT_MODULE, port / port_modules.LOCK
+                old_lock = lock.read_bytes()
+                self.assertEqual(output.read_bytes(), baseline)
+                sibling = port / json.loads(old_lock)["modules"]["models"]["path"]
+                originals.append(dict(port=port, rule=rule, after=after, output=output, lock=lock,
+                                      old_lock=old_lock, old=baseline, new=current, sibling=sibling,
+                                      sibling_raw=sibling.read_bytes(), entry=entry))
+                entries.append({"port": str(port)})
+
+            revision = commit("protected prior scalar components")
+            git("update-ref", "refs/remotes/origin/main", revision)
+            for row in originals:
+                row["rule"].write_bytes(raw(row["after"]))
+            commit("reviewed native scalar stack paths")
+            render = port_modules.render_locked_native_scalar_stack_bindings
+            last = originals[-1]
+            for path in (last["sibling"], last["rule"], last["output"], last["lock"]):
+                old = path.read_bytes()
+                path.write_bytes(old + b"\n")
+                with self.assertRaises(ValueError):
+                    render(entries, revision, write=True)
+                path.write_bytes(old)
+            last["output"].write_bytes(last["new"])
+            with self.assertRaisesRegex(ValueError, "exact old or complete rendered pair"):
+                render(entries, revision, write=True)
+            last["output"].write_bytes(last["old"])
+            for row in originals:
+                self.assertEqual(row["output"].read_bytes(), row["old"])
+                self.assertEqual(row["lock"].read_bytes(), row["old_lock"])
+            manifest = root / "scalar-ports.json"
+            manifest.write_bytes(raw(entries))
+            argv = ["--render-locked-native-scalar-stack-bindings", str(manifest), "--prior-commit",
+                    revision, "--json", "--receipt-patch"]
+            receipts = []
+            for args, status in ((argv, 1), ([*argv, "--write"], 0), (argv, 0)):
+                with redirect_stdout(io.StringIO()) as report:
+                    self.assertEqual(port_batch.main(args), status)
+                receipts.append(json.loads(report.getvalue()))
+            self.assertEqual(receipts[0], receipts[1])
+            self.assertFalse(receipts[1]["fresh_archive_verified"])
+            self.assertTrue(all(row["changes"] == row["patch_receipt"] == [] for row in receipts[2]["ports"]))
+            for row, result in zip(originals, receipts[1]["ports"], strict=True):
+                self.assertEqual(result["changes"], [port_factory_components.SCALAR_COMPONENT_MODULE, port_modules.LOCK])
+                self.assertEqual(len(result["patch_receipt"]), 2)
+                self.assertEqual(result["primary_sha256"], pin)
+                self.assertEqual(result.get("retained_scalar_archive"), row["after"].get("archive"))
+                self.assertEqual(row["output"].read_bytes(), row["new"])
+                self.assertEqual(row["sibling"].read_bytes(), row["sibling_raw"])
+                old = json.loads(row["old_lock"])
+                new = json.loads(row["lock"].read_bytes())
+                self.assertEqual(new, {**old, "modules": {**old["modules"], "scalar_components": {
+                    **old["modules"]["scalar_components"], "sha256": hashlib.sha256(row["new"]).hexdigest(),
+                    "rules": {"scalar_components-rules.json": hashlib.sha256(row["rule"].read_bytes()).hexdigest()},
+                }}})
+                self.assertEqual(port_modules.refresh([row["entry"]])[0]["changes"], [])
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(port_factories.main([str(main), "--port", str(row["port"]),
+                                                         "--scalar-components", "--write"]), 2)
+                self.assertEqual(row["output"].read_bytes(), row["new"])
+
     def test_actual_wrong_registry_codec_manifest_and_api_shadow_refuse(self):
         self.fixture()
         jar, digest = self.source_jar("scalar-bad")
@@ -1969,6 +2134,126 @@ import net.minecraft.world.level.block.state.properties.*;
         wrong = self.fixture(wrong_catnip=True)
         with self.assertRaisesRegex(ValueError, "unproved embedded Catnip enum serialization"):
             port_blocks.block_defaults_module(wrong, policy, Release(wrong).sha256)
+
+    def test_native_domain_fragments_preserve_proved_enum_and_integer_values(self):
+        jar = self.fixture()
+        archive_pin = hashlib.sha256(jar.read_bytes()).hexdigest()
+        previous = {
+            "archive": {"file": jar.name, "sha256": archive_pin},
+            "bindings": {
+                "legacy": dict(self.policy("Legacy", "net/minecraft/world/level/block/BaseEntityBlock",
+                                           ["active", "waterlogged"]), boolean_constants=True),
+            },
+            "native_boolean_variants": {"legacy": "rows_and_selector"},
+            "domains": {"switch_level": dict(owner="trial/Threshold", field="LEVEL", property="level",
+                                             origin="literal", count=6)},
+            "enums": self.enum_policy(),
+        }
+        updated = dict(previous, native_domain_fragments=["tube_type", "switch_level", "whistle_size"])
+        old_rust, old_proof = port_blocks.block_defaults_module(jar, previous, archive_pin)
+        expected, proof = port_blocks.block_defaults_module(jar, updated, archive_pin)
+        self.assertEqual(proof, old_proof)
+        self.assertTrue(expected.startswith(old_rust))
+        retain = port_blocks.render_locked_domain_fragments
+        self.assertEqual(retain(old_rust, previous, updated), expected)
+        suffix = expected[len(old_rust):].decode()
+        self.assertEqual(re.findall(r'"(level=[^"]+)"', suffix), [f"level={i}" for i in range(6)])
+        self.assertEqual(re.findall(r'"(type=[^"]+)"', suffix),
+                         ["type=straight", "type=turn", "type=elbow"])
+        self.assertEqual(re.findall(r'"(size=[^"]+)"', suffix),
+                         ["size=small", "size=medium", "size=large"])
+        self.assertNotIn("EXTENSION_SHAPE_NATIVE_PROPERTIES", suffix)
+        for invalid in ([], ["unknown"], ["legacy"], ["tube_type", "tube_type"], [True], "tube_type"):
+            with self.assertRaises(ValueError):
+                retain(old_rust, previous, dict(previous, native_domain_fragments=invalid))
+        for changed in (
+                dict(updated, archive={"file": jar.name, "sha256": "0" * 64}),
+                dict(updated, native_boolean_variants={"legacy": "rows"}),
+                dict(updated, bindings={"legacy": dict(previous["bindings"]["legacy"], boolean_constants=1)}),
+                dict(updated, domains={"switch_level": dict(previous["domains"]["switch_level"], count=6.0)}),
+                dict(updated, domains={"switch_level": dict(previous["domains"]["switch_level"], count=7)}),
+                dict(updated, enums={**previous["enums"], "tube_type": dict(
+                    previous["enums"]["tube_type"], property="different")})):
+            with self.assertRaisesRegex(ValueError, "only add"):
+                retain(old_rust, previous, changed)
+        for wrong in (
+                old_rust.replace(b'const SWITCH_LEVEL: std::ops::RangeInclusive<u8> = 0..=5;',
+                                 b'const SWITCH_LEVEL: std::ops::RangeInclusive<u8> = 0..=4;'),
+                old_rust.replace(b'"straight", "turn", "elbow"', b'"straight", "straight", "elbow"'),
+                old_rust.replace(b'"straight", "turn", "elbow"', b'"straight","turn","elbow"'),
+                expected):
+            self.assertNotEqual(wrong, old_rust)
+            with self.assertRaises(ValueError):
+                retain(wrong, previous, updated)
+
+        # A protected previous module may be bound to an explicitly reviewed
+        # alternate archive. Keep the primary package pin separate, unchanged,
+        # and do not extract either archive when rendering the locked fragments.
+        root = (self.root / "domain-fragment-repo").resolve()
+        port = root / "mods" / "trial"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="trial"\nversion="0.1.0"\n', encoding="utf-8")
+        primary = root / "primary.jar"
+        with zipfile.ZipFile(primary, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"primary"}')
+        primary_pin = hashlib.sha256(primary.read_bytes()).hexdigest()
+        self.assertNotEqual(primary_pin, archive_pin)
+        rule = port / "block_defaults-rules.json"
+        output = port / port_blocks.BLOCK_DEFAULTS
+        lock = port / port_modules.LOCK
+
+        def raw(value):
+            return (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        def commit(message):
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+            return git("rev-parse", "HEAD")
+
+        rule.write_bytes(raw(previous))
+        output.write_bytes(old_rust)
+        old_record = {"format": 1, "mods": ["trial"], "package": "trial", "sha256": primary_pin,
+                      "modules": {"block_defaults": {"path": port_blocks.BLOCK_DEFAULTS,
+                                  "sha256": hashlib.sha256(old_rust).hexdigest(),
+                                  "rules": {rule.name: hashlib.sha256(rule.read_bytes()).hexdigest()}}}}
+        old_lock = raw(old_record)
+        lock.write_bytes(old_lock)
+        git("init", "-q")
+        revision = commit("protected exact prior domain module")
+        git("update-ref", "refs/remotes/origin/main", revision)
+        rule.write_bytes(raw(updated))
+        commit("reviewed property fragment selection")
+        entries = [{"port": str(port)}]
+        with patch.object(port_modules, "ROOT", root):
+            output.write_bytes(old_rust + b"\n")
+            with self.assertRaisesRegex(ValueError, "exact old or complete rendered pair"):
+                port_modules.render_locked_domain_fragments(entries, revision, write=True)
+            output.write_bytes(old_rust)
+            self.assertEqual(lock.read_bytes(), old_lock)
+            manifest = root / "manifest.json"
+            manifest.write_bytes(raw(entries))
+            command = ["--render-locked-domain-fragments", str(manifest),
+                       "--prior-commit", revision, "--json"]
+            with redirect_stdout(io.StringIO()) as preview:
+                self.assertEqual(port_batch.main(command), 1)
+            receipt = json.loads(preview.getvalue())
+            self.assertFalse(receipt["fresh_archive_verified"])
+            self.assertEqual(receipt["ports"][0]["retained_domain_archive"], previous["archive"])
+            self.assertEqual(receipt["ports"][0]["primary_sha256"], primary_pin)
+            self.assertEqual(receipt["ports"][0]["changes"], [port_blocks.BLOCK_DEFAULTS, port_modules.LOCK])
+            with redirect_stdout(io.StringIO()) as applied:
+                self.assertEqual(port_batch.main(command + ["--write"]), 0)
+            self.assertEqual(json.loads(applied.getvalue()), receipt)
+            with redirect_stdout(io.StringIO()) as clean:
+                self.assertEqual(port_batch.main(command), 0)
+            self.assertEqual(json.loads(clean.getvalue())["ports"][0]["changes"], [])
+            self.assertEqual(output.read_bytes(), expected)
+            record = json.loads(lock.read_bytes())
+            self.assertEqual(record["sha256"], primary_pin)
+            self.assertEqual(record["modules"]["block_defaults"]["sha256"], hashlib.sha256(expected).hexdigest())
 
     def test_generic_property_erasure_still_requires_exact_unfiltered_enum_factory(self):
         jar = self.fixture()
@@ -4705,6 +4990,8 @@ class ModuleUpdates(unittest.TestCase):
 
 
 class BatchRegistrationProcessProof(JavaFixture):
+    REUSE_READER_PROCESS = False
+
     def class_frames(self):
         self.compile_fixture({
             "trial/Owner": """
@@ -6330,6 +6617,262 @@ class PersistedModules(JavaFixture):
                 source(dict(profile, **{side: [name, self.signature]}))
         with self.assertRaises(ValueError):
             source(dict(profile, scalar_codec="J"))
+
+    def test_direct_value_defaults_keep_released_literal_and_native_policy_separate(self):
+        owner = "trial/ValueMachine"
+        peer_owner = "trial/PeerValueMachine"
+        root = "net/minecraft/world/level/storage/"
+        read = f"(L{root}ValueInput;)V"
+        write = f"(L{root}ValueOutput;)V"
+        self.compile_fixture({
+            root + "ValueInput": """
+                public interface ValueInput {
+                    boolean getBooleanOr(String key, boolean defaultValue);
+                    int getIntOr(String key, int defaultValue);
+                    ValueInput childOrEmpty(String key);
+                }""",
+            root + "ValueOutput": """
+                public interface ValueOutput {
+                    void putBoolean(String key, boolean value);
+                    void putInt(String key, int value);
+                    ValueOutput child(String key);
+                }""",
+            peer_owner: """
+                public class PeerValueMachine {
+                    void opaque() {
+                        try { throw new IllegalStateException(); }
+                        catch (IllegalStateException ignored) {}
+                    }
+                }""",
+            owner: """
+                import net.minecraft.world.level.storage.*;
+                public class ValueMachine {
+                    static final int DEFAULT_COLOR = 0x6F8598;
+                    boolean visible, locked;
+                    int color, limit;
+                    ValueInput alternate;
+                    void load(ValueInput in) {
+                        visible = in.getBooleanOr("show", true);
+                        locked = in.getBooleanOr("locked", false);
+                        color = in.getIntOr("color", DEFAULT_COLOR);
+                    }
+                    void save(ValueOutput out) {
+                        if (!visible) out.putBoolean("show", visible);
+                        out.putBoolean("locked", locked);
+                        out.putInt("color", color);
+                    }
+                    void wrongDefault(ValueInput in) { visible = in.getBooleanOr("show", locked); }
+                    void otherInput(ValueInput in) { visible = alternate.getBooleanOr("show", true); }
+                    void reversed(ValueInput in) { visible = !in.getBooleanOr("show", true); }
+                    void premature(ValueInput in) {
+                        if (locked) return;
+                        visible = in.getBooleanOr("show", true);
+                    }
+                    void repeated(ValueInput in) {
+                        visible = in.getBooleanOr("show", true);
+                        visible = false;
+                    }
+                    void reassign(ValueInput in) {
+                        in = alternate;
+                        visible = in.getBooleanOr("show", true);
+                    }
+                    void wrongGuard(ValueOutput out) { if (visible) out.putBoolean("show", visible); }
+                    void otherGuard(ValueOutput out) { if (locked) out.putBoolean("show", visible); }
+                    void nestedGuard(ValueOutput out) {
+                        if (locked && !visible) out.putBoolean("show", visible);
+                    }
+                    void wrongKey(ValueOutput out) { out.putBoolean("other", visible); }
+                    void repeatedWrite(ValueOutput out) {
+                        out.putBoolean("show", visible);
+                        out.putBoolean("other", visible);
+                    }
+                    void transformed(ValueOutput out) { out.putBoolean("show", !visible); }
+                    void always(ValueOutput out) { out.putBoolean("show", visible); }
+                    void changedField(ValueOutput out) {
+                        out.putBoolean("show", visible);
+                        visible = false;
+                    }
+                    void deadDefault(ValueInput in) { color = in.getIntOr("color", color + 1); }
+                    void readChild(ValueInput in) {
+                        ValueInput child = in.childOrEmpty("operation");
+                        limit = child.getIntOr("limit", 0);
+                    }
+                    void writeChild(ValueOutput out) {
+                        ValueOutput child = out.child("operation");
+                        child.putInt("limit", limit);
+                    }
+                    void wrongParent(ValueInput in) {
+                        ValueInput child = in.childOrEmpty("other");
+                        limit = child.getIntOr("limit", 0);
+                    }
+                    void wrongWriterParent(ValueOutput out) {
+                        ValueOutput child = out.child("other");
+                        child.putInt("limit", limit);
+                    }
+                    void rebindChild(ValueInput in) {
+                        ValueInput child = in.childOrEmpty("operation");
+                        child = in.childOrEmpty("other");
+                        limit = child.getIntOr("limit", 0);
+                    }
+                    void rebindWriter(ValueOutput out) {
+                        ValueOutput child = out.child("operation");
+                        child = out.child("other");
+                        child.putInt("limit", limit);
+                    }
+                    void conditionalChild(ValueInput in) {
+                        if (visible) return;
+                        ValueInput child = in.childOrEmpty("operation");
+                        limit = child.getIntOr("limit", 0);
+                    }
+                    void conditionalWriter(ValueOutput out) {
+                        if (visible) return;
+                        ValueOutput child = out.child("operation");
+                        child.putInt("limit", limit);
+                    }
+                    void copyChild(ValueInput in) {
+                        ValueInput child = in.childOrEmpty("operation");
+                        ValueInput alias = child;
+                        limit = alias.getIntOr("limit", 0);
+                    }
+                    void nestedChild(ValueInput in) {
+                        ValueInput child = in.childOrEmpty("operation");
+                        ValueInput nested = child.childOrEmpty("another");
+                        limit = nested.getIntOr("limit", 0);
+                    }
+                    void wrongChildKey(ValueOutput out) {
+                        ValueOutput child = out.child("operation");
+                        child.putInt("other", limit);
+                    }
+                    void parentStore(ValueOutput out) {
+                        ValueOutput child = out.child("operation");
+                        out.putInt("limit", limit);
+                    }
+                    void otherReceiverChild(ValueInput in) {
+                        ValueInput child = alternate.childOrEmpty("operation");
+                        limit = child.getIntOr("limit", 0);
+                    }
+                }""",
+        })
+        jar = self.root / "value-defaults.jar"
+        peer_path = self.root / (peer_owner + ".class")
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"testmod"}')
+            archive.writestr(owner + ".class", (self.root / (owner + ".class")).read_bytes())
+            archive.writestr(peer_owner + ".class", peer_path.read_bytes())
+        digest = self.sha(jar)
+        peer_digest = self.sha(peer_path)
+        visible = dict(name="visible", native_read="default", native_write="omit_default", boolean="nonzero")
+        locked = dict(name="locked", native_read="reject", native_write="explicit", boolean="nonzero")
+        color = dict(name="color", native_read="none", native_write="explicit", expected_default=7308696)
+        policy = dict(owner=owner, read=["load", read], write=["save", write], map="HashMap",
+                      value_defaults=True, fields=dict(visible=visible, locked=locked, color=color))
+
+        def select(rule):
+            return port_blocks.select_saved_fields(jar, rule, expected=digest)
+
+        with port_factory_receivers.reuse_class_tables():
+            selected = select(policy)
+            self.assertEqual(selected, {
+                "visible": dict(key="show", kind="Z", default=True, released_write="nondefault",
+                                native_read="default", native_write="omit_default", boolean="nonzero"),
+                "locked": dict(key="locked", kind="Z", default=False, released_write="always",
+                               native_read="reject", native_write="explicit", boolean="nonzero"),
+                "color": dict(key="color", kind="I", default=7308696, released_write="always",
+                              native_read="none", native_write="explicit"),
+            })
+            generated = port_blocks.saved_module(selected, policy)
+            self.assertIn(b'pub(crate) const VISIBLE_KEY: &str = "show";', generated)
+            self.assertIn(b'pub(crate) const VISIBLE_DEFAULT: bool = true;', generated)
+            self.assertIn(b'Some(Value::Byte(value)) => *value != 0,\n        _ => VISIBLE_DEFAULT,', generated)
+            self.assertIn(b'if value == VISIBLE_DEFAULT {\n        nbt.remove(VISIBLE_KEY);', generated)
+            self.assertIn(b'None => Some(LOCKED_DEFAULT),\n        _ => None,', generated)
+            self.assertIn(b'Some(Value::Byte(value)) => Some(*value != 0),', generated)
+            self.assertIn(b'nbt.insert(LOCKED_KEY.into(), Value::Byte(i8::from(value)));', generated)
+            self.assertIn(b'pub(crate) const COLOR_DEFAULT: i32 = 7308696;', generated)
+            self.assertIn(b'nbt.insert(COLOR_KEY.into(), Value::Int(value));', generated)
+            self.assertNotIn(b'fn read_color(', generated)
+
+            # Explicit native writing is also valid for a Java omit-default pair.
+            explicit = dict(policy, fields={"visible": dict(visible, native_write="explicit")})
+            self.assertIn(b'nbt.insert(VISIBLE_KEY.into(), Value::Byte(i8::from(value)));',
+                          port_blocks.saved_module(select(explicit), explicit))
+            typed_int = dict(policy, map="BTreeMap",
+                             fields={"color": dict(color, native_read="default")})
+            profile = dict(explicit, profiles={"color": typed_int})
+            merged = port_blocks.saved_module(select(profile), profile)
+            self.assertIn(b'pub(crate) mod color {', merged)
+            self.assertIn(b'Some(Value::Int(value)) => *value,', merged)
+            self.assertIn(b'_ => COLOR_DEFAULT,', merged)
+            self.assertTrue(merged.startswith(port_blocks.saved_module(select(explicit), explicit)))
+
+            # Direct load/writes fail closed on receiver, branch, key, field,
+            # computed default, repeated write, and native conversion changes.
+            only = dict(policy, fields={"visible": visible})
+            invalid = [dict(only, read=[method, read]) for method in (
+                "wrongDefault", "otherInput", "reversed", "premature", "repeated", "reassign")]
+            invalid += [dict(only, write=[method, write]) for method in (
+                "wrongGuard", "otherGuard", "nestedGuard", "wrongKey", "repeatedWrite",
+                "transformed", "always", "changedField")]
+            invalid += [dict(policy, fields={"color": color}, read=["deadDefault", read]),
+                        dict(policy, fields={"locked": dict(locked, native_write="omit_default")}),
+                        dict(only, fields={"visible": {k: v for k, v in visible.items() if k != "boolean"}}),
+                        dict(policy, fields={"color": dict(color, boolean="nonzero")}),
+                        dict(policy, fields={"color": dict(color, expected_default=7308695)}),
+                        dict(only, fields={"visible": dict(visible, expected_default=1)}),
+                        dict(only, fields={"visible": dict(visible, native_read="coerce")}),
+                        dict(only, value_defaults=False), dict(only, map="serde"),
+                        dict(only, read=["load", self.signature])]
+            for rule in invalid:
+                with self.subTest(rule=rule), self.assertRaises(ValueError):
+                    select(rule)
+            # Required native state stays required even when the released
+            # Java codec defaults it. The selected original parent alias must
+            # dominate the same literal child on both methods.
+            required_color = dict(policy, fields={"color": dict(color, native_read="required",
+                                                                 expected_key="color")})
+            required_source = port_blocks.saved_module(select(required_color), required_color)
+            self.assertIn(b'Some(Value::Int(value)) => Some(*value),\n        _ => None,', required_source)
+            self.assertNotIn(b'None => Some(COLOR_DEFAULT)', required_source)
+            rule = dict(owner=owner, read=["readChild", read], write=["writeChild", write],
+                        map="HashMap", value_defaults=True, child="operation",
+                        peer_class={"owner": peer_owner, "sha256": peer_digest},
+                        fields={"limit": dict(name="limit", native_read="required", native_write="explicit",
+                                              expected_key="limit", expected_default=0)})
+            child = select(rule)
+            self.assertEqual(child, {"limit": dict(key="limit", kind="I", default=0,
+                                                   released_write="always", native_read="required",
+                                                   native_write="explicit", child="operation")})
+            source = port_blocks.saved_module(child, rule)
+            self.assertIn(b'pub(crate) const CHILD_KEY: &str = "operation";', source)
+            self.assertIn(b'pub(crate) const LIMIT_DEFAULT: i32 = 0;', source)
+            self.assertIn(b'Some(Value::Int(value)) => Some(*value),\n        _ => None,', source)
+            self.assertIn(b'nbt.insert(LIMIT_KEY.into(), Value::Int(value));', source)
+            for direction, names, signature in (
+                    ("read", ("wrongParent", "rebindChild", "conditionalChild", "copyChild",
+                              "nestedChild", "otherReceiverChild"), read),
+                    ("write", ("wrongWriterParent", "rebindWriter", "conditionalWriter",
+                               "wrongChildKey", "parentStore"), write)):
+                for method in names:
+                    with self.subTest(direction=direction, method=method), self.assertRaises(ValueError):
+                        select(dict(rule, **{direction: [method, signature]}))
+            with self.assertRaises(ValueError):
+                select(dict(rule, child="other"))
+            with self.assertRaises(ValueError):
+                select(dict(rule, fields={"limit": dict(rule["fields"]["limit"], expected_key="other")}))
+            with self.assertRaisesRegex(ValueError, "release changed"):
+                port_blocks.select_saved_fields(jar, policy, expected="0" * 64)
+            # The opaque peer's exact raw class is required custody, not a
+            # second generated field proof. Missing, changed or active JVM
+            # alternatives must not inherit an earlier verified selection.
+            for peer in ({"owner": peer_owner, "sha256": "0" * 64},
+                         {"owner": "trial/AbsentPeer", "sha256": peer_digest}):
+                with self.subTest(peer=peer), self.assertRaisesRegex(ValueError, "peer class"):
+                    select(dict(rule, peer_class=peer))
+            with zipfile.ZipFile(jar, "a") as archive:
+                archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nMulti-Release: true\r\n\r\n")
+                archive.writestr("META-INF/versions/21/" + peer_owner + ".class", peer_path.read_bytes())
+            with self.assertRaisesRegex(ValueError, "peer class"):
+                port_blocks.select_saved_fields(jar, rule, expected=self.sha(jar))
 
     def test_required_saved_field_owner_refuses_active_class_shadow(self):
         jar = self.fixture_jar("shadow")
