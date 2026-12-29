@@ -30,6 +30,7 @@ mod release_item_catalog;
 mod release_item_stack_limits;
 mod release_layouts;
 mod release_machine_owners;
+mod release_saved_fields;
 mod release_settings;
 mod release_startup_id_lists;
 mod remote;

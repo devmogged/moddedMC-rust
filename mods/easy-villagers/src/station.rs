@@ -12,7 +12,7 @@ use moddedmc_api::{
     item_input::{Offer, Take},
 };
 
-use crate::{RUNTIME, trading::Machine};
+use crate::{RUNTIME, release_saved_fields as saved_fields, trading::Machine};
 
 pub const BLOCK: &str = crate::release_machine_owners::AUTO_TRADER[0];
 const FIELD: &str = "EasyVillagers";
@@ -82,7 +82,10 @@ impl Station {
             return None;
         }
         let base: Compound = fastnbt::from_bytes(bytes).ok()?;
-        let mut machine = Machine::default();
+        let mut machine = Machine {
+            selected: usize::try_from(saved_fields::TRADE_DEFAULT).ok()?,
+            ..Machine::default()
+        };
         let mut workstation = None;
         let mut next_restock = 0;
         let mut last_trade_tick = None;
@@ -97,10 +100,11 @@ impl Station {
             if !machine.villager.is_empty() {
                 crate::capsule::validate_mob(&machine.villager).ok()?;
             }
-            machine.selected = match fields.get("Trade") {
-                Some(Value::Int(index)) if *index >= 0 => *index as usize,
-                _ => return None,
-            };
+            let selected = saved_fields::read_trade(fields)?;
+            if selected < 0 {
+                return None;
+            }
+            machine.selected = selected as usize;
             if let Some(value) = fields.get("Workstation") {
                 let Value::String(id) = value else {
                     return None;
@@ -170,7 +174,6 @@ impl Station {
         let mut fields = Compound::from([
             ("Version".into(), Value::Int(1)),
             ("Villager".into(), blob(&self.machine.villager)),
-            ("Trade".into(), Value::Int(selected)),
             ("NextRestock".into(), Value::Long(self.next_restock)),
             (
                 "Input".into(),
@@ -193,6 +196,7 @@ impl Station {
                 ),
             ),
         ]);
+        saved_fields::set_trade(&mut fields, selected);
         if let Some(workstation) = self.workstation.as_deref() {
             workstation_profession(workstation)?;
             fields.insert("Workstation".into(), Value::String(workstation.into()));
@@ -689,4 +693,48 @@ pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
         crate::utility::banks::refresh(take.world, take.position, take.state, snapshot.incarnation);
     }
     Some(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn released_trade_value_keeps_native_required_index_and_defaults() {
+        let base =
+            fastnbt::to_bytes(&Compound::from([("unrelated".into(), Value::Int(42))])).unwrap();
+        let mut station = Station::read(&base).unwrap();
+        assert_eq!(station.machine.selected, 0);
+        let pos = Pos { x: 0, y: 0, z: 0 };
+        let default_written = station.write(pos).unwrap();
+        let default_root: Compound = fastnbt::from_bytes(&default_written).unwrap();
+        let Value::Compound(default_fields) = default_root.get(FIELD).unwrap() else {
+            panic!("station fields");
+        };
+        assert_eq!(default_fields.get("Trade"), Some(&Value::Int(0)));
+
+        station.machine.selected = 17;
+        let written = station.write(pos).unwrap();
+        let root: Compound = fastnbt::from_bytes(&written).unwrap();
+        assert_eq!(root.get("unrelated"), Some(&Value::Int(42)));
+        let Value::Compound(fields) = root.get(FIELD).unwrap() else {
+            panic!("station fields");
+        };
+        assert_eq!(fields.get("Trade"), Some(&Value::Int(17)));
+        assert_eq!(Station::read(&written).unwrap().machine.selected, 17);
+
+        for invalid in [None, Some(Value::Byte(17)), Some(Value::Int(-1))] {
+            let mut changed = root.clone();
+            let Value::Compound(fields) = changed.get_mut(FIELD).unwrap() else {
+                panic!("station fields");
+            };
+            fields.remove("Trade");
+            if let Some(value) = invalid {
+                fields.insert("Trade".into(), value);
+            }
+            assert!(Station::read(&fastnbt::to_bytes(&changed).unwrap()).is_none());
+        }
+        station.machine.selected = usize::MAX;
+        assert!(station.write(pos).is_none());
+    }
 }

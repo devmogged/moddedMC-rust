@@ -163,13 +163,22 @@ written by `ValueOutput.putBoolean/putInt`. The writer must be unconditional on 
 or a single same-boolean branch that omits precisely its released default. Computed defaults,
 ambiguous writes, reassigned arguments, opaque control and unrelated conditional stores are refused.
 For each field, choose the existing native behavior explicitly: `native_read` is `default`,
-`reject` (absent defaults, wrong type rejects), or `none`; boolean readers require
-`boolean: "nonzero"`. `native_write` is `explicit`, `omit_default` only for a proved
-nondefault Java store, or `none` when the caller owns writing. An optional typed
-`expected_default` guard refuses a changed literal that another reviewed contract depends on.
-Refined Storage's Autocrafter `locked`, `wp`, and `vaum` use this release-backed form;
-its visibility inversion, task/slot state and transactional ownership remain native.
-Do not infer Java coercion, field layout, or payment from these direct operations.
+`reject` (absent defaults, wrong type rejects), `required` (both absent and wrong type reject),
+or `none`; boolean readers require `boolean: "nonzero"`. `native_write` is `explicit`,
+`omit_default` only for a proved nondefault Java store, or `none` when the caller owns writing.
+Optional `expected_key` and typed `expected_default` guards refuse changes to reviewed literals.
+An explicit `child` may select one same-literal `ValueInput.childOrEmpty/ValueOutput.child`
+of the original tag, stored once to a local that dominates each selected operation. Reassignment,
+conditional initialization, alternate receiver, copied/nested alias and mismatched child/key
+are refused; exception-containing methods stay opaque.
+Refined Storage's Autocrafter `locked`, `wp`, and `vaum`, Easy Villagers' Auto Trader `Trade`,
+and Simple Storage Network's import/export `operation.limit` use this form. The native caller
+retains visibility inversion, required versioned fields, absent outer defaults, index/range
+checks, item/slot data and transactional ownership. The SSN connectable class has an unrelated
+exception handler and is not a generated owner; its independently reviewed matching literal
+is guarded by the exact raw `peer_class` member SHA-256, with missing, changed or active
+version-specific definitions refused without interpreting opaque methods. Do not infer Java
+coercion, field layout, or payment from these direct operations.
 
 A port can add a `profiles` map to the existing policy for additional block entities.
 Each named entry is another complete persisted-field policy, emitted in its own Rust module.
