@@ -1,0 +1,290 @@
+# packages: create.mmc railways.mmc
+# Real ordinary paid Railways Brush repaint of two own Copycat material cells and exact refunded physical components; no command creates the paid subjects.
+seed 20270126
+area 0 148 0 15 160 15
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect \bTestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect \bTestClient has the following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd gamemode survival TestClient
+cmd execute if loaded 0 150 0 if loaded 15 158 15
+expect ^Test passed$
+cmd fill 0 150 0 15 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 15 160 15 minecraft:air
+cmd item replace entity TestClient hotbar.0 with railways:copycat_headstock[minecraft:custom_data={BrushPaid:9810}] 1
+cmd item replace entity TestClient hotbar.1 with railways:conductor_vent[minecraft:custom_data={BrushPaid:9811}] 1
+cmd item replace entity TestClient hotbar.2 with railways:locometal_pillar[minecraft:custom_data={BrushPaid:9812}] 1
+cmd item replace entity TestClient hotbar.3 with railways:slashed_locometal[minecraft:custom_data={BrushPaid:9813}] 1
+cmd item replace entity TestClient hotbar.4 with railways:paint_brush[minecraft:custom_data={BrushPaid:9814},minecraft:damage=5] 1
+cmd item replace entity TestClient hotbar.5 with create:wrench[minecraft:custom_data={BrushPaid:9815}] 1
+cmd item replace entity TestClient hotbar.6 with railways:locometal_pillar[minecraft:custom_data={BrushPaid:9816}] 1
+cmd item replace entity TestClient hotbar.7 with railways:conductor_vent[minecraft:custom_data={BrushPaid:9817}] 1
+cmd item replace entity TestClient hotbar.8 with minecraft:stick[minecraft:custom_data={BrushPaid:9818}] 1
+cmd item replace entity TestClient weapon.offhand with railways:red_paint_pitcher[minecraft:custom_data={BrushPaid:9819,FillLevel:2}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 minecraft:air if block 10 151 8 minecraft:air if block 13 151 8 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"railways:copycat_headstock",count:1,components:{"minecraft:custom_data":{BrushPaid:9810}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:conductor_vent",count:1,components:{"minecraft:custom_data":{BrushPaid:9811}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":5}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] if data entity TestClient Inventory[{Slot:7b,id:"railways:conductor_vent",count:1,components:{"minecraft:custom_data":{BrushPaid:9817}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819,FillLevel:2}}}] unless data entity TestClient Inventory[10] unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatRealPaidOffers
+expect \bBrushCopycatRealPaidOffers$
+cmd tp TestClient 5.5 151 6.5 0 0
+client wait_position {"pos":[5.5,151,6.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect \bTestClient has the following entity data: \[5\.5d,\s*151(?:\.0)?d,\s*6\.5d\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[5.5,150.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,8],"face":"up"}}
+client-step 4 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] unless data block 5 151 8 Material unless data block 5 151 8 ConsumedItem if block 10 151 8 minecraft:air if block 13 151 8 minecraft:air unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"railways:conductor_vent",count:1,components:{"minecraft:custom_data":{BrushPaid:9811}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":5}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] if data entity TestClient Inventory[{Slot:7b,id:"railways:conductor_vent",count:1,components:{"minecraft:custom_data":{BrushPaid:9817}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819,FillLevel:2}}}] unless data entity TestClient Inventory[9] unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatHeadstockPaid
+expect \bBrushCopycatHeadstockPaid$
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd tp TestClient 10.5 151 6.5 0 0
+client wait_position {"pos":[10.5,151,6.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect \bTestClient has the following entity data: \[10\.5d,\s*151(?:\.0)?d,\s*6\.5d\]$
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+client look_at {"pos":[10.5,150.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,8],"face":"up"}}
+client-step 4 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] unless data block 5 151 8 Material unless data block 5 151 8 ConsumedItem if block 10 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 10 151 8 Material unless data block 10 151 8 ConsumedItem if block 13 151 8 minecraft:air unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":5}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] if data entity TestClient Inventory[{Slot:7b,id:"railways:conductor_vent",count:1,components:{"minecraft:custom_data":{BrushPaid:9817}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819,FillLevel:2}}}] unless data entity TestClient Inventory[8] unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatVentPaid
+expect \bBrushCopycatVentPaid$
+completed-clock
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+cmd tp TestClient 13.5 151 6.5 0 0
+client wait_position {"pos":[13.5,151,6.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect \bTestClient has the following entity data: \[13\.5d,\s*151(?:\.0)?d,\s*6\.5d\]$
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient {SelectedItemSlot:7}
+expect ^Test passed$
+client look_at {"pos":[13.5,150.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[13,150,8],"face":"up"}}
+client-step 4 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] unless data block 5 151 8 Material unless data block 5 151 8 ConsumedItem if block 10 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 10 151 8 Material unless data block 10 151 8 ConsumedItem if block 13 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 13 151 8 Material unless data block 13 151 8 ConsumedItem unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":5}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819,FillLevel:2}}}] unless data entity TestClient Inventory[7] unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatEmptyControlPaid
+expect \bBrushCopycatEmptyControlPaid$
+completed-clock
+cmd time query gametime
+expect ^The game time is 12 tick\(s\)$
+cmd tp TestClient 5.5 151 6.5 0 0
+client wait_position {"pos":[5.5,151,6.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect \bTestClient has the following entity data: \[5\.5d,\s*151(?:\.0)?d,\s*6\.5d\]$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+client look_at {"pos":[5.5,151.5,8.2]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,8],"face":"north"}}
+client-step 4 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] if data block 5 151 8 {Material:{Name:"railways:locometal_pillar",Properties:{axis:"z"}},ConsumedItem:{id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}} if block 10 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 10 151 8 Material unless data block 10 151 8 ConsumedItem if block 13 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 13 151 8 Material unless data block 13 151 8 ConsumedItem unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"railways:slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":5}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819,FillLevel:2}}}] unless data entity TestClient Inventory[6] unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatHeadMaterialPaid
+expect \bBrushCopycatHeadMaterialPaid$
+cmd data get block 5 151 8
+expect \b5, 151, 8 has the following block data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd tp TestClient 10.5 151 6.5 0 0
+client wait_position {"pos":[10.5,151,6.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect \bTestClient has the following entity data: \[10\.5d,\s*151(?:\.0)?d,\s*6\.5d\]$
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+client look_at {"pos":[10.5,151.5,8.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,151,8],"face":"north"}}
+client-step 4 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] if data block 5 151 8 {Material:{Name:"railways:locometal_pillar",Properties:{axis:"z"}},ConsumedItem:{id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}} if block 10 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] if data block 10 151 8 {Material:{Name:"railways:slashed_locometal"},ConsumedItem:{id:"railways:slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}} if block 13 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 13 151 8 Material unless data block 13 151 8 ConsumedItem unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":5}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819,FillLevel:2}}}] unless data entity TestClient Inventory[5] unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatVentMaterialPaid
+expect \bBrushCopycatVentMaterialPaid$
+cmd data get block 10 151 8
+expect \b10, 151, 8 has the following block data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 20 tick\(s\)$
+cmd tp TestClient 13.5 151 6.5 0 0
+client wait_position {"pos":[13.5,151,6.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect \bTestClient has the following entity data: \[13\.5d,\s*151(?:\.0)?d,\s*6\.5d\]$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+client look_at {"pos":[13.5,151.5,8.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[13,151,8],"face":"north"}}
+client-step 4 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] if data block 5 151 8 {Material:{Name:"railways:locometal_pillar",Properties:{axis:"z"}},ConsumedItem:{id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}} if block 10 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] if data block 10 151 8 {Material:{Name:"railways:slashed_locometal"},ConsumedItem:{id:"railways:slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}} if block 13 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 13 151 8 Material unless data block 13 151 8 ConsumedItem unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":5}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819,FillLevel:2}}}] unless data entity TestClient Inventory[5] unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatUnmaterializedRefused
+expect \bBrushCopycatUnmaterializedRefused$
+cmd data get block 13 151 8
+expect \b13, 151, 8 has the following block data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+cmd tp TestClient 5.5 151 6.5 0 0
+client wait_position {"pos":[5.5,151,6.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect \bTestClient has the following entity data: \[5\.5d,\s*151(?:\.0)?d,\s*6\.5d\]$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+client look_at {"pos":[5.5,151.5,8.2]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,8],"face":"north"}}
+client-step 4 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] if data block 5 151 8 {Material:{Name:"railways:red_locometal_pillar",Properties:{axis:"z"}},ConsumedItem:{id:"railways:red_locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}} if block 10 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] if data block 10 151 8 {Material:{Name:"railways:slashed_locometal"},ConsumedItem:{id:"railways:slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}} if block 13 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 13 151 8 Material unless data block 13 151 8 ConsumedItem unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":6}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819,FillLevel:1}}}] unless data entity TestClient Inventory[5] unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatHeadPaidRepaint
+expect \bBrushCopycatHeadPaidRepaint$
+cmd data get block 5 151 8
+expect \b5, 151, 8 has the following block data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+client look_at {"pos":[5.5,151.5,8.2]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,8],"face":"north"}}
+client-step 4 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] if data block 5 151 8 {Material:{Name:"railways:red_locometal_pillar",Properties:{axis:"z"}},ConsumedItem:{id:"railways:red_locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}} if block 10 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] if data block 10 151 8 {Material:{Name:"railways:slashed_locometal"},ConsumedItem:{id:"railways:slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}} if block 13 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 13 151 8 Material unless data block 13 151 8 ConsumedItem unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":6}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819,FillLevel:1}}}] unless data entity TestClient Inventory[5] unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatSameColorUnpaid
+expect \bBrushCopycatSameColorUnpaid$
+completed-clock
+cmd time query gametime
+expect ^The game time is 32 tick\(s\)$
+cmd tp TestClient 10.5 151 6.5 0 0
+client wait_position {"pos":[10.5,151,6.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect \bTestClient has the following entity data: \[10\.5d,\s*151(?:\.0)?d,\s*6\.5d\]$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+client look_at {"pos":[10.5,151.5,8.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,151,8],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] if data block 5 151 8 {Material:{Name:"railways:red_locometal_pillar",Properties:{axis:"z"}},ConsumedItem:{id:"railways:red_locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}} if block 10 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] if data block 10 151 8 {Material:{Name:"railways:red_slashed_locometal"},ConsumedItem:{id:"railways:red_slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}} if block 13 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 13 151 8 Material unless data block 13 151 8 ConsumedItem unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819}}}] unless data entity TestClient Inventory[5] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data".FillLevel unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatFinalPaintPaidAndEmptyPitcher
+expect \bBrushCopycatFinalPaintPaidAndEmptyPitcher$
+cmd data get entity TestClient UUID
+expect \bTestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect \bTestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 5 151 8
+expect \b5, 151, 8 has the following block data: \{.*\}$
+cmd data get block 10 151 8
+expect \b10, 151, 8 has the following block data: \{.*\}$
+cmd data get block 13 151 8
+expect \b13, 151, 8 has the following block data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 32 tick\(s\)$
+# Immediate ordinary normal cold before another completed game tick.
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add 0 0 15 15
+cmd data get entity TestClient UUID
+expect \bTestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect \bTestClient has the following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 32 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] if data block 5 151 8 {Material:{Name:"railways:red_locometal_pillar",Properties:{axis:"z"}},ConsumedItem:{id:"railways:red_locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}} if block 10 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] if data block 10 151 8 {Material:{Name:"railways:red_slashed_locometal"},ConsumedItem:{id:"railways:red_slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}} if block 13 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 13 151 8 Material unless data block 13 151 8 ConsumedItem unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819}}}] unless data entity TestClient Inventory[5] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data".FillLevel unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatColdTwoPaidMaterials
+expect \bBrushCopycatColdTwoPaidMaterials$
+cmd data get block 5 151 8
+expect \b5, 151, 8 has the following block data: \{.*\}$
+cmd data get block 10 151 8
+expect \b10, 151, 8 has the following block data: \{.*\}$
+cmd data get block 13 151 8
+expect \b13, 151, 8 has the following block data: \{.*\}$
+client assert_no_render_errors
+cmd tp TestClient 5.5 151 6.5 0 0
+client wait_position {"pos":[5.5,151,6.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect \bTestClient has the following entity data: \[5\.5d,\s*151(?:\.0)?d,\s*6\.5d\]$
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5}
+expect ^Test passed$
+client look_at {"pos":[5.5,151.5,8.2]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,8],"face":"north"}}
+client-step 4 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] unless data block 5 151 8 Material unless data block 5 151 8 ConsumedItem if block 10 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] if data block 10 151 8 {Material:{Name:"railways:red_slashed_locometal"},ConsumedItem:{id:"railways:red_slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}} if block 13 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 13 151 8 Material unless data block 13 151 8 ConsumedItem if data entity TestClient Inventory[{Slot:0b,id:"railways:red_locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819}}}] unless data entity TestClient Inventory[6] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data".FillLevel unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatHeadWrenchReturnsMarkedColor
+expect \bBrushCopycatHeadWrenchReturnsMarkedColor$
+cmd data get block 5 151 8
+expect \b5, 151, 8 has the following block data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 36 tick\(s\)$
+cmd tp TestClient 10.5 151 6.5 0 0
+client wait_position {"pos":[10.5,151,6.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect \bTestClient has the following entity data: \[10\.5d,\s*151(?:\.0)?d,\s*6\.5d\]$
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5}
+expect ^Test passed$
+client look_at {"pos":[10.5,151.5,8.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,151,8],"face":"north"}}
+client-step 4 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] unless data block 5 151 8 Material unless data block 5 151 8 ConsumedItem if block 10 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 10 151 8 Material unless data block 10 151 8 ConsumedItem if block 13 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 13 151 8 Material unless data block 13 151 8 ConsumedItem if data entity TestClient Inventory[{Slot:0b,id:"railways:red_locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819}}}] unless data entity TestClient Inventory[7] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data".FillLevel unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatVentWrenchReturnsMarkedColor
+expect \bBrushCopycatVentWrenchReturnsMarkedColor$
+cmd data get block 10 151 8
+expect \b10, 151, 8 has the following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect \bTestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect \bTestClient has the following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add 0 0 15 15
+cmd data get entity TestClient UUID
+expect \bTestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect \bTestClient has the following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 8 railways:copycat_headstock[facing=north,style=plain,upside_down=false,waterlogged=false] unless data block 5 151 8 Material unless data block 5 151 8 ConsumedItem if block 10 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 10 151 8 Material unless data block 10 151 8 ConsumedItem if block 13 151 8 railways:conductor_vent[conductor_visible=true,waterlogged=false] unless data block 13 151 8 Material unless data block 13 151 8 ConsumedItem if data entity TestClient Inventory[{Slot:0b,id:"railways:red_locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9812}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_slashed_locometal",count:1,components:{"minecraft:custom_data":{BrushPaid:9813}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"railways:paint_brush",count:1,components:{"minecraft:custom_data":{BrushPaid:9814},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BrushPaid:9815}}}] if data entity TestClient Inventory[{Slot:6b,id:"railways:locometal_pillar",count:1,components:{"minecraft:custom_data":{BrushPaid:9816}}}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BrushPaid:9818}}}] if data entity TestClient Inventory[{Slot:-106b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{BrushPaid:9819}}}] unless data entity TestClient Inventory[7] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data".FillLevel unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BrushCopycatFinalColdExactPaidRefunds
+expect \bBrushCopycatFinalColdExactPaidRefunds$
+cmd data get block 5 151 8
+expect \b5, 151, 8 has the following block data: \{.*\}$
+cmd data get block 10 151 8
+expect \b10, 151, 8 has the following block data: \{.*\}$
+cmd data get block 13 151 8
+expect \b13, 151, 8 has the following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect \bTestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect \bTestClient has the following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+client assert_no_render_errors
+stop
