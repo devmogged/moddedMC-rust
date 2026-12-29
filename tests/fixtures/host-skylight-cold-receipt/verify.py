@@ -19,7 +19,7 @@ STOP = re.compile(r"\[scenario\] normal-stop exit-code=(-?\d+)$")
 FORBIDDEN = re.compile(r"panicked|trapped|\[bot\] error:|failed to register|Server did not stop within", re.I)
 # Current engine shutdown may log these failures without a nonzero wrapper exit.
 NATIVE_STOP_FAILURES = (
-    "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+    "Failed to save",
     "Failed to join map save task:", "Failed to join map save task during shutdown:",
     "Failed flushing chunk data:", "Failed flushing entity data:",
     "Failed flushing due regions:", "Failed syncing idle regions:",
@@ -63,9 +63,10 @@ def marker_receipts(lines: list[str]) -> list[tuple[int, str, int]]:
 
 def verify(log: str, arm: str) -> dict:
     require(arm in ARMS, "unknown diagnostic arm")
-    lines = [line.strip() for line in log.lstrip("\ufeff").splitlines()]
+    raw_lines = log.lstrip("\ufeff").splitlines()
+    lines = [line.strip() for line in raw_lines]
     require(not any(FORBIDDEN.search(line) for line in lines), "server or bot failure")
-    require(not any(marker in line for line in lines for marker in NATIVE_STOP_FAILURES),
+    require(not any(marker in line for line in raw_lines for marker in NATIVE_STOP_FAILURES),
             "native storage failure")
     ready = [i for i, line in enumerate(lines) if READY.match(line)]
     stops = [(i, m.group(1)) for i, line in enumerate(lines) if (m := STOP.fullmatch(line))]

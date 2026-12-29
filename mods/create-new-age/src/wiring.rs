@@ -11,8 +11,8 @@ use moddedmc_api::{
     abi::{CollisionBox, UNLOADED_STATE},
     block_light,
     content::{
-        self, Block, BlockMaterial, Content, ContentEvent, Placement, ShapeBox, State, World,
-        WorldExtension,
+        self, Block, BlockMaterial, Content, ContentEvent, Placement, ShapeBox, State,
+        VanillaPillarSelectors, World, WorldExtension,
     },
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension},
@@ -389,19 +389,16 @@ pub fn register(
         let path = id.split_once(':').unwrap().1;
         let model = format!("create_new_age:block/{path}");
         let item_model = format!("create_new_age:item/{path}");
-        let states =
-            [("axis=y", 0, 0), ("axis=x", 90, 90), ("axis=z", 90, 0)].map(|(properties, x, y)| {
-                State {
-                    properties,
-                    physical,
-                    model: &model,
-                    rotating_model: "",
-                    x,
-                    y,
-                    orientation: [0., 0., 0., 1.],
-                    shape: &[],
-                }
-            });
+        let states = VanillaPillarSelectors::Y_X_Z.map(|row| State {
+            properties: row.properties,
+            physical,
+            model: &model,
+            rotating_model: "",
+            x: row.x,
+            y: row.y,
+            orientation: [0., 0., 0., 1.],
+            shape: &[],
+        });
         content.add_block(
             registry,
             &Block {

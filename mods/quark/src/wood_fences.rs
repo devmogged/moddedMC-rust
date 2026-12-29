@@ -2,7 +2,7 @@
 use moddedmc_api::{
     RegistrationError, Registry, block_fire,
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, Content, State},
+    content::{Block, BlockMaterial, Content, State, VanillaConnectionSelectors},
 };
 
 use crate::{IDENTITY, module_enabled, vertical_planks};
@@ -20,12 +20,8 @@ pub(crate) fn register(
 ) -> Result<(), RegistrationError> {
     let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let selectors = std::array::from_fn::<_, 32, _>(|i| {
-        let bit = |bit: usize| i & (1 << bit) != 0;
-        let (north, east, south, west, wet) = (bit(0), bit(1), bit(2), bit(3), bit(4));
-        let properties =
-            format!("north={north},east={east},south={south},west={west},waterlogged={wet}");
-        let physical = format!("minecraft:oak_fence[{properties}]");
-        (properties, physical)
+        let row = VanillaConnectionSelectors::for_mask(i);
+        (row.compass_properties, row.compass_oak_fence_physical)
     });
     for (wood, display, module, color) in VARIANTS {
         if !module_enabled(module) {

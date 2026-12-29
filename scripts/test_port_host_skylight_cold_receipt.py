@@ -125,14 +125,25 @@ class ColdSkylightReceipt(unittest.TestCase):
 
     def test_normal_exit_cannot_hide_current_native_storage_failure(self):
         stop = "[scenario] normal-stop exit-code=0"
+        known = (
+            "Failed to save", "Failed to join map save task:", "Failed to join map save task during shutdown:",
+            "Failed flushing chunk data:", "Failed flushing entity data:",
+            "Failed flushing due regions:", "Failed syncing idle regions:",
+            "Failed writing Chunk to disk ", "Failed writing region file:",
+        )
+        self.assertEqual(CHECK["NATIVE_STOP_FAILURES"], known)
         for arm in ("CORNERS", "HALO"):
             log = synthetic_log(arm)
-            for failure in CHECK["NATIVE_STOP_FAILURES"]:
-                with self.subTest(arm=arm, failure=failure), self.assertRaisesRegex(InvalidFixture, "storage"):
-                    verify(log.replace(stop, f"12:00:01 ERROR {failure} synthetic\n" + stop), arm)
-            # Ordinary network noise and different case are not those exact failures.
-            verify(log.replace(stop, "12:00:01 INFO Failed flushing packets:\n" + stop), arm)
-            verify(log.replace(stop, "12:00:01 INFO failed to join map save task:\n" + stop), arm)
+            for failure in known:
+                for suffix in ("", " synthetic"):
+                    with self.subTest(arm=arm, failure=failure, suffix=suffix), self.assertRaisesRegex(InvalidFixture, "storage"):
+                        verify(log.replace(stop, f"12:00:01 ERROR {failure}{suffix}\n" + stop), arm)
+            # Both real client-packet close warnings, unrelated noise and different
+            # case are not those exact native storage failures.
+            for warning in ("Failed to flush packet for client 1: closed",
+                            "Failed to flush packets for client 1: closed",
+                            "Failed flushing packets:", "failed to join map save task:"):
+                verify(log.replace(stop, "12:00:01 WARN " + warning + "\n" + stop), arm)
 
     def test_exact_scene_geometry_arms_and_receipt_queries(self):
         def loaded(points):

@@ -5,7 +5,7 @@ pub mod placement;
 mod seeded_biome;
 pub mod state_properties;
 
-use std::{ffi::c_void, marker::PhantomData, sync::OnceLock};
+use std::{borrow::Cow, ffi::c_void, marker::PhantomData, sync::OnceLock};
 
 use crate::{
     Command, InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, guard, s,
@@ -600,6 +600,375 @@ mod vanilla_stair_wall_selector_tests {
                 }
             }
             assert_eq!(ordinal, VanillaWallSelectors::COUNT);
+        }
+    }
+}
+
+/// Static horizontal connection selectors for native panes, bars and fences.
+/// Bits 0..4 are north, east, south, west, waterlogged respectively. The
+/// canonical and compass string orders are both preserved; callers retain
+/// their own registration order, model, material and custom geometry.
+#[derive(Clone, Copy)]
+pub struct VanillaConnectionSelectors {
+    pub canonical_properties: &'static str,
+    pub compass_properties: &'static str,
+    pub oak_fence_physical: &'static str,
+    pub compass_oak_fence_physical: &'static str,
+    glass_pane_physical: &'static str,
+    copper_bars_physical: &'static str,
+    iron_bars_physical: &'static str,
+}
+
+impl VanillaConnectionSelectors {
+    pub const COUNT: usize = 32;
+
+    pub const fn for_mask(mask: usize) -> Self {
+        macro_rules! canonical {
+            ($wet:literal, $west:literal, $south:literal, $east:literal, $north:literal) => {
+                concat!(
+                    "east=",
+                    $east,
+                    ",north=",
+                    $north,
+                    ",south=",
+                    $south,
+                    ",waterlogged=",
+                    $wet,
+                    ",west=",
+                    $west
+                )
+            };
+        }
+        macro_rules! compass {
+            ($wet:literal, $west:literal, $south:literal, $east:literal, $north:literal) => {
+                concat!(
+                    "north=",
+                    $north,
+                    ",east=",
+                    $east,
+                    ",south=",
+                    $south,
+                    ",west=",
+                    $west,
+                    ",waterlogged=",
+                    $wet
+                )
+            };
+        }
+        macro_rules! row {
+            ($wet:literal, $west:literal, $south:literal, $east:literal, $north:literal) => {
+                VanillaConnectionSelectors {
+                    canonical_properties: canonical!($wet, $west, $south, $east, $north),
+                    compass_properties: compass!($wet, $west, $south, $east, $north),
+                    oak_fence_physical: concat!(
+                        "minecraft:oak_fence[",
+                        canonical!($wet, $west, $south, $east, $north),
+                        "]"
+                    ),
+                    compass_oak_fence_physical: concat!(
+                        "minecraft:oak_fence[",
+                        compass!($wet, $west, $south, $east, $north),
+                        "]"
+                    ),
+                    glass_pane_physical: concat!(
+                        "minecraft:glass_pane[",
+                        canonical!($wet, $west, $south, $east, $north),
+                        "]"
+                    ),
+                    copper_bars_physical: concat!(
+                        "minecraft:copper_bars[",
+                        canonical!($wet, $west, $south, $east, $north),
+                        "]"
+                    ),
+                    iron_bars_physical: concat!(
+                        "minecraft:iron_bars[",
+                        canonical!($wet, $west, $south, $east, $north),
+                        "]"
+                    ),
+                }
+            };
+        }
+        type SidePairRows = [[VanillaConnectionSelectors; 2]; 2];
+        type FourSideRows = [[SidePairRows; 2]; 2];
+        const ROWS: [FourSideRows; 2] = [
+            horizontal_selector_rows!(@pick row [false];
+                [false, true]; [false, true]; [false, true]; [false, true]),
+            horizontal_selector_rows!(@pick row [true];
+                [false, true]; [false, true]; [false, true]; [false, true]),
+        ];
+        ROWS[(mask >> 4) & 1][(mask >> 3) & 1][(mask >> 2) & 1][(mask >> 1) & 1][mask & 1]
+    }
+
+    /// Only the exact known carriers are borrowed; a different carrier keeps
+    /// the caller's original canonical selector formatting.
+    pub fn canonical_physical(self, carrier: &str) -> Cow<'static, str> {
+        match carrier {
+            "minecraft:oak_fence" => Cow::Borrowed(self.oak_fence_physical),
+            "minecraft:glass_pane" => Cow::Borrowed(self.glass_pane_physical),
+            "minecraft:copper_bars" => Cow::Borrowed(self.copper_bars_physical),
+            "minecraft:iron_bars" => Cow::Borrowed(self.iron_bars_physical),
+            _ => Cow::Owned(format!("{carrier}[{}]", self.canonical_properties)),
+        }
+    }
+}
+
+/// Static ordinary fence gate selectors; physical carriers and model pose
+/// remain consumer-selected. Facing is north/east/south/west (0..4).
+#[derive(Clone, Copy)]
+pub struct VanillaFenceGateSelectors {
+    pub properties: &'static str,
+    oak_physical: &'static str,
+    cherry_physical: &'static str,
+    crimson_physical: &'static str,
+}
+
+impl VanillaFenceGateSelectors {
+    pub const fn for_state(facing: usize, in_wall: bool, open: bool, powered: bool) -> Self {
+        macro_rules! props {
+            ($facing:literal, $in_wall:literal, $open:literal, $powered:literal) => {
+                concat!(
+                    "facing=",
+                    $facing,
+                    ",in_wall=",
+                    $in_wall,
+                    ",open=",
+                    $open,
+                    ",powered=",
+                    $powered
+                )
+            };
+        }
+        macro_rules! row {
+            ($facing:literal, $in_wall:literal, $open:literal, $powered:literal) => {
+                VanillaFenceGateSelectors {
+                    properties: props!($facing, $in_wall, $open, $powered),
+                    oak_physical: concat!(
+                        "minecraft:oak_fence_gate[",
+                        props!($facing, $in_wall, $open, $powered),
+                        "]"
+                    ),
+                    cherry_physical: concat!(
+                        "minecraft:cherry_fence_gate[",
+                        props!($facing, $in_wall, $open, $powered),
+                        "]"
+                    ),
+                    crimson_physical: concat!(
+                        "minecraft:crimson_fence_gate[",
+                        props!($facing, $in_wall, $open, $powered),
+                        "]"
+                    ),
+                }
+            };
+        }
+        type GateFacingRows = [[[VanillaFenceGateSelectors; 2]; 2]; 2];
+        const ROWS: [GateFacingRows; 4] =
+            horizontal_selector_rows!(row; [false, true]; [false, true]; [false, true]);
+        ROWS[facing][in_wall as usize][open as usize][powered as usize]
+    }
+
+    pub fn physical(self, carrier: &str) -> Cow<'static, str> {
+        match carrier {
+            "minecraft:oak_fence_gate" => Cow::Borrowed(self.oak_physical),
+            "minecraft:cherry_fence_gate" => Cow::Borrowed(self.cherry_physical),
+            "minecraft:crimson_fence_gate" => Cow::Borrowed(self.crimson_physical),
+            _ => Cow::Owned(format!("{carrier}[{}]", self.properties)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod vanilla_connection_gate_selector_tests {
+    use super::{VanillaConnectionSelectors, VanillaFenceGateSelectors};
+
+    #[test]
+    fn every_native_horizontal_connection_mask_preserves_both_string_orders() {
+        for mask in 0..VanillaConnectionSelectors::COUNT {
+            let flag = |bit: usize| mask & (1 << bit) != 0;
+            let (north, east, south, west, wet) = (flag(0), flag(1), flag(2), flag(3), flag(4));
+            let canonical =
+                format!("east={east},north={north},south={south},waterlogged={wet},west={west}");
+            let compass =
+                format!("north={north},east={east},south={south},west={west},waterlogged={wet}");
+            let row = VanillaConnectionSelectors::for_mask(mask);
+            assert_eq!(row.canonical_properties, canonical);
+            assert_eq!(row.compass_properties, compass);
+            assert_eq!(
+                row.compass_oak_fence_physical,
+                format!("minecraft:oak_fence[{compass}]")
+            );
+            for carrier in [
+                "minecraft:oak_fence",
+                "minecraft:glass_pane",
+                "minecraft:copper_bars",
+                "minecraft:iron_bars",
+                "example:custom",
+            ] {
+                assert_eq!(
+                    row.canonical_physical(carrier).as_ref(),
+                    format!("{carrier}[{canonical}]")
+                );
+            }
+            assert_eq!(
+                VanillaConnectionSelectors::for_mask(mask | 32).canonical_properties,
+                canonical
+            );
+        }
+    }
+
+    #[test]
+    fn every_native_fence_gate_selector_keeps_exact_properties_and_carriers() {
+        for (direction, facing) in ["north", "east", "south", "west"].into_iter().enumerate() {
+            for in_wall in [false, true] {
+                for open in [false, true] {
+                    for powered in [false, true] {
+                        let previous = format!(
+                            "facing={facing},in_wall={in_wall},open={open},powered={powered}"
+                        );
+                        let row =
+                            VanillaFenceGateSelectors::for_state(direction, in_wall, open, powered);
+                        assert_eq!(row.properties, previous);
+                        for carrier in [
+                            "minecraft:oak_fence_gate",
+                            "minecraft:cherry_fence_gate",
+                            "minecraft:crimson_fence_gate",
+                            "example:custom_gate",
+                        ] {
+                            assert_eq!(
+                                row.physical(carrier).as_ref(),
+                                format!("{carrier}[{previous}]")
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Ordinary vanilla horizontal slabs in bottom/top/double, dry/wet order.
+#[derive(Clone, Copy)]
+pub struct VanillaSlabSelectors {
+    pub properties: &'static str,
+    pub stone_physical: &'static str,
+    pub model_index: usize,
+}
+
+impl VanillaSlabSelectors {
+    pub const ROWS: [Self; 6] = {
+        macro_rules! row {
+            ($kind:literal, $wet:literal, $model:literal) => {
+                Self {
+                    properties: concat!("type=", $kind, ",waterlogged=", $wet),
+                    stone_physical: concat!(
+                        "minecraft:stone_slab[type=",
+                        $kind,
+                        ",waterlogged=",
+                        $wet,
+                        "]"
+                    ),
+                    model_index: $model,
+                }
+            };
+        }
+        [
+            row!("bottom", false, 0),
+            row!("bottom", true, 0),
+            row!("top", false, 1),
+            row!("top", true, 1),
+            row!("double", false, 2),
+            row!("double", true, 2),
+        ]
+    };
+}
+
+/// The ordinary rotated-pillar model pose, not a rotary or directional
+/// machine orientation. The consumer chooses its established ordinal order.
+#[derive(Clone, Copy)]
+pub struct VanillaPillarSelectors {
+    pub axis: &'static str,
+    pub axis_index: usize,
+    pub properties: &'static str,
+    pub quartz_physical: &'static str,
+    pub x: i16,
+    pub y: i16,
+}
+
+impl VanillaPillarSelectors {
+    const X: Self = Self {
+        axis: "x",
+        axis_index: 0,
+        properties: "axis=x",
+        quartz_physical: "minecraft:quartz_pillar[axis=x]",
+        x: 90,
+        y: 90,
+    };
+    const Y: Self = Self {
+        axis: "y",
+        axis_index: 1,
+        properties: "axis=y",
+        quartz_physical: "minecraft:quartz_pillar[axis=y]",
+        x: 0,
+        y: 0,
+    };
+    const Z: Self = Self {
+        axis: "z",
+        axis_index: 2,
+        properties: "axis=z",
+        quartz_physical: "minecraft:quartz_pillar[axis=z]",
+        x: 90,
+        y: 0,
+    };
+
+    pub const Y_X_Z: [Self; 3] = [Self::Y, Self::X, Self::Z];
+    pub const Y_Z_X: [Self; 3] = [Self::Y, Self::Z, Self::X];
+}
+
+#[cfg(test)]
+mod vanilla_slab_pillar_selector_tests {
+    use super::{VanillaPillarSelectors, VanillaSlabSelectors};
+
+    #[test]
+    fn native_horizontal_slab_selectors_match_original_models_and_order() {
+        let mut ordinal = 0;
+        for (model_index, kind) in ["bottom", "top", "double"].into_iter().enumerate() {
+            for wet in [false, true] {
+                let previous = format!("type={kind},waterlogged={wet}");
+                let row = VanillaSlabSelectors::ROWS[ordinal];
+                assert_eq!(row.properties, previous);
+                assert_eq!(
+                    row.stone_physical,
+                    format!("minecraft:stone_slab[{previous}]")
+                );
+                assert_eq!(row.model_index, model_index);
+                ordinal += 1;
+            }
+        }
+        assert_eq!(ordinal, VanillaSlabSelectors::ROWS.len());
+    }
+
+    #[test]
+    fn both_native_rotated_pillar_orders_keep_every_original_pose() {
+        for (rows, previous) in [
+            (
+                VanillaPillarSelectors::Y_X_Z,
+                [("y", 1, 0, 0), ("x", 0, 90, 90), ("z", 2, 90, 0)],
+            ),
+            (
+                VanillaPillarSelectors::Y_Z_X,
+                [("y", 1, 0, 0), ("z", 2, 90, 0), ("x", 0, 90, 90)],
+            ),
+        ] {
+            for (row, (axis, index, x, y)) in rows.into_iter().zip(previous) {
+                assert_eq!(
+                    (row.axis, row.axis_index, row.x, row.y),
+                    (axis, index, x, y)
+                );
+                assert_eq!(row.properties, format!("axis={axis}"));
+                assert_eq!(
+                    row.quartz_physical,
+                    format!("minecraft:quartz_pillar[axis={axis}]")
+                );
+            }
         }
     }
 }

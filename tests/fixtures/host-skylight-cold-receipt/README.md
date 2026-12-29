@@ -49,8 +49,10 @@ server/mod.rs broadcast_message and command/commands/say.rs). It
 refuses a missing/reversed/mismatched pair or repeated logical marker;
 separate captured bot lines may legitimately interleave the two echoes.
 It also requires exact ordered boundaries, one normal native boot and
-stop, no current case-sensitive storage failure markers despite a zero
-wrapper exit, complete separate pre/post witnesses
+stop, no current case-sensitive native storage failure markers despite a
+zero wrapper exit (raw lines preserve the exact trailing-space chunk
+prefix; normal client packet-flush warnings are not storage failures),
+complete separate pre/post witnesses
 without contradictory markers, the full guard in every HALO window,
 exact fill/sample grammar and the two open controls. The minimal arm
 must positively observe at least one unloaded outer witness in its

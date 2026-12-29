@@ -880,6 +880,204 @@ def cofit_scope_receipt(checkout_root: Path, scope: dict, *,
 
 
 
+# Scoped authoring metadata is a separate, explicitly reviewed domain. This
+# helper does not authorize source, inspect controller code or start a job.
+_SCOPED_META_LABEL = re.compile(r"[a-z][a-z0-9_-]{0,63}")
+_SCOPED_META_KEY = re.compile(r"[A-Za-z0-9_.-]{1,128}")
+
+
+def canonical_scoped_metadata(value: Any) -> bytes:
+    """Encode reviewed wire metadata without Python-only types or type aliases."""
+    pending = [(value, 0)]
+    nodes = 0
+    try:
+        while pending:
+            item, depth = pending.pop()
+            nodes += 1
+            if depth > 32 or nodes > 100_000:
+                raise ValueError("scoped metadata structure exceeds bound")
+            kind = type(item)
+            if kind is dict:
+                if any(type(key) is not str for key in item):
+                    raise ValueError("scoped metadata requires literal JSON object keys")
+                for key, child in item.items():
+                    key.encode("utf-8")
+                    pending.append((child, depth + 1))
+            elif kind is list:
+                pending.extend((child, depth + 1) for child in item)
+            elif kind is str:
+                item.encode("utf-8")
+            elif item is not None and kind not in (bool, int, float):
+                raise ValueError("scoped metadata requires JSON-native types; no tuples or Python objects")
+        raw = json.dumps(value, sort_keys=True, ensure_ascii=True,
+                         separators=(",", ":"), allow_nan=False).encode("ascii")
+    except (UnicodeError, OverflowError, RecursionError) as error:
+        raise ValueError("invalid scoped metadata JSON value") from error
+    if len(raw) > DEFAULT_MAX_PLAN_BYTES:
+        raise ValueError("scoped metadata bytes exceed bound")
+    return raw
+
+
+def _scoped_metadata_oid(value: Any) -> bool:
+    return type(value) is str and re.fullmatch(r"[0-9a-f]{40}", value) is not None
+
+
+def _scoped_metadata_named(value: Any, maximum: int) -> bool:
+    return (type(value) is dict and len(value) <= maximum
+            and all(type(key) is str and _SCOPED_META_LABEL.fullmatch(key) for key in value))
+
+
+def _scoped_metadata_git(root: Path, label: str, relation: dict[str, Any]) -> dict[str, Any]:
+    head, tree = relation["head"], relation["tree"]
+    if public_check_git_tree(root, head) != tree:
+        raise ValueError(f"scoped metadata {label}: root tree mismatch")
+    # Read the actual commit header, not rev-list ancestry (which is affected
+    # by shallow boundaries and may omit the direct parents).
+    result = _public_git(root, "cat-file", "commit", head)
+    if result.returncode or len(result.stdout) > 1 << 20 or b"\n\n" not in result.stdout:
+        raise ValueError(f"scoped metadata {label}: exact commit metadata unavailable")
+    header = result.stdout.split(b"\n\n", 1)[0].split(b"\n")
+    if [line for line in header if line.startswith(b"tree ")] != [b"tree " + tree.encode("ascii")]:
+        raise ValueError(f"scoped metadata {label}: commit root tree mismatch")
+    parents = [line[7:] for line in header if line.startswith(b"parent ")]
+    if parents != [parent.encode("ascii") for parent in relation["parents"]]:
+        raise ValueError(f"scoped metadata {label}: ordered direct parent mismatch")
+    for path, subtree in sorted(relation["subtrees"].items()):
+        # Literal single-path metadata, never blob bodies or inferred dependencies.
+        actual = _public_tree_entries(root, head, [path], include_sizes=False)
+        if actual != {path: ("040000", "tree", subtree, None)}:
+            raise ValueError(f"scoped metadata {label}: dependency tree mismatch: {path}")
+    return relation
+
+
+def _scoped_metadata_document(raw: bytes, label: str) -> dict[str, Any]:
+    def pairs(values):
+        result = {}
+        for key, value in values:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+
+    def constant(_):
+        raise ValueError("non-finite JSON constant")
+
+    def number(token):
+        value = float(token)
+        if not -float("inf") < value < float("inf"):
+            raise ValueError("non-finite JSON number")
+        return value
+
+    try:
+        result = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs,
+                            parse_constant=constant, parse_float=number)
+    except (UnicodeError, ValueError, RecursionError):
+        raise ValueError(f"scoped metadata {label}: invalid or duplicate-key JSON receipt") from None
+    if type(result) is not dict:
+        raise ValueError(f"scoped metadata {label}: expected a JSON receipt object")
+    return result
+
+
+def scoped_controller_metadata_contract(
+    checkout_root: Path | None, expected: dict[str, Any], *,
+    expected_sha256: str, receipt_bytes: dict[str, bytes],
+) -> bytes:
+    """Bind caller-reviewed Git roles and JSON receipt fields before admission.
+
+    The independently reviewed expected pin is over canonical_scoped_metadata().
+    Prior receipts are separately selected and pinned by full raw bytes/SHA;
+    the caller may use read_exact_receipt() to get those bytes. A counted
+    array derives its length from that exact reviewed document, not from a
+    duplicated numeric literal. No new source, object hydration, file write,
+    provider request or gameplay qualification is performed. Reuse the exact
+    returned JSON bytes in both controller and runner metadata.
+    """
+    declared_raw = canonical_scoped_metadata(expected)
+    if (type(expected_sha256) is not str or re.fullmatch(r"[0-9a-f]{64}", expected_sha256) is None
+            or hashlib.sha256(declared_raw).hexdigest() != expected_sha256):
+        raise ValueError("scoped metadata independently reviewed contract pin mismatch")
+    if (type(expected) is not dict or set(expected) != {"version", "repo", "git", "receipts"}
+            or type(expected["version"]) is not int or expected["version"] != 1
+            or expected["repo"] != "devmogged/moddedMC-rust"
+            or not _scoped_metadata_named(expected["git"], 8)
+            or not _scoped_metadata_named(expected["receipts"], 8)
+            or not (expected["git"] or expected["receipts"])
+            or type(receipt_bytes) is not dict or set(receipt_bytes) != set(expected["receipts"])):
+        raise ValueError("invalid scoped metadata contract shape or receipt labels")
+
+    subtree_count = 0
+    for label, relation in expected["git"].items():
+        if (type(relation) is not dict or set(relation) != {"head", "tree", "parents", "subtrees"}
+                or not _scoped_metadata_oid(relation["head"])
+                or not _scoped_metadata_oid(relation["tree"])
+                or type(relation["parents"]) is not list or len(relation["parents"]) > 8
+                or not all(_scoped_metadata_oid(parent) for parent in relation["parents"])
+                or type(relation["subtrees"]) is not dict):
+            raise ValueError(f"scoped metadata {label}: invalid explicit Git role")
+        subtree_count += len(relation["subtrees"])
+        if (subtree_count > 32 or any(
+                type(path) is not str or len(path) > 512 or not _COFIT_PATH.fullmatch(path)
+                or any(part.startswith(".") for part in path.split("/"))
+                or not _scoped_metadata_oid(oid) for path, oid in relation["subtrees"].items())
+                or len({path.lower() for path in relation["subtrees"]}) != len(relation["subtrees"])):
+            raise ValueError(f"scoped metadata {label}: unsafe or excessive literal dependency trees")
+
+    bound_receipts = {}
+    total_bytes = 0
+    for label, receipt in sorted(expected["receipts"].items()):
+        raw = receipt_bytes[label]
+        if (type(receipt) is not dict or set(receipt) != {"bytes", "sha256", "fields"}
+                or type(receipt["bytes"]) is not int
+                or not 1 <= receipt["bytes"] <= DEFAULT_MAX_RECEIPT_BYTES
+                or type(receipt["sha256"]) is not str
+                or re.fullmatch(r"[0-9a-f]{64}", receipt["sha256"]) is None
+                or not _scoped_metadata_named(receipt["fields"], 64) or not receipt["fields"]
+                or type(raw) is not bytes or len(raw) != receipt["bytes"]):
+            raise ValueError(f"scoped metadata {label}: invalid exact receipt declaration or size")
+        total_bytes += len(raw)
+        if total_bytes > DEFAULT_MAX_DELTA_BYTES or hashlib.sha256(raw).hexdigest() != receipt["sha256"]:
+            raise ValueError(f"scoped metadata {label}: receipt hash or total byte budget mismatch")
+        document = _scoped_metadata_document(raw, label)
+        values = {}
+        for name, field in sorted(receipt["fields"].items()):
+            if (type(field) is not dict
+                    or set(field) not in ({"path", "equals"}, {"path", "count"})
+                    or type(field["path"]) is not list or not 1 <= len(field["path"]) <= 8
+                    or not all(type(key) is str and _SCOPED_META_KEY.fullmatch(key)
+                               for key in field["path"])
+                    or ("count" in field and field["count"] is not True)):
+                raise ValueError(f"scoped metadata {label}.{name}: invalid explicit field binding")
+            value = document
+            for key in field["path"]:
+                if type(value) is not dict or key not in value:
+                    raise ValueError(f"scoped metadata {label}.{name}: missing literal field {key}")
+                value = value[key]
+            if "equals" in field:
+                # Python equality alone conflates True with 1 and 6 with 6.0.
+                if canonical_scoped_metadata(value) != canonical_scoped_metadata(field["equals"]):
+                    raise ValueError(f"scoped metadata {label}.{name}: exact typed field mismatch")
+                values[name] = value
+            else:
+                if type(value) is not list:
+                    raise ValueError(f"scoped metadata {label}.{name}: expected a countable JSON array")
+                values[name] = len(value)
+        bound_receipts[label] = dict(bytes=len(raw), sha256=receipt["sha256"], values=values)
+
+    bound_git = {}
+    if expected["git"]:
+        if checkout_root is None:
+            raise ValueError("scoped metadata requires its exact local public checkout")
+        root = _public_checkout_root(checkout_root)
+        for label, relation in sorted(expected["git"].items()):
+            bound_git[label] = _scoped_metadata_git(root, label, relation)
+
+    return canonical_scoped_metadata(dict(
+        version=1, repo=expected["repo"], expected_contract_sha256=expected_sha256,
+        git=bound_git, receipts=bound_receipts, metadata_only=True,
+        admission=False, content_verified=False, runtime_verified=False, provisioned=False,
+    ))
+
+
 def prepare_public_check_manifest(checkout_root: Path, head: str, package: str, *,
                                   compile_data: list[str]) -> dict[str, Any]:
     """Draft exact source rows for one fixed check; no provider invocation or approval."""
