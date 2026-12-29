@@ -491,19 +491,77 @@ fn stack_id(stack: &[u8]) -> Option<String> {
     Some(id.clone())
 }
 
+const WAKE_CACHE_CAP: usize = 4096;
+
+struct CachedStationWake {
+    incarnation: u64,
+    nbt: Vec<u8>,
+    occupied: bool,
+    has_baby: bool,
+    has_input: bool,
+    last_trade_tick: Option<i64>,
+}
+
+static STATION_WAKE_CACHE: std::sync::LazyLock<
+    std::sync::Mutex<HashMap<(usize, Pos), CachedStationWake>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
+
+impl Station {
+    fn wake_summary(&self, incarnation: u64, nbt: Vec<u8>) -> CachedStationWake {
+        let occupied = !self.machine.villager.is_empty();
+        CachedStationWake {
+            incarnation,
+            nbt,
+            occupied,
+            has_baby: occupied && crate::utility::is_baby(&self.machine.villager),
+            has_input: self.machine.input.iter().any(Option::is_some),
+            last_trade_tick: self.last_trade_tick,
+        }
+    }
+}
+
+fn cache_station_wake(world_id: usize, pos: Pos, summary: CachedStationWake) {
+    if let Ok(mut cache) = STATION_WAKE_CACHE.lock() {
+        if cache.len() >= WAKE_CACHE_CAP && !cache.contains_key(&(world_id, pos)) {
+            cache.clear();
+        }
+        cache.insert((world_id, pos), summary);
+    }
+}
+
 pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapshot) {
     let Some(runtime) = RUNTIME.get() else {
         return;
     };
+    let settings = crate::config::get();
+    let step = settings.auto_step();
+    let world_id = world.id();
+    if let Ok(cache) = STATION_WAKE_CACHE.lock()
+        && let Some(entry) = cache.get(&(world_id, pos))
+        && entry.incarnation == snapshot.incarnation
+        && entry.nbt == snapshot.nbt
+    {
+        if now < 0 || !entry.occupied {
+            return;
+        }
+        if !entry.has_baby {
+            let step_due = (now as u64).is_multiple_of(step);
+            let trade_due = entry.has_input
+                && (now as u64).is_multiple_of(settings.auto_trader_cooldown)
+                && entry.last_trade_tick != Some(now);
+            if !step_due && !trade_due {
+                return;
+            }
+        }
+    }
     let Some(mut station) = Station::read(&snapshot.nbt) else {
         return;
     };
-    let step = crate::config::get().auto_step();
     if !station.machine.villager.is_empty() && (now as u64).is_multiple_of(step) {
         crate::sound::ambient(world, pos, now, step, crate::sound::AMBIENT);
     }
     let previous_restock = station.next_restock;
-    if station.tick(
+    let changed = station.tick(
         now,
         pos,
         |saved| {
@@ -513,9 +571,23 @@ pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapsh
                 .map(|info| info.max_count)
         },
         Some(world),
-    ) && let Some(bytes) = station.write(pos)
+    );
+    if !changed {
+        cache_station_wake(
+            world_id,
+            pos,
+            station.wake_summary(snapshot.incarnation, snapshot.nbt.clone()),
+        );
+        return;
+    }
+    if let Some(bytes) = station.write(pos)
         && world.compare_entity(pos, snapshot, &bytes)
     {
+        cache_station_wake(
+            world_id,
+            pos,
+            station.wake_summary(snapshot.incarnation, bytes),
+        );
         if now.rem_euclid(20) == 0 {
             crate::publish_station(world, pos, snapshot.state);
         } else {
