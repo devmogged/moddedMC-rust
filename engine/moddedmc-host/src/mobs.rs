@@ -575,7 +575,14 @@ fn apply_signed_age(
     set: impl FnOnce(i32),
     cooldown: &AtomicI32,
 ) -> bool {
-    if age < 0 && matches!(owner, SignedAgeOwner::Native { can_be_a_baby: false }) {
+    if age < 0
+        && matches!(
+            owner,
+            SignedAgeOwner::Native {
+                can_be_a_baby: false
+            }
+        )
+    {
         return false;
     }
     set(age);
