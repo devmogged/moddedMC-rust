@@ -25,8 +25,6 @@ import tempfile
 import tomllib
 from typing import Any
 
-import port_queue
-
 DEFAULT_MAX_DELTA_BYTES = 16 << 20   # 16 MiB uncompressed source delta cap
 DEFAULT_MAX_FILE_BYTES = 4 << 20     # 4 MiB per untracked file cap
 DEFAULT_MAX_PLAN_BYTES = 2 << 20     # 2 MiB per staged reviewed cohort/manifest JSON
@@ -1156,6 +1154,10 @@ def pack_delta(
     extra_stage_paths: list[str] | tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Capture base commit, tracked git diff, untracked non-ignored files, dirty submodule diffs, and reviewed plans."""
+    # Public read-only source and cofit receipts do not need the queue
+    # dependency graph. Keep the ordinary delta identity call unchanged.
+    import port_queue
+
     root = Path(checkout_root).resolve(strict=True)
     head, input_sig = port_queue._worktree_identity(root, plan_sha256=plan_sha256)
     if head == "no-git" or head.startswith("unborn:"):
