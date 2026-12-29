@@ -1,5 +1,5 @@
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
-# Saint's Dragons 0.9.88: roster melee attributes follow the hunger multiplier.
+# Saint's Dragons 1.0.0c: roster melee attributes follow the hunger multiplier.
 # A hungry Raevyx kills its tagged prey and eats fresh drops, not old food.
 start
 botstart tester
@@ -17,8 +17,8 @@ cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd fill 1013 100 1013 1037 110 1037 minecraft:air
 await 30 Successfully filled|No blocks were filled
-# Keep this ground hunting fixture below the flight ceiling.
-cmd fill 1013 104 1013 1037 104 1037 minecraft:stone
+# Raevyx is 4.75 blocks tall. Leave room to stand below the takeoff clearance.
+cmd fill 1013 106 1013 1037 106 1037 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd saintsdragons spawn raevyx 1025 100 1025
 await 30 saintsdragons:raevyx: spawned

@@ -1,0 +1,127 @@
+mods target/mods/saints-dragons.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd setblock 4 152 3 minecraft:crafting_table
+cmd gamemode survival crafter
+
+# saintsdragons/recipe/dragon_feeding_bowl.json
+cmd clear crafter
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with saintsdragons:worldroot_ingot
+cmd item replace entity crafter inventory.2 with saintsdragons:worldroot_ingot
+cmd item replace entity crafter inventory.3 with saintsdragons:worldroot_ingot
+cmd item replace entity crafter inventory.4 with saintsdragons:worldroot_ingot
+cmd item replace entity crafter inventory.5 with saintsdragons:worldroot_ingot
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 12 left
+bot inventory-click 3 left
+bot inventory-click 13 left
+bot inventory-click 4 left
+bot inventory-click 14 left
+bot inventory-click 5 left
+bot inventory-click 15 left
+bot inventory-click 6 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"saintsdragons:dragon_feeding_bowl"}]}]
+await-cmd 10 ^Found 1 matching item && clear crafter saintsdragons:dragon_feeding_bowl 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 ^Found 1 matching item && clear crafter minecraft:barrier 0
+await-cmd 10 ^Found 1 matching item && clear crafter saintsdragons:dragon_feeding_bowl 0
+await-cmd 10 ^No items were found.* && clear crafter saintsdragons:worldroot_ingot 0
+await-cmd 10 ^Found 2 matching item && clear crafter * 0
+
+# saintsdragons/recipe/hakuguma_binder.json
+cmd clear crafter
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with saintsdragons:hakuguma_scale
+cmd item replace entity crafter inventory.1 with saintsdragons:hakuguma_scale
+cmd item replace entity crafter inventory.2 with saintsdragons:hakuguma_scale
+cmd item replace entity crafter inventory.3 with saintsdragons:hakuguma_tuft
+cmd item replace entity crafter inventory.4 with saintsdragons:dragon_binder_core
+cmd item replace entity crafter inventory.5 with saintsdragons:hakuguma_tuft
+cmd item replace entity crafter inventory.7 with saintsdragons:hakuguma_tuft
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 12 left
+bot inventory-click 3 left
+bot inventory-click 13 left
+bot inventory-click 4 left
+bot inventory-click 14 left
+bot inventory-click 5 left
+bot inventory-click 15 left
+bot inventory-click 6 left
+bot inventory-click 17 left
+bot inventory-click 8 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"saintsdragons:hakuguma_binder"}]}]
+await-cmd 10 ^Found 1 matching item && clear crafter saintsdragons:hakuguma_binder 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 ^Found 1 matching item && clear crafter minecraft:barrier 0
+await-cmd 10 ^No items were found.* && clear crafter saintsdragons:dragon_binder_core 0
+await-cmd 10 ^Found 1 matching item && clear crafter saintsdragons:hakuguma_binder 0
+await-cmd 10 ^No items were found.* && clear crafter saintsdragons:hakuguma_scale 0
+await-cmd 10 ^No items were found.* && clear crafter saintsdragons:hakuguma_tuft 0
+await-cmd 10 ^Found 2 matching item && clear crafter * 0
+
+# saintsdragons/recipe/sylvestria_binder.json
+cmd clear crafter
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with saintsdragons:sylvestria_horn
+cmd item replace entity crafter inventory.2 with saintsdragons:sylvestria_horn
+cmd item replace entity crafter inventory.3 with saintsdragons:sylvestria_moss
+cmd item replace entity crafter inventory.4 with saintsdragons:dragon_binder_core
+cmd item replace entity crafter inventory.5 with saintsdragons:sylvestria_moss
+cmd item replace entity crafter inventory.6 with saintsdragons:sylvestria_moss
+cmd item replace entity crafter inventory.7 with saintsdragons:sylvestria_moss
+cmd item replace entity crafter inventory.8 with saintsdragons:sylvestria_moss
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 12 left
+bot inventory-click 3 left
+bot inventory-click 13 left
+bot inventory-click 4 left
+bot inventory-click 14 left
+bot inventory-click 5 left
+bot inventory-click 15 left
+bot inventory-click 6 left
+bot inventory-click 16 left
+bot inventory-click 7 left
+bot inventory-click 17 left
+bot inventory-click 8 left
+bot inventory-click 18 left
+bot inventory-click 9 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"saintsdragons:sylvestria_binder"}]}]
+await-cmd 10 ^Found 1 matching item && clear crafter saintsdragons:sylvestria_binder 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 ^Found 1 matching item && clear crafter minecraft:barrier 0
+await-cmd 10 ^No items were found.* && clear crafter saintsdragons:dragon_binder_core 0
+await-cmd 10 ^Found 1 matching item && clear crafter saintsdragons:sylvestria_binder 0
+await-cmd 10 ^No items were found.* && clear crafter saintsdragons:sylvestria_horn 0
+await-cmd 10 ^No items were found.* && clear crafter saintsdragons:sylvestria_moss 0
+await-cmd 10 ^Found 2 matching item && clear crafter * 0
+bot quit
+stop

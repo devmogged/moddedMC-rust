@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SSS",
+    "TCT",
+    " T "
+  ],
+  "key": {
+    "T": "saintsdragons:hakuguma_tuft",
+    "C": "saintsdragons:dragon_binder_core",
+    "S": "saintsdragons:hakuguma_scale"
+  },
+  "result": {
+    "count": 1,
+    "id": "saintsdragons:hakuguma_binder"
+  }
+}

@@ -1,0 +1,46 @@
+# The release uses different item and placed-block models for the feeding bowl.
+seed 3783
+area -8 145 -8 8 158 8
+gamerules deterministic
+properties gamemode=survival
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 150 -7 7 156 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setblock 0 150 0 saintsdragons:dragon_feeding_bowl[meals=0]
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,4.75],"yaw":180,"pitch":17}
+client wait_chunks
+client assert_model {"pos":[0,150,0],"expected":"saintsdragons:block/dragon_feeding_bowl"}
+client assert_result {"pointer":"/quad_sprites","equals":["saintsdragons:block/dragon_feeding_bowl"]}
+client screenshot {"name":"feeding-bowl","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with saintsdragons:dragon_feeding_bowl
+cmd item replace entity TestClient hotbar.1 with saintsdragons:hakuguma_binder
+cmd item replace entity TestClient hotbar.2 with saintsdragons:sylvestria_binder
+cmd item replace entity TestClient hotbar.3 with saintsdragons:raw_dragonbloom
+cmd item replace entity TestClient hotbar.4 with saintsdragons:dragonbloom
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/dragon_feeding_bowl"]}
+client hotbar_select {"slot":1}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/hakuguma/hakuguma_binder"]}
+client hotbar_select {"slot":2}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/sylvestria/sylvestria_binder"]}
+client hotbar_select {"slot":3}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/raw_dragonbloom"]}
+client hotbar_select {"slot":4}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/dragonbloom"]}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"recipe-items"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

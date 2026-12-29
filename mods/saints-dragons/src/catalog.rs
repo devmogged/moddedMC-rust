@@ -247,6 +247,18 @@ const GOODS: &[Item<'static>] = &[
         model: "minecraft:item/amethyst_shard",
     },
     Item {
+        id: "saintsdragons:raw_dragonbloom",
+        display_name: "Raw Dragonbloom",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/glow_berries",
+    },
+    Item {
+        id: "saintsdragons:dragonbloom",
+        display_name: "Dragonbloom",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/chorus_fruit",
+    },
+    Item {
         id: "saintsdragons:dragon_seal_stone",
         display_name: "Dragon Seal Stone",
         carrier: "minecraft:paper",
@@ -338,6 +350,20 @@ pub fn register(
                 | "saintsdragons:volitans_armor_set"
         ) {
             components.insert("minecraft:max_stack_size".to_owned(), Value::Int(1));
+        } else if matches!(
+            item.id,
+            "saintsdragons:raw_dragonbloom" | "saintsdragons:dragonbloom"
+        ) {
+            components.insert("minecraft:rarity".to_owned(), Value::String("rare".into()));
+            let description = if item.id == "saintsdragons:raw_dragonbloom" {
+                "Feed this to an adult Stegonaut."
+            } else {
+                "Right-click your dragon to reroll a trait. Requires a Draconic Codex."
+            };
+            components.insert(
+                "minecraft:lore".to_owned(),
+                Value::List(vec![Value::String(description.into())]),
+            );
         } else if item.id == crate::mossback::KIND {
             components.insert("minecraft:max_stack_size".to_owned(), Value::Int(16));
         }

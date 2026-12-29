@@ -78,6 +78,9 @@ expect following entity data: "saintsdragons:whettled"
 cmd data get entity @e[type=minecraft:ravager,x=1026.5,y=200,z=1029.5,distance=..1.5,limit=1,sort=nearest] NoGravity
 wait 0.5
 expect following entity data: 1b$
+# All four egg uses above are in Survival. Observe the six hostile mobs without becoming their target.
+cmd gamemode creative tester
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,gamemode=creative]
 cmd tick unfreeze
 wait 2
 bot expect entity item_display near 1026.5 200 1026.5 within 48 count 6
@@ -87,6 +90,8 @@ bot quit
 stop
 start
 botstart tester
+await-all 30 \[bot\] joined as tester && tester joined the game
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,gamemode=creative]
 wait 4
 reject saintsdragons:draconian_swarm_death
 bot expect entity item_display near 1026.5 200 1026.5 within 48 count 6

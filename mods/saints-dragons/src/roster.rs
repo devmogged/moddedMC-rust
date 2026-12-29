@@ -529,6 +529,8 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         }
         if species.name == "hakuguma" {
             mobs.on_spawn_context(registry, &kind, crate::family::hakuguma_spawned)?;
+        } else if species.name == "varasuchus" {
+            mobs.on_spawn_context(registry, &kind, crate::appearance::varasuchus_spawned)?;
         }
         if matches!(species.name, "raevyx" | "mossback") {
             mobs.on_spawned(registry, &kind, crate::family::spawned)?;
@@ -1123,24 +1125,6 @@ pub fn spawn(world: World<'_>, kind: &str, at: [f64; 3]) -> Option<i32> {
     Some(id)
 }
 
-fn egg_origin(
-    clicked: Pos,
-    adjacent: Pos,
-    clicked_empty: bool,
-    swarm: bool,
-    adjacent_empty: impl FnOnce() -> bool,
-) -> Option<Pos> {
-    if clicked_empty {
-        Some(clicked)
-    } else if swarm || adjacent_empty() {
-        // DraconianSwarmSpawnEggSpawner.java:25-31 attempts the three positions
-        // even when the central origin has a collision shape.
-        Some(adjacent)
-    } else {
-        None
-    }
-}
-
 fn spawn_swarm(at: [f64; 3], mut spawn: impl FnMut(&str, [f64; 3]) -> bool) -> bool {
     let mut spawned = false;
     for ((member, _), offset) in swarm::MEMBERS.into_iter().zip([-2.0, 0.0, 2.0]) {
@@ -1162,31 +1146,9 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(name) = kind.strip_prefix("saintsdragons:") else {
         return UseResult::Pass;
     };
-    if !egg_names().any(|(known, _)| name == known) || context.stack.count() == 0 {
+    // Single-mob eggs are dispatched by the native spawn egg handler.
+    if name != SWARM_EGG || context.stack.count() == 0 {
         return UseResult::Pass;
-    }
-    // Keep the End-specific Varasuchus appearance until native egg initialization
-    // exposes its spawn reason. Spawner interactions still belong to vanilla.
-    if name != SWARM_EGG {
-        if name != "varasuchus" || context.world.dimension_id() != Some("minecraft:the_end") {
-            return UseResult::Pass;
-        }
-        let mut state = [0];
-        if !context.world.read(&[context.position], &mut state) {
-            return UseResult::Pass;
-        }
-        let Some(selector) = crate::CONTENT
-            .get()
-            .and_then(|content| content.describe_state(state[0]))
-        else {
-            return UseResult::Pass;
-        };
-        if matches!(
-            selector.split('[').next(),
-            Some("minecraft:spawner" | "minecraft:trial_spawner")
-        ) {
-            return UseResult::Pass;
-        }
     }
     let Some(&[dx, dy, dz]) = [
         [0, -1, 0],
@@ -1206,60 +1168,30 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
         y: clicked.y + dy,
         z: clicked.z + dz,
     };
-    let empty = |pos| {
-        world
-            .collision_shape(pos)
-            .is_some_and(|shape| shape.is_empty())
-    };
     let Some(clicked_shape) = world.collision_shape(clicked) else {
         return UseResult::Fail;
     };
-    let Some(pos) = egg_origin(
-        clicked,
-        adjacent,
-        clicked_shape.is_empty(),
-        name == SWARM_EGG,
-        || empty(adjacent),
-    ) else {
-        return UseResult::Fail;
+    // DraconianSwarmSpawnEggSpawner attempts all three positions even if the
+    // central origin has a collision shape.
+    let pos = if clicked_shape.is_empty() {
+        clicked
+    } else {
+        adjacent
     };
     let at = [
         f64::from(pos.x) + 0.5,
         f64::from(pos.y),
         f64::from(pos.z) + 0.5,
     ];
-    let spawned = if name == SWARM_EGG {
-        // The group egg attempts all three members even if one spawn fails.
-        spawn_swarm(at, |member, position| {
-            spawn(world, &format!("saintsdragons:{member}"), position).is_some()
-        })
-    } else {
-        let kind = if name == crate::ivy::EGG {
-            crate::ivy::KIND
-        } else {
-            kind
-        };
-        let Some(id) = spawn(world, kind, at) else {
-            return UseResult::Fail;
-        };
-        if let Some(entities) = ENTITIES.get() {
-            entities.with_entity(world, id, |mob| {
-                crate::appearance::spawned_from_egg(world, mob, name);
-            });
-        }
-        true
-    };
-    if !spawned {
+    if !spawn_swarm(at, |member, position| {
+        spawn(world, &format!("saintsdragons:{member}"), position).is_some()
+    }) {
         return UseResult::Fail;
     }
     if !context.creative {
         context.stack.shrink(1);
     }
-    if name == SWARM_EGG {
-        UseResult::Consume
-    } else {
-        UseResult::Success
-    }
+    UseResult::Consume
 }
 
 /// Runs when a dragon's AI starts. `DragonEntity.finalizeSpawn` for an adult that joined without

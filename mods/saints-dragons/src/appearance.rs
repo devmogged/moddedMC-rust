@@ -38,52 +38,44 @@ fn variants(species: &str) -> Option<&'static [&'static str]> {
     })
 }
 
-fn spawn_variant(
-    species: &str,
-    in_end: bool,
-    spawn_egg: bool,
-    choose: impl FnOnce() -> String,
-) -> String {
-    if species == "varasuchus" && in_end && spawn_egg {
-        return "saintsdragons:void_kissed".to_owned();
+/// Varasuchus.chooseSpawnTextureVariantId only overrides spawn eggs in the End.
+pub(crate) fn varasuchus_spawned(
+    world: World<'_>,
+    mob: Entity<'_>,
+    reason: u32,
+    mut random: moddedmc_api::equipment::SpawnRandom<'_>,
+) {
+    if reason != moddedmc_api::abi::vanilla_spawn_reason::SPAWN_ITEM_USE
+        || world.dimension_id() != Some("minecraft:the_end")
+    {
+        return;
     }
-    choose()
+    // Entity-added hooks can already have initialized the dragon's gender.
+    let mut appearance = Appearance {
+        female: Appearance::gender(mob).unwrap_or_else(|| random.below(2) == Some(1)),
+        ..Appearance::default()
+    };
+    appearance.set_variant_id("varasuchus", "saintsdragons:void_kissed");
+    if appearance.save(mob) {
+        visuals::invalidate_appearance(mob.id());
+    }
 }
 
-pub fn spawned_from_egg(world: World<'_>, mob: Entity<'_>, species: &str) {
-    initialize(world, mob, species, true);
-}
-
-fn initialize(world: World<'_>, mob: Entity<'_>, species: &str, spawn_egg: bool) {
-    if variants(species).is_none() {
+/// Initialize an adult that joined without a saved appearance.
+pub fn ensure(world: World<'_>, mob: Entity<'_>, species: &str) {
+    if mob.data(DATA).is_some() || variants(species).is_none() {
         return;
     }
     let mut appearance = Appearance {
         female: random(2) == 1,
         ..Appearance::default()
     };
-    let id = spawn_variant(
-        species,
-        world.dimension_id() == Some("minecraft:the_end"),
-        spawn_egg,
-        || {
-            let Some(view) = mob.view() else {
-                return "saintsdragons:default".to_owned();
-            };
-            crate::dragon_variants::spawn(species, world, crate::flight::cell(view.position))
-        },
-    );
-    appearance.set_variant_id(species, &id);
+    if let Some(view) = mob.view() {
+        let id = crate::dragon_variants::spawn(species, world, crate::flight::cell(view.position));
+        appearance.set_variant_id(species, &id);
+    }
     if appearance.save(mob) {
         visuals::invalidate_appearance(mob.id());
-    }
-}
-
-/// `DragonEntity.finalizeSpawn` for an adult that joined without an appearance: a natural or
-/// chunk generation spawn.
-pub fn ensure(world: World<'_>, mob: Entity<'_>, species: &str) {
-    if mob.data(DATA).is_none() {
-        initialize(world, mob, species, false);
     }
 }
 

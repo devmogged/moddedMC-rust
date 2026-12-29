@@ -158,17 +158,21 @@ item="minecraft:blaze_rod"
         self.assertNotIn("minecraft:block_drops", live)
         self.assertIn("unless data entity maker Inventory[1]", live)
 
-    def test_checked_in_saints_scenario_is_pinned_and_covers_all_14_jobs(self):
+    def test_checked_in_saints_scenario_is_pinned_and_covers_all_16_jobs(self):
         fixture = TESTS / "fixtures/saints-dragons-crucible.toml"
         profile = tomllib.loads(fixture.read_text(encoding="utf-8"))
         path = TESTS / "scenarios" / (profile["name"] + ".txt")
         header, body = path.read_bytes().replace(b"\r\n", b"\n").split(b"\n", 1)
         self.assertEqual(header, grids.header(body))
         self.assertIn(profile["sha256"].encode(), body)
-        self.assertEqual(body.count(b" job{cost:"), 14)
-        self.assertEqual(body.count(b"bot inventory-click 6 left\n"), 14)
+        self.assertEqual(body.count(b" job{cost:"), 16)
+        self.assertEqual(body.count(b"bot inventory-click 6 left\n"), 16)
         self.assertIn(b'output{id:"saintsdragons:dragonheart_alloy",count:2}', body)
         self.assertIn(b'output{id:"saintsdragons:worldroot_ingot",count:1}', body)
+        self.assertIn(b'output{id:"saintsdragons:cooked_ignivorus_meat",count:1}', body)
+        self.assertIn(b'job{cost:2,minimum_charge:5,required_heat_level:2L,'
+                      b'result:{id:"saintsdragons:dragonbloom",count:1},ticks:200}', body)
+        self.assertIn(b'output{id:"saintsdragons:dragonbloom",count:1}', body)
 
 
 if __name__ == "__main__":

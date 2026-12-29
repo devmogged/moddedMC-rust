@@ -370,6 +370,17 @@ fn display_frame(mut frame: ItemDisplay, species: &str, appearance: &Appearance)
     frame
 }
 
+fn rig_texture(species: &str, appearance: &Appearance) -> Option<String> {
+    // VarasuchusModel.getBabyTexture consults the pending adult variant only for Void-Kissed.
+    if species == "baby_varasuchus"
+        && let Some(key) = appearance.texture("varasuchus")
+        && matches!(key.as_str(), "void_kissed" | "void_kissed_female")
+    {
+        return Some(key);
+    }
+    appearance.texture(species)
+}
+
 fn body_stack(
     species: &str,
     animation: RigAnimation,
@@ -486,7 +497,7 @@ fn body_stack(
     {
         meters.write(species, &mut custom);
     }
-    if let Some(texture) = appearance.texture(species) {
+    if let Some(texture) = rig_texture(species, appearance) {
         custom.insert("moddedmc:rig_texture".to_owned(), Value::String(texture));
     }
     if name == "sylvestria" {
@@ -1472,6 +1483,25 @@ mod mounted_beam_wire {
             panic!("missing custom_data")
         };
         data
+    }
+
+    #[test]
+    fn varasuchus_hatchling_uses_pending_void_kissed_and_current_gender() {
+        for (variant, female, expected) in [
+            (0, false, None),
+            (0, true, Some("default_female")),
+            (1, false, Some("void_kissed")),
+            (1, true, Some("void_kissed_female")),
+        ] {
+            let appearance: Appearance = serde_json::from_value(serde_json::json!({
+                "variant": variant, "female": female
+            }))
+            .unwrap();
+            assert_eq!(
+                rig_texture("baby_varasuchus", &appearance).as_deref(),
+                expected
+            );
+        }
     }
 
     #[test]

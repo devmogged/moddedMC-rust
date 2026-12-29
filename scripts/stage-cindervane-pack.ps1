@@ -467,6 +467,14 @@ foreach ($name in $species) {
             yaw_offset = 180
             author = 'Leon Saint'
         }
+        if ($name -eq 'varasuchus') {
+            # VarasuchusModel.getBabyTexture uses the pending variant before maturity.
+            foreach ($key in @('void_kissed', 'void_kissed_female')) {
+                $path = "textures/${baby}_$key.png"
+                $copies["$assets/$path"] = "$assets/$path"
+                $babyRig.textures[$key] = "saintsdragons:$path"
+            }
+        }
         if ($name -eq 'nulljaw') { $babyRig.transition_ticks = 2 }
         $files["$assets/moddedmc/rigs/baby_${name}_display.json"] = $babyRig | ConvertTo-Json -Compress
     }
@@ -494,6 +502,7 @@ if ($AllDragons) {
         $copies[$texture] = $texture
     }
     foreach ($relative in @(
+        'models/block/dragon_feeding_bowl.json',
         'models/block/draconian_nucleus.json',
         'models/item/draconian_nucleus.json',
         'models/item/draconian_controller.json',
@@ -610,6 +619,10 @@ if ($AllDragons) {
     }
     $dropTextures = [ordered]@{
         dragon_armor_template = 'dragon_armor_template'
+        dragon_feeding_bowl = 'dragon_feeding_bowl'
+        raw_dragonbloom = 'raw_dragonbloom'
+        dragonbloom = 'dragonbloom'
+        hakuguma_binder = 'hakuguma/hakuguma_binder'
         hakuguma_scale = 'hakuguma/hakuguma_scale'
         hakuguma_tuft = 'hakuguma/hakuguma_tuft'
         bucket_of_pagif = 'bucket_of_pagif'
@@ -892,6 +905,13 @@ try {
                             $bytes = $encoding.GetBytes($nbt)
                             $gzip = [IO.Compression.GZipStream]::new($writer, [IO.Compression.CompressionMode]::Compress, $true)
                             try { $gzip.Write($bytes, 0, $bytes.Length) } finally { $gzip.Dispose() }
+                        } elseif ($path -eq "$assets/models/block/hakuguma/hakuguma_scale_block.json") {
+                            # The release faces use #0, but the inherited cube_all slots also need #all.
+                            $text = [IO.StreamReader]::new($reader)
+                            try { $json = $text.ReadToEnd() | ConvertFrom-Json } finally { $text.Dispose() }
+                            $json.textures | Add-Member -NotePropertyName all -NotePropertyValue $json.textures.'0'
+                            $bytes = [Text.Encoding]::UTF8.GetBytes(($json | ConvertTo-Json -Depth 100 -Compress))
+                            $writer.Write($bytes, 0, $bytes.Length)
                         } elseif ($path -eq "$assets/animations/objects/volitans/arrow_of_venom.animation.json") {
                             $text = [IO.StreamReader]::new($reader)
                             try { $json = $text.ReadToEnd() | ConvertFrom-Json } finally { $text.Dispose() }

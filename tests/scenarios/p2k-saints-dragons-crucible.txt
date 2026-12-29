@@ -1,4 +1,4 @@
-# The 0.9.88 Crucible consumes input and fuel, then resumes a batch after restart.
+# The 1.0.0c Crucible consumes input and fuel, then resumes a batch after restart.
 mods target\mods\saints-dragons-crucible\saints-dragons.mmc
 start
 expect registered content block saintsdragons:draconic_crucible
@@ -47,66 +47,52 @@ start
 botstart tester
 wait 4
 cmd tp tester 1025.5 105 1025.5
-wait 24
+# Each Worldroot ingot takes 200 ticks. Check both the saved batch and its completed output.
+await-cmd 10 ^Test passed$ && execute if data block 1025 105 1027 job.result{id:"saintsdragons:worldroot_ingot",count:1}
+await-cmd 50 ^Test passed$ && execute if data block 1025 105 1027 output{id:"saintsdragons:worldroot_ingot",count:2} unless data block 1025 105 1027 job unless data block 1025 105 1027 input[].id unless data block 1025 105 1027 fuel.id
 bot use 1025 105 1027 north
-wait 0.5
+bot expect inventory-within 10 slot 6 saintsdragons:worldroot_ingot 2
+await 15 \[bot\] expect inventory ok slot 6 saintsdragons:worldroot_ingot 2$
 bot inventory-click 6 left
-wait 0.5
+bot expect inventory-within 10 cursor saintsdragons:worldroot_ingot 2
 bot inventory-click 54 left
-wait 0.5
+bot expect inventory-within 10 slot 54 saintsdragons:worldroot_ingot 2
 bot inventory-close
-wait 0.5
-cmd data get entity tester Inventory[{Slot:0b}]
-wait 0.5
-expect tester has the following entity data: (?=.*saintsdragons:worldroot_ingot)(?=.*count: 2)
-cmd data get block 1025 105 1027 charge
-wait 0.5
-expect 7$
+await 25 \[bot\] did: inventory-close
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"saintsdragons:worldroot_ingot",count:2}] unless data block 1025 105 1027 output.id
+await-cmd 10 following block data: 7$ && data get block 1025 105 1027 charge
 cmd item replace entity tester hotbar.0 with minecraft:raw_iron
 wait 0.5
 bot use 1025 105 1027 north
-wait 0.5
+bot expect inventory-within 10 slot 54 minecraft:raw_iron 1
 bot inventory-click 54 shift-left
-wait 0.5
+bot expect inventory-within 10 slot 0 minecraft:raw_iron 1
+await 25 \[bot\] expect inventory ok slot 0 raw_iron 1$
 bot inventory-click 15 left
-wait 1
-cmd data get block 1025 105 1027 job.result.id
-wait 0.5
-expect has the following block data: "minecraft:iron_ingot"
+await-cmd 10 has the following block data: "minecraft:iron_ingot" && data get block 1025 105 1027 job.result.id
 # Reopen while the batch is running to read the authoritative menu snapshot.
 bot inventory-close
 wait 0.25
 bot use 1025 105 1027 north
-wait 0.5
-bot expect slot 15 minecraft:clock 1
-wait 0.3
-expect \[bot\] expect inventory ok slot 15
-wait 11
+bot expect inventory-within 5 slot 15 minecraft:clock 1
+await 10 \[bot\] expect inventory ok slot 15 clock 1$
+bot expect inventory-within 25 slot 6 minecraft:iron_ingot 1
+await 30 \[bot\] expect inventory ok slot 6 iron_ingot 1$
 bot inventory-click 6 left
-wait 0.5
+bot expect inventory-within 10 cursor minecraft:iron_ingot 1
 bot inventory-click 54 left
-wait 0.5
+bot expect inventory-within 10 slot 54 minecraft:iron_ingot 1
 bot inventory-close
-wait 0.5
-cmd data get entity tester Inventory[{Slot:0b}].id
-wait 0.5
-expect tester has the following entity data: "minecraft:iron_ingot"
+await 25 \[bot\] did: inventory-close
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1}] unless data block 1025 105 1027 output.id
 cmd item replace entity tester hotbar.0 with saintsdragons:blood_tempest_katana
 wait 0.5
-cmd attribute tester minecraft:attack_damage get
-wait 0.5
-expect Attack Damage for entity tester is 9
-cmd attribute tester minecraft:entity_interaction_range get
-wait 0.5
-expect Entity Interaction Range for entity tester is 5
+await-cmd 10 Attack Damage for entity tester is 9(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 Entity Interaction Range for entity tester is 5(?:\.0+)?$ && attribute tester minecraft:entity_interaction_range get
 cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
 wait 0.5
-cmd attribute tester minecraft:attack_damage get
-wait 0.5
-expect Attack Damage for entity tester is 13
-cmd attribute tester minecraft:entity_interaction_range get
-wait 0.5
-expect Entity Interaction Range for entity tester is 7
-reject (?i)panic|panicked
+await-cmd 10 Attack Damage for entity tester is 13(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 Entity Interaction Range for entity tester is 7(?:\.0+)?$ && attribute tester minecraft:entity_interaction_range get
+reject-log (?i)panic|panicked|\[bot\] error
 bot quit
 stop

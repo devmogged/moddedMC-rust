@@ -280,6 +280,15 @@ fn transitioning(mob: Entity<'_>) -> bool {
         || crate::flight::landing(mob.id()) == Some(true)
 }
 
+pub(crate) fn can_bind(world: World<'_>, mob: Entity<'_>) -> bool {
+    mob.flags() & ENTITY_ALIVE != 0
+        && crate::roost::sleep_clip(mob.id()).is_none()
+        && !transitioning(mob)
+        && !crate::combat::sitting_transition(mob)
+        && !stunned(world, mob)
+        && clip(mob).is_none()
+}
+
 fn allowed(world: World<'_>, mob: Entity<'_>) -> bool {
     MOBS.get()
         .is_some_and(|m| m.kind(mob) == Some(KIND) && m.health(mob).is_some_and(|(hp, _)| hp > 0.0))

@@ -1,6 +1,6 @@
 use moddedmc_api::{
-    RegistrationError, Registry,
-    content::{Block, BlockMaterial, Content, State},
+    RegistrationError, Registry, block_physics,
+    content::{Block, BlockMaterial, Content, ShapeBox, State},
 };
 
 // ModBlocks registration path, display name, shape carrier and release map color.
@@ -104,7 +104,10 @@ const BLOCKS: &[(&str, &str, &str, &str)] = &[
 ];
 
 pub fn names() -> impl Iterator<Item = (&'static str, &'static str)> {
-    BLOCKS.iter().map(|&(name, display, _, _)| (name, display))
+    BLOCKS
+        .iter()
+        .map(|&(name, display, _, _)| (name, display))
+        .chain([("dragon_feeding_bowl", "Dragon Feeding Bowl")])
 }
 
 /// Set only the map colors of the exact staged, property-bearing states.
@@ -171,5 +174,55 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
         )?;
     }
-    Ok(())
+    register_feeding_bowl(content, registry)
+}
+
+fn register_feeding_bowl(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    const ID: &str = "saintsdragons:dragon_feeding_bowl";
+    const TRAY: &[ShapeBox] = &[ShapeBox {
+        min: [-8, 0, -8],
+        max: [24, 10, 24],
+    }];
+    let original = cfg!(feature = "original-assets");
+    // DragonFeedingBowlBlock has one model and stores 0..=24 meals in the state.
+    let properties: [String; 25] = std::array::from_fn(|meals| format!("meals={meals}"));
+    let states = properties.each_ref().map(|properties| State {
+        properties,
+        physical: "minecraft:oak_slab",
+        model: if original {
+            "saintsdragons:block/dragon_feeding_bowl"
+        } else {
+            "minecraft:block/oak_slab"
+        },
+        rotating_model: "",
+        x: 0,
+        y: 0,
+        orientation: [0.0, 0.0, 0.0, 1.0],
+        shape: TRAY,
+    });
+    content.add_block(
+        registry,
+        &Block {
+            id: ID,
+            display_name: "Dragon Feeding Bowl",
+            entity: "",
+            item_model: if original {
+                "saintsdragons:item/dragon_feeding_bowl"
+            } else {
+                "minecraft:item/bowl"
+            },
+            states: &states,
+        },
+        None,
+    )?;
+    content.skip_tick_events(registry, ID)?;
+    block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(registry, ID, 1.0, 1.0, false, "minecraft:oak_planks")?;
+    register_state_map_colors(ID, &states, "color_brown", |selector, color| {
+        content.set_state_map_color(registry, selector, color)
+    })
 }

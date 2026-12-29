@@ -1553,6 +1553,34 @@ pub fn break_block(context: &PlayerWillDestroy<'_>) {
     }
 }
 
+#[test]
+fn dragonbloom_needs_tier_two_and_smelts_one_for_one_after_200_ticks() {
+    let recipes = [Recipe::parse(include_bytes!(
+        "../resources/data/saintsdragons/recipe/dragonbloom.json"
+    ))
+    .unwrap()];
+    let mut machine = Crucible {
+        charge: 5,
+        ..Default::default()
+    };
+    let raw = stack("saintsdragons:raw_dragonbloom", 1);
+    machine.input[4] = raw.clone();
+    assert!(!machine.start(&recipes, |_| 64, |_| None, |_| None));
+    assert_eq!(machine.input[4], raw);
+    machine.charge = 11;
+    assert!(machine.start(&recipes, |_| 64, |_| None, |_| None));
+    assert!(machine.input[4].is_empty());
+    assert_eq!(machine.job.as_ref().unwrap().required_heat_level, Some(2));
+    for _ in 0..199 {
+        machine.advance(&recipes, |_| 64, |_| None, |_| None);
+    }
+    assert!(machine.output.is_empty());
+    machine.advance(&recipes, |_| 64, |_| None, |_| None);
+    assert_eq!(machine.output, stack("saintsdragons:dragonbloom", 1));
+    assert_eq!(machine.charge, 9);
+    assert!(machine.job.is_none());
+}
+
 #[cfg(test)]
 mod physical_profile_tests {
     use super::*;

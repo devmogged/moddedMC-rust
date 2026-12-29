@@ -1,0 +1,199 @@
+# Saints Dragons 1.0.0c, packaged with original-assets. A placeholder is a
+# valid baked model, so check the actual face sprites in both contexts.
+seed 3783
+area -8 145 -8 8 158 8
+gamerules deterministic
+properties gamemode=survival
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 150 -7 7 156 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setblock -4 150 0 saintsdragons:atroxiia_scale_block
+cmd setblock -3 150 0 saintsdragons:cindervane_scale_block
+cmd setblock -2 150 0 saintsdragons:hakuguma_scale_block
+cmd setblock -1 150 0 saintsdragons:ignivorus_scale_block
+cmd setblock 0 150 0 saintsdragons:raevyx_scale_block
+cmd setblock 1 150 0 saintsdragons:stegonaut_scale_block
+cmd setblock 2 150 0 saintsdragons:varasuchus_scale_block
+cmd setblock 3 150 0 saintsdragons:volitans_scale_block
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0,150,4.75],"yaw":180,"pitch":15}
+client wait_chunks
+client assert_model {"pos":[-4,150,0],"expected":"saintsdragons:block/atroxiia/atroxiia_scale_block"}
+client assert_result {"pointer":"/quad_sprites","equals":["saintsdragons:block/atroxiia/atroxiia_scale_block"]}
+client assert_model {"pos":[-3,150,0],"expected":"saintsdragons:block/cindervane/cindervane_scale_block"}
+client assert_result {"pointer":"/quad_sprites","equals":["saintsdragons:block/cindervane/cindervane_scale_block"]}
+client assert_model {"pos":[-2,150,0],"expected":"saintsdragons:block/hakuguma/hakuguma_scale_block"}
+client assert_result {"pointer":"/quad_sprites","equals":["saintsdragons:block/hakuguma/hakuguma_scale_block"]}
+client assert_model {"pos":[-1,150,0],"expected":"saintsdragons:block/ignivorus/ignivorus_scale_block"}
+client assert_result {"pointer":"/quad_sprites","equals":["saintsdragons:block/ignivorus/ignivorus_scale_block"]}
+client assert_model {"pos":[0,150,0],"expected":"saintsdragons:block/raevyx/raevyx_scale_block"}
+client assert_result {"pointer":"/quad_sprites","equals":["saintsdragons:block/raevyx/raevyx_scale_block"]}
+client assert_model {"pos":[1,150,0],"expected":"saintsdragons:block/stegonaut/stegonaut_scale_block"}
+client assert_result {"pointer":"/quad_sprites","equals":["saintsdragons:block/stegonaut/stegonaut_scale_block"]}
+client assert_model {"pos":[2,150,0],"expected":"saintsdragons:block/varasuchus/varasuchus_scale_block"}
+client assert_result {"pointer":"/quad_sprites","equals":["saintsdragons:block/varasuchus/varasuchus_scale_block"]}
+client assert_model {"pos":[3,150,0],"expected":"saintsdragons:block/volitans/volitans_scale_block"}
+client assert_result {"pointer":"/quad_sprites","equals":["saintsdragons:block/volitans/volitans_scale_block"]}
+client screenshot {"name":"scale-blocks","hide_hud":true}
+
+# Scale items in hotbar order.
+cmd item replace entity TestClient hotbar.0 with saintsdragons:atroxiia_scale_block
+cmd item replace entity TestClient hotbar.1 with saintsdragons:cindervane_scale_block
+cmd item replace entity TestClient hotbar.2 with saintsdragons:hakuguma_scale_block
+cmd item replace entity TestClient hotbar.3 with saintsdragons:ignivorus_scale_block
+cmd item replace entity TestClient hotbar.4 with saintsdragons:raevyx_scale_block
+cmd item replace entity TestClient hotbar.5 with saintsdragons:stegonaut_scale_block
+cmd item replace entity TestClient hotbar.6 with saintsdragons:varasuchus_scale_block
+cmd item replace entity TestClient hotbar.7 with saintsdragons:volitans_scale_block
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:block/atroxiia/atroxiia_scale_block"]}
+client hotbar_select {"slot":1}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:block/cindervane/cindervane_scale_block"]}
+client hotbar_select {"slot":2}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:block/hakuguma/hakuguma_scale_block"]}
+client hotbar_select {"slot":3}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:block/ignivorus/ignivorus_scale_block"]}
+client hotbar_select {"slot":4}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:block/raevyx/raevyx_scale_block"]}
+client hotbar_select {"slot":5}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:block/stegonaut/stegonaut_scale_block"]}
+client hotbar_select {"slot":6}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:block/varasuchus/varasuchus_scale_block"]}
+client hotbar_select {"slot":7}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:block/volitans/volitans_scale_block"]}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"scale-items"}
+client close_screen
+
+# Raw in hotbar order.
+cmd item replace entity TestClient hotbar.0 with saintsdragons:raw_atroxiia_flesh
+cmd item replace entity TestClient hotbar.1 with saintsdragons:raw_cindervane_meat
+cmd item replace entity TestClient hotbar.2 with saintsdragons:raw_hakuguma_meat
+cmd item replace entity TestClient hotbar.3 with saintsdragons:raw_ignivorus_meat
+cmd item replace entity TestClient hotbar.4 with saintsdragons:raw_nulljaw_meat
+cmd item replace entity TestClient hotbar.5 with saintsdragons:raw_raevyx_meat
+cmd item replace entity TestClient hotbar.6 with saintsdragons:raw_stegonaut_meat
+cmd item replace entity TestClient hotbar.7 with saintsdragons:raw_varasuchus_ribs
+cmd item replace entity TestClient hotbar.8 with saintsdragons:raw_volitans_meat
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/atroxiia/raw_atroxiia_flesh"]}
+client hotbar_select {"slot":1}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/cindervane/raw_cindervane_meat"]}
+client hotbar_select {"slot":2}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/hakuguma/hakuguma_meat"]}
+client hotbar_select {"slot":3}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/ignivorus/raw_ignivorus_meat"]}
+client hotbar_select {"slot":4}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/nulljaw/raw_nulljaw_meat"]}
+client hotbar_select {"slot":5}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/raevyx/raw_raevyx_meat"]}
+client hotbar_select {"slot":6}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/stegonaut/raw_stegonaut_meat"]}
+client hotbar_select {"slot":7}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/varasuchus/raw_varasuchus_ribs"]}
+client hotbar_select {"slot":8}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/volitans/raw_volitans_meat"]}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"raw"}
+client close_screen
+
+# Cooked in hotbar order.
+cmd item replace entity TestClient hotbar.0 with saintsdragons:cooked_atroxiia_flesh
+cmd item replace entity TestClient hotbar.1 with saintsdragons:cooked_cindervane_meat
+cmd item replace entity TestClient hotbar.2 with saintsdragons:cooked_hakuguma_meat
+cmd item replace entity TestClient hotbar.3 with saintsdragons:cooked_ignivorus_meat
+cmd item replace entity TestClient hotbar.4 with saintsdragons:cooked_nulljaw_meat
+cmd item replace entity TestClient hotbar.5 with saintsdragons:cooked_raevyx_meat
+cmd item replace entity TestClient hotbar.6 with saintsdragons:cooked_stegonaut_meat
+cmd item replace entity TestClient hotbar.7 with saintsdragons:cooked_varasuchus_ribs
+cmd item replace entity TestClient hotbar.8 with saintsdragons:cooked_volitans_meat
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/atroxiia/cooked_atroxiia_flesh"]}
+client hotbar_select {"slot":1}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/cindervane/cooked_cindervane_meat"]}
+client hotbar_select {"slot":2}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/hakuguma/cooked_hakuguma_meat"]}
+client hotbar_select {"slot":3}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/ignivorus/cooked_ignivorus_meat"]}
+client hotbar_select {"slot":4}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/nulljaw/cooked_nulljaw_meat"]}
+client hotbar_select {"slot":5}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/raevyx/cooked_raevyx_meat"]}
+client hotbar_select {"slot":6}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/stegonaut/cooked_stegonaut_meat"]}
+client hotbar_select {"slot":7}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/varasuchus/cooked_varasuchus_ribs"]}
+client hotbar_select {"slot":8}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/volitans/cooked_volitans_meat"]}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"cooked"}
+client close_screen
+
+# Materials in hotbar order.
+cmd item replace entity TestClient hotbar.0 with saintsdragons:dragon_armor_template
+cmd item replace entity TestClient hotbar.1 with saintsdragons:hakuguma_scale
+cmd item replace entity TestClient hotbar.2 with saintsdragons:hakuguma_tuft
+cmd item replace entity TestClient hotbar.3 with saintsdragons:raevyx_armor_set
+cmd item replace entity TestClient hotbar.4 with saintsdragons:varasuchus_armor_set
+cmd item replace entity TestClient hotbar.5 with saintsdragons:volitans_armor_set
+cmd item replace entity TestClient hotbar.6 with minecraft:air
+cmd item replace entity TestClient hotbar.7 with minecraft:air
+cmd item replace entity TestClient hotbar.8 with minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/dragon_armor_template"]}
+client hotbar_select {"slot":1}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/hakuguma/hakuguma_scale"]}
+client hotbar_select {"slot":2}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/hakuguma/hakuguma_tuft"]}
+client hotbar_select {"slot":3}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/raevyx/raevyx_armor_set"]}
+client hotbar_select {"slot":4}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/varasuchus/varasuchus_armor_set"]}
+client hotbar_select {"slot":5}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["saintsdragons:item/volitans/volitans_armor_set"]}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"materials"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

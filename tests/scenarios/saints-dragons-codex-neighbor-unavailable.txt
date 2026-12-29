@@ -1,3 +1,4 @@
+# -Seed 7526 selects quart (255, 50, 257) at (1024, 200, 1030), west of the loaded chunk.
 # Real, named owned Stego, actual selected quart of a neighboring chunk from Mojang's 1.20.1 BiomeManager.
 # Start loaded+known, independently prove origin loaded AND selected neighbor unloaded, then reacquire.
 mods target/mods/saints-dragons.mmc
