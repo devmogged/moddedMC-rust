@@ -321,11 +321,9 @@ mod door_selector_tests {
     fn every_native_door_registration_permutation_keeps_exact_selectors() {
         // Create and Railways preserve their separate visible/windowed bits;
         // Quark and the two Caves wood doors retain distinct ordinal orders.
-        for [upper_bit, right_bit, open_bit, powered_bit, facing_stride] in [
-            [8, 16, 4, 2, 32],
-            [4, 8, 2, 1, 16],
-            [8, 4, 2, 1, 16],
-        ] {
+        for [upper_bit, right_bit, open_bit, powered_bit, facing_stride] in
+            [[8, 16, 4, 2, 32], [4, 8, 2, 1, 16], [8, 4, 2, 1, 16]]
+        {
             for index in 0..facing_stride * 4 {
                 let direction = index / facing_stride;
                 let facing = ["north", "east", "south", "west"][direction];
@@ -335,11 +333,15 @@ mod door_selector_tests {
                 let hinge = if right { "right" } else { "left" };
                 let open = index & open_bit != 0;
                 let powered = index & powered_bit != 0;
-                let previous =
-                    format!("facing={facing},half={half},hinge={hinge},open={open},powered={powered}");
+                let previous = format!(
+                    "facing={facing},half={half},hinge={hinge},open={open},powered={powered}"
+                );
                 let row = VanillaDoorSelectors::for_state(direction, upper, right, open, powered);
                 assert_eq!(row.properties, previous);
-                assert_eq!(row.iron_physical, format!("minecraft:iron_door[{previous}]"));
+                assert_eq!(
+                    row.iron_physical,
+                    format!("minecraft:iron_door[{previous}]")
+                );
                 assert_eq!(row.oak_physical, format!("minecraft:oak_door[{previous}]"));
                 assert_eq!(
                     row.cherry_physical,
