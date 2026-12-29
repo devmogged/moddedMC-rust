@@ -1,0 +1,364 @@
+# packages: create.mmc railways.mmc refinedstorage.mmc
+# Ordinary local wired Fluid Grid: exact occupied marked Pitcher, one-bucket right deposit, right half withdrawal, and real Ctrl deposit instead of compatible fill. No panel/linked/portable/multi-tank claim.
+seed 12345
+area -8 145 -8 8 158 8
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add -6 -6 6 6
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+cmd execute if loaded -5 150 -5 if loaded 5 150 5 run say RF_CTRL_AREA_LOADED
+expect \bRF_CTRL_AREA_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 1 refinedstorage:grid
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:64b_fluid_storage_block
+cmd setworldspawn 0 150 3
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 3.5 180 25
+client wait_position {"pos":[0.5,150,3.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:32,CtrlPaid:6811}] 1
+cmd item replace entity TestClient hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:16,CtrlPaid:6812}] 1
+cmd item replace entity TestClient hotbar.2 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:4,CtrlPaid:6813}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:32,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:16,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] unless data block 1 150 0 refinedstorage_storage_block.fluids[0] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_REAL_FUNDS_EMPTY_BANK
+expect \bRF_CTRL_REAL_FUNDS_EMPTY_BANK$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 52 tick\(s\)$
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 64 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 76 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+# Right ordinary blank row takes at most 1000 mB from the physically full 4000 mB Pitcher.
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 88 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 screen_click {"slot":4,"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 100 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 112 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:24,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:16,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1000L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_RIGHT_BUCKET_CAP
+expect \bRF_CTRL_RIGHT_BUCKET_CAP$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+# Same partial cursor and compatible row, no modifier: real ordinary left fills it, not drains it.
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 1000 mB"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 124 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 screen_click {"slot":0,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 136 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 148 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:32,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:16,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] unless data block 1 150 0 refinedstorage_storage_block.fluids[0] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_ORDINARY_SAME_INPUT_FILL
+expect \bRF_CTRL_ORDINARY_SAME_INPUT_FILL$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+# Repay identical one-bucket initial condition through the same ordinary right gesture.
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 160 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 screen_click {"slot":4,"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 172 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 184 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:24,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:16,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1000L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_REPAID_SAME_INPUT
+expect \bRF_CTRL_REPAID_SAME_INPUT$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+# Same compatible row and actual marked partial cursor, physical Control-left deposits the entire remaining amount instead.
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 1000 mB"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 196 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"slot":0,"button":0,"control":true}
+client assert_result {"pointer":"/handled","equals":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 220 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:16,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:4000L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_ENTIRE_COMPATIBLE_DEPOSIT
+expect \bRF_CTRL_ENTIRE_COMPATIBLE_DEPOSIT$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+# Control-right deposits one released bucket from this second compatible 2000 mB cursor.
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 4000 mB"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 232 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"slot":0,"button":1,"control":true}
+client assert_result {"pointer":"/handled","equals":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 244 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 256 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:8,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:5000L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_SINGLE_COMPATIBLE_DEPOSIT
+expect \bRF_CTRL_SINGLE_COMPATIBLE_DEPOSIT$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+# No Control: right withdraws the released half of actual bank 5000 mB into the now-empty original physical Pitcher.
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 5000 mB"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 268 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client-step 12 screen_click {"slot":0,"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 280 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 292 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:20,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:8,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:2500L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_RIGHT_HALF_WITHDRAWAL
+expect \bRF_CTRL_RIGHT_HALF_WITHDRAWAL$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+client close_screen
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 304 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:20,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:8,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:2500L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_WARM_CUSTODY
+expect \bRF_CTRL_WARM_CUSTODY$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 304 tick\(s\)$
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 0.5 150 3.5 180 25
+client wait_position {"pos":[0.5,150,3.5],"tolerance":0.35}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:20,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:8,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:2500L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_COLD_FIRST_CUSTODY
+expect \bRF_CTRL_COLD_FIRST_CUSTODY$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 316 tick\(s\)$
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 328 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 340 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 2500 mB"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 352 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 screen_click {"slot":0,"button":1}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 364 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 376 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:30,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:8,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1250L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_COLD_RIGHT_HALF_AGAIN
+expect \bRF_CTRL_COLD_RIGHT_HALF_AGAIN$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+# A new post-reconnect actual grant and same matching row: Control-right spends second Pitcher remainder instead of filling it.
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 1250 mB"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 388 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"slot":0,"button":1,"control":true}
+client assert_result {"pointer":"/handled","equals":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 400 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 412 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:30,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:2250L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_COLD_SINGLE_PAID
+expect \bRF_CTRL_COLD_SINGLE_PAID$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+client close_screen
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 424 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:30,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:2250L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_FINAL_WARM_CUSTODY
+expect \bRF_CTRL_FINAL_WARM_CUSTODY$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 424 tick\(s\)$
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 0.5 150 3.5 180 25
+client wait_position {"pos":[0.5,150,3.5],"tolerance":0.35}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:30,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:2250L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_FINAL_COLD_CUSTODY
+expect \bRF_CTRL_FINAL_COLD_CUSTODY$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+stop
