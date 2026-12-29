@@ -180,7 +180,7 @@ client read_screen {"include_focused_edit":true,"expected_class":"dev.moddedmc.c
 client assert_result {"pointer":"/focused_edit","equals":"\u00a02\u00a0"}
 client assert_result {"pointer":"/title","equals":"Autocrafting - 1 droplet"}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
-client-step 10 screen_click {"dx":0,"dy":18,"button":0}
+client-step 10 screen_click {"slot":49,"button":0}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client assert_result {"pointer":"/title","equals":"Autocrafting - 1 droplet"}
 completed-clock
@@ -205,7 +205,7 @@ client read_screen {"include_focused_edit":true,"expected_class":"dev.moddedmc.c
 client assert_result {"pointer":"/focused_edit","equals":"\u20032\u2003"}
 client assert_result {"pointer":"/title","equals":"Autocrafting - 500 mB"}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
-client-step 10 screen_click {"dx":0,"dy":18,"button":0}
+client-step 10 screen_click {"slot":49,"button":0}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client assert_result {"pointer":"/title","equals":"Autocrafting - 500 mB"}
 completed-clock
@@ -245,7 +245,7 @@ client assert_result {"pointer":"/title","equals":"Autocrafting - 1 droplet"}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
 cmd execute unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if block 2 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
 expect ^Test passed$
-client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client-step 10 screen_click {"slot":49,"button":0}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Fluid storage - page 1 / 1"}
 tick 40
