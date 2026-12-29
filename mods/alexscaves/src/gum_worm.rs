@@ -364,7 +364,13 @@ fn damage_mouth(
     let min = body.min.map(|v| v - reach);
     let max = body.max.map(|v| v + reach);
     let mut reached_focus = false;
-    for id in entities.entities_in(world, min, max, head.id()) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        head.id(),
+        moddedmc_api::abi::ENTITY_NON_LIVING,
+    ) {
         if rider == Some(id) {
             continue;
         }
