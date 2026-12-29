@@ -53,6 +53,14 @@ CREATE TABLE IF NOT EXISTS worker_version (
     source TEXT NOT NULL,
     digest TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS worker_policy (
+    singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+    pid INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    process_identity TEXT,
+    backend_mode TEXT NOT NULL CHECK(backend_mode IN ('local', 'auto', 'modal', 'ssh'))
+);
 CREATE TABLE IF NOT EXISTS executions (
     exec_id TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
@@ -524,14 +532,72 @@ def _tool_version(root):
     return digest.hexdigest()[:16]
 
 
-def _worker_version(conn, pid):
+def _worker_process_identity(pid):
+    """Observe Linux PID generation without reading the process environment."""
+    if not sys.platform.startswith("linux") or type(pid) is not int or pid <= 0:
+        return None
+    try:
+        boot = Path("/proc/sys/kernel/random/boot_id").read_bytes().strip()
+        if str(uuid.UUID(boot.decode("ascii"))).encode("ascii") != boot:
+            return None
+        process = str(pid).encode("ascii")
+        raw = (Path("/proc") / str(pid) / "stat").read_bytes()
+        # comm can contain spaces and closing parentheses. Fields after its
+        # final delimiter start at field 3 (state); field 22 is starttime.
+        head, sep, tail = raw.rpartition(b") ")
+        if not sep or not head.startswith(process + b" ("):
+            return None
+        fields = tail.split()
+        start = fields[19]
+        if len(fields[0]) != 1 or not start.isdigit() or int(start) <= 0:
+            return None
+        return hashlib.sha256(b"port-queue-worker-policy-v1\0" + boot + b"\0"
+                              + process + b"\0" + start).hexdigest()
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _record_worker_start(conn, pid, source, digest, backend_mode):
+    identity = _worker_process_identity(pid)
+    # Keep the legacy table shape. Existing worker revisions still insert
+    # four positional values; the separate row adds no migration dependency.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        conn.execute("INSERT OR REPLACE INTO worker_version VALUES (1, ?, ?, ?)",
+                     (pid, source, digest))
+        conn.execute("INSERT OR REPLACE INTO worker_policy VALUES (1, ?, ?, ?, ?, ?)",
+                     (pid, source, digest, identity, backend_mode))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def _live_worker_process_identity(qdir, pid):
+    identity = _worker_process_identity(pid)
+    if identity is None or _worker_alive(qdir) != pid:
+        return None
+    # Do not attribute a startup row to a reused PID or a released lock.
+    return identity if _worker_process_identity(pid) == identity else None
+
+
+def _worker_version(conn, pid, *, live_identity=None):
+    observation = dict(backend_mode=None, backend_mode_observation="unknown")
     if not pid:
-        return {"status": "stopped"}
+        return {"status": "stopped", **observation}
     record = conn.execute("SELECT source, digest FROM worker_version WHERE pid=?", (pid,)).fetchone()
     if not record:
-        return {"status": "unknown", "action": "Check the worker revision at the next idle checkpoint."}
+        return {"status": "unknown", "action": "Check the worker revision at the next idle checkpoint.",
+                **observation}
+    if live_identity is not None:
+        policy = conn.execute(
+            "SELECT backend_mode FROM worker_policy WHERE pid=? AND source=? AND digest=? AND process_identity=?",
+            (pid, record["source"], record["digest"], live_identity),
+        ).fetchone()
+        if policy is not None and policy["backend_mode"] in ("local", "auto", "modal", "ssh"):
+            observation = dict(backend_mode=policy["backend_mode"], backend_mode_observation="observed")
     return dict(status="current" if record["digest"] == _tool_version(context.ROOT) else "different",
-                source=record["source"], digest=record["digest"])
+                source=record["source"], digest=record["digest"], **observation)
 
 
 def _worker_alive(qdir=None):
@@ -902,9 +968,12 @@ def qualify(args):
         if result.get("daemon_pid"):
             try:
                 with closing(connect(args.queue_dir)) as conn:
-                    result["worker_version"] = _worker_version(conn, result["daemon_pid"])
+                    pid = result["daemon_pid"]
+                    result["worker_version"] = _worker_version(
+                        conn, pid, live_identity=_live_worker_process_identity(args.queue_dir, pid))
             except (OSError, sqlite3.Error):
-                result["worker_version"] = {"status": "unknown"}
+                result["worker_version"] = {"status": "unknown", "backend_mode": None,
+                                            "backend_mode_observation": "unknown"}
     return result
 
 
@@ -1218,8 +1287,11 @@ def queue_status(qdir=None):
         window = queue_window(conn, now)
         utilization = queue_utilization(conn, qdir, now, window)
         backends = port_backends.BackendRouter(local_runner=_execute_local_job, qdir=qdir).summary()
+        # This router belongs to the status caller, not the lock-owning worker.
+        backends["observation_scope"] = "caller_configuration"
         return dict(
-            worker_version=_worker_version(conn, pid), recent_checkouts=checkouts,
+            worker_version=_worker_version(conn, pid, live_identity=_live_worker_process_identity(qdir, pid)),
+            recent_checkouts=checkouts,
             recovery_required=fences, recovery_guidance=RECOVERY_GUIDANCE if fences else None,
             queue_dir=str(queue_dir(qdir)), daemon_pid=pid, hardware=cap,
             build_slots=_build_slot_cap(cap), stock_slots=_stock_slot_cap(cap),
@@ -1792,10 +1864,9 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
     import port_backends
 
     conn = connect(qd)
-    conn.execute("INSERT OR REPLACE INTO worker_version VALUES (1, ?, ?, ?)",
-                 (my_pid, str(context.ROOT), _tool_version(context.ROOT) or "unknown"))
     linker = _detect_fast_linker()
     router = port_backends.BackendRouter(local_runner=_execute_local_job, qdir=qd)
+    _record_worker_start(conn, my_pid, str(context.ROOT), _tool_version(context.ROOT) or "unknown", router.mode)
     build_cpu_cap = _configured_build_cpu_cap(router.mode)
     remote_cap = router.remote_capacity()
     pool = ThreadPoolExecutor(max_workers=max(4, (os.cpu_count() or 4) + min(16, remote_cap)))
