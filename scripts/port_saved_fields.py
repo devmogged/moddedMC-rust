@@ -7,6 +7,7 @@ import zipfile
 from port_classfile import (
     control_edges as _saved_control,
     control_predecessors,
+    control_reachable,
     linear_predecessors,
     method_parameters,
     owned_control_scope as _saved_scope,
@@ -194,7 +195,190 @@ def scalar_codec(methods, owner, policy):
                                **({"optional_read": True} if rule.get("optional_read") else {}))}
 
 
+_VALUE_INPUT = "net/minecraft/world/level/storage/ValueInput"
+_VALUE_OUTPUT = "net/minecraft/world/level/storage/ValueOutput"
+_VALUE_TYPES = {"Z": "Boolean", "I": "Int"}
+
+
+def _value_policy(policy):
+    """Direct ValueInput defaults: release evidence and native representation are separate."""
+    if (policy.keys() != {"owner", "read", "write", "map", "fields", "value_defaults"}
+            or policy["value_defaults"] is not True
+            or not isinstance(policy["owner"], str)
+            or not re.fullmatch(rf"{_JAVA_NAME}(/{_JAVA_NAME})+", policy["owner"])
+            or policy["map"] not in ("HashMap", "BTreeMap")
+            or not isinstance(policy["fields"], dict) or not 1 <= len(policy["fields"]) <= 32):
+        raise ValueError("invalid direct value-default policy")
+    for direction, tag in (("read", _VALUE_INPUT), ("write", _VALUE_OUTPUT)):
+        ref = policy[direction]
+        if (not isinstance(ref, list) or len(ref) != 2 or not isinstance(ref[0], str)
+                or not re.fullmatch(_JAVA_NAME, ref[0]) or ref[1] != f"(L{tag};)V"):
+            raise ValueError(f"invalid direct value-default {direction} signature")
+    if policy["read"][0] == policy["write"][0]:
+        raise ValueError("direct value-default reader and writer must differ")
+    names = set()
+    for java, rule in policy["fields"].items():
+        if (not isinstance(java, str) or not re.fullmatch(_JAVA_NAME, java)
+                or not isinstance(rule, dict)
+                or not {"name", "native_read", "native_write"} <= rule.keys()
+                or rule.keys() - {"name", "native_read", "native_write", "boolean", "expected_default"}
+                or not isinstance(rule["name"], str) or not re.fullmatch(_NATIVE_FIELD, rule["name"])
+                or rule["name"] in names | _RUST_WORDS
+                or rule["native_read"] not in ("default", "reject", "none")
+                or rule["native_write"] not in ("explicit", "omit_default", "none")
+                or rule["native_read"] == rule["native_write"] == "none"
+                or "boolean" in rule and rule["boolean"] != "nonzero"
+                or "expected_default" in rule and type(rule["expected_default"]) not in (bool, int)):
+            raise ValueError(f"invalid direct value-default binding: {java}")
+        names.add(rule["name"])
+    return policy["owner"], policy["fields"], None
+
+
+def _value_method(code):
+    body, edges, predecessors = _saved_method(code)
+    # A literal pair is not a whole-codec translation. Restrict its containing
+    # method to bounded, forward, explicit flow with a normal completion.
+    if (any("?" in op or any(target <= pc for target in edges[pc])
+            for pc, op in enumerate(body))
+            or not any(body[pc] == ("RETURN",) for pc in control_reachable(edges, 0))):
+        raise ValueError("opaque or non-forward direct value-default method")
+    return body, edges, predecessors
+
+
+def _value_pairs(code, owner, fields, *, write, reads=None):
+    body, edges, predecessors = _value_method(code)
+    pairs = {}
+    width = 5 if write else 6
+    for pc in range(len(body) - width + 1):
+        ops = body[pc:pc + width]
+        if write:
+            tag, literal, receiver, cell, call = ops
+        else:
+            receiver, tag, literal, default, call, cell = ops
+        if (receiver != ("LOAD", "0") or tag != ("LOAD", "1")
+                or len(cell) != 4 or cell[:2] != ("GETFIELD" if write else "PUTFIELD", owner)
+                or cell[2] not in fields or cell[3] not in _VALUE_TYPES
+                or len(literal) != 2 or literal[0] != "STRING"
+                or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", literal[1])):
+            continue
+        java, kind = cell[2:]
+        key = literal[1]
+        target = ("INVOKEINTERFACE", _VALUE_OUTPUT if write else _VALUE_INPUT,
+                  ("put" if write else "get") + _VALUE_TYPES[kind] + ("" if write else "Or"),
+                  f"(Ljava/lang/String;{kind})" + ("V" if write else kind))
+        if (call != target or body.count(literal) != 1 or java in pairs
+                or not linear_predecessors(predecessors, pc, pc + width)):
+            raise ValueError(f"unproved or ambiguous direct value-default operand: {java}")
+        if write:
+            entry = reads.get(java)
+            if entry is None or (key, kind) != entry[:2] or ("PUTFIELD", *cell[1:]) in body:
+                raise ValueError(f"unpaired or changed direct value-default writer: {java}")
+            # Exactly one unconditional store, or a single same-field boolean
+            # branch skipping that store precisely at its proved default.
+            store = "always"
+            count = 1
+            if not _saved_scope(body, edges, pc, owner, None):
+                guard = pc - 3
+                skip = ("IFNE" if entry[2] else "IFEQ", str(pc + width))
+                if (kind != "Z" or guard < 0 or body[guard:pc] != [("LOAD", "0"), cell, skip]
+                        or not linear_predecessors(predecessors, guard, pc + width)
+                        or not _saved_scope(body, edges, guard, owner, None)):
+                    raise ValueError(f"unproved default-only direct value writer guard: {java}")
+                store, count = "nondefault", 2
+            if body.count(cell) != count:
+                raise ValueError(f"ambiguous direct value-default field writer: {java}")
+            pairs[java] = (key, kind, store)
+        else:
+            if (len(default) != 2 or default[0] != "INT"
+                    or not re.fullmatch(r"-?[0-9]{1,10}", default[1])
+                    or body.count(cell) != 1 or not _saved_scope(body, edges, pc, owner, None)):
+                raise ValueError(f"unproved direct value-default reader: {java}")
+            value = int(default[1])
+            if not -(1 << 31) <= value < 1 << 31 or kind == "Z" and value not in (0, 1):
+                raise ValueError(f"invalid typed direct value default: {java}")
+            pairs[java] = (key, kind, bool(value) if kind == "Z" else value)
+    if set(pairs) != set(fields):
+        raise ValueError("missing direct value-default field pair")
+    return pairs
+
+
+def _value_defaults(methods, owner, policy):
+    fields = policy["fields"]
+    read = _value_pairs(methods.get((owner, *policy["read"]), []), owner, fields, write=False)
+    write = _value_pairs(methods.get((owner, *policy["write"]), []), owner, fields, write=True, reads=read)
+    if len({entry[0] for entry in read.values()}) != len(fields):
+        raise ValueError("duplicate direct value-default key")
+    result = {}
+    for java, rule in fields.items():
+        key, kind, default = read[java]
+        store = write[java][2]
+        if "expected_default" in rule and (type(rule["expected_default"]) is not type(default)
+                                           or rule["expected_default"] != default):
+            raise ValueError(f"reviewed direct value default changed: {java}")
+        if (("boolean" in rule) != (kind == "Z" and rule["native_read"] != "none")
+                or rule["native_write"] == "omit_default" and store != "nondefault"):
+            raise ValueError(f"invalid typed native representation for direct value default: {java}")
+        result[rule["name"]] = dict(key=key, kind=kind, default=default, released_write=store,
+                                    native_read=rule["native_read"], native_write=rule["native_write"],
+                                    **({"boolean": rule["boolean"]} if "boolean" in rule else {}))
+    return result
+
+
+def _value_default_module(fields, policy):
+    _, rules, _ = _value_policy(policy)
+    rules = {rule["name"]: rule for rule in rules.values()}
+    if fields.keys() != rules.keys():
+        raise ValueError("direct value-default renderer field mismatch")
+    container = policy["map"]
+    rows = ["//! Generated by the release importer's saved-field renderer. Do not edit.",
+            "", f"use std::collections::{container};", "", "use fastnbt::Value;"]
+    for name, field in fields.items():
+        rule = rules[name]
+        kind, default = field["kind"], field["default"]
+        if (kind not in _VALUE_TYPES or type(default) is not (bool if kind == "Z" else int)
+                or kind == "I" and not -(1 << 31) <= default < 1 << 31
+                or not isinstance(field["key"], str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", field["key"])
+                or field["native_read"] != rule["native_read"] or field["native_write"] != rule["native_write"]
+                or field.get("boolean") != rule.get("boolean")
+                or "expected_default" in rule and (type(rule["expected_default"]) is not type(default)
+                                                   or rule["expected_default"] != default)
+                or field["released_write"] not in ("always", "nondefault")
+                or rule["native_write"] == "omit_default" and field["released_write"] != "nondefault"
+                or ("boolean" in field) != (kind == "Z" and rule["native_read"] != "none")):
+            raise ValueError(f"invalid direct value-default renderer representation: {name}")
+        ty, variant, *_ = _SAVED[kind]
+        key_name, default_name = f"{name.upper()}_KEY", f"{name.upper()}_DEFAULT"
+        rows += ["", f"pub(crate) const {key_name}: &str = {json.dumps(field['key'])};",
+                 f"pub(crate) const {default_name}: {ty} = {str(default).lower()};"]
+        read, write = rule["native_read"], rule["native_write"]
+        if read != "none":
+            value = "*value != 0" if kind == "Z" else "*value"
+            fallible = read == "reject"
+            rows += ["", f"pub(crate) fn read_{name}(nbt: &{container}<String, Value>) -> "
+                     f"{'Option<' + ty + '>' if fallible else ty} {{",
+                     f"    match nbt.get({key_name}) {{"]
+            if fallible:
+                rows += [f"        Some(Value::{variant}(value)) => Some({value}),",
+                         f"        None => Some({default_name}),", "        _ => None,"]
+            else:
+                rows += [f"        Some(Value::{variant}(value)) => {value},", f"        _ => {default_name},"]
+            rows += ["    }", "}"]
+        if write != "none":
+            value = "i8::from(value)" if kind == "Z" else "value"
+            setter = f"nbt.insert({key_name}.into(), Value::{variant}({value}));"
+            rows += ["", f"pub(crate) fn set_{name}(nbt: &mut {container}<String, Value>, value: {ty}) {{"]
+            if write == "omit_default":
+                rows += [f"    if value == {default_name} {{", f"        nbt.remove({key_name});",
+                         "    } else {", f"        {setter}", "    }"]
+            else:
+                rows.append(f"    {setter}")
+            rows.append("}")
+    return "\n".join([*rows, ""]).encode()
+
+
 def _saved_policy(policy):
+    if isinstance(policy, dict) and "value_defaults" in policy:
+        return _value_policy(policy)
     if (not isinstance(policy, dict)
             or not {"owner", "read", "write", "map", "fields"} <= policy.keys()
             or policy.keys() - {"owner", "read", "write", "map", "fields", "guard", "read_via", "scalar_codec", "scalar_action"}):
@@ -262,6 +446,8 @@ def _saved_policy(policy):
 def saved_fields(methods, policy):
     """Select literal Java save/load pairs under the reviewed native access contract."""
     owner, fields, guard = _saved_policy(policy)
+    if policy.get("value_defaults") is True:
+        return _value_defaults(methods, owner, policy)
     if "scalar_codec" in policy:
         return scalar_codec(methods, owner, policy)
     load = methods.get((owner, *policy["read"]), [])
@@ -340,6 +526,8 @@ def saved_module(fields, policy):
             output.extend(f"    {line}\n" if line else "\n" for line in body)
             output.append("}\n")
         return "".join(output).encode()
+    if policy.get("value_defaults") is True:
+        return _value_default_module(fields, policy)
     if policy["map"] == "serde":
         # Preserve the existing native direct-serde record contract: a missing
         # field defaults individually, a malformed field rejects the record.
