@@ -25,6 +25,9 @@ struct Snapshot {
     entity: Weak<dyn BlockEntity>,
     kind: Cow<'static, str>,
     data: Option<Box<str>>,
+    /// Unparsed JSON bytes from the last `publish` call so unchanged re-publishes skip JSON
+    /// parsing and re-serialization. Cleared when `publish_variants` updates the entry.
+    raw_data: Option<Box<[u8]>>,
     distance: u16,
     dirty: bool,
     viewers: Vec<(Uuid, bool)>,
@@ -89,12 +92,50 @@ fn kind(world: &World, pos: BlockPos) -> Option<Cow<'static, str>> {
 }
 
 unsafe extern "C" fn publish(raw: WorldRef, pos: Pos, max_distance: u16, snapshot: Str) -> bool {
-    // SAFETY: the host lends the world and snapshot for this call.
-    let (Some(world), Ok(data)) = (unsafe { (crate::content::world(raw), read_data(snapshot)) })
-    else {
+    if !(1..=MAX_DISTANCE).contains(&max_distance)
+        || snapshot.len > MAX_BYTES
+        || (snapshot.len != 0 && snapshot.ptr.is_null())
+    {
+        return false;
+    }
+    // SAFETY: the host lends the world and bounded snapshot bytes for this call.
+    let (Some(world), raw_bytes) = (unsafe {
+        (
+            crate::content::world(raw),
+            (snapshot.len != 0).then(|| snapshot.bytes()),
+        )
+    }) else {
         return false;
     };
-    store(world, pos, max_distance, data, None)
+    let block_pos = crate::content::block_pos(pos);
+    let Some(entity) = live_entity(world, block_pos) else {
+        return false;
+    };
+    if !*crate::content_pack::REPORT_MODELS {
+        let Some(current_kind) = kind(world, block_pos) else {
+            return false;
+        };
+        let active = crate::lock(&ACTIVE);
+        if let Some(entry) = active.get(&(world.uuid, block_pos))
+            && entry.can_reuse_publish(&entity, current_kind.as_ref(), max_distance, raw_bytes)
+        {
+            return true;
+        }
+    }
+    // SAFETY: `snapshot` was validated above and stays borrowed for this call.
+    let Ok(data) = (unsafe { read_data(snapshot) }) else {
+        return false;
+    };
+    let raw_copy = raw_bytes.map(|bytes| bytes.to_vec().into_boxed_slice());
+    store_live(
+        world,
+        block_pos,
+        &entity,
+        max_distance,
+        data,
+        raw_copy,
+        None,
+    )
 }
 
 unsafe extern "C" fn publish_variants(
@@ -229,7 +270,22 @@ fn store(
         return false;
     }
     let pos = crate::content::block_pos(pos);
-    let (Some(entity), Some(kind)) = (live_entity(world, pos), kind(world, pos)) else {
+    let Some(entity) = live_entity(world, pos) else {
+        return false;
+    };
+    store_live(world, pos, &entity, max_distance, data, None, alternate)
+}
+
+fn store_live(
+    world: &World,
+    pos: BlockPos,
+    entity: &Arc<dyn BlockEntity>,
+    max_distance: u16,
+    data: Option<Box<str>>,
+    raw_data: Option<Box<[u8]>>,
+    alternate: Option<Alternate>,
+) -> bool {
+    let Some(kind) = kind(world, pos) else {
         return false;
     };
     if *crate::content_pack::REPORT_MODELS
@@ -247,19 +303,21 @@ fn store(
         });
         tracing::info!("moddedmc: sign appearance {report}");
     }
-    let entity = Arc::downgrade(&entity);
+    let entity = Arc::downgrade(entity);
     let mut active = crate::lock(&ACTIVE);
     HAS_ACTIVE.store(true, Ordering::Release);
     let entry = active.entry((world.uuid, pos)).or_insert_with(|| Snapshot {
         entity: entity.clone(),
         kind: kind.clone(),
         data: None,
+        raw_data: None,
         distance: max_distance,
         dirty: false,
         viewers: Vec::new(),
         alternate: None,
     });
     entry.update(entity, kind, data, max_distance);
+    entry.raw_data = raw_data;
     let same_alternate = match (&entry.alternate, &alternate) {
         (None, None) => true,
         (Some(before), Some(after)) => {
@@ -278,6 +336,21 @@ fn store(
 }
 
 impl Snapshot {
+    fn can_reuse_publish(
+        &self,
+        entity: &Arc<dyn BlockEntity>,
+        kind: &str,
+        distance: u16,
+        raw_bytes: Option<&[u8]>,
+    ) -> bool {
+        std::ptr::eq(self.entity.as_ptr(), Arc::as_ptr(entity))
+            && self.kind.as_ref() == kind
+            && self.distance == distance
+            && self.alternate.is_none()
+            && self.raw_data.as_deref() == raw_bytes
+            && self.data.is_some() == raw_bytes.is_some()
+    }
+
     fn update(
         &mut self,
         entity: Weak<dyn BlockEntity>,
@@ -351,11 +424,20 @@ pub fn tick(server: &Server) {
             let players = world.players.load();
             let snapshot: Vec<_> = players
                 .iter()
-                .map(|player| (player.gameprofile.id, player.position(), Arc::clone(player)))
+                .map(|player| {
+                    (
+                        player.gameprofile.id,
+                        player.position(),
+                        player.as_java().is_some(),
+                        player.watched_section.load(),
+                        Arc::clone(player),
+                    )
+                })
                 .collect();
             (world.uuid, world, snapshot)
         })
         .collect();
+    let mut chunk_ready_cache: HashMap<(Uuid, i32, i32), bool> = HashMap::new();
     let mut current = Vec::new();
     active.retain(|(world_id, pos), entry| {
         let Some((_, world, players)) = world_players.iter().find(|(id, _, _)| id == world_id)
@@ -377,7 +459,7 @@ pub fn tick(server: &Server) {
         let mut update = None;
         let mut alternate = None;
         let mut clear = None;
-        for (id, at, player) in players {
+        for (id, at, is_java, watched, player) in players {
             let id = *id;
             let at = *at;
             let dx = at.x - (f64::from(pos.0.x) + 0.5);
@@ -388,12 +470,11 @@ pub fn tick(server: &Server) {
             if !in_range && !entry.viewers.iter().any(|(v, _)| *v == id) {
                 continue;
             }
-            let tracked = player.as_java().is_some()
-                && player
-                    .watched_section
-                    .load()
-                    .is_within_distance(chunk.x, chunk.y)
-                && crate::lock(&player.chunk_sender).is_chunk_ready(&chunk);
+            let tracked = *is_java
+                && watched.is_within_distance(chunk.x, chunk.y)
+                && *chunk_ready_cache
+                    .entry((id, chunk.x, chunk.y))
+                    .or_insert_with(|| crate::lock(&player.chunk_sender).is_chunk_ready(&chunk));
             let visible = in_range && tracked;
             let selected = visible
                 && entry
@@ -424,5 +505,51 @@ pub fn tick(server: &Server) {
     }
     if active.capacity() > 64 && active.len().saturating_mul(4) < active.capacity() {
         active.shrink_to_fit();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pumpkin_core::block::entities::sign::SignBlockEntity;
+
+    use super::*;
+
+    #[test]
+    fn unchanged_publish_requires_the_current_logical_kind() {
+        let entity: Arc<dyn BlockEntity> = Arc::new(SignBlockEntity::empty(BlockPos::ZERO));
+        let standing = "farmersdelight:canvas_sign";
+        let wall = "farmersdelight:canvas_wall_sign";
+        let appearance = r#"{"sign":{"text_brightness":0.6}}"#;
+        let raw = appearance.as_bytes();
+        let mut entry = Snapshot {
+            entity: Arc::downgrade(&entity),
+            kind: Cow::Borrowed(standing),
+            data: Some(appearance.into()),
+            raw_data: Some(raw.into()),
+            distance: 64,
+            dirty: false,
+            viewers: Vec::new(),
+            alternate: None,
+        };
+
+        assert!(entry.can_reuse_publish(&entity, standing, 64, Some(raw)));
+        assert!(!entry.can_reuse_publish(&entity, wall, 64, Some(raw)));
+        assert!(!entry.can_reuse_publish(&entity, standing, 65, Some(raw)));
+        assert!(!entry.can_reuse_publish(&entity, standing, 64, Some(b"{}")));
+        let other: Arc<dyn BlockEntity> = Arc::new(SignBlockEntity::empty(BlockPos::ZERO));
+        assert!(!entry.can_reuse_publish(&other, standing, 64, Some(raw)));
+
+        // Normal store updates the logical kind even when appearance and
+        // the native sign object are unchanged.
+        entry.update(
+            Arc::downgrade(&entity),
+            Cow::Borrowed(wall),
+            Some(appearance.into()),
+            64,
+        );
+        assert!(entry.dirty);
+        assert_eq!(entry.kind.as_ref(), wall);
+        assert!(entry.can_reuse_publish(&entity, wall, 64, Some(raw)));
+        assert!(!entry.can_reuse_publish(&entity, standing, 64, Some(raw)));
     }
 }

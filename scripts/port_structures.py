@@ -54,6 +54,13 @@ MAX_JIGSAW_EXPANDED_WEIGHT = 65536
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
 MAX_SET_WEIGHT = MAX_NATIVE_I32
+# Current /locate searches 100 region offsets in either direction. For a
+# signed i32 block origin, chunk c = origin >> 4 is in [-2^27, 2^27-1].
+# floor_div(c, spacing) * spacing is in [c-spacing+1, c]; the ring offset
+# and nonnegative draw extend the candidate envelope by at most 101 spacings.
+# This bounds that signed region arithmetic only, not all locate/block geometry
+# or the native codec range. Keep larger authored spacing for explicit review.
+MAX_LOCATE_RANDOM_SPREAD_SPACING = ((MAX_NATIVE_I32 + 1) - (1 << 27)) // 101
 # Native exclusion checks use unchecked signed chunk +/- radius arithmetic
 # and visit an inclusive square per referenced set. Keep a conservative
 # importer review limit (not a claim about the current upstream codec).
@@ -64,6 +71,10 @@ MAX_STRUCTURE_EXCLUSION_RADIUS = 16
 # Bound one zone's selector count (not an upstream codec or total recursion
 # work guarantee) and require review for duplicate canonical selectors.
 MAX_STRUCTURE_EXCLUSION_SELECTORS = 16
+# Native placement recursively follows exclusion edges even in an acyclic
+# graph. Review long known-local chains; engine leaves remain opaque and this
+# is not a bound on all recursive work or a measured native stack limit.
+MAX_LOCAL_EXCLUSION_DEPTH = 32
 # Runtime worldgen_overrides::read_json rejects structure and structure-set
 # source JSON above 8 MiB on both file and packaged-byte paths.
 MAX_NATIVE_STRUCTURE_JSON = 8 * 1024 * 1024
@@ -1350,6 +1361,8 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
             raise ValueError("invalid random-spread spacing")
         if type(separation) is not int or not 0 <= separation < spacing:
             raise ValueError("invalid random-spread separation")
+        if spacing > MAX_LOCATE_RANDOM_SPREAD_SPACING:
+            raise ValueError("review random-spread spacing above bounded locator admission")
         if (zone := placement.get("exclusion_zone")) is not None:
             zone = obj(zone)
             radius = native_i32(zone.get("chunk_count"), "structure exclusion radius")
@@ -1425,8 +1438,8 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
         yield from loot_predicate_sites(value, receipt=predicate_receipt)
 
 
-def cyclic_kind_dependencies(edges, kind):
-    """Remove terminal local nodes until a same-kind cycle or its ancestor remains."""
+def cyclic_kind_dependencies(edges, kind, *, depths=None):
+    """Strip terminal local nodes; optionally record longest resolved local suffixes."""
     local = {path for path in edges if path.split("/", 1)[1].startswith(kind + "/")}
     outgoing = {path: {child for child, target_kind in edges[path].items()
                        if target_kind == kind and child in local}
@@ -1439,16 +1452,20 @@ def cyclic_kind_dependencies(edges, kind):
     while ready:
         resolved = ready.pop()
         for parent in parents[resolved]:
+            if depths is not None:
+                # Count edges, not nodes or the sum of parallel branches.
+                # A terminal has suffix depth zero.
+                depths[parent] = max(depths.get(parent, 0), depths.get(resolved, 0) + 1)
             outgoing[parent].remove(resolved)
             if not outgoing[parent]:
                 ready.append(parent)
     return {path for path, dependencies in outgoing.items() if dependencies}
 
 
-def cyclic_exclusions(edges):
+def cyclic_exclusions(edges, *, depths=None):
     # Only structure-set exclusion dependencies must terminate; Jigsaw
     # pool/template cycles are ordinary and hashed engine leaves are opaque.
-    return cyclic_kind_dependencies(edges, SET)
+    return cyclic_kind_dependencies(edges, SET, depths=depths)
 
 
 def inspect(release, *, port=None, patterns=(), package=None):
@@ -1698,8 +1715,12 @@ def inspect(release, *, port=None, patterns=(), package=None):
     plain_edges = {path: {child[0]: kind for child, kind in targets.items()}
                    for (path, context), targets in edges.items()
                    if context == 0 and path.split("/", 1)[1].startswith((SET + "/", PREDICATE + "/"))}
-    for path in cyclic_exclusions(plain_edges):
+    exclusion_depths = {}
+    for path in cyclic_exclusions(plain_edges, depths=exclusion_depths):
         issues.setdefault((path, 0), "cyclic local structure-set exclusion dependency")
+    for path, depth in exclusion_depths.items():
+        if depth > MAX_LOCAL_EXCLUSION_DEPTH:
+            issues.setdefault((path, 0), "review local structure-set exclusion depth above bounded admission")
     # Named loot predicates are recursively resolved at runtime. Do not
     # certify a hard local reference cycle (or a root that reaches one).
     for path in cyclic_kind_dependencies(plain_edges, PREDICATE):

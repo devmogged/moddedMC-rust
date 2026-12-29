@@ -12,7 +12,7 @@ use moddedmc_api::{
     item_input::{Offer, Take},
 };
 
-use crate::{RUNTIME, trading::Machine};
+use crate::{RUNTIME, release_saved_fields as saved_fields, trading::Machine};
 
 pub const BLOCK: &str = crate::release_machine_owners::AUTO_TRADER[0];
 const FIELD: &str = "EasyVillagers";
@@ -82,7 +82,10 @@ impl Station {
             return None;
         }
         let base: Compound = fastnbt::from_bytes(bytes).ok()?;
-        let mut machine = Machine::default();
+        let mut machine = Machine {
+            selected: usize::try_from(saved_fields::TRADE_DEFAULT).ok()?,
+            ..Machine::default()
+        };
         let mut workstation = None;
         let mut next_restock = 0;
         let mut last_trade_tick = None;
@@ -97,10 +100,11 @@ impl Station {
             if !machine.villager.is_empty() {
                 crate::capsule::validate_mob(&machine.villager).ok()?;
             }
-            machine.selected = match fields.get("Trade") {
-                Some(Value::Int(index)) if *index >= 0 => *index as usize,
-                _ => return None,
-            };
+            let selected = saved_fields::read_trade(fields)?;
+            if selected < 0 {
+                return None;
+            }
+            machine.selected = selected as usize;
             if let Some(value) = fields.get("Workstation") {
                 let Value::String(id) = value else {
                     return None;
@@ -170,7 +174,6 @@ impl Station {
         let mut fields = Compound::from([
             ("Version".into(), Value::Int(1)),
             ("Villager".into(), blob(&self.machine.villager)),
-            ("Trade".into(), Value::Int(selected)),
             ("NextRestock".into(), Value::Long(self.next_restock)),
             (
                 "Input".into(),
@@ -193,6 +196,7 @@ impl Station {
                 ),
             ),
         ]);
+        saved_fields::set_trade(&mut fields, selected);
         if let Some(workstation) = self.workstation.as_deref() {
             workstation_profession(workstation)?;
             fields.insert("Workstation".into(), Value::String(workstation.into()));
@@ -491,19 +495,77 @@ fn stack_id(stack: &[u8]) -> Option<String> {
     Some(id.clone())
 }
 
+const WAKE_CACHE_CAP: usize = 4096;
+
+struct CachedStationWake {
+    incarnation: u64,
+    nbt: Vec<u8>,
+    occupied: bool,
+    has_baby: bool,
+    has_input: bool,
+    last_trade_tick: Option<i64>,
+}
+
+static STATION_WAKE_CACHE: std::sync::LazyLock<
+    std::sync::Mutex<HashMap<(usize, Pos), CachedStationWake>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
+
+impl Station {
+    fn wake_summary(&self, incarnation: u64, nbt: Vec<u8>) -> CachedStationWake {
+        let occupied = !self.machine.villager.is_empty();
+        CachedStationWake {
+            incarnation,
+            nbt,
+            occupied,
+            has_baby: occupied && crate::utility::is_baby(&self.machine.villager),
+            has_input: self.machine.input.iter().any(Option::is_some),
+            last_trade_tick: self.last_trade_tick,
+        }
+    }
+}
+
+fn cache_station_wake(world_id: usize, pos: Pos, summary: CachedStationWake) {
+    if let Ok(mut cache) = STATION_WAKE_CACHE.lock() {
+        if cache.len() >= WAKE_CACHE_CAP && !cache.contains_key(&(world_id, pos)) {
+            cache.clear();
+        }
+        cache.insert((world_id, pos), summary);
+    }
+}
+
 pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapshot) {
     let Some(runtime) = RUNTIME.get() else {
         return;
     };
+    let settings = crate::config::get();
+    let step = settings.auto_step();
+    let world_id = world.id();
+    if let Ok(cache) = STATION_WAKE_CACHE.lock()
+        && let Some(entry) = cache.get(&(world_id, pos))
+        && entry.incarnation == snapshot.incarnation
+        && entry.nbt == snapshot.nbt
+    {
+        if now < 0 || !entry.occupied {
+            return;
+        }
+        if !entry.has_baby {
+            let step_due = (now as u64).is_multiple_of(step);
+            let trade_due = entry.has_input
+                && (now as u64).is_multiple_of(settings.auto_trader_cooldown)
+                && entry.last_trade_tick != Some(now);
+            if !step_due && !trade_due {
+                return;
+            }
+        }
+    }
     let Some(mut station) = Station::read(&snapshot.nbt) else {
         return;
     };
-    let step = crate::config::get().auto_step();
     if !station.machine.villager.is_empty() && (now as u64).is_multiple_of(step) {
         crate::sound::ambient(world, pos, now, step, crate::sound::AMBIENT);
     }
     let previous_restock = station.next_restock;
-    if station.tick(
+    let changed = station.tick(
         now,
         pos,
         |saved| {
@@ -513,9 +575,23 @@ pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapsh
                 .map(|info| info.max_count)
         },
         Some(world),
-    ) && let Some(bytes) = station.write(pos)
+    );
+    if !changed {
+        cache_station_wake(
+            world_id,
+            pos,
+            station.wake_summary(snapshot.incarnation, snapshot.nbt.clone()),
+        );
+        return;
+    }
+    if let Some(bytes) = station.write(pos)
         && world.compare_entity(pos, snapshot, &bytes)
     {
+        cache_station_wake(
+            world_id,
+            pos,
+            station.wake_summary(snapshot.incarnation, bytes),
+        );
         if now.rem_euclid(20) == 0 {
             crate::publish_station(world, pos, snapshot.state);
         } else {
@@ -617,4 +693,48 @@ pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
         crate::utility::banks::refresh(take.world, take.position, take.state, snapshot.incarnation);
     }
     Some(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn released_trade_value_keeps_native_required_index_and_defaults() {
+        let base =
+            fastnbt::to_bytes(&Compound::from([("unrelated".into(), Value::Int(42))])).unwrap();
+        let mut station = Station::read(&base).unwrap();
+        assert_eq!(station.machine.selected, 0);
+        let pos = Pos { x: 0, y: 0, z: 0 };
+        let default_written = station.write(pos).unwrap();
+        let default_root: Compound = fastnbt::from_bytes(&default_written).unwrap();
+        let Value::Compound(default_fields) = default_root.get(FIELD).unwrap() else {
+            panic!("station fields");
+        };
+        assert_eq!(default_fields.get("Trade"), Some(&Value::Int(0)));
+
+        station.machine.selected = 17;
+        let written = station.write(pos).unwrap();
+        let root: Compound = fastnbt::from_bytes(&written).unwrap();
+        assert_eq!(root.get("unrelated"), Some(&Value::Int(42)));
+        let Value::Compound(fields) = root.get(FIELD).unwrap() else {
+            panic!("station fields");
+        };
+        assert_eq!(fields.get("Trade"), Some(&Value::Int(17)));
+        assert_eq!(Station::read(&written).unwrap().machine.selected, 17);
+
+        for invalid in [None, Some(Value::Byte(17)), Some(Value::Int(-1))] {
+            let mut changed = root.clone();
+            let Value::Compound(fields) = changed.get_mut(FIELD).unwrap() else {
+                panic!("station fields");
+            };
+            fields.remove("Trade");
+            if let Some(value) = invalid {
+                fields.insert("Trade".into(), value);
+            }
+            assert!(Station::read(&fastnbt::to_bytes(&changed).unwrap()).is_none());
+        }
+        station.machine.selected = usize::MAX;
+        assert!(station.write(pos).is_none());
+    }
 }

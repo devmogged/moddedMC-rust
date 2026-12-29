@@ -490,6 +490,7 @@ struct Machine {
     restore: bool,
     stress: f32,
     next_scan: u64,
+    verified_tick: Option<u64>,
     coil: GeneratorCoil,
     last_output: i32,
     brush_energy: i64,
@@ -504,6 +505,7 @@ impl Machine {
             restore,
             stress,
             next_scan: time + 20,
+            verified_tick: None,
             coil: GeneratorCoil::default(),
             last_output: match tag.get("lastOutput") {
                 Some(Value::Int(v)) => *v,
@@ -578,6 +580,20 @@ fn reconcile(
     );
 }
 
+// Cached sampling rejects stale entries cheaply, but kinetic registration can
+// change other cells before a brush claims their generated energy.
+fn coil_claim_is_current(
+    machine: &Machine,
+    axis: u8,
+    time: u64,
+    observe: impl FnOnce() -> Option<(u64, Kind)>,
+) -> bool {
+    machine.kind == Kind::Coil(axis)
+        && machine.registered
+        && machine.verified_tick == Some(time)
+        && observe() == Some((machine.incarnation, machine.kind))
+}
+
 fn claim_output(
     content: Content,
     world: World<'_>,
@@ -645,9 +661,11 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         }) {
             // A previous sample is not a source for this tick. Invalidate it
             // before checking any brush. Events reattach the replacement.
+            machine.verified_tick = None;
             machine.coil.take_generated_energy();
             continue;
         }
+        machine.verified_tick = Some(time);
         if !machine.registered {
             machine.registered = kinetics.register(
                 world,
@@ -698,16 +716,12 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
             let mut next = pos;
             while left > 0 {
                 next = relative(next, direction);
-                let Some(coil) = machines
-                    .get(&next)
-                    .filter(|m| m.kind == Kind::Coil(face_axis(direction)) && m.registered)
-                    .filter(|m| {
-                        world.entity_snapshot(next).is_some_and(|current| {
-                            current.incarnation == m.incarnation
-                                && kind(content, current.state) == Some(m.kind)
-                        })
+                let Some(coil) = machines.get(&next).filter(|m| {
+                    coil_claim_is_current(m, face_axis(direction), time, || {
+                        let current = world.entity_snapshot(next)?;
+                        Some((current.incarnation, kind(content, current.state)?))
                     })
-                else {
+                }) else {
                     break;
                 };
                 let generated = coil.coil.available_energy();
@@ -724,18 +738,27 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
             claim_output(content, world, pos, brush, output)
         });
     }
+    let active_brushes: Vec<Pos> = brushes
+        .into_iter()
+        .filter_map(|(pos, _)| {
+            machines
+                .get(&pos)
+                .filter(|m| m.brush_energy > 0)
+                .map(|_| pos)
+        })
+        .collect();
     HAS_WORLDS.store(
         worlds.values().any(|entries| !entries.is_empty()),
         Ordering::Release,
     );
     // Foreign callbacks must never run under the producer-cache mutex.
     drop(worlds);
-    for &(pos, _) in &brushes {
+    for &pos in &active_brushes {
         push_brush(content, world, pos);
     }
     // NetworkTicker pulls from extraction-capable supporting blocks after
     // normal generation/push. Reuse the same per-tick wire budgets.
-    for (pos, _) in brushes {
+    for pos in active_brushes {
         for (direction, facing) in FACES.into_iter().enumerate() {
             let available = extract_brush(content, world, pos, i64::MAX, true);
             if available <= 0 {
@@ -835,6 +858,37 @@ fn push_brush(content: Content, world: World<'_>, source: Pos) {
 #[cfg(test)]
 mod claim_tests {
     use super::*;
+
+    #[test]
+    fn coil_claim_requires_current_identity_after_verified_sample() {
+        let mut coil = Machine::new(Kind::Coil(0), 17, &Tag::new(), false, 0.0, 0);
+        coil.registered = true;
+        coil.verified_tick = Some(7);
+        let current = || Some((17, Kind::Coil(0)));
+        assert!(coil_claim_is_current(&coil, 0, 7, current));
+        for observed in [
+            None,
+            Some((18, Kind::Coil(0))),
+            Some((17, Kind::Coil(1))),
+            Some((17, Kind::Brush(0))),
+        ] {
+            assert!(!coil_claim_is_current(&coil, 0, 7, || observed));
+        }
+
+        let queried = std::cell::Cell::new(false);
+        let observe = || {
+            queried.set(true);
+            current()
+        };
+        assert!(!coil_claim_is_current(&coil, 1, 7, observe));
+        assert!(!coil_claim_is_current(&coil, 0, 8, observe));
+        coil.verified_tick = None;
+        assert!(!coil_claim_is_current(&coil, 0, 7, observe));
+        coil.verified_tick = Some(7);
+        coil.registered = false;
+        assert!(!coil_claim_is_current(&coil, 0, 7, observe));
+        assert!(!queried.get());
+    }
 
     #[test]
     fn refused_brush_does_not_take_shared_coil_or_change_its_own_reserve() {

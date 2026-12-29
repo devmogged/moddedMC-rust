@@ -402,10 +402,222 @@ class FilterTest(unittest.TestCase):
             if serializer == "minecraft:crafting_shaped":
                 raw.pop("ingredients")
                 raw.update(pattern=["S"], key={"S": "stick"})
-                native = dict(raw, pattern=["SS"])
+                native = dict(raw, pattern=[" S"])
             else:
                 native = dict(raw, ingredients=["stick", "feather"])
             jar = self.archive(self.root / "inputs.jar", {path: raw})
+            if not retained:
+                native.pop("neoforge:conditions")
+            local.write_text(json.dumps(native))
+            release = port_jar.Release(jar, normalize=False)
+            self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+
+
+    def test_stripped_shaped_prerequisite_requires_same_occupied_slot_count(self):
+        path = "data/demo/recipe/shaped_inputs.json"
+        local = self.root / "resources" / path
+        local.parent.mkdir(parents=True)
+        rust = self.root / port_filters.OUTPUT
+        expected = {path.removeprefix("data/"): ("mod", "addon")}
+        missing = object()
+
+        def value(serializer, pattern, ingredient, retained=False):
+            raw = {"type": serializer, "key": {"S": ingredient}, "result": {"id": "paper"}}
+            if pattern is not missing:
+                raw["pattern"] = pattern
+                if isinstance(pattern, list) and all(isinstance(row, str) for row in pattern):
+                    raw["key"] = {symbol: ingredient for symbol in sorted(set("".join(pattern)) - {" "})}
+            if retained:
+                raw["neoforge:conditions"] = [ADDON]
+            return raw
+
+        cases = [(["S"], [" T "], None),
+                 (["SS"], ["T", "T"], None),
+                 (["S S", " S "], ["TTT"], None),
+                 ([" S ", "   ", " T "], ["ST"], None),
+                 (["SSS"] * 3, ["TTT"] * 3, None),
+                 (["S"], ["TT"], "slot count differs from release"),
+                 (["SS"], ["T"], "slot count differs from release")]
+        for invalid in (missing, None, {}, "S", True, 1, [], ["S"] * 4, [""],
+                        ["SSSS"], ["S", "SS"], ["  "], ["S", 1]):
+            cases.extend([(invalid, ["S"], "invalid migrated shaped ingredient slots"),
+                          (["S"], invalid, "invalid migrated shaped ingredient slots"),
+                          (invalid, invalid, "invalid migrated shaped ingredient slots")])
+        for serializer in ("minecraft:crafting_shaped", "crafting_shaped"):
+            for original, current, error in cases:
+                with self.subTest(serializer=serializer, original=original, current=current):
+                    jar = self.archive(self.root / "shaped_inputs.jar",
+                                       {path: value(serializer, original, "stick", True)})
+                    local.write_text(json.dumps(value(serializer, current, "feather")))
+                    release = port_jar.Release(jar, normalize=False)
+                    if error:
+                        with self.assertRaisesRegex(ValueError, error):
+                            port_filters.prerequisite_paths(release, self.root, set())
+                    else:
+                        self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+
+            jar = self.archive(self.root / "shaped_inputs.jar",
+                               {path: value(serializer, ["S"], "stick", True)})
+            args = [str(jar), "--port", str(self.root), "--package-prerequisites", "--write"]
+            local.write_text(json.dumps(value(serializer, [" T"], "feather")))
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(port_filters.main(args), 0)
+            prior = rust.read_bytes()
+            for changed, error in ((["TT"], "slot count differs from release"),
+                                   (["T", "TT"], "invalid migrated shaped ingredient slots")):
+                local.write_text(json.dumps(value(serializer, changed, "feather")))
+                local_prior = local.read_bytes()
+                jar_prior = jar.read_bytes()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                    self.assertEqual(port_filters.main(args), 2)
+                self.assertIn(error, errors.getvalue())
+                self.assertEqual(rust.read_bytes(), prior)
+                self.assertEqual(local.read_bytes(), local_prior)
+                self.assertEqual(jar.read_bytes(), jar_prior)
+
+    def test_stripped_shaped_native_first_retained_row_has_single_byte_symbols(self):
+        path = "data/demo/recipe/shaped_width.json"
+        local = self.root / "resources" / path
+        local.parent.mkdir(parents=True)
+        rust = self.root / port_filters.OUTPUT
+        expected = {path.removeprefix("data/"): ("mod", "addon")}
+        error = "migrated native shaped first row has multibyte symbols"
+
+        def value(serializer, pattern, retained=False):
+            raw = {"type": serializer, "pattern": pattern,
+                   "key": {symbol: "stick" for symbol in sorted(set("".join(pattern)) - {" "})},
+                   "result": {"id": "paper"}}
+            if retained:
+                raw["neoforge:conditions"] = [ADDON]
+            return raw
+
+        for serializer in ("minecraft:crafting_shaped", "crafting_shaped"):
+            for original, current, invalid in (
+                    (["S"], ["é"], True),
+                    (["S"], ["   ", " é ", "   "], True),
+                    (["SS"], [" é ", " T "], True),
+                    (["é"], [" T "], False),  # source symbols can be migrated
+                    (["SS"], [" T ", " é "], False),  # only first native row determines width
+                    (["S"], ["   ", " T ", "   "], False)):
+                with self.subTest(serializer=serializer, original=original, current=current):
+                    jar = self.archive(self.root / "shaped_width.jar",
+                                       {path: value(serializer, original, True)})
+                    local.write_text(json.dumps(value(serializer, current)))
+                    release = port_jar.Release(jar, normalize=False)
+                    if invalid:
+                        with self.assertRaisesRegex(ValueError, error):
+                            port_filters.prerequisite_paths(release, self.root, set())
+                    else:
+                        self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+
+            jar = self.archive(self.root / "shaped_width.jar",
+                               {path: value(serializer, ["é"], True)})
+            args = [str(jar), "--port", str(self.root), "--package-prerequisites", "--write"]
+            local.write_text(json.dumps(value(serializer, [" T "])))
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(port_filters.main(args), 0)
+            prior = rust.read_bytes()
+            local.write_text(json.dumps(value(serializer, ["   ", " é ", "   "])))
+            local_prior = local.read_bytes()
+            jar_prior = jar.read_bytes()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(port_filters.main(args), 2)
+            self.assertIn(error, errors.getvalue())
+            self.assertEqual(rust.read_bytes(), prior)
+            self.assertEqual(local.read_bytes(), local_prior)
+            self.assertEqual(jar.read_bytes(), jar_prior)
+
+        # Retained conditions and unrelated serializers are not this migrated
+        # ordinary-shaped admission route.
+        for serializer, retained in (("minecraft:crafting_shaped", True),
+                                     ("demo:custom_crafting", False)):
+            raw = value(serializer, ["S"], True)
+            jar = self.archive(self.root / "shaped_width.jar", {path: raw})
+            local.write_text(json.dumps(value(serializer, ["é"], retained)))
+            release = port_jar.Release(jar, normalize=False)
+            self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+
+    def test_stripped_shaped_native_symbols_resolve_in_first_character_key_map(self):
+        path = "data/demo/recipe/shaped_keys.json"
+        local = self.root / "resources" / path
+        local.parent.mkdir(parents=True)
+        rust = self.root / port_filters.OUTPUT
+        expected = {path.removeprefix("data/"): ("mod", "addon")}
+        malformed = "invalid migrated native shaped key map"
+        unbound = "migrated native shaped symbol is missing its key"
+        missing = object()
+
+        def value(serializer, pattern, keys, retained=False):
+            raw = {"type": serializer, "pattern": pattern, "result": {"id": "paper"}}
+            if keys is not missing:
+                raw["key"] = keys
+            if retained:
+                raw["neoforge:conditions"] = [ADDON]
+            return raw
+
+        for serializer in ("minecraft:crafting_shaped", "crafting_shaped"):
+            cases = [(["S"], ["T"], keys, malformed)
+                     for keys in (missing, None, [], False, 1, "T", {"": "stick", "T": "stick"})]
+            cases.extend([
+                (["S"], ["T"], {}, unbound),
+                (["S"], ["T"], {"S": "stick"}, unbound),
+                (["SS"], ["T", "B"], {"T": "stick"}, unbound),
+                (["S"], [" T "], {"T": {"item": "stick"}}, None),
+                (["S"], ["T"], {"Tall": "stick", "Unused": "feather"}, None),
+                (["SS"], ["T", "é"], {"T": "stick", "é": "feather", "Q": "paper"}, None),
+            ])
+            for original, current, keys, error in cases:
+                with self.subTest(serializer=serializer, original=original, current=current, keys=keys):
+                    jar = self.archive(self.root / "shaped_keys.jar",
+                                       {path: value(serializer, original, {"S": "stick"}, True)})
+                    local.write_text(json.dumps(value(serializer, current, keys)))
+                    release = port_jar.Release(jar, normalize=False)
+                    if error:
+                        with self.assertRaisesRegex(ValueError, error):
+                            port_filters.prerequisite_paths(release, self.root, set())
+                    else:
+                        self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+
+            jar = self.archive(self.root / "shaped_keys.jar",
+                               {path: value(serializer, ["S"], {"S": "stick"}, True)})
+            args = [str(jar), "--port", str(self.root), "--package-prerequisites", "--write"]
+            local.write_text(json.dumps(value(serializer, [" T "], {"Tall": "stick"})))
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(port_filters.main(args), 0)
+            prior = rust.read_bytes()
+            for keys, error in ((missing, malformed), ({"": "stick", "T": "stick"}, malformed),
+                                ({"S": "stick"}, unbound)):
+                local.write_text(json.dumps(value(serializer, ["T"], keys)))
+                local_prior = local.read_bytes()
+                jar_prior = jar.read_bytes()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                    self.assertEqual(port_filters.main(args), 2)
+                self.assertIn(error, errors.getvalue())
+                self.assertEqual(rust.read_bytes(), prior)
+                self.assertEqual(local.read_bytes(), local_prior)
+                self.assertEqual(jar.read_bytes(), jar_prior)
+
+        for serializer, retained in (("minecraft:crafting_shaped", True),
+                                     ("demo:custom_crafting", False)):
+            raw = value(serializer, ["S"], {"S": "stick"}, True)
+            jar = self.archive(self.root / "shaped_keys.jar", {path: raw})
+            local.write_text(json.dumps(value(serializer, ["T"], missing, retained)))
+            release = port_jar.Release(jar, normalize=False)
+            self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+
+    def test_shaped_slot_guard_does_not_change_other_prerequisite_routes(self):
+        path = "data/demo/recipe/shaped_inputs.json"
+        local = self.root / "resources" / path
+        local.parent.mkdir(parents=True)
+        expected = {path.removeprefix("data/"): ("mod", "addon")}
+        for serializer, retained in (("minecraft:crafting_shaped", True),
+                                     ("minecraft:crafting_shapeless", False),
+                                     ("demo:custom_crafting", False)):
+            raw = dict(recipe(ADDON), type=serializer, pattern=["S"], key={"S": "stick"})
+            if serializer == "minecraft:crafting_shaped":
+                raw.pop("ingredients")
+            jar = self.archive(self.root / "shaped_inputs.jar", {path: raw})
+            native = dict(raw, pattern=["SS"])
             if not retained:
                 native.pop("neoforge:conditions")
             local.write_text(json.dumps(native))

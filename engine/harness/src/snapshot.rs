@@ -15,9 +15,11 @@ use crate::scenario::{Area, Position};
 mod canonical;
 mod light;
 mod portal;
+mod saved_biome_cells;
 pub use canonical::{USAGE as CANONICAL_TERRAIN_USAGE, cli as canonical_cli};
 pub use light::compare_lights;
 pub use portal::portal_materials;
+pub use saved_biome_cells::{USAGE as BIOME_CELLS_USAGE, cli as biome_cells_cli};
 
 const PLAYER_FIELDS: &[&str] = &[
     "Pos",
@@ -365,16 +367,26 @@ fn state_name(state: &NbtTag) -> Result<String, String> {
     let (name, properties) = match state {
         NbtTag::String(name) => (name.as_ref(), None),
         NbtTag::Compound(state) => {
-            if let Some(name) = state.get_string("id") {
-                (name, state.get("properties"))
-            } else {
-                (
-                    state
-                        .get_string("Name")
-                        .ok_or("palette entry without a block ID")?,
-                    state.get("Properties"),
-                )
+            // A mixed key family has no unambiguous saved-state meaning:
+            // the native stock and custom readers do not resolve it alike.
+            let current = state.get("id").is_some();
+            let legacy = state.get("Name").is_some();
+            if (current && (legacy || state.get("Properties").is_some()))
+                || (legacy && state.get("properties").is_some())
+            {
+                return Err("ambiguous block palette field families".into());
             }
+            let (id, properties) = if current {
+                ("id", "properties")
+            } else {
+                ("Name", "Properties")
+            };
+            (
+                state
+                    .get_string(id)
+                    .ok_or("palette entry without a block ID")?,
+                state.get(properties),
+            )
         }
         _ => return Err("palette entry must be a registry string or a state compound".into()),
     };
@@ -550,5 +562,98 @@ mod tests {
 
         let data = chunk(Some(text("full")), None);
         assert!(validate_terrain_chunk(&data, 0, 2).is_err());
+    }
+
+    fn palette_names(entry: NbtTag) -> Result<Vec<String>, String> {
+        let mut states = NbtCompound::new();
+        states.put_list("palette", vec![entry]);
+        decode_palette(&states).map(|(names, _)| names)
+    }
+
+    #[test]
+    fn saved_palette_names_preserve_each_supported_field_family() -> Result<(), String> {
+        assert_eq!(
+            palette_names(text("minecraft:stone"))?,
+            vec![String::from("minecraft:stone")]
+        );
+        assert_eq!(
+            palette_names(text("demo:fixture_block"))?,
+            vec![String::from("demo:fixture_block")]
+        );
+        for id in ["Name", "id"] {
+            let mut default = NbtCompound::new();
+            default.put_string(id, "minecraft:stone".into());
+            assert_eq!(
+                palette_names(NbtTag::Compound(default))?,
+                vec![String::from("minecraft:stone")]
+            );
+        }
+        for (name, property, value, fragment) in [
+            ("minecraft:lever", "powered", "true", "powered=true"),
+            ("demo:fixture_block", "axis", "x", "axis=x"),
+        ] {
+            let mut legacy = NbtCompound::new();
+            legacy.put_string("Name", name.into());
+            let mut properties = NbtCompound::new();
+            properties.put_string(property, value.into());
+            legacy.put_compound("Properties", properties.clone());
+            // Other unrelated metadata has never selected a field family.
+            legacy.put_int("unrelated", 1);
+            let mut current = NbtCompound::new();
+            current.put_string("id", name.into());
+            current.put_compound("properties", properties);
+            let upper = palette_names(NbtTag::Compound(legacy))?;
+            let lower = palette_names(NbtTag::Compound(current))?;
+            assert_eq!(upper, lower);
+            assert_eq!(lower.len(), 1);
+            assert!(lower[0].contains(fragment), "{lower:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn saved_palette_names_refuse_mixed_families_and_invalid_selected_fields() {
+        for (id, opposite_id, properties, opposite_properties) in [
+            ("id", "Name", "properties", "Properties"),
+            ("Name", "id", "Properties", "properties"),
+        ] {
+            let mut valid = NbtCompound::new();
+            valid.put_string(id, "minecraft:lever".into());
+            let mut values = NbtCompound::new();
+            values.put_string("powered", "true".into());
+
+            // Conflicting, equal and malformed opposite identifiers are
+            // all mixed families, not a reason to prefer one spelling.
+            for other in [
+                text("minecraft:air"),
+                text("minecraft:lever"),
+                NbtTag::Int(1),
+            ] {
+                let mut mixed = valid.clone();
+                mixed.put(opposite_id, other);
+                assert!(palette_names(NbtTag::Compound(mixed)).is_err());
+            }
+
+            let mut wrong_id = valid.clone();
+            wrong_id.put(id, NbtTag::Int(1));
+            assert!(palette_names(NbtTag::Compound(wrong_id)).is_err());
+
+            let mut wrong_family = valid.clone();
+            wrong_family.put_compound(opposite_properties, values.clone());
+            assert!(palette_names(NbtTag::Compound(wrong_family.clone())).is_err());
+            wrong_family.put_compound(properties, values.clone());
+            assert!(palette_names(NbtTag::Compound(wrong_family)).is_err());
+
+            let mut wrong_type = valid;
+            wrong_type.put(properties, NbtTag::Int(1));
+            assert!(palette_names(NbtTag::Compound(wrong_type)).is_err());
+        }
+
+        // A custom native reader uses Name, whereas the stock resolver
+        // prefers id. Do not report the latter as a geometry observation.
+        let mut custom = NbtCompound::new();
+        custom.put_string("Name", "demo:fixture_block".into());
+        custom.put_string("id", "minecraft:air".into());
+        assert!(palette_names(NbtTag::Compound(custom)).is_err());
     }
 }

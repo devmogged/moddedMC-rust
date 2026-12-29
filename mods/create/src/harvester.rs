@@ -253,6 +253,19 @@ fn harvest(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Option<Harvest> 
         return None;
     }
     let empty_shape = world.collision_shape(pos)?.is_empty();
+    // Farmer's Delight uses ordinary mushrooms on Rich Soil to grow colonies.
+    if empty_shape && matches!(name, "minecraft:red_mushroom" | "minecraft:brown_mushroom") {
+        let (_, support) = state_at(
+            world,
+            Pos {
+                y: pos.y.checked_sub(1)?,
+                ..pos
+            },
+        )?;
+        if support.name == "farmersdelight:rich_soil" {
+            return None;
+        }
+    }
     if (is_crop_block(name) || empty_shape || name == "minecraft:cocoa")
         && let Some(age) = entry
             .properties

@@ -39,6 +39,14 @@ BOT_EXPECT_RE = re.compile(r"^expect(?:\s|$)")
 BOOT_PACKAGE_RE = re.compile(r"moddedmc: loaded \S+ \S+ from (.+)$", re.IGNORECASE)
 BOOT_COUNT_RE = re.compile(r"moddedmc: loaded (\d+) mods in ", re.IGNORECASE)
 REGISTRATION_FAILURE_RE = re.compile(r"moddedmc: \S+(?:: registration failed| failed to register)", re.IGNORECASE)
+REGISTRATION_BOOT_ERROR_RE = re.compile(
+    r"moddedmc: ([a-z0-9][a-z0-9_.-]{0,63}) failed to register "
+    r"\(code (-?[0-9]{1,10})\); its content is disabled$"
+)
+DUPLICATE_CONTENT_BLOCK_RE = re.compile(
+    r"moddedmc: ([a-z0-9][a-z0-9_.-]{0,63}) observed duplicate "
+    r"Content\.add_block id=([a-z0-9_.-]+:[a-z0-9_./-]+)$"
+)
 STRICT_VERBS = frozenset({
     "mods", "start", "cmd", "botstart", "botselect", "bot", "wait", "probe",
     "expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log", "stop",
@@ -243,6 +251,9 @@ def strict_config_fixture(scenario_path: Path, arg: str) -> tuple[Path, str]:
     if relative.is_absolute() or ":" in source or not re.fullmatch(
             r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*", dest):
         raise ValueError("unsafe strict config fixture")
+    dest_parts = dest.split("/")
+    if _datapack_reserved(dest_parts) or any(part.endswith(".") for part in dest_parts):
+        raise ValueError("unsafe strict config fixture")
     source_path = no_symlink_path(scenario_path.parent / relative)
     if (not source_path.is_relative_to(ROOT / "tests" / "fixtures") or not source_path.is_file()
             or source_path.stat().st_size > 64 << 20):
@@ -338,6 +349,7 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
                 continue
             expanded.append((f"scenario-steps/{helper.name}", j, step))
     booted, first_boot = False, False
+    bot_started_this_boot = False
     configs, bots, datapacks = set(), set(), set()
     for index, (source, n, line) in enumerate(expanded):
         parts = line.split(None, 1)
@@ -360,6 +372,10 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
             if (verb == "config-file" and (first_boot or key in configs or len(configs) >= 16)
                     or verb == "config-update" and (not booted or key not in configs)):
                 raise ValueError("invalid strict config staging")
+            if verb == "config-file" and any(
+                    key.startswith(other + os.sep) or other.startswith(key + os.sep)
+                    for other in configs):
+                raise ValueError("overlapping strict config destinations")
             configs.add(key)
         elif verb == "datapack":
             if first_boot:
@@ -372,6 +388,7 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
             if booted or arg not in ("", "frozen"):
                 raise ValueError("unsupported strict fast boot sequence; use scenario.ps1")
             booted, first_boot = True, True
+            bot_started_this_boot = False
         elif verb == "stop":
             if booted and arg == "keep":
                 raise OtherProfile("stop keep", "unsupported strict fast stop sequence; use scenario.ps1")
@@ -389,10 +406,10 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
                     if issue:
                         raise ValueError(issue)
                 # The owner sends the completed sprint report only to connected
-                # players. Before the first botstart, its immediate console ACK
-                # is distinct from completion. Recognize only the two observed
-                # literal wait forms after a direct positive sprint command.
-                if (verb == "await" and not bots and index
+                # players. Before the first botstart in this boot, its immediate
+                # console ACK is distinct from completion. Recognize only the two
+                # observed literal wait forms after a direct positive sprint command.
+                if (verb == "await" and not bot_started_this_boot and index
                         and re.fullmatch(r"cmd tick sprint [1-9][0-9]*t", expanded[index - 1][2])
                         and patterns[0] in (r"commands\.tick\.sprint\.report",
                                             r"(?:commands\.tick\.sprint\.report|Sprint completed with )")):
@@ -412,6 +429,7 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
             raise ValueError(f"{source}:{n}: {verb} needs an argument")
         elif verb == "botstart":
             bots.add(arg)
+            bot_started_this_boot = True
         elif (verb == "botselect" and arg not in bots) or (verb == "bot" and not bots):
             raise ValueError(f"{source}:{n}: {line[:120]} requires an earlier botstart for this bot")
     if not first_boot or booted:
@@ -445,11 +463,19 @@ def item_replace_feedback_issue(command: str | None, pattern: str) -> str | None
     return None
 
 
+def named_three_word_uuid_matcher(pattern: str) -> bool:
+    """Recognize only the observed literal display prefix and exact three UUID words."""
+    suffix = r" has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$"
+    return (pattern.endswith(suffix)
+            and re.fullmatch(r"\^?[A-Za-z0-9_](?:[A-Za-z0-9_ ]{0,62}[A-Za-z0-9_])?",
+                             pattern[:-len(suffix)]) is not None)
+
+
 def uuid_cardinality_feedback_issue(command: str | None, pattern: str) -> str | None:
-    """The two observed exact three-word matchers cannot match entity UUIDs."""
-    if command is None or pattern not in (
+    """The observed exact three-word matchers cannot match entity UUIDs."""
+    if command is None or (pattern not in (
             r"following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$",
-            r"\[I; -?[0-9]+, -?[0-9]+, -?[0-9]+\]"):
+            r"\[I; -?[0-9]+, -?[0-9]+, -?[0-9]+\]") and not named_three_word_uuid_matcher(pattern)):
         return None
     words = command.split(None, 3)
     if len(words) != 4 or words[:3] != ["data", "get", "entity"]:
@@ -659,26 +685,57 @@ def missing_bot_expects(expected: list[str], lines: list[str]) -> list[str]:
     return pending
 
 
+def registration_boot_failure(reason: str, lines: list[str]) -> str:
+    """Annotate an existing failed boot from this boot's actual registration output."""
+    for index, line in enumerate(lines):
+        failed = REGISTRATION_BOOT_ERROR_RE.search(line.rstrip().removesuffix("\x1b[0m"))
+        if not failed:
+            continue
+        module, code = failed.groups()
+        detail = f"moddedmc: {module} failed to register (code {code})"
+        if code == "2":
+            observed = None
+            for earlier in range(index):
+                duplicate = DUPLICATE_CONTENT_BLOCK_RE.search(lines[earlier].rstrip().removesuffix("\x1b[0m"))
+                if not duplicate or duplicate[1] != module:
+                    continue
+                block_id = duplicate[2]
+                if len(block_id) > 120 or block_id.startswith("minecraft:"):
+                    continue
+                if observed is not None:
+                    observed = None  # repeated or multiple records cannot identify a single observation
+                    break
+                observed = block_id
+            if observed is not None:
+                detail += f"; observed duplicate Content.add_block id={observed}"
+        # Keep the exact ID before the old failure reason's bounded receipt tail.
+        return f"{detail}; {reason}"
+    return reason
+
+
 def assert_loaded_packages(archives: list[Path], lines: list[str], required: int) -> str:
+    def failure(reason):
+        return RuntimeError(registration_boot_failure(reason, lines))
+
     pending = {archive.name for archive in archives if archive.suffix.lower() == ".mmc"}
     if len(pending) != required:
-        raise RuntimeError(f"Expected {required} staged .mmc packages, found {len(pending)}")
+        raise failure(f"Expected {required} staged .mmc packages, found {len(pending)}")
     summary = None
     for line in lines:
         match = BOOT_PACKAGE_RE.search(line)
         if match:
             name = match[1].replace("\\", "/").rsplit("/", 1)[-1]
             if name not in pending:
-                raise RuntimeError(f"Unexpected or repeated package: {name}")
+                raise failure(f"Unexpected or repeated package: {name}")
             pending.remove(name)
         elif match := BOOT_COUNT_RE.search(line):
             if summary is not None or int(match[1]) != required:
-                raise RuntimeError(f"Expected {required} loaded mods this boot; observed: {line}")
+                raise failure(f"Expected {required} loaded mods this boot; observed: {line}")
             summary = line
     if summary is None:
-        raise RuntimeError("No package load summary this boot")
+        raise failure("No package load summary this boot")
     if pending:
-        raise RuntimeError("Missing packages: " + ", ".join(sorted(pending)))
+        raise failure("Missing packages: " + ", ".join(sorted(pending)))
     return summary
 
 
@@ -1104,7 +1161,7 @@ def run_scenario(
                 for line in lines:
                     if READY_RE.search(line):
                         if strict_proof and server_proc.poll() is not None:
-                            raise RuntimeError("server exited during boot")
+                            raise RuntimeError(registration_boot_failure("server exited during boot", stream.slice_from(first)))
                         if strict_proof or expected:
                             summary = assert_loaded_packages(archives, stream.slice_from(first), expected)
                             emit(f"  ok: {summary}")
@@ -1125,7 +1182,10 @@ def run_scenario(
                             return
                 break
             stream.wait_for_update(scanned, min(0.25, max(0.0, deadline - time.monotonic())))
-        raise RuntimeError("server did not start")
+        reason = "server did not start"
+        if strict_proof or expected:
+            reason = registration_boot_failure(reason, stream.slice_from(first))
+        raise RuntimeError(reason)
 
     def stop_server(timeout_s: float = 60.0, *, normal: bool = False, fast_disposable: bool = False) -> None:
         nonlocal server_proc, disposable

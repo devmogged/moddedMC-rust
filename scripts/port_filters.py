@@ -124,6 +124,36 @@ def prerequisite_paths(release, port, deferred):
                     raise ValueError(f"{name}: invalid migrated shapeless ingredient slots")
                 if len(inputs[0]) != len(inputs[1]):
                     raise ValueError(f"{name}: migrated shapeless ingredient slot count differs from release")
+            elif raw["type"] in ("minecraft:crafting_shaped", "crafting_shaped"):
+                patterns = (raw.get("pattern"), native.get("pattern"))
+                if any(not isinstance(pattern, list) or not 1 <= len(pattern) <= 3
+                       or not all(isinstance(row, str) and 1 <= len(row) <= 3 for row in pattern)
+                       or len({len(row) for row in pattern}) != 1 for pattern in patterns):
+                    raise ValueError(f"{name}: invalid migrated shaped ingredient slots")
+                occupied = tuple(sum(symbol != " " for row in pattern for symbol in row)
+                                 for pattern in patterns)
+                if not all(occupied):
+                    raise ValueError(f"{name}: invalid migrated shaped ingredient slots")
+                if occupied[0] != occupied[1]:
+                    raise ValueError(f"{name}: migrated shaped ingredient slot count differs from release")
+                # The pinned native dynamic matcher measures its first shrunk
+                # row in UTF-8 bytes, but grid width and occupied slots are
+                # counts of cells. Shrinking can remove only ASCII spaces;
+                # every non-ASCII symbol in the first occupied row survives.
+                first_native = next(row for row in patterns[1] if any(symbol != " " for symbol in row))
+                if not first_native.isascii():
+                    raise ValueError(f"{name}: migrated native shaped first row has multibyte symbols")
+                # Native parsing takes the first character of each key,
+                # and every occupied symbol must resolve in that parsed map.
+                # Keep source/native renaming, existing nonempty key spellings
+                # and unused extras; do not claim ingredient value equivalence.
+                native_keys = native.get("key")
+                if not isinstance(native_keys, dict) or any(not key for key in native_keys):
+                    raise ValueError(f"{name}: invalid migrated native shaped key map")
+                defined = {key[0] for key in native_keys}
+                used = set("".join(patterns[1])) - {" "}
+                if not used <= defined:
+                    raise ValueError(f"{name}: migrated native shaped symbol is missing its key")
         paths[name] = guard
     return paths
 

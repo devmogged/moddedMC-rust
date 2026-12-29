@@ -123,6 +123,7 @@ struct Landing {
 }
 
 static SETTLING: LazyLock<Mutex<HashMap<Key, Landing>>> = LazyLock::new(Mutex::default);
+static HAS_SETTLING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn queue_landing(key: Key, actor: i32, raw: Vec<u8>, states: Vec<NativeTerrainCell>) {
     SETTLING
@@ -130,16 +131,21 @@ pub fn queue_landing(key: Key, actor: i32, raw: Vec<u8>, states: Vec<NativeTerra
         .unwrap_or_else(PoisonError::into_inner)
         .entry(key)
         .or_insert(Landing { actor, raw, states });
+    HAS_SETTLING.store(true, std::sync::atomic::Ordering::Release);
 }
 
 pub fn cancel_landing(key: Key) {
-    SETTLING
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&key);
+    let mut map = SETTLING.lock().unwrap_or_else(PoisonError::into_inner);
+    map.remove(&key);
+    if map.is_empty() {
+        HAS_SETTLING.store(false, std::sync::atomic::Ordering::Release);
+    }
 }
 
 pub fn settle_ready(world: World<'_>) {
+    if !HAS_SETTLING.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let (Some(dimension), Ok(entities), Ok(actors)) = (
         world.dimension_id(),
         entities::require(),
@@ -150,11 +156,16 @@ pub fn settle_ready(world: World<'_>) {
     let Ok(capture) = actors.require_terrain_capture() else {
         return;
     };
-    let entries = SETTLING
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .extract_if(|(dim, _), _| *dim == dimension)
-        .collect::<Vec<_>>();
+    let entries = {
+        let mut map = SETTLING.lock().unwrap_or_else(PoisonError::into_inner);
+        let entries = map
+            .extract_if(|(dim, _), _| *dim == dimension)
+            .collect::<Vec<_>>();
+        if map.is_empty() {
+            HAS_SETTLING.store(false, std::sync::atomic::Ordering::Release);
+        }
+        entries
+    };
     for ((_, uuid), landing) in entries {
         entities.with_entity(world, landing.actor, |actor| {
             capture.settle_loot(world, actor, uuid, &landing.raw, &landing.states);

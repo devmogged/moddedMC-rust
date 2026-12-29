@@ -38,6 +38,47 @@ fn full_id_cow(id: &str) -> Cow<'_, str> {
 }
 
 type TagMap = FxHashMap<String, FxHashMap<String, Option<Arc<BTreeSet<String>>>>>;
+type BlockIdMap = FxHashMap<String, Option<Arc<BlockIdBitset>>>;
+
+#[derive(Clone, Debug)]
+pub struct BlockIdBitset {
+    words: Box<[u64]>,
+    any: bool,
+}
+
+impl BlockIdBitset {
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        !self.any
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn contains(&self, id: u16) -> bool {
+        let idx = usize::from(id);
+        self.words
+            .get(idx >> 6)
+            .is_some_and(|word| (word >> (idx & 63)) & 1 != 0)
+    }
+
+    fn from_ids(ids: impl IntoIterator<Item = u16>) -> Self {
+        let mut words = Vec::new();
+        let mut any = false;
+        for id in ids {
+            let idx = usize::from(id);
+            let word = idx >> 6;
+            if word >= words.len() {
+                words.resize(word + 1, 0u64);
+            }
+            words[word] |= 1u64 << (idx & 63);
+            any = true;
+        }
+        Self {
+            words: words.into_boxed_slice(),
+            any,
+        }
+    }
+}
 
 #[derive(Clone)]
 struct TagCache {
@@ -45,6 +86,7 @@ struct TagCache {
     generation: u64,
     resolved: TagMap,
     memberships: TagMap,
+    block_ids: BlockIdMap,
 }
 
 struct LockFreeTagCache {
@@ -143,6 +185,7 @@ fn cached_tag_lookup(
                 generation: started,
                 resolved: FxHashMap::default(),
                 memberships: FxHashMap::default(),
+                block_ids: FxHashMap::default(),
             },
         };
         let value = kind
@@ -242,6 +285,104 @@ pub fn resolve(registry: Str, tag: Str) -> Option<Arc<BTreeSet<String>>> {
     // SAFETY: the caller borrows both strings for this call.
     let (registry, tag) = unsafe { (registry.str(), tag.str()) };
     resolve_cached_with_manager(&SERVER.get()?.datapack_manager, registry, tag)
+}
+
+fn resolve_block_ids_uncached(manager: &DatapackManager, tag: &str) -> Option<BlockIdBitset> {
+    if let Some(ids) = pumpkin_data::tag_overlay::block_tag_ids(tag) {
+        return Some(BlockIdBitset::from_ids(ids));
+    }
+    let mut names = BTreeSet::new();
+    if !collect(
+        manager,
+        (Some(RegistryKey::Block), "block"),
+        tag,
+        0,
+        &mut names,
+    ) {
+        return None;
+    }
+    Some(BlockIdBitset::from_ids(names.iter().filter_map(|name| {
+        pumpkin_data::Block::from_registry_key(name).map(|block| block.id.as_u16())
+    })))
+}
+
+fn resolve_block_ids_cached(
+    cache: &LockFreeTagCache,
+    manager_ptr: usize,
+    generation: impl Fn() -> u64,
+    tag: &str,
+    resolve: impl Fn() -> Option<BlockIdBitset>,
+) -> Option<Arc<BlockIdBitset>> {
+    for _ in 0..2 {
+        let started = generation();
+        if started != 0 {
+            let guard = cache.snapshot.load();
+            let cached = guard
+                .as_deref()
+                .filter(|cache| cache.manager_ptr == manager_ptr && cache.generation == started)
+                .and_then(|cache| cache.block_ids.get(tag))
+                .cloned();
+            if let Some(cached) = cached {
+                if generation() == started {
+                    return cached;
+                }
+                continue;
+            }
+        }
+        let computed = resolve().map(Arc::new);
+        if started == 0 {
+            if generation() == 0 {
+                return computed;
+            }
+            continue;
+        }
+        let _write_guard = cache
+            .write_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if generation() != started {
+            continue;
+        }
+        let existing = cache.snapshot.load_full();
+        let mut next = match existing.as_deref() {
+            Some(current)
+                if current.manager_ptr == manager_ptr && current.generation == started =>
+            {
+                if let Some(cached) = current.block_ids.get(tag) {
+                    return cached.clone();
+                }
+                current.clone()
+            }
+            _ => TagCache {
+                manager_ptr,
+                generation: started,
+                resolved: FxHashMap::default(),
+                memberships: FxHashMap::default(),
+                block_ids: FxHashMap::default(),
+            },
+        };
+        let value = next
+            .block_ids
+            .entry(tag.to_owned())
+            .or_insert(computed)
+            .clone();
+        cache.snapshot.store(Some(Arc::new(next)));
+        return value;
+    }
+    None
+}
+
+/// Flattened runtime block IDs for a block tag, invalidated automatically on datapack reload.
+pub fn resolve_block_ids(tag: &str) -> Option<Arc<BlockIdBitset>> {
+    let manager = &SERVER.get()?.datapack_manager;
+    let tag = full_id_cow(tag.strip_prefix('#').unwrap_or(tag));
+    resolve_block_ids_cached(
+        &TAG_CACHE,
+        std::ptr::from_ref(manager) as usize,
+        || manager.generation(),
+        tag.as_ref(),
+        || resolve_block_ids_uncached(manager, tag.as_ref()),
+    )
 }
 
 fn tag_registry(registry: &str) -> Option<(Option<RegistryKey>, &str)> {
@@ -472,5 +613,50 @@ mod cache_tests {
             .is_none()
         );
         assert!(cache.snapshot.load().is_none());
+    }
+
+    #[test]
+    fn block_id_bitset_and_reload_invalidation() {
+        let cache = LockFreeTagCache::new();
+        let generation = Cell::new(2);
+        let loads = Cell::new(0);
+        let lookup = || {
+            resolve_block_ids_cached(
+                &cache,
+                7,
+                || generation.get(),
+                "minecraft:leaves",
+                || {
+                    let n = loads.get();
+                    loads.set(n + 1);
+                    if n == 0 {
+                        Some(BlockIdBitset::from_ids([0, 63, 64, 513]))
+                    } else {
+                        Some(BlockIdBitset::from_ids([1024]))
+                    }
+                },
+            )
+        };
+        assert!(lookup().is_some_and(|first| {
+            !first.is_empty()
+                && first.contains(0)
+                && first.contains(63)
+                && first.contains(64)
+                && first.contains(513)
+                && !first.contains(65)
+                && !first.contains(1024)
+        }));
+        assert_eq!(loads.get(), 1);
+
+        // Cached hit at same generation.
+        assert!(lookup().is_some_and(|cached| cached.contains(513)));
+        assert_eq!(loads.get(), 1);
+
+        // Reload bumps generation and invalidates bitset cache.
+        generation.set(3);
+        assert!(
+            lookup().is_some_and(|reloaded| !reloaded.contains(513) && reloaded.contains(1024))
+        );
+        assert_eq!(loads.get(), 2);
     }
 }

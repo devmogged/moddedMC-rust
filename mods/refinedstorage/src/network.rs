@@ -207,12 +207,13 @@ pub fn chain_status(
 
 /// Pairs are validated against the live transmitter and receiver by the caller.
 /// A bridge is traversable from either end but has one owning transmitter.
-pub fn discover_with_bridges(
-    probe: impl FnMut(Pos) -> Result<Option<Node>, ()>,
+/// Probes up to 6 unvisited neighbors per BFS node in a single batch call.
+pub fn discover_with_bridges_batched(
+    probe_batch: impl FnMut(&[Pos], &mut Vec<Result<Option<Node>, ()>>),
     origin: Pos,
     bridges: &[(Pos, Pos)],
 ) -> Result<Network, Error> {
-    let (nodes, controller) = component(probe, origin, bridges)?;
+    let (nodes, controller) = component_batched(probe_batch, origin, bridges)?;
     let controller = controller.ok_or(Error::MissingController)?;
     let mut positions: Vec<_> = nodes.keys().copied().collect();
     positions.sort_by_key(|p| (p.x, p.y, p.z));
@@ -253,13 +254,37 @@ pub(crate) fn component(
     origin: Pos,
     bridges: &[(Pos, Pos)],
 ) -> Result<(HashMap<Pos, Node>, Option<Pos>), Error> {
-    let initial = probe(origin)
+    component_batched(
+        |positions, out| {
+            out.clear();
+            for &pos in positions {
+                out.push(probe(pos));
+            }
+        },
+        origin,
+        bridges,
+    )
+}
+
+pub(crate) fn component_batched(
+    mut probe_batch: impl FnMut(&[Pos], &mut Vec<Result<Option<Node>, ()>>),
+    origin: Pos,
+    bridges: &[(Pos, Pos)],
+) -> Result<(HashMap<Pos, Node>, Option<Pos>), Error> {
+    let mut batch_out = Vec::with_capacity(6);
+    probe_batch(&[origin], &mut batch_out);
+    let initial = batch_out
+        .first()
+        .copied()
+        .unwrap_or(Err(()))
         .map_err(|_| Error::Unloaded)?
         .ok_or(Error::MissingController)?;
     let mut nodes = HashMap::from([(origin, initial)]);
     let mut probes = HashMap::new();
     let mut queue = VecDeque::from([origin]);
     let mut controller = None;
+    let mut to_probe = [origin; 6];
+    let mut pending = [(0u8, origin); 6];
     while let Some(pos) = queue.pop_front() {
         let node = nodes[&pos];
         if nodes.len() > LIMIT {
@@ -268,7 +293,9 @@ pub(crate) fn component(
         if node.role == Role::Controller && controller.replace(pos).is_some() {
             return Err(Error::MultipleControllers);
         }
-        for face in 0..6 {
+        let mut probe_len = 0usize;
+        let mut pending_len = 0usize;
+        for face in 0..6u8 {
             if !node.permits(face, None) {
                 continue;
             }
@@ -278,11 +305,32 @@ pub(crate) fn component(
             if nodes.contains_key(&adjacent) {
                 continue;
             }
-            let other = match probes.entry(adjacent) {
-                std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
-                std::collections::hash_map::Entry::Vacant(entry) => {
-                    *entry.insert(probe(adjacent).map_err(|_| Error::Unloaded)?)
-                }
+            pending[pending_len] = (face, adjacent);
+            pending_len += 1;
+            if !probes.contains_key(&adjacent) {
+                to_probe[probe_len] = adjacent;
+                probe_len += 1;
+            }
+        }
+        if probe_len > 0 {
+            probe_batch(&to_probe[..probe_len], &mut batch_out);
+        }
+        let mut probe_idx = 0usize;
+        for &(face, adjacent) in &pending[..pending_len] {
+            if nodes.contains_key(&adjacent) {
+                continue;
+            }
+            let other = if let Some(&cached) = probes.get(&adjacent) {
+                cached
+            } else {
+                let probed = batch_out
+                    .get(probe_idx)
+                    .copied()
+                    .unwrap_or(Err(()))
+                    .map_err(|_| Error::Unloaded)?;
+                probe_idx += 1;
+                probes.insert(adjacent, probed);
+                probed
             };
             if let Some(other) = other
                 && node.connects(face, other)
@@ -302,12 +350,14 @@ pub(crate) fn component(
             } else {
                 continue;
             };
-            if !nodes.contains_key(&other)
-                && let Ok(Some(other_node)) = probe(other)
-                && other_node.role == expected
-            {
-                nodes.insert(other, other_node);
-                queue.push_back(other);
+            if let std::collections::hash_map::Entry::Vacant(entry) = nodes.entry(other) {
+                probe_batch(&[other], &mut batch_out);
+                if let Some(Ok(Some(other_node))) = batch_out.first().copied()
+                    && other_node.role == expected
+                {
+                    entry.insert(other_node);
+                    queue.push_back(other);
+                }
             }
         }
     }
