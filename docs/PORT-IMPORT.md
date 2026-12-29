@@ -129,7 +129,7 @@ Events include mode, CPU and available memory/disk at launch, exit, timing, coho
 
 ## Dispatch an admitted cohort
 
-On one shared host, use the same importer revision and local queue directory across workers. From each checkout, submit independent work immediately. Keep those inputs fixed and continue editing elsewhere. The queue checks formatting without editing files. Use the synchronous formatter explicitly if needed.
+On one shared host, use the same importer revision and local queue directory across workers. From each checkout, submit independent work immediately. Keep those inputs fixed and continue editing elsewhere. The queue checks formatting without editing files. Use the synchronous formatter explicitly if needed. On a failed `fmt-check`, the existing verify result retains the legacy clipped tails and a `fmt_report` with exact raw stdout/stderr byte counts and SHA-256. Only `complete: true` includes both entire strict UTF-8 texts (combined limit 64 KiB); a truncated, non-UTF-8 or unavailable raw report is not a full diff. Read the complete verified report before proposing a mechanical formatting correction; never auto-apply a partial tail or change the strict gate.
 
 ```sh
 python -B scripts/mmc_port.py queue submit --lane storage --verify --crates storagenetwork --fast --preflight storagenetwork --native storagenetwork-far-registered-processing

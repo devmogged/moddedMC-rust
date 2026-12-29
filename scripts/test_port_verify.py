@@ -103,6 +103,82 @@ class VerifyFastLoopTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertIn("E0425", report["stages"][1]["stderr_tail"])
 
+    def test_fmt_failure_preserves_legacy_tail_and_complete_exact_raw_streams(self):
+        stdout = ("Diff in /selected/source.rs:10:\r\n" + "".join(
+            f"  line {i} – exact rustfmt context with spaces\r\n" for i in range(100))).encode("utf-8")
+        stderr = b"\x1b[31mformatter details\x1b[0m\r\n"
+
+        def fail(cmd, **kwargs):
+            self.assertFalse(kwargs["text"])
+            return subprocess.CompletedProcess(cmd, 1, stdout=stdout, stderr=stderr)
+
+        with patch.object(mmc_port.subprocess, "run", side_effect=fail) as child:
+            code, out, _ = self.run_cli("verify", "-c", "demo", "--strict")
+        self.assertEqual(code, 1)
+        self.assertEqual(child.call_count, 1)
+        result = json.loads(out)
+        self.assertEqual(result["failed_stage"], "fmt-check")
+        stage = result["stages"][0]
+        self.assertEqual(stage["cmd"], ["cargo", "fmt", "-p", "demo", "--", "--check"])
+        self.assertFalse(stage["ok"])
+        self.assertEqual(stage["exit_code"], 1)
+        self.assertEqual(stage["stdout_tail"], mmc_port._tail_text(stdout.decode("utf-8")))
+        self.assertEqual(stage["stderr_tail"], mmc_port._tail_text(stderr.decode("utf-8")))
+        self.assertFalse(stage["stdout_tail"].startswith("Diff in"))
+        self.assertLessEqual(len(stage["stdout_tail"].splitlines()), 40)
+        receipt = stage["fmt_report"]
+        self.assertTrue(receipt["complete"])
+        self.assertFalse(receipt["truncated"])
+        self.assertEqual(receipt["encoding"], "utf-8")
+        for name, raw in (("stdout", stdout), ("stderr", stderr)):
+            self.assertEqual(receipt[name]["bytes"], len(raw))
+            self.assertEqual(receipt[name]["sha256"], hashlib.sha256(raw).hexdigest())
+            self.assertEqual(receipt[name]["text"].encode("utf-8"), raw)
+
+    def test_fmt_failure_never_labels_a_partial_or_non_utf8_report_complete(self):
+        cap = mmc_port._FMT_FAILURE_REPORT_MAX_BYTES
+        for stdout, stderr, complete, truncated, reason in (
+                (b"a" * (cap - 1), b"b", True, False, None),
+                (b"a" * cap, b"b", False, True, "byte_limit"),
+                (b"a", b"\xff", False, False, "not_utf8"),
+                (b"a", "text without raw capture", False, None, "raw_capture_unavailable")):
+            with self.subTest(complete=complete, truncated=truncated, reason=reason):
+                proc = subprocess.CompletedProcess([], 1, stdout=stdout, stderr=stderr)
+                with patch.object(mmc_port.subprocess, "run", return_value=proc):
+                    code, text, _ = self.run_cli("verify", "-c", "demo", "--fmt-check")
+                self.assertEqual(code, 1)
+                stage = json.loads(text)["stages"][0]
+                self.assertIn("stdout_tail", stage)
+                full = stage["fmt_report"]
+                self.assertEqual(full["byte_limit"], cap)
+                self.assertEqual(full["complete"], complete)
+                self.assertEqual(full["truncated"], truncated)
+                self.assertEqual(full.get("reason"), reason)
+                for name, raw in (("stdout", stdout), ("stderr", stderr)):
+                    self.assertEqual(full[name]["bytes"], len(raw) if isinstance(raw, bytes) else None)
+                    self.assertEqual(full[name]["sha256"],
+                                     hashlib.sha256(raw).hexdigest() if isinstance(raw, bytes) else None)
+                    if complete:
+                        self.assertEqual(full[name]["text"].encode("utf-8"), raw)
+                    else:
+                        self.assertNotIn("text", full[name])
+
+    def test_complete_fmt_report_is_failure_only_and_other_stage_shape_is_unchanged(self):
+        with patch.object(mmc_port.subprocess, "run",
+                          return_value=subprocess.CompletedProcess([], 0, stdout=b"", stderr=b"")) as child:
+            code, out, _ = self.run_cli("verify", "-c", "demo", "--fmt-check")
+        self.assertEqual(code, 0)
+        self.assertFalse(child.call_args.kwargs["text"])
+        self.assertNotIn("fmt_report", json.loads(out)["stages"][0])
+        with patch.object(mmc_port.subprocess, "run",
+                          return_value=subprocess.CompletedProcess([], 101, stdout="", stderr="actual check red")) as child:
+            code, out, _ = self.run_cli("verify", "-c", "demo", "--check")
+        self.assertEqual(code, 1)
+        self.assertTrue(child.call_args.kwargs["text"])
+        stage = json.loads(out)["stages"][0]
+        self.assertEqual(stage["stderr_tail"], "actual check red")
+        self.assertNotIn("fmt_report", stage)
+
     def test_native_stage_computes_sha256_and_runs_diagnose_on_failure(self):
         plan = self.root / "plan.json"
         plan.write_text(json.dumps({"tasks": []}), encoding="utf-8")
