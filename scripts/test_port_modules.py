@@ -6500,6 +6500,7 @@ class PersistedModules(JavaFixture):
 
     def test_direct_value_defaults_keep_released_literal_and_native_policy_separate(self):
         owner = "trial/ValueMachine"
+        peer_owner = "trial/PeerValueMachine"
         root = "net/minecraft/world/level/storage/"
         read = f"(L{root}ValueInput;)V"
         write = f"(L{root}ValueOutput;)V"
@@ -6508,18 +6509,27 @@ class PersistedModules(JavaFixture):
                 public interface ValueInput {
                     boolean getBooleanOr(String key, boolean defaultValue);
                     int getIntOr(String key, int defaultValue);
+                    ValueInput childOrEmpty(String key);
                 }""",
             root + "ValueOutput": """
                 public interface ValueOutput {
                     void putBoolean(String key, boolean value);
                     void putInt(String key, int value);
+                    ValueOutput child(String key);
+                }""",
+            peer_owner: """
+                public class PeerValueMachine {
+                    void opaque() {
+                        try { throw new IllegalStateException(); }
+                        catch (IllegalStateException ignored) {}
+                    }
                 }""",
             owner: """
                 import net.minecraft.world.level.storage.*;
                 public class ValueMachine {
                     static final int DEFAULT_COLOR = 0x6F8598;
                     boolean visible, locked;
-                    int color;
+                    int color, limit;
                     ValueInput alternate;
                     void load(ValueInput in) {
                         visible = in.getBooleanOr("show", true);
@@ -6563,13 +6573,74 @@ class PersistedModules(JavaFixture):
                         visible = false;
                     }
                     void deadDefault(ValueInput in) { color = in.getIntOr("color", color + 1); }
+                    void readChild(ValueInput in) {
+                        ValueInput child = in.childOrEmpty("operation");
+                        limit = child.getIntOr("limit", 0);
+                    }
+                    void writeChild(ValueOutput out) {
+                        ValueOutput child = out.child("operation");
+                        child.putInt("limit", limit);
+                    }
+                    void wrongParent(ValueInput in) {
+                        ValueInput child = in.childOrEmpty("other");
+                        limit = child.getIntOr("limit", 0);
+                    }
+                    void wrongWriterParent(ValueOutput out) {
+                        ValueOutput child = out.child("other");
+                        child.putInt("limit", limit);
+                    }
+                    void rebindChild(ValueInput in) {
+                        ValueInput child = in.childOrEmpty("operation");
+                        child = in.childOrEmpty("other");
+                        limit = child.getIntOr("limit", 0);
+                    }
+                    void rebindWriter(ValueOutput out) {
+                        ValueOutput child = out.child("operation");
+                        child = out.child("other");
+                        child.putInt("limit", limit);
+                    }
+                    void conditionalChild(ValueInput in) {
+                        if (visible) return;
+                        ValueInput child = in.childOrEmpty("operation");
+                        limit = child.getIntOr("limit", 0);
+                    }
+                    void conditionalWriter(ValueOutput out) {
+                        if (visible) return;
+                        ValueOutput child = out.child("operation");
+                        child.putInt("limit", limit);
+                    }
+                    void copyChild(ValueInput in) {
+                        ValueInput child = in.childOrEmpty("operation");
+                        ValueInput alias = child;
+                        limit = alias.getIntOr("limit", 0);
+                    }
+                    void nestedChild(ValueInput in) {
+                        ValueInput child = in.childOrEmpty("operation");
+                        ValueInput nested = child.childOrEmpty("another");
+                        limit = nested.getIntOr("limit", 0);
+                    }
+                    void wrongChildKey(ValueOutput out) {
+                        ValueOutput child = out.child("operation");
+                        child.putInt("other", limit);
+                    }
+                    void parentStore(ValueOutput out) {
+                        ValueOutput child = out.child("operation");
+                        out.putInt("limit", limit);
+                    }
+                    void otherReceiverChild(ValueInput in) {
+                        ValueInput child = alternate.childOrEmpty("operation");
+                        limit = child.getIntOr("limit", 0);
+                    }
                 }""",
         })
         jar = self.root / "value-defaults.jar"
+        peer_path = self.root / (peer_owner + ".class")
         with zipfile.ZipFile(jar, "w") as archive:
             archive.writestr("fabric.mod.json", '{"id":"testmod"}')
             archive.writestr(owner + ".class", (self.root / (owner + ".class")).read_bytes())
+            archive.writestr(peer_owner + ".class", peer_path.read_bytes())
         digest = self.sha(jar)
+        peer_digest = self.sha(peer_path)
         visible = dict(name="visible", native_read="default", native_write="omit_default", boolean="nonzero")
         locked = dict(name="locked", native_read="reject", native_write="explicit", boolean="nonzero")
         color = dict(name="color", native_read="none", native_write="explicit", expected_default=7308696)
@@ -6634,8 +6705,54 @@ class PersistedModules(JavaFixture):
             for rule in invalid:
                 with self.subTest(rule=rule), self.assertRaises(ValueError):
                     select(rule)
+            # Required native state stays required even when the released
+            # Java codec defaults it. The selected original parent alias must
+            # dominate the same literal child on both methods.
+            required_color = dict(policy, fields={"color": dict(color, native_read="required",
+                                                                 expected_key="color")})
+            required_source = port_blocks.saved_module(select(required_color), required_color)
+            self.assertIn(b'Some(Value::Int(value)) => Some(*value),\n        _ => None,', required_source)
+            self.assertNotIn(b'None => Some(COLOR_DEFAULT)', required_source)
+            rule = dict(owner=owner, read=["readChild", read], write=["writeChild", write],
+                        map="HashMap", value_defaults=True, child="operation",
+                        peer_class={"owner": peer_owner, "sha256": peer_digest},
+                        fields={"limit": dict(name="limit", native_read="required", native_write="explicit",
+                                              expected_key="limit", expected_default=0)})
+            child = select(rule)
+            self.assertEqual(child, {"limit": dict(key="limit", kind="I", default=0,
+                                                   released_write="always", native_read="required",
+                                                   native_write="explicit", child="operation")})
+            source = port_blocks.saved_module(child, rule)
+            self.assertIn(b'pub(crate) const CHILD_KEY: &str = "operation";', source)
+            self.assertIn(b'pub(crate) const LIMIT_DEFAULT: i32 = 0;', source)
+            self.assertIn(b'Some(Value::Int(value)) => Some(*value),\n        _ => None,', source)
+            self.assertIn(b'nbt.insert(LIMIT_KEY.into(), Value::Int(value));', source)
+            for direction, names, signature in (
+                    ("read", ("wrongParent", "rebindChild", "conditionalChild", "copyChild",
+                              "nestedChild", "otherReceiverChild"), read),
+                    ("write", ("wrongWriterParent", "rebindWriter", "conditionalWriter",
+                               "wrongChildKey", "parentStore"), write)):
+                for method in names:
+                    with self.subTest(direction=direction, method=method), self.assertRaises(ValueError):
+                        select(dict(rule, **{direction: [method, signature]}))
+            with self.assertRaises(ValueError):
+                select(dict(rule, child="other"))
+            with self.assertRaises(ValueError):
+                select(dict(rule, fields={"limit": dict(rule["fields"]["limit"], expected_key="other")}))
             with self.assertRaisesRegex(ValueError, "release changed"):
                 port_blocks.select_saved_fields(jar, policy, expected="0" * 64)
+            # The opaque peer's exact raw class is required custody, not a
+            # second generated field proof. Missing, changed or active JVM
+            # alternatives must not inherit an earlier verified selection.
+            for peer in ({"owner": peer_owner, "sha256": "0" * 64},
+                         {"owner": "trial/AbsentPeer", "sha256": peer_digest}):
+                with self.subTest(peer=peer), self.assertRaisesRegex(ValueError, "peer class"):
+                    select(dict(rule, peer_class=peer))
+            with zipfile.ZipFile(jar, "a") as archive:
+                archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nMulti-Release: true\r\n\r\n")
+                archive.writestr("META-INF/versions/21/" + peer_owner + ".class", peer_path.read_bytes())
+            with self.assertRaisesRegex(ValueError, "peer class"):
+                port_blocks.select_saved_fields(jar, rule, expected=self.sha(jar))
 
     def test_required_saved_field_owner_refuses_active_class_shadow(self):
         jar = self.fixture_jar("shadow")

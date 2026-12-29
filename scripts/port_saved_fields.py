@@ -202,13 +202,24 @@ _VALUE_TYPES = {"Z": "Boolean", "I": "Int"}
 
 def _value_policy(policy):
     """Direct ValueInput defaults: release evidence and native representation are separate."""
-    if (policy.keys() != {"owner", "read", "write", "map", "fields", "value_defaults"}
+    required = {"owner", "read", "write", "map", "fields", "value_defaults"}
+    if (not required <= policy.keys() or policy.keys() - required - {"child", "peer_class"}
             or policy["value_defaults"] is not True
             or not isinstance(policy["owner"], str)
             or not re.fullmatch(rf"{_JAVA_NAME}(/{_JAVA_NAME})+", policy["owner"])
             or policy["map"] not in ("HashMap", "BTreeMap")
             or not isinstance(policy["fields"], dict) or not 1 <= len(policy["fields"]) <= 32):
         raise ValueError("invalid direct value-default policy")
+    if "child" in policy and (not isinstance(policy["child"], str)
+                              or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", policy["child"])):
+        raise ValueError("invalid direct value-default child key")
+    if "peer_class" in policy:
+        peer = policy["peer_class"]
+        if ("child" not in policy or not isinstance(peer, dict) or peer.keys() != {"owner", "sha256"}
+                or not isinstance(peer["owner"], str) or not re.fullmatch(rf"{_JAVA_NAME}(/{_JAVA_NAME})+", peer["owner"])
+                or peer["owner"] == policy["owner"] or not isinstance(peer["sha256"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", peer["sha256"])):
+            raise ValueError("invalid direct value-default reviewed peer class")
     for direction, tag in (("read", _VALUE_INPUT), ("write", _VALUE_OUTPUT)):
         ref = policy[direction]
         if (not isinstance(ref, list) or len(ref) != 2 or not isinstance(ref[0], str)
@@ -221,14 +232,16 @@ def _value_policy(policy):
         if (not isinstance(java, str) or not re.fullmatch(_JAVA_NAME, java)
                 or not isinstance(rule, dict)
                 or not {"name", "native_read", "native_write"} <= rule.keys()
-                or rule.keys() - {"name", "native_read", "native_write", "boolean", "expected_default"}
+                or rule.keys() - {"name", "native_read", "native_write", "boolean", "expected_default", "expected_key"}
                 or not isinstance(rule["name"], str) or not re.fullmatch(_NATIVE_FIELD, rule["name"])
-                or rule["name"] in names | _RUST_WORDS
-                or rule["native_read"] not in ("default", "reject", "none")
+                or rule["name"] in names | _RUST_WORDS or "child" in policy and rule["name"] == "child"
+                or rule["native_read"] not in ("default", "reject", "required", "none")
                 or rule["native_write"] not in ("explicit", "omit_default", "none")
                 or rule["native_read"] == rule["native_write"] == "none"
                 or "boolean" in rule and rule["boolean"] != "nonzero"
-                or "expected_default" in rule and type(rule["expected_default"]) not in (bool, int)):
+                or "expected_default" in rule and type(rule["expected_default"]) not in (bool, int)
+                or "expected_key" in rule and (not isinstance(rule["expected_key"], str)
+                                               or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", rule["expected_key"]))):
             raise ValueError(f"invalid direct value-default binding: {java}")
         names.add(rule["name"])
     return policy["owner"], policy["fields"], None
@@ -245,8 +258,37 @@ def _value_method(code):
     return body, edges, predecessors
 
 
-def _value_pairs(code, owner, fields, *, write, reads=None):
+def _value_child(body, edges, predecessors, owner, child, *, write):
+    # A reviewed single direct child of the original tag; never infer a
+    # nested path, follow aliases or accept a partially initialized local.
+    tag = _VALUE_OUTPUT if write else _VALUE_INPUT
+    call = ("INVOKEINTERFACE", tag, "child" if write else "childOrEmpty", f"(Ljava/lang/String;)L{tag};")
+    literal = ("STRING", child)
+    anchors = [pc for pc in range(len(body) - 3)
+               if body[pc:pc + 3] == [("LOAD", "1"), literal, call]
+               and len(body[pc + 3]) == 2 and body[pc + 3][0] == "STORE"]
+    if len(anchors) != 1 or body.count(literal) != 1:
+        raise ValueError("missing or ambiguous direct value-default child")
+    pc = anchors[0]
+    slot = body[pc + 3][1]
+    alias = ("LOAD", slot)
+    if (not slot.isdigit() or int(slot) < 2 or alias in body[:pc + 4]
+            or sum(op[:2] in {("STORE", slot), ("INC", slot)} for op in body) != 1
+            or not linear_predecessors(predecessors, pc, pc + 4)
+            or not _saved_scope(body, edges, pc, owner, None)
+            or any(body[i] == alias and (body[i + 1][0] == "STORE"
+                   or i + 2 < len(body) and body[i + 1][0] == "STRING"
+                   and body[i + 2][:3] in {("INVOKEINTERFACE", tag, "child"),
+                                          ("INVOKEINTERFACE", tag, "childOrEmpty")})
+                   for i in range(pc + 4, len(body) - 1))):
+        raise ValueError("unproved direct value-default child alias")
+    return pc, alias
+
+
+def _value_pairs(code, owner, fields, *, write, reads=None, child=None):
     body, edges, predecessors = _value_method(code)
+    anchor, tag_slot = (None, ("LOAD", "1")) if child is None else _value_child(
+        body, edges, predecessors, owner, child, write=write)
     pairs = {}
     width = 5 if write else 6
     for pc in range(len(body) - width + 1):
@@ -255,7 +297,7 @@ def _value_pairs(code, owner, fields, *, write, reads=None):
             tag, literal, receiver, cell, call = ops
         else:
             receiver, tag, literal, default, call, cell = ops
-        if (receiver != ("LOAD", "0") or tag != ("LOAD", "1")
+        if (receiver != ("LOAD", "0") or tag != tag_slot
                 or len(cell) != 4 or cell[:2] != ("GETFIELD" if write else "PUTFIELD", owner)
                 or cell[2] not in fields or cell[3] not in _VALUE_TYPES
                 or len(literal) != 2 or literal[0] != "STRING"
@@ -267,7 +309,8 @@ def _value_pairs(code, owner, fields, *, write, reads=None):
                   ("put" if write else "get") + _VALUE_TYPES[kind] + ("" if write else "Or"),
                   f"(Ljava/lang/String;{kind})" + ("V" if write else kind))
         if (call != target or body.count(literal) != 1 or java in pairs
-                or not linear_predecessors(predecessors, pc, pc + width)):
+                or not linear_predecessors(predecessors, pc, pc + width)
+                or anchor is not None and (pc < anchor + 4 or pc in control_reachable(edges, 0, anchor))):
             raise ValueError(f"unproved or ambiguous direct value-default operand: {java}")
         if write:
             entry = reads.get(java)
@@ -304,14 +347,17 @@ def _value_pairs(code, owner, fields, *, write, reads=None):
 
 def _value_defaults(methods, owner, policy):
     fields = policy["fields"]
-    read = _value_pairs(methods.get((owner, *policy["read"]), []), owner, fields, write=False)
-    write = _value_pairs(methods.get((owner, *policy["write"]), []), owner, fields, write=True, reads=read)
+    child = policy.get("child")
+    read = _value_pairs(methods.get((owner, *policy["read"]), []), owner, fields, write=False, child=child)
+    write = _value_pairs(methods.get((owner, *policy["write"]), []), owner, fields, write=True, reads=read, child=child)
     if len({entry[0] for entry in read.values()}) != len(fields):
         raise ValueError("duplicate direct value-default key")
     result = {}
     for java, rule in fields.items():
         key, kind, default = read[java]
         store = write[java][2]
+        if "expected_key" in rule and rule["expected_key"] != key:
+            raise ValueError(f"reviewed direct value key changed: {java}")
         if "expected_default" in rule and (type(rule["expected_default"]) is not type(default)
                                            or rule["expected_default"] != default):
             raise ValueError(f"reviewed direct value default changed: {java}")
@@ -320,7 +366,8 @@ def _value_defaults(methods, owner, policy):
             raise ValueError(f"invalid typed native representation for direct value default: {java}")
         result[rule["name"]] = dict(key=key, kind=kind, default=default, released_write=store,
                                     native_read=rule["native_read"], native_write=rule["native_write"],
-                                    **({"boolean": rule["boolean"]} if "boolean" in rule else {}))
+                                    **({"boolean": rule["boolean"]} if "boolean" in rule else {}),
+                                    **({"child": child} if child is not None else {}))
     return result
 
 
@@ -332,6 +379,8 @@ def _value_default_module(fields, policy):
     container = policy["map"]
     rows = ["//! Generated by the release importer's saved-field renderer. Do not edit.",
             "", f"use std::collections::{container};", "", "use fastnbt::Value;"]
+    if "child" in policy:
+        rows += ["", f"pub(crate) const CHILD_KEY: &str = {json.dumps(policy['child'])};"]
     for name, field in fields.items():
         rule = rules[name]
         kind, default = field["kind"], field["default"]
@@ -339,7 +388,8 @@ def _value_default_module(fields, policy):
                 or kind == "I" and not -(1 << 31) <= default < 1 << 31
                 or not isinstance(field["key"], str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", field["key"])
                 or field["native_read"] != rule["native_read"] or field["native_write"] != rule["native_write"]
-                or field.get("boolean") != rule.get("boolean")
+                or field.get("boolean") != rule.get("boolean") or field.get("child") != policy.get("child")
+                or "expected_key" in rule and rule["expected_key"] != field["key"]
                 or "expected_default" in rule and (type(rule["expected_default"]) is not type(default)
                                                    or rule["expected_default"] != default)
                 or field["released_write"] not in ("always", "nondefault")
@@ -353,13 +403,15 @@ def _value_default_module(fields, policy):
         read, write = rule["native_read"], rule["native_write"]
         if read != "none":
             value = "*value != 0" if kind == "Z" else "*value"
-            fallible = read == "reject"
+            fallible = read in ("reject", "required")
             rows += ["", f"pub(crate) fn read_{name}(nbt: &{container}<String, Value>) -> "
                      f"{'Option<' + ty + '>' if fallible else ty} {{",
                      f"    match nbt.get({key_name}) {{"]
             if fallible:
-                rows += [f"        Some(Value::{variant}(value)) => Some({value}),",
-                         f"        None => Some({default_name}),", "        _ => None,"]
+                rows.append(f"        Some(Value::{variant}(value)) => Some({value}),")
+                if read == "reject":
+                    rows.append(f"        None => Some({default_name}),")
+                rows.append("        _ => None,")
             else:
                 rows += [f"        Some(Value::{variant}(value)) => {value},", f"        _ => {default_name},"]
             rows += ["    }", "}"]
@@ -504,6 +556,14 @@ def select_saved_fields(jar, policy, *, expected):
     mode = ("--tables", "--private-members") if any("read_via" in profile for profile in profiles) else "--tables"
     with zipfile.ZipFile(jar) as archive:
         index = ClassIndex(archive, release.hashes, {mode: "<type>"}, max_member=MAX_MEMBER)
+        # A separately reviewed same-release peer (including an opaque codec)
+        # is raw class custody only; do not parse it or infer a second pair.
+        for profile in profiles:
+            if peer := profile.get("peer_class"):
+                owner = peer["owner"]
+                if (release.hashes.get(("class", owner + ".class")) != peer["sha256"]
+                        or index.read_class(owner) is None):
+                    raise ValueError("missing, changed or version-specific direct value-default peer class: " + owner)
         index.require(owners)
         # A second reviewed profile is not new permission to follow its owner
         # from the first. Preserve the original per-owner proof boundary.
