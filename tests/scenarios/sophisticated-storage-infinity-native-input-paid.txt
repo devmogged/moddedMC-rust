@@ -1,0 +1,709 @@
+# -Seed 6691
+# Paid ordinary Survival Infinity player-only seed admission: native direct and Controller Hopper inputs, exact normal neighbor, cold physical payout.
+# No native Infinity output or generation is invoked; actual empty slot player seeding only.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-survival-infinity/storage-slots.json sophisticated-storage/storage-slots.json
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6691001: 0 tick\(s\)$ && tick query completed 6691001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6691002: 5 tick\(s\)$ && tick query completed 6691002
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_ARENA_LOADED$ && execute if loaded 0 149 0 if loaded 15 149 0 if loaded 0 157 15 if loaded 15 157 15 run say INF_INPUT_ARENA_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1 149 1 14 149 14 minecraft:smooth_stone
+cmd fill 1 150 1 14 157 14 minecraft:air
+cmd setworldspawn 4 150 3
+cmd setblock 4 150 6 sophisticatedstorage:diamond_barrel[facing=north]
+cmd setblock 6 150 6 sophisticatedstorage:iron_barrel[facing=north]
+cmd setblock 4 151 6 minecraft:hopper[facing=down,enabled=false]
+cmd setblock 4 150 7 minecraft:smooth_stone
+cmd setblock 4 151 7 minecraft:lever[face=floor,facing=south,powered=true]
+cmd setblock 5 151 6 minecraft:hopper[facing=down,enabled=false]
+cmd setblock 5 150 7 minecraft:smooth_stone
+cmd setblock 5 151 7 minecraft:lever[face=floor,facing=south,powered=true]
+cmd setblock 6 151 6 minecraft:hopper[facing=down,enabled=false]
+cmd setblock 6 150 7 minecraft:smooth_stone
+cmd setblock 6 151 7 minecraft:lever[face=floor,facing=south,powered=true]
+cmd tick sprint 24t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6691003: 29 tick\(s\)$ && tick query completed 6691003
+await-cmd 30 ^The game time is 29 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_REAL_DISABLED_SETUP$ && execute if block 4 150 6 sophisticatedstorage:diamond_barrel[facing=north] if block 6 150 6 sophisticatedstorage:iron_barrel[facing=north] if block 5 150 6 minecraft:air if block 5 149 6 minecraft:smooth_stone if data block 4 150 6 {storageInventorySlots:9,storageUpgradeSlots:2b} if data block 6 150 6 {storageInventorySlots:9,storageUpgradeSlots:2b} if block 4 151 6 minecraft:hopper[facing=down,enabled=false] if block 4 151 7 minecraft:lever[face=floor,facing=south,powered=true] unless data block 4 151 6 Items[0] if block 5 151 6 minecraft:hopper[facing=down,enabled=false] if block 5 151 7 minecraft:lever[face=floor,facing=south,powered=true] unless data block 5 151 6 Items[0] if block 6 151 6 minecraft:hopper[facing=down,enabled=false] if block 6 151 7 minecraft:lever[face=floor,facing=south,powered=true] unless data block 6 151 6 Items[0] unless data block 4 150 6 Items[0] unless data block 6 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_REAL_DISABLED_SETUP
+botstart InfinityKeeper
+await 30 \[bot\] joined as InfinityKeeper
+bot physics manual
+cmd gamemode survival InfinityKeeper
+cmd deop InfinityKeeper
+cmd tp InfinityKeeper 5.5 150 3.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 5.5 150 3.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691004: 33 tick\(s\)$ && tick query completed 6691004
+await-cmd 30 ^The game time is 33 tick\(s\)$ && time query gametime
+cmd item replace entity InfinityKeeper hotbar.0 with sophisticatedstorage:survival_infinity_upgrade[minecraft:custom_data={InfinityInput:6601}] 1
+cmd item replace entity InfinityKeeper hotbar.1 with sophisticatedstorage:controller[minecraft:custom_data={InfinityInput:6605}] 1
+cmd item replace entity InfinityKeeper hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={InfinityInput:6602}] 3
+cmd item replace entity InfinityKeeper hotbar.3 with minecraft:diamond[minecraft:custom_data={InfinityInput:6603}] 2
+cmd item replace entity InfinityKeeper hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={InfinityInput:6604}] 4
+cmd item replace entity InfinityKeeper hotbar.5 with minecraft:diamond[minecraft:custom_data={InfinityInput:6603}] 1
+await-cmd 30 \bINF_INPUT_FUNDED$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if data entity InfinityKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] if data entity InfinityKeeper Inventory[{Slot:1b,id:"sophisticatedstorage:controller",count:1,components:{"minecraft:custom_data":{InfinityInput:6605}}}] if data entity InfinityKeeper Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] if data entity InfinityKeeper Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] if data entity InfinityKeeper Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data entity InfinityKeeper Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data entity InfinityKeeper Inventory[6] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_FUNDED
+await-cmd 30 InfinityKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity InfinityKeeper UUID
+await-cmd 30 InfinityKeeper has the following entity data: \[.*\]$ && data get entity InfinityKeeper Inventory
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691005: 37 tick\(s\)$ && tick query completed 6691005
+await-cmd 30 ^The game time is 37 tick\(s\)$ && time query gametime
+bot look-at 5.5 149.99 6.5
+await 15 ^\[bot\] did: look-at 5\.5 149\.99 6\.5$
+bot place 5 149 6 up
+await 15 ^\[bot\] did: place 5 149 6 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691006: 61 tick\(s\)$ && tick query completed 6691006
+await-cmd 30 ^The game time is 61 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_CONTROLLER_PAID$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" unless data entity InfinityKeeper Inventory[{Slot:1b}] if data entity InfinityKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 Items[0] unless data block 6 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_CONTROLLER_PAID
+cmd tp InfinityKeeper 4.5 150 3.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 3.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691007: 65 tick\(s\)$ && tick query completed 6691007
+await-cmd 30 ^The game time is 65 tick\(s\)$ && time query gametime
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691008: 69 tick\(s\)$ && tick query completed 6691008
+await-cmd 30 ^The game time is 69 tick\(s\)$ && time query gametime
+bot input sneak
+await 15 ^\[bot\] did: input sneak$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691009: 77 tick\(s\)$ && tick query completed 6691009
+await-cmd 30 ^The game time is 77 tick\(s\)$ && time query gametime
+bot look-at 4.5 150.55 6.03
+await 15 ^\[bot\] did: look-at 4\.5 150\.55 6\.03$
+bot use 4 150 6 north
+await 15 ^\[bot\] did: use 4 150 6 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691010: 101 tick\(s\)$ && tick query completed 6691010
+await-cmd 30 ^The game time is 101 tick\(s\)$ && time query gametime
+bot input none
+await 15 ^\[bot\] did: input none$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691011: 109 tick\(s\)$ && tick query completed 6691011
+await-cmd 30 ^The game time is 109 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_WRAPPER_PAID$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] unless data entity InfinityKeeper Inventory[{Slot:0b}] unless data entity InfinityKeeper Inventory[{Slot:1b}] unless data block 4 150 6 Items[0] unless data block 6 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_WRAPPER_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691012: 113 tick\(s\)$ && tick query completed 6691012
+await-cmd 30 ^The game time is 113 tick\(s\)$ && time query gametime
+cmd tp InfinityKeeper 4.5 150 3.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 3.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691013: 117 tick\(s\)$ && tick query completed 6691013
+await-cmd 30 ^The game time is 117 tick\(s\)$ && time query gametime
+bot look-at 4.5 151.75 6.02
+await 15 ^\[bot\] did: look-at 4\.5 151\.75 6\.02$
+bot use 4 151 6 north
+await 15 ^\[bot\] did: use 4 151 6 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691014: 141 tick\(s\)$ && tick query completed 6691014
+await-cmd 30 ^The game time is 141 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu 41
+await 15 ^\[bot\] did: expect inventory-within 10 menu 41$
+bot expect inventory-within 10 slot 34 minecraft:iron_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 10 slot 34 minecraft:iron_ingot 3$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 34 left
+await 15 ^\[bot\] did: inventory-click 34 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691015: 157 tick\(s\)$ && tick query completed 6691015
+await-cmd 30 ^The game time is 157 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:iron_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_ingot 3$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691016: 173 tick\(s\)$ && tick query completed 6691016
+await-cmd 30 ^The game time is 173 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 3$
+bot expect inventory-within 10 slot 34 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 34 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691017: 181 tick\(s\)$ && tick query completed 6691017
+await-cmd 30 ^The game time is 181 tick\(s\)$ && time query gametime
+cmd tp InfinityKeeper 6.5 150 3.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 6.5 150 3.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691018: 185 tick\(s\)$ && tick query completed 6691018
+await-cmd 30 ^The game time is 185 tick\(s\)$ && time query gametime
+bot look-at 6.5 151.75 6.02
+await 15 ^\[bot\] did: look-at 6\.5 151\.75 6\.02$
+bot use 6 151 6 north
+await 15 ^\[bot\] did: use 6 151 6 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691019: 209 tick\(s\)$ && tick query completed 6691019
+await-cmd 30 ^The game time is 209 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu 41
+await 15 ^\[bot\] did: expect inventory-within 10 menu 41$
+bot expect inventory-within 10 slot 36 minecraft:gold_ingot 4
+await 15 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:gold_ingot 4$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 36 left
+await 15 ^\[bot\] did: inventory-click 36 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691020: 225 tick\(s\)$ && tick query completed 6691020
+await-cmd 30 ^The game time is 225 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:gold_ingot 4
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:gold_ingot 4$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691021: 241 tick\(s\)$ && tick query completed 6691021
+await-cmd 30 ^The game time is 241 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 4
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:gold_ingot 4$
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691022: 249 tick\(s\)$ && tick query completed 6691022
+await-cmd 30 ^The game time is 249 tick\(s\)$ && time query gametime
+cmd tp InfinityKeeper 5.5 150 3.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 5.5 150 3.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691023: 253 tick\(s\)$ && tick query completed 6691023
+await-cmd 30 ^The game time is 253 tick\(s\)$ && time query gametime
+bot look-at 5.5 151.75 6.02
+await 15 ^\[bot\] did: look-at 5\.5 151\.75 6\.02$
+bot use 5 151 6 north
+await 15 ^\[bot\] did: use 5 151 6 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691024: 277 tick\(s\)$ && tick query completed 6691024
+await-cmd 30 ^The game time is 277 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu 41
+await 15 ^\[bot\] did: expect inventory-within 10 menu 41$
+bot expect inventory-within 10 slot 37 minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 10 slot 37 minecraft:diamond 1$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 37 left
+await 15 ^\[bot\] did: inventory-click 37 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691025: 293 tick\(s\)$ && tick query completed 6691025
+await-cmd 30 ^The game time is 293 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691026: 309 tick\(s\)$ && tick query completed 6691026
+await-cmd 30 ^The game time is 309 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 1$
+bot expect inventory-within 10 slot 37 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 37 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691027: 317 tick\(s\)$ && tick query completed 6691027
+await-cmd 30 ^The game time is 317 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_REAL_HOPPER_PAYER$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] unless data block 4 150 6 Items[0] unless data block 6 150 6 Items[0] if block 4 151 6 minecraft:hopper[facing=down,enabled=false] if block 5 151 6 minecraft:hopper[facing=down,enabled=false] if block 6 151 6 minecraft:hopper[facing=down,enabled=false] if data block 4 151 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] unless data block 4 151 6 Items[1] if data block 6 151 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] unless data block 6 151 6 Items[1] if data block 5 151 6 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 5 151 6 Items[1] if data entity InfinityKeeper Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data entity InfinityKeeper Inventory[{Slot:2b}] unless data entity InfinityKeeper Inventory[{Slot:4b}] unless data entity InfinityKeeper Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_REAL_HOPPER_PAYER
+await-cmd 30 InfinityKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity InfinityKeeper UUID
+await-cmd 30 InfinityKeeper has the following entity data: \[.*\]$ && data get entity InfinityKeeper Inventory
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 5 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 151 6
+# Turn on the two independent direct donors through the actual levers; the routed donor remains powered off.
+cmd tp InfinityKeeper 4.5 150 9.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 9.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691028: 321 tick\(s\)$ && tick query completed 6691028
+await-cmd 30 ^The game time is 321 tick\(s\)$ && time query gametime
+bot look-at 4.5 151.2 7.5
+await 15 ^\[bot\] did: look-at 4\.5 151\.2 7\.5$
+bot use 4 151 7 south
+await 15 ^\[bot\] did: use 4 151 7 south$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691029: 345 tick\(s\)$ && tick query completed 6691029
+await-cmd 30 ^The game time is 345 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_LEVER_4_OFF$ && execute if block 4 151 7 minecraft:lever[face=floor,facing=south,powered=false] if block 4 151 6 minecraft:hopper[facing=down,enabled=true] if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_LEVER_4_OFF
+cmd tp InfinityKeeper 6.5 150 9.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 6.5 150 9.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691030: 349 tick\(s\)$ && tick query completed 6691030
+await-cmd 30 ^The game time is 349 tick\(s\)$ && time query gametime
+bot look-at 6.5 151.2 7.5
+await 15 ^\[bot\] did: look-at 6\.5 151\.2 7\.5$
+bot use 6 151 7 south
+await 15 ^\[bot\] did: use 6 151 7 south$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691031: 373 tick\(s\)$ && tick query completed 6691031
+await-cmd 30 ^The game time is 373 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_LEVER_6_OFF$ && execute if block 6 151 7 minecraft:lever[face=floor,facing=south,powered=false] if block 6 151 6 minecraft:hopper[facing=down,enabled=true] if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_LEVER_6_OFF
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691032: 453 tick\(s\)$ && tick query completed 6691032
+await-cmd 30 ^The game time is 453 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_EMPTY_INFINITY_REFUSAL$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] unless data block 4 150 6 Items[0] if block 4 151 6 minecraft:hopper[facing=down,enabled=true] if block 6 151 6 minecraft:hopper[facing=down,enabled=true] if block 5 151 6 minecraft:hopper[facing=down,enabled=false] if data block 4 151 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] unless data block 4 151 6 Items[1] unless data block 6 151 6 Items[0] if data block 6 150 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] unless data block 6 150 6 Items[1] if data block 5 151 6 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 5 151 6 Items[1] if data entity InfinityKeeper Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_EMPTY_INFINITY_REFUSAL
+await-cmd 30 InfinityKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity InfinityKeeper UUID
+await-cmd 30 InfinityKeeper has the following entity data: \[.*\]$ && data get entity InfinityKeeper Inventory
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 5 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 151 6
+# The real player, not a machine, may define the empty Infinity seed.
+cmd tp InfinityKeeper 4.5 150 3.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 3.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691033: 457 tick\(s\)$ && tick query completed 6691033
+await-cmd 30 ^The game time is 457 tick\(s\)$ && time query gametime
+bot look-at 4.5 150.55 6.03
+await 15 ^\[bot\] did: look-at 4\.5 150\.55 6\.03$
+bot use 4 150 6 north
+await 15 ^\[bot\] did: use 4 150 6 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691034: 481 tick\(s\)$ && tick query completed 6691034
+await-cmd 30 ^The game time is 481 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu 54
+await 15 ^\[bot\] did: expect inventory-within 10 menu 54$
+bot expect inventory-within 10 slot 9 sophisticatedstorage:survival_infinity_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 10 slot 9 sophisticatedstorage:survival_infinity_upgrade 1$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot expect inventory-within 10 slot 48 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 10 slot 48 minecraft:diamond 2$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691035: 497 tick\(s\)$ && tick query completed 6691035
+await-cmd 30 ^The game time is 497 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 2$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691036: 513 tick\(s\)$ && tick query completed 6691036
+await-cmd 30 ^The game time is 513 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu 54
+await 15 ^\[bot\] did: expect inventory-within 10 menu 54$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:diamond 64
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 64$
+bot expect inventory-within 10 slot 48 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 48 minecraft:air 0$
+await-cmd 30 \bINF_INPUT_PLAYER_SEED_PAID$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] if block 4 151 6 minecraft:hopper[facing=down,enabled=true] if data block 4 151 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] unless data block 4 151 6 Items[1] if data block 6 150 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] unless data block 6 150 6 Items[1] if data block 5 151 6 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 5 151 6 Items[1] unless data entity InfinityKeeper Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_PLAYER_SEED_PAID
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691037: 521 tick\(s\)$ && tick query completed 6691037
+await-cmd 30 ^The game time is 521 tick\(s\)$ && time query gametime
+cmd tick sprint 64t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691038: 585 tick\(s\)$ && tick query completed 6691038
+await-cmd 30 ^The game time is 585 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_OCCUPIED_INFINITY_REFUSAL$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] if block 4 151 6 minecraft:hopper[facing=down,enabled=true] if data block 4 151 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] unless data block 4 151 6 Items[1] if data block 6 150 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] unless data block 6 150 6 Items[1] if data block 5 151 6 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 5 151 6 Items[1] unless data entity InfinityKeeper Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_OCCUPIED_INFINITY_REFUSAL
+await-cmd 30 InfinityKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity InfinityKeeper UUID
+await-cmd 30 InfinityKeeper has the following entity data: \[.*\]$ && data get entity InfinityKeeper Inventory
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 5 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 151 6
+# The routed donor has exactly the same component identity as the finite Infinity seed. The Controller must skip that source and pay the ordinary neighbor.
+cmd tp InfinityKeeper 5.5 150 9.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 5.5 150 9.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691039: 589 tick\(s\)$ && tick query completed 6691039
+await-cmd 30 ^The game time is 589 tick\(s\)$ && time query gametime
+bot look-at 5.5 151.2 7.5
+await 15 ^\[bot\] did: look-at 5\.5 151\.2 7\.5$
+bot use 5 151 7 south
+await 15 ^\[bot\] did: use 5 151 7 south$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691040: 613 tick\(s\)$ && tick query completed 6691040
+await-cmd 30 ^The game time is 613 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_LEVER_5_OFF$ && execute if block 5 151 7 minecraft:lever[face=floor,facing=south,powered=false] if block 5 151 6 minecraft:hopper[facing=down,enabled=true] if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_LEVER_5_OFF
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691041: 693 tick\(s\)$ && tick query completed 6691041
+await-cmd 30 ^The game time is 693 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_ROUTED_ORDINARY_PAID$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] if block 4 151 6 minecraft:hopper[facing=down,enabled=true] if block 5 151 6 minecraft:hopper[facing=down,enabled=true] if block 6 151 6 minecraft:hopper[facing=down,enabled=true] if data block 4 151 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] unless data block 4 151 6 Items[1] unless data block 5 151 6 Items[0] unless data block 6 151 6 Items[0] if data block 6 150 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data block 6 150 6 Items[{Slot:1b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 6 150 6 Items[2] unless data entity InfinityKeeper Inventory[{Slot:2b}] unless data entity InfinityKeeper Inventory[{Slot:3b}] unless data entity InfinityKeeper Inventory[{Slot:4b}] unless data entity InfinityKeeper Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_ROUTED_ORDINARY_PAID
+await-cmd 30 InfinityKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity InfinityKeeper UUID
+await-cmd 30 InfinityKeeper has the following entity data: \[.*\]$ && data get entity InfinityKeeper Inventory
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 5 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 151 6
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6691042: 693 tick\(s\)$ && tick query completed 6691042
+await-cmd 30 ^The game time is 693 tick\(s\)$ && time query gametime
+botstart InfinityKeeper
+await 30 \[bot\] joined as InfinityKeeper
+bot physics manual
+cmd tp InfinityKeeper 4.5 150 3.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 3.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691043: 697 tick\(s\)$ && tick query completed 6691043
+await-cmd 30 ^The game time is 697 tick\(s\)$ && time query gametime
+cmd tick sprint 48t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691044: 745 tick\(s\)$ && tick query completed 6691044
+await-cmd 30 ^The game time is 745 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_COLD_CUSTODY$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] if block 4 151 6 minecraft:hopper[facing=down,enabled=true] if block 5 151 6 minecraft:hopper[facing=down,enabled=true] if block 6 151 6 minecraft:hopper[facing=down,enabled=true] if data block 4 151 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] unless data block 4 151 6 Items[1] unless data block 5 151 6 Items[0] unless data block 6 151 6 Items[0] if data block 6 150 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data block 6 150 6 Items[{Slot:1b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 6 150 6 Items[2] unless data entity InfinityKeeper Inventory[{Slot:2b}] unless data entity InfinityKeeper Inventory[{Slot:3b}] unless data entity InfinityKeeper Inventory[{Slot:4b}] unless data entity InfinityKeeper Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_COLD_CUSTODY
+await-cmd 30 InfinityKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity InfinityKeeper UUID
+await-cmd 30 InfinityKeeper has the following entity data: \[.*\]$ && data get entity InfinityKeeper Inventory
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 5 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 151 6
+# Retire after physically stopping and recovering the rejected donor. No output hopper or Infinity generation gesture is used.
+cmd tp InfinityKeeper 4.5 150 9.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 9.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691045: 749 tick\(s\)$ && tick query completed 6691045
+await-cmd 30 ^The game time is 749 tick\(s\)$ && time query gametime
+bot look-at 4.5 151.2 7.5
+await 15 ^\[bot\] did: look-at 4\.5 151\.2 7\.5$
+bot use 4 151 7 south
+await 15 ^\[bot\] did: use 4 151 7 south$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691046: 773 tick\(s\)$ && tick query completed 6691046
+await-cmd 30 ^The game time is 773 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_LEVER_4_ON$ && execute if block 4 151 7 minecraft:lever[face=floor,facing=south,powered=true] if block 4 151 6 minecraft:hopper[facing=down,enabled=false] if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_LEVER_4_ON
+cmd tp InfinityKeeper 4.5 150 3.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 3.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691047: 777 tick\(s\)$ && tick query completed 6691047
+await-cmd 30 ^The game time is 777 tick\(s\)$ && time query gametime
+bot look-at 4.5 151.75 6.02
+await 15 ^\[bot\] did: look-at 4\.5 151\.75 6\.02$
+bot use 4 151 6 north
+await 15 ^\[bot\] did: use 4 151 6 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691048: 801 tick\(s\)$ && tick query completed 6691048
+await-cmd 30 ^The game time is 801 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu 41
+await 15 ^\[bot\] did: expect inventory-within 10 menu 41$
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 3$
+bot expect inventory-within 10 slot 34 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 34 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691049: 817 tick\(s\)$ && tick query completed 6691049
+await-cmd 30 ^The game time is 817 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:iron_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_ingot 3$
+bot inventory-click 34 left
+await 15 ^\[bot\] did: inventory-click 34 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691050: 833 tick\(s\)$ && tick query completed 6691050
+await-cmd 30 ^The game time is 833 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 34 minecraft:iron_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 10 slot 34 minecraft:iron_ingot 3$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691051: 841 tick\(s\)$ && tick query completed 6691051
+await-cmd 30 ^The game time is 841 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_REFUSED_DONOR_RETURNED$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] if block 4 151 6 minecraft:hopper[facing=down,enabled=false] unless data block 4 151 6 Items[0] if data entity InfinityKeeper Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] if data block 6 150 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data block 6 150 6 Items[{Slot:1b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 6 150 6 Items[2] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_REFUSED_DONOR_RETURNED
+cmd tp InfinityKeeper 6.5 150 3.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 6.5 150 3.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691052: 845 tick\(s\)$ && tick query completed 6691052
+await-cmd 30 ^The game time is 845 tick\(s\)$ && time query gametime
+bot look-at 6.5 150.55 6.03
+await 15 ^\[bot\] did: look-at 6\.5 150\.55 6\.03$
+bot use 6 150 6 north
+await 15 ^\[bot\] did: use 6 150 6 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691053: 869 tick\(s\)$ && tick query completed 6691053
+await-cmd 30 ^The game time is 869 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu 54
+await 15 ^\[bot\] did: expect inventory-within 10 menu 54$
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 4
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:gold_ingot 4$
+bot expect inventory-within 10 slot 49 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691054: 885 tick\(s\)$ && tick query completed 6691054
+await-cmd 30 ^The game time is 885 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:gold_ingot 4
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:gold_ingot 4$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691055: 901 tick\(s\)$ && tick query completed 6691055
+await-cmd 30 ^The game time is 901 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 49 minecraft:gold_ingot 4
+await 15 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:gold_ingot 4$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot expect inventory-within 10 slot 1 minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:diamond 1$
+bot expect inventory-within 10 slot 50 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691056: 917 tick\(s\)$ && tick query completed 6691056
+await-cmd 30 ^The game time is 917 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 1$
+bot inventory-click 50 left
+await 15 ^\[bot\] did: inventory-click 50 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691057: 933 tick\(s\)$ && tick query completed 6691057
+await-cmd 30 ^The game time is 933 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 50 minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:diamond 1$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691058: 941 tick\(s\)$ && tick query completed 6691058
+await-cmd 30 ^The game time is 941 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_NEIGHBOR_CARGO_RETURNED$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] unless data block 6 150 6 Items[0] if data entity InfinityKeeper Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] if data entity InfinityKeeper Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data entity InfinityKeeper Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data entity InfinityKeeper Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_NEIGHBOR_CARGO_RETURNED
+cmd tp InfinityKeeper 4.5 150 3.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 3.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691059: 945 tick\(s\)$ && tick query completed 6691059
+await-cmd 30 ^The game time is 945 tick\(s\)$ && time query gametime
+bot look-at 4.5 150.55 6.03
+await 15 ^\[bot\] did: look-at 4\.5 150\.55 6\.03$
+bot use 4 150 6 north
+await 15 ^\[bot\] did: use 4 150 6 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691060: 969 tick\(s\)$ && tick query completed 6691060
+await-cmd 30 ^The game time is 969 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu 54
+await 15 ^\[bot\] did: expect inventory-within 10 menu 54$
+bot expect inventory-within 10 slot 9 sophisticatedstorage:survival_infinity_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 10 slot 9 sophisticatedstorage:survival_infinity_upgrade 1$
+bot expect inventory-within 10 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 45 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 9 swap-0
+await 15 ^\[bot\] did: inventory-click 9 swap-0$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691061: 985 tick\(s\)$ && tick query completed 6691061
+await-cmd 30 ^The game time is 985 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu 54
+await 15 ^\[bot\] did: expect inventory-within 10 menu 54$
+bot expect inventory-within 10 slot 45 sophisticatedstorage:survival_infinity_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 10 slot 45 sophisticatedstorage:survival_infinity_upgrade 1$
+bot expect inventory-within 10 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 9 minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 2$
+await-cmd 30 \bINF_INPUT_WRAPPER_RETURNED$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" unless data block 4 150 6 UpgradeItems[0] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] if data entity InfinityKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] if data entity InfinityKeeper Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] if data entity InfinityKeeper Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data entity InfinityKeeper Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data entity InfinityKeeper Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_WRAPPER_RETURNED
+bot expect inventory-within 10 slot 0 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 2$
+bot expect inventory-within 10 slot 48 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 48 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691062: 1001 tick\(s\)$ && tick query completed 6691062
+await-cmd 30 ^The game time is 1001 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 2$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691063: 1017 tick\(s\)$ && tick query completed 6691063
+await-cmd 30 ^The game time is 1017 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 48 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 10 slot 48 minecraft:diamond 2$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691064: 1025 tick\(s\)$ && tick query completed 6691064
+await-cmd 30 ^The game time is 1025 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_ALL_PHYSICAL_RETURNED$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" unless data block 4 150 6 Items[0] unless data block 6 150 6 Items[0] unless data block 4 150 6 UpgradeItems[0] unless data block 4 151 6 Items[0] unless data block 5 151 6 Items[0] unless data block 6 151 6 Items[0] if data entity InfinityKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data entity InfinityKeeper Inventory[{Slot:1b}] if data entity InfinityKeeper Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] if data entity InfinityKeeper Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] if data entity InfinityKeeper Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data entity InfinityKeeper Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data entity InfinityKeeper Inventory[{Slot:6b}] unless data entity InfinityKeeper Inventory[{Slot:7b}] unless data entity InfinityKeeper Inventory[{Slot:8b}] unless data entity InfinityKeeper Inventory[5] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_ALL_PHYSICAL_RETURNED
+await-cmd 30 InfinityKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity InfinityKeeper UUID
+await-cmd 30 InfinityKeeper has the following entity data: \[.*\]$ && data get entity InfinityKeeper Inventory
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 5 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 151 6
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6691065: 1025 tick\(s\)$ && tick query completed 6691065
+await-cmd 30 ^The game time is 1025 tick\(s\)$ && time query gametime
+botstart InfinityKeeper
+await 30 \[bot\] joined as InfinityKeeper
+bot physics manual
+cmd tp InfinityKeeper 4.5 150 3.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 3.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691066: 1029 tick\(s\)$ && tick query completed 6691066
+await-cmd 30 ^The game time is 1029 tick\(s\)$ && time query gametime
+cmd tick sprint 48t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6691067: 1077 tick\(s\)$ && tick query completed 6691067
+await-cmd 30 ^The game time is 1077 tick\(s\)$ && time query gametime
+await-cmd 30 \bINF_INPUT_FINAL_COLD_NO_COPY$ && execute if entity @a[name=InfinityKeeper,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" unless data block 4 150 6 Items[0] unless data block 6 150 6 Items[0] unless data block 4 150 6 UpgradeItems[0] unless data block 4 151 6 Items[0] unless data block 5 151 6 Items[0] unless data block 6 151 6 Items[0] if data entity InfinityKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data entity InfinityKeeper Inventory[{Slot:1b}] if data entity InfinityKeeper Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] if data entity InfinityKeeper Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] if data entity InfinityKeeper Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data entity InfinityKeeper Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data entity InfinityKeeper Inventory[{Slot:6b}] unless data entity InfinityKeeper Inventory[{Slot:7b}] unless data entity InfinityKeeper Inventory[{Slot:8b}] unless data entity InfinityKeeper Inventory[5] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_FINAL_COLD_NO_COPY
+await-cmd 30 InfinityKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity InfinityKeeper UUID
+await-cmd 30 InfinityKeeper has the following entity data: \[.*\]$ && data get entity InfinityKeeper Inventory
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 150 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 4 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 5 151 6
+await-cmd 30 has the following block data: \{.*\}$ && data get block 6 151 6
+await-cmd 15 Found 1 matching item && clear InfinityKeeper sophisticatedstorage:survival_infinity_upgrade 0
+await-cmd 15 Found 3 matching item && clear InfinityKeeper minecraft:iron_ingot 0
+await-cmd 15 Found 3 matching item && clear InfinityKeeper minecraft:diamond 0
+await-cmd 15 Found 4 matching item && clear InfinityKeeper minecraft:gold_ingot 0
+reject-log (?i)panicked|trapped|failed to commit|failed.*recovery|\[bot\] error:|\[bot\] unknown step
+bot quit
+stop

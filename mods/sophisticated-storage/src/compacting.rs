@@ -33,7 +33,7 @@ static PENDING: LazyLock<Mutex<HashMap<usize, HashSet<Retry>>>> =
 static HAS_PENDING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Shape {
+pub(super) struct Shape {
     width: u8,
     height: u8,
     filled: u16,
@@ -81,7 +81,15 @@ impl Shape {
         self.width <= maximum && self.height <= maximum
     }
 
-    fn grid(self, item: &[u8]) -> Vec<Vec<u8>> {
+    pub(super) const fn dimensions(self) -> (u8, u8) {
+        (self.width, self.height)
+    }
+
+    pub(super) const fn ingredient_count(self) -> u32 {
+        self.filled.count_ones()
+    }
+
+    pub(super) fn grid(self, item: &[u8]) -> Vec<Vec<u8>> {
         (0..self.width * self.height)
             .map(|slot| {
                 if self.filled & (1 << slot) == 0 {
@@ -174,6 +182,11 @@ impl ShapeConfig {
 }
 
 static SHAPES: OnceLock<ShapeConfig> = OnceLock::new();
+
+/// Compression uses the same released additional-shape policy and order.
+pub(super) fn compression_shapes(id: &str) -> impl Iterator<Item = Shape> + '_ {
+    SHAPES.get_or_init(ShapeConfig::default).shapes(id, 3)
+}
 
 pub(crate) fn configure() {
     SHAPES.get_or_init(
@@ -285,6 +298,90 @@ pub(crate) fn on_insert(
         }
     }
     changed
+}
+
+/// One ordinary carried basic compactor's finite, remainder-free recipe chain.
+/// The caller separately proves one enabled Advanced Void wrapper in Always mode.
+/// Existing placed, canonical, linked and other Void-mode processing never use
+/// this narrower output route.
+pub(crate) struct LocalAlwaysPlan {
+    slots: usize,
+    settings: Compound,
+    chain: Vec<(Compound, Definition)>,
+}
+
+pub(crate) fn local_always_plan(
+    world: World<'_>,
+    inventory: &Inventory,
+    inserted: &[u8],
+) -> Option<LocalAlwaysPlan> {
+    let mut wrappers = upgrades(inventory, false);
+    let (advanced, slots, settings) = wrappers.next()?;
+    if advanced
+        || wrappers.next().is_some()
+        || !matches!(settings.get("enabled"), None | Some(Value::Byte(1)))
+        || settings.get("is_allow_list") != Some(&Value::Byte(1))
+        || !matches!(settings.get("filter_items"), Some(Value::Compound(_)))
+    {
+        return None;
+    }
+    let settings = settings.clone();
+    let crafting = crafting::require().ok()?;
+    let mut current = decode_stack(inserted).map(one)?;
+    let mut chain = Vec::new();
+    for _ in 0..MAX_FOLLOW_UP_COMPACTING_RECIPES {
+        let Some(recipe) = definition(crafting, world, &current, false, &settings) else {
+            return (!chain.is_empty()).then_some(LocalAlwaysPlan {
+                slots,
+                settings,
+                chain,
+            });
+        };
+        // A generated remainder can have its own recursive callback. This
+        // narrower route only owns chains with a single output at every step.
+        if !recipe.remaining.is_empty() {
+            return None;
+        }
+        let next = decode_stack(&recipe.product).map(one)?;
+        chain.push((current, recipe));
+        current = next;
+    }
+    None
+}
+
+pub(crate) fn apply_local_always_plan(
+    storage: &Storage,
+    inventory: &mut Inventory,
+    plan: &LocalAlwaysPlan,
+) {
+    let base_limit = stack_upgrades::base_limit(storage, inventory.entity_data());
+    for (input, recipe) in &plan.chain {
+        let Some(id) = filters::item_id(input) else {
+            break;
+        };
+        if !filters::FilterKind::Items
+            .resolve(&plan.settings)
+            .matches_filter(plan.slots, &plan.settings, inventory, input, id)
+        {
+            break;
+        }
+        let (changed, product_retained) = apply_routed(
+            storage,
+            inventory,
+            input,
+            recipe,
+            base_limit,
+            |trial, bytes, limit| {
+                let (slot, remaining) = crate::voiding::offer(trial, storage, bytes, limit)?;
+                (remaining == 0).then_some(slot.is_some())
+            },
+        );
+        // A matching Always filter can pay the generated item without storing
+        // it. No actual new product slot exists to queue another compaction.
+        if !changed || !product_retained {
+            break;
+        }
+    }
 }
 
 /// A full input that could not fit its output can try again after that output is extracted.
@@ -538,7 +635,30 @@ fn apply(
     definition: &Definition,
     base_limit: u32,
 ) -> bool {
-    let Some(api) = API.get() else { return false };
+    apply_routed(
+        storage,
+        inventory,
+        input,
+        definition,
+        base_limit,
+        |trial, bytes, limit| trial.insert(bytes, limit).map(|_| true),
+    )
+    .0
+}
+
+/// All outputs are admitted on a private trial with the same exact input
+/// debit. A routed output may be deliberately consumed instead of retained.
+fn apply_routed(
+    storage: &Storage,
+    inventory: &mut Inventory,
+    input: &Compound,
+    definition: &Definition,
+    base_limit: u32,
+    insert_output: impl Fn(&mut Inventory, &[u8], u32) -> Option<bool>,
+) -> (bool, bool) {
+    let Some(api) = API.get() else {
+        return (false, false);
+    };
     let outputs = std::iter::once(&definition.product)
         .chain(&definition.remaining)
         .map(|stack| {
@@ -548,24 +668,39 @@ fn apply(
             (info.count > 0 && info.count <= limit).then_some((stack, info.count, limit))
         })
         .collect::<Option<Vec<_>>>();
-    let Some(outputs) = outputs else { return false };
+    let Some(outputs) = outputs else {
+        return (false, false);
+    };
     let Some(maximum) = outputs.iter().map(|&(_, count, limit)| limit / count).min() else {
-        return false;
+        return (false, false);
     };
     let mut crafts = inventory.count_matching(input) / u64::from(definition.count);
     let mut changed = false;
+    let mut product_retained = false;
     while crafts != 0 {
         let mut batch = crafts.min(u64::from(maximum)) as u32;
         while batch != 0 {
             let mut trial = inventory.clone();
+            let mut retained = false;
             if trial.debit_matching(input, u64::from(batch) * u64::from(definition.count))
-                && outputs.iter().all(|&(stack, count, limit)| {
-                    limited::remainder(stack, (count * batch) as i32)
-                        .is_some_and(|bytes| trial.insert(&bytes, limit).is_some())
-                })
+                && outputs
+                    .iter()
+                    .enumerate()
+                    .all(|(index, &(stack, count, limit))| {
+                        let Some(stored) = limited::remainder(stack, (count * batch) as i32)
+                            .and_then(|bytes| insert_output(&mut trial, &bytes, limit))
+                        else {
+                            return false;
+                        };
+                        if index == 0 {
+                            retained = stored;
+                        }
+                        true
+                    })
             {
                 *inventory = trial;
                 changed = true;
+                product_retained |= retained;
                 break;
             }
             batch /= 2;
@@ -575,7 +710,7 @@ fn apply(
         }
         crafts -= u64::from(batch);
     }
-    changed
+    (changed, product_retained)
 }
 
 #[cfg(test)]

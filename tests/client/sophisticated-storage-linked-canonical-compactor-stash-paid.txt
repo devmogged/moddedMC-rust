@@ -1,0 +1,1483 @@
+# Same ordinary canonical linked Barrel and carried member through actual Stock physical gestures.
+# packages: sophisticated-storage.mmc
+properties save-player-data=true
+seed 6651
+area 0 148 0 15 159 15
+gamerules deterministic
+start
+completed-clock
+cmd forceload add 0 0 15 15
+tick 5
+completed-clock
+cmd execute if loaded 4 150 4 if loaded 10 150 4 run say LC_LOADED
+expect \bLC_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setblock 10 150 5 minecraft:smooth_stone
+cmd setworldspawn 4 150 1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:barrel 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:compacting_upgrade[minecraft:custom_data={PaidLinkUpgrade:665101,"sophisticatedstorage:filter_settings":{compact_non_uncraftable:1b,should_work_in_gui:0b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:honeycomb_block 3
+cmd item replace entity TestClient hotbar.3 with minecraft:honeycomb 63
+cmd item replace entity TestClient hotbar.4 with minecraft:honeycomb 2
+cmd item replace entity TestClient hotbar.5 with minecraft:honeycomb 3
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:shulker_box 1
+cmd item replace entity TestClient hotbar.7 with minecraft:netherite_pickaxe[minecraft:custom_data={PaidLinkTool:665102}] 1
+cmd item replace entity TestClient hotbar.8 with sophisticatedcore:ender_linker 1
+cmd item replace entity TestClient inventory.0 with minecraft:stone[minecraft:custom_data={PaidLink:665110}] 1
+cmd item replace entity TestClient inventory.1 with minecraft:stone[minecraft:custom_data={PaidLink:665111}] 1
+cmd item replace entity TestClient inventory.2 with minecraft:stone[minecraft:custom_data={PaidLink:665112}] 1
+cmd item replace entity TestClient inventory.3 with minecraft:stone[minecraft:custom_data={PaidLink:665113}] 1
+cmd item replace entity TestClient inventory.4 with minecraft:stone[minecraft:custom_data={PaidLink:665114}] 1
+cmd item replace entity TestClient inventory.5 with minecraft:stone[minecraft:custom_data={PaidLink:665115}] 1
+cmd item replace entity TestClient inventory.6 with minecraft:stone[minecraft:custom_data={PaidLink:665116}] 1
+cmd item replace entity TestClient inventory.7 with minecraft:stone[minecraft:custom_data={PaidLink:665117}] 1
+cmd item replace entity TestClient inventory.8 with minecraft:stone[minecraft:custom_data={PaidLink:665118}] 1
+cmd item replace entity TestClient inventory.9 with minecraft:stone[minecraft:custom_data={PaidLink:665119}] 1
+cmd item replace entity TestClient inventory.10 with minecraft:stone[minecraft:custom_data={PaidLink:665120}] 1
+cmd item replace entity TestClient inventory.11 with minecraft:stone[minecraft:custom_data={PaidLink:665121}] 1
+cmd item replace entity TestClient inventory.12 with minecraft:stone[minecraft:custom_data={PaidLink:665122}] 1
+cmd item replace entity TestClient inventory.13 with minecraft:stone[minecraft:custom_data={PaidLink:665123}] 1
+cmd item replace entity TestClient inventory.14 with minecraft:stone[minecraft:custom_data={PaidLink:665124}] 1
+cmd item replace entity TestClient inventory.15 with minecraft:stone[minecraft:custom_data={PaidLink:665125}] 1
+cmd item replace entity TestClient inventory.16 with minecraft:stone[minecraft:custom_data={PaidLink:665126}] 1
+cmd item replace entity TestClient inventory.17 with minecraft:stone[minecraft:custom_data={PaidLink:665127}] 1
+cmd item replace entity TestClient inventory.18 with minecraft:stone[minecraft:custom_data={PaidLink:665128}] 1
+cmd item replace entity TestClient inventory.19 with minecraft:stone[minecraft:custom_data={PaidLink:665129}] 1
+cmd item replace entity TestClient inventory.20 with minecraft:stone[minecraft:custom_data={PaidLink:665130}] 1
+cmd item replace entity TestClient inventory.21 with minecraft:stone[minecraft:custom_data={PaidLink:665131}] 1
+cmd item replace entity TestClient inventory.22 with minecraft:stone[minecraft:custom_data={PaidLink:665132}] 1
+cmd item replace entity TestClient inventory.23 with minecraft:stone[minecraft:custom_data={PaidLink:665133}] 1
+cmd item replace entity TestClient inventory.24 with minecraft:stone[minecraft:custom_data={PaidLink:665134}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if block 10 150 4 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedstorage:shulker_box",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honeycomb",count:63}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:honeycomb",count:2}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honeycomb_block",count:3}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665110}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665111}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665112}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665113}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665114}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665115}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665116}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665117}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665118}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665119}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665120}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665121}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665122}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665123}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665124}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665125}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665126}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665127}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665128}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665129}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665130}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665131}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665132}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665133}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665134}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_EXACT_INITIAL_FUNDING
+expect \bLC_EXACT_INITIAL_FUNDING$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_PAID_PRIMARY_PLACEMENT
+expect \bLC_PAID_PRIMARY_PLACEMENT$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,150.5,4.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/66/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/66/count","equals":63}
+client-step 20 slot_click {"slot":66,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":63}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/66/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/66/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/65/count","equals":3}
+client-step 20 slot_click {"slot":65,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/65/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 20 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client-step 20 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/37/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client-step 20 slot_click {"slot":38,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/38/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client-step 20 slot_click {"slot":39,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/39/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/40/count","equals":1}
+client-step 20 slot_click {"slot":40,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/40/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client-step 20 slot_click {"slot":41,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/42/count","equals":1}
+client-step 20 slot_click {"slot":42,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/42/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client-step 20 slot_click {"slot":43,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/43/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/44/count","equals":1}
+client-step 20 slot_click {"slot":44,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/44/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 20 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/45/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client-step 20 slot_click {"slot":46,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/46/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 20 slot_click {"slot":47,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client-step 20 slot_click {"slot":48,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 20 slot_click {"slot":49,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/49/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client-step 20 slot_click {"slot":50,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/50/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client-step 20 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/51/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 20 slot_click {"slot":52,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/52/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/53/count","equals":1}
+client-step 20 slot_click {"slot":53,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/19/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/53/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client-step 20 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client-step 20 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/21/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/55/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client-step 20 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/22/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/56/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client-step 20 slot_click {"slot":57,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/23/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/58/count","equals":1}
+client-step 20 slot_click {"slot":58,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/24/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/58/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/59/count","equals":1}
+client-step 20 slot_click {"slot":59,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/25/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/60/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/60/count","equals":1}
+client-step 20 slot_click {"slot":60,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/26/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/60/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/60/count","equals":0}
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honeycomb",count:63}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:honeycomb_block",count:3}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665110}}}] if data block 4 150 4 Items[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665111}}}] if data block 4 150 4 Items[{Slot:4b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665112}}}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665113}}}] if data block 4 150 4 Items[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665114}}}] if data block 4 150 4 Items[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665115}}}] if data block 4 150 4 Items[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665116}}}] if data block 4 150 4 Items[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665117}}}] if data block 4 150 4 Items[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665118}}}] if data block 4 150 4 Items[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665119}}}] if data block 4 150 4 Items[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665120}}}] if data block 4 150 4 Items[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665121}}}] if data block 4 150 4 Items[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665122}}}] if data block 4 150 4 Items[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665123}}}] if data block 4 150 4 Items[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665124}}}] if data block 4 150 4 Items[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665125}}}] if data block 4 150 4 Items[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665126}}}] if data block 4 150 4 Items[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665127}}}] if data block 4 150 4 Items[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665128}}}] if data block 4 150 4 Items[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665129}}}] if data block 4 150 4 Items[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665130}}}] if data block 4 150 4 Items[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665131}}}] if data block 4 150 4 Items[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665132}}}] if data block 4 150 4 Items[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665133}}}] if data block 4 150 4 Items[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665134}}}] unless data block 4 150 4 Items[27] unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:honeycomb",count:2}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_ALL_27_FULL_PAID
+expect \bLC_ALL_27_FULL_PAID$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,150.5,4.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honeycomb",count:63}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:honeycomb_block",count:3}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665110}}}] if data block 4 150 4 Items[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665111}}}] if data block 4 150 4 Items[{Slot:4b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665112}}}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665113}}}] if data block 4 150 4 Items[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665114}}}] if data block 4 150 4 Items[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665115}}}] if data block 4 150 4 Items[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665116}}}] if data block 4 150 4 Items[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665117}}}] if data block 4 150 4 Items[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665118}}}] if data block 4 150 4 Items[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665119}}}] if data block 4 150 4 Items[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665120}}}] if data block 4 150 4 Items[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665121}}}] if data block 4 150 4 Items[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665122}}}] if data block 4 150 4 Items[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665123}}}] if data block 4 150 4 Items[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665124}}}] if data block 4 150 4 Items[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665125}}}] if data block 4 150 4 Items[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665126}}}] if data block 4 150 4 Items[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665127}}}] if data block 4 150 4 Items[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665128}}}] if data block 4 150 4 Items[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665129}}}] if data block 4 150 4 Items[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665130}}}] if data block 4 150 4 Items[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665131}}}] if data block 4 150 4 Items[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665132}}}] if data block 4 150 4 Items[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665133}}}] if data block 4 150 4 Items[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665134}}}] unless data block 4 150 4 Items[27] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{PaidLinkUpgrade:665101,"sophisticatedstorage:filter_settings":{compact_non_uncraftable:1b,should_work_in_gui:0b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}}}] unless data block 4 150 4 UpgradeItems[1] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compacting_upgrade"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_ONE_PAID_WRAPPER
+expect \bLC_ONE_PAID_WRAPPER$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_CANONICAL_KEY_CHARGED
+expect \bLC_CANONICAL_KEY_CHARGED$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd tp TestClient 10.5 150 1.5 0 25
+client wait_position {"pos":[10.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":6}
+client look_at {"pos":[10.5,150.5,5.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 sophisticatedstorage:shulker_box[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:shulker_box"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_PAID_SECONDARY_PLACEMENT
+expect \bLC_PAID_SECONDARY_PLACEMENT$
+client hotbar_select {"slot":8}
+client look_at {"pos":[10.5,150.5,4.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 sophisticatedstorage:shulker_box[facing=north] if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:honeycomb",count:2}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_SECONDARY_KEY_PAID
+expect \bLC_SECONDARY_KEY_PAID$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get block 10 150 4
+expect \b10, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client hotbar_select {"slot":7}
+cmd tp TestClient 7.0 150 4.5 -90 16
+client wait_position {"pos":[7,150,4.5],"tolerance":0.01}
+client wait_chunks
+client look_at {"pos":[10.05,150.75,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,4]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 70 attack {"ticks":65}
+completed-clock
+tick 5
+completed-clock
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if block 10 150 5 minecraft:smooth_stone if entity @e[type=minecraft:item,x=10.5,y=150.5,z=4.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:shulker_box",count:1}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:shulker_box"}] run say LC_REAL_ONE_SECONDARY_DROP
+expect \bLC_REAL_ONE_SECONDARY_DROP$
+cmd execute if entity @e[type=minecraft:item,x=10.5,y=150.5,z=4.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:shulker_box",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd tp @e[type=minecraft:item,x=10.5,y=150.5,z=4.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:shulker_box",count:1}},limit=1] TestClient
+tick 34
+completed-clock
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:honeycomb",count:2}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] run say LC_HELD_LINKED_SHELL_NO_COPY
+expect \bLC_HELD_LINKED_SHELL_NO_COPY$
+cmd clear TestClient sophisticatedstorage:shulker_box 0
+expect ^Found 1 matching item.*TestClient$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[4.5,150.5,4.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":63}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/19/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/21/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/22/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/23/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/24/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/25/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/26/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/27/properties/model","equals":"sophisticatedstorage:compacting_upgrade"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/properties/model","equals":"sophisticatedstorage:shulker_box"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/40/count","equals":2}
+client-step 20 slot_click {"slot":40,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":36,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/40/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/properties/model","equals":"sophisticatedstorage:shulker_box"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] if data entity TestClient Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] run say LC_FIRST_OFFER_PHYSICAL_PAYER
+expect \bLC_FIRST_OFFER_PHYSICAL_PAYER$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client close_screen
+client hotbar_select {"slot":3}
+client look_at {"pos":[4.5,150.5,4.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/1/count","equals":19}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/19/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/21/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/22/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/23/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/24/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/25/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/26/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/27/properties/model","equals":"sophisticatedstorage:compacting_upgrade"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] run say LC_FIRST_CANONICAL_REMAINDER
+expect \bLC_FIRST_CANONICAL_REMAINDER$
+client close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+completed-clock
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb",count:3}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] run say LC_COLD_FIRST_SAME_PAYER
+expect \bLC_COLD_FIRST_SAME_PAYER$
+client hotbar_select {"slot":3}
+client look_at {"pos":[4.5,150.5,4.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/1/count","equals":19}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/19/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/21/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/22/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/23/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/24/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/25/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/26/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/27/properties/model","equals":"sophisticatedstorage:compacting_upgrade"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/properties/model","equals":"sophisticatedstorage:shulker_box"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/41/count","equals":3}
+client-step 20 slot_click {"slot":36,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":41,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":36,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/properties/model","equals":"sophisticatedstorage:shulker_box"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] run say LC_OTHER_GESTURE_PHYSICAL_PAYER
+expect \bLC_OTHER_GESTURE_PHYSICAL_PAYER$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client close_screen
+client hotbar_select {"slot":3}
+client look_at {"pos":[4.5,150.5,4.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/1/count","equals":20}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/19/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/21/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/22/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/23/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/24/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/25/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/26/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/27/properties/model","equals":"sophisticatedstorage:compacting_upgrade"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] run say LC_SECOND_CANONICAL_COMPACTED
+expect \bLC_SECOND_CANONICAL_COMPACTED$
+client close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+completed-clock
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 10.5 150 1.5 0 25
+client wait_position {"pos":[10.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] run say LC_SECOND_COLD_CARRIED_CUSTODY
+expect \bLC_SECOND_COLD_CARRIED_CUSTODY$
+client hotbar_select {"slot":0}
+client look_at {"pos":[10.5,150.5,5.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 sophisticatedstorage:shulker_box[facing=north] if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:shulker_box"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_REPLACED_ORIGINAL_MEMBER
+expect \bLC_REPLACED_ORIGINAL_MEMBER$
+client hotbar_select {"slot":3}
+client look_at {"pos":[10.5,150.5,4.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/1/count","equals":20}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/19/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/21/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/22/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/23/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/24/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/25/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/26/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/27/properties/model","equals":"sophisticatedstorage:compacting_upgrade"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[4.5,150.5,4.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/1/count","equals":20}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/19/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/21/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/22/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/23/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/24/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/25/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/26/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/27/properties/model","equals":"sophisticatedstorage:compacting_upgrade"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 20 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client-step 20 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client-step 20 slot_click {"slot":4,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client-step 20 slot_click {"slot":5,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client-step 20 slot_click {"slot":6,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client-step 20 slot_click {"slot":7,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client-step 20 slot_click {"slot":8,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client-step 20 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 20 slot_click {"slot":10,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client-step 20 slot_click {"slot":11,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/11/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client-step 20 slot_click {"slot":12,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/12/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client-step 20 slot_click {"slot":13,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/13/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client-step 20 slot_click {"slot":14,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client-step 20 slot_click {"slot":15,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/15/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client-step 20 slot_click {"slot":16,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/16/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client-step 20 slot_click {"slot":17,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/17/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client-step 20 slot_click {"slot":18,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/18/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/19/count","equals":1}
+client-step 20 slot_click {"slot":19,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/19/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 20 slot_click {"slot":20,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/20/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/21/count","equals":1}
+client-step 20 slot_click {"slot":21,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/21/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/22/count","equals":1}
+client-step 20 slot_click {"slot":22,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/22/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/23/count","equals":1}
+client-step 20 slot_click {"slot":23,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/23/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/24/count","equals":1}
+client-step 20 slot_click {"slot":24,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/24/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/25/count","equals":1}
+client-step 20 slot_click {"slot":25,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/25/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/26/count","equals":1}
+client-step 20 slot_click {"slot":26,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/26/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/27/properties/model","equals":"sophisticatedstorage:compacting_upgrade"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client-step 20 slot_click {"slot":27,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/27/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 sophisticatedstorage:shulker_box[facing=north] if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] if data entity TestClient Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] if data entity TestClient Inventory[{id:"minecraft:honeycomb_block",count:20}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665110}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665111}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665112}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665113}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665114}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665115}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665116}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665117}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665118}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665119}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665120}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665121}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665122}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665123}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665124}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665125}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665126}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665127}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665128}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665129}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665130}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665131}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665132}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665133}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665134}}}] if data entity TestClient Inventory[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{PaidLinkUpgrade:665101}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:shulker_box"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_FINAL_FULL_PHYSICAL_PAYER
+expect \bLC_FINAL_FULL_PHYSICAL_PAYER$
+client close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get block 10 150 4
+expect \b10, 150, 4 has the following block data: \{.*\}$
+cmd tp TestClient 10.5 150 1.5 0 25
+client wait_position {"pos":[10.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[10.5,150.5,4.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/11/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/12/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/13/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/15/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/16/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/17/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/18/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/19/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/20/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/21/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/22/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/23/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/24/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/25/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/26/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/27/count","equals":0}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] if block 10 150 4 sophisticatedstorage:shulker_box[facing=north] if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] if data entity TestClient Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{PaidLinkTool:665102},"minecraft:damage":1}}] if data entity TestClient Inventory[{id:"minecraft:honeycomb_block",count:20}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665110}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665111}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665112}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665113}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665114}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665115}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665116}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665117}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665118}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665119}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665120}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665121}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665122}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665123}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665124}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665125}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665126}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665127}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665128}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665129}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665130}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665131}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665132}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665133}}}] if data entity TestClient Inventory[{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{PaidLink:665134}}}] if data entity TestClient Inventory[{id:"sophisticatedstorage:compacting_upgrade",count:1,components:{"minecraft:custom_data":{PaidLinkUpgrade:665101}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LC_SECONDARY_EMPTY_NO_DUPLICATE
+expect \bLC_SECONDARY_EMPTY_NO_DUPLICATE$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop

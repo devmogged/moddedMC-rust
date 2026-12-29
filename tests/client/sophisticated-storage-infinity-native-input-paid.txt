@@ -1,0 +1,761 @@
+# packages: sophisticated-storage.mmc
+seed 6691
+area 0 149 0 15 157 15
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+config-file ../fixtures/sophisticated-storage-survival-infinity/storage-slots.json sophisticated-storage/storage-slots.json
+# Same paid finite seed, native direct and Controller Hopper observations; no infinite extraction.
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 149 0 if loaded 0 157 15 if loaded 15 157 15 run say INF_INPUT_ARENA_LOADED
+expect \bINF_INPUT_ARENA_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1 149 1 14 149 14 minecraft:smooth_stone
+cmd fill 1 150 1 14 157 14 minecraft:air
+cmd setworldspawn 4 150 3
+cmd setblock 4 150 6 sophisticatedstorage:diamond_barrel[facing=north]
+cmd setblock 6 150 6 sophisticatedstorage:iron_barrel[facing=north]
+cmd setblock 4 151 6 minecraft:hopper[facing=down,enabled=false]
+cmd setblock 4 150 7 minecraft:smooth_stone
+cmd setblock 4 151 7 minecraft:lever[face=floor,facing=south,powered=true]
+cmd setblock 5 151 6 minecraft:hopper[facing=down,enabled=false]
+cmd setblock 5 150 7 minecraft:smooth_stone
+cmd setblock 5 151 7 minecraft:lever[face=floor,facing=south,powered=true]
+cmd setblock 6 151 6 minecraft:hopper[facing=down,enabled=false]
+cmd setblock 6 150 7 minecraft:smooth_stone
+cmd setblock 6 151 7 minecraft:lever[face=floor,facing=south,powered=true]
+tick 24
+completed-clock
+cmd time query gametime
+expect ^The game time is 29 tick\(s\)$
+cmd execute if block 4 150 6 sophisticatedstorage:diamond_barrel[facing=north] if block 6 150 6 sophisticatedstorage:iron_barrel[facing=north] if block 5 150 6 minecraft:air if block 5 149 6 minecraft:smooth_stone if data block 4 150 6 {storageInventorySlots:9,storageUpgradeSlots:2b} if data block 6 150 6 {storageInventorySlots:9,storageUpgradeSlots:2b} if block 4 151 6 minecraft:hopper[facing=down,enabled=false] if block 4 151 7 minecraft:lever[face=floor,facing=south,powered=true] unless data block 4 151 6 Items[0] if block 5 151 6 minecraft:hopper[facing=down,enabled=false] if block 5 151 7 minecraft:lever[face=floor,facing=south,powered=true] unless data block 5 151 6 Items[0] if block 6 151 6 minecraft:hopper[facing=down,enabled=false] if block 6 151 7 minecraft:lever[face=floor,facing=south,powered=true] unless data block 6 151 6 Items[0] unless data block 4 150 6 Items[0] unless data block 6 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_REAL_DISABLED_SETUP
+expect \bINF_INPUT_REAL_DISABLED_SETUP$
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd deop TestClient
+cmd tp TestClient 5.5 150 3.5 0 0
+client wait_position {"pos":[5.5,150,3.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 33 tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:survival_infinity_upgrade[minecraft:custom_data={InfinityInput:6601}] 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:controller[minecraft:custom_data={InfinityInput:6605}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={InfinityInput:6602}] 3
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={InfinityInput:6603}] 2
+cmd item replace entity TestClient hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={InfinityInput:6604}] 4
+cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:custom_data={InfinityInput:6603}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:controller",count:1,components:{"minecraft:custom_data":{InfinityInput:6605}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data entity TestClient Inventory[6] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_FUNDED
+expect \bINF_INPUT_FUNDED$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client hotbar_select {"slot":1}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 37 tick\(s\)$
+client look_at {"pos":[5.5,149.99,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,6]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 61 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 Items[0] unless data block 6 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_CONTROLLER_PAID
+expect \bINF_INPUT_CONTROLLER_PAID$
+cmd tp TestClient 4.5 150 3.5 0 0
+client wait_position {"pos":[4.5,150,3.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 65 tick\(s\)$
+client hotbar_select {"slot":0}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 69 tick\(s\)$
+client-step 8 sneak {"phase":"hold","ticks":4}
+completed-clock
+cmd time query gametime
+expect ^The game time is 77 tick\(s\)$
+client look_at {"pos":[4.5,150.55,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,6]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 101 tick\(s\)$
+client-step 8 sneak {"phase":"release","ticks":4}
+completed-clock
+cmd time query gametime
+expect ^The game time is 109 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data block 4 150 6 Items[0] unless data block 6 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_WRAPPER_PAID
+expect \bINF_INPUT_WRAPPER_PAID$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 113 tick\(s\)$
+cmd tp TestClient 4.5 150 3.5 0 0
+client wait_position {"pos":[4.5,150,3.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 117 tick\(s\)$
+client look_at {"pos":[4.5,151.75,6.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 141 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/index","equals":40}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/34/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/34/count","equals":3}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":34,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 157 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 173 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/34/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/34/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 181 tick\(s\)$
+cmd tp TestClient 6.5 150 3.5 0 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 185 tick\(s\)$
+client look_at {"pos":[6.5,151.75,6.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,6]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 209 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/index","equals":40}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":36,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 225 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 16 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 241 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 249 tick\(s\)$
+cmd tp TestClient 5.5 150 3.5 0 0
+client wait_position {"pos":[5.5,150,3.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 253 tick\(s\)$
+client look_at {"pos":[5.5,151.75,6.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,6]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 277 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/index","equals":40}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":37,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 293 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 309 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/37/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 317 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] unless data block 4 150 6 Items[0] unless data block 6 150 6 Items[0] if block 4 151 6 minecraft:hopper[facing=down,enabled=false] if block 5 151 6 minecraft:hopper[facing=down,enabled=false] if block 6 151 6 minecraft:hopper[facing=down,enabled=false] if data block 4 151 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] unless data block 4 151 6 Items[1] if data block 6 151 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] unless data block 6 151 6 Items[1] if data block 5 151 6 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 5 151 6 Items[1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_REAL_HOPPER_PAYER
+expect \bINF_INPUT_REAL_HOPPER_PAYER$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 4 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 5 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 151 6
+expect has the following block data: \{.*\}$
+# Turn on the two independent direct donors through the actual levers; the routed donor remains powered off.
+cmd tp TestClient 4.5 150 9.5 0 0
+client wait_position {"pos":[4.5,150,9.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 321 tick\(s\)$
+client look_at {"pos":[4.5,151.2,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,7]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 345 tick\(s\)$
+cmd execute if block 4 151 7 minecraft:lever[face=floor,facing=south,powered=false] if block 4 151 6 minecraft:hopper[facing=down,enabled=true] if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_LEVER_4_OFF
+expect \bINF_INPUT_LEVER_4_OFF$
+cmd tp TestClient 6.5 150 9.5 0 0
+client wait_position {"pos":[6.5,150,9.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 349 tick\(s\)$
+client look_at {"pos":[6.5,151.2,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,7]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 373 tick\(s\)$
+cmd execute if block 6 151 7 minecraft:lever[face=floor,facing=south,powered=false] if block 6 151 6 minecraft:hopper[facing=down,enabled=true] if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_LEVER_6_OFF
+expect \bINF_INPUT_LEVER_6_OFF$
+tick 80
+completed-clock
+cmd time query gametime
+expect ^The game time is 453 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] unless data block 4 150 6 Items[0] if block 4 151 6 minecraft:hopper[facing=down,enabled=true] if block 6 151 6 minecraft:hopper[facing=down,enabled=true] if block 5 151 6 minecraft:hopper[facing=down,enabled=false] if data block 4 151 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] unless data block 4 151 6 Items[1] unless data block 6 151 6 Items[0] if data block 6 150 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] unless data block 6 150 6 Items[1] if data block 5 151 6 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 5 151 6 Items[1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_EMPTY_INFINITY_REFUSAL
+expect \bINF_INPUT_EMPTY_INFINITY_REFUSAL$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 4 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 5 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 151 6
+expect has the following block data: \{.*\}$
+# The real player, not a machine, may define the empty Infinity seed.
+cmd tp TestClient 4.5 150 3.5 0 0
+client wait_position {"pos":[4.5,150,3.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 457 tick\(s\)$
+client look_at {"pos":[4.5,150.55,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,6]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 481 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/title","equals":"Survival Infinity Upgrade"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/slots/9/properties/model","equals":"sophisticatedstorage:survival_infinity_upgrade"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/48/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":48,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 497 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 513 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/title","equals":"Survival Infinity Upgrade"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] if block 4 151 6 minecraft:hopper[facing=down,enabled=true] if data block 4 151 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] unless data block 4 151 6 Items[1] if data block 6 150 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] unless data block 6 150 6 Items[1] if data block 5 151 6 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 5 151 6 Items[1] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_PLAYER_SEED_PAID
+expect \bINF_INPUT_PLAYER_SEED_PAID$
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 521 tick\(s\)$
+tick 64
+completed-clock
+cmd time query gametime
+expect ^The game time is 585 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] if block 4 151 6 minecraft:hopper[facing=down,enabled=true] if data block 4 151 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] unless data block 4 151 6 Items[1] if data block 6 150 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] unless data block 6 150 6 Items[1] if data block 5 151 6 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 5 151 6 Items[1] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_OCCUPIED_INFINITY_REFUSAL
+expect \bINF_INPUT_OCCUPIED_INFINITY_REFUSAL$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 4 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 5 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 151 6
+expect has the following block data: \{.*\}$
+# The routed donor has exactly the same component identity as the finite Infinity seed. The Controller must skip that source and pay the ordinary neighbor.
+cmd tp TestClient 5.5 150 9.5 0 0
+client wait_position {"pos":[5.5,150,9.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 589 tick\(s\)$
+client look_at {"pos":[5.5,151.2,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,7]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 613 tick\(s\)$
+cmd execute if block 5 151 7 minecraft:lever[face=floor,facing=south,powered=false] if block 5 151 6 minecraft:hopper[facing=down,enabled=true] if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_LEVER_5_OFF
+expect \bINF_INPUT_LEVER_5_OFF$
+tick 80
+completed-clock
+cmd time query gametime
+expect ^The game time is 693 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] if block 4 151 6 minecraft:hopper[facing=down,enabled=true] if block 5 151 6 minecraft:hopper[facing=down,enabled=true] if block 6 151 6 minecraft:hopper[facing=down,enabled=true] if data block 4 151 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] unless data block 4 151 6 Items[1] unless data block 5 151 6 Items[0] unless data block 6 151 6 Items[0] if data block 6 150 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data block 6 150 6 Items[{Slot:1b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 6 150 6 Items[2] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_ROUTED_ORDINARY_PAID
+expect \bINF_INPUT_ROUTED_ORDINARY_PAID$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 4 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 5 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 151 6
+expect has the following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 693 tick\(s\)$
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 4.5 150 3.5 0 0
+client wait_position {"pos":[4.5,150,3.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 697 tick\(s\)$
+tick 48
+completed-clock
+cmd time query gametime
+expect ^The game time is 745 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] if block 4 151 6 minecraft:hopper[facing=down,enabled=true] if block 5 151 6 minecraft:hopper[facing=down,enabled=true] if block 6 151 6 minecraft:hopper[facing=down,enabled=true] if data block 4 151 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] unless data block 4 151 6 Items[1] unless data block 5 151 6 Items[0] unless data block 6 151 6 Items[0] if data block 6 150 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data block 6 150 6 Items[{Slot:1b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 6 150 6 Items[2] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_COLD_CUSTODY
+expect \bINF_INPUT_COLD_CUSTODY$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 4 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 5 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 151 6
+expect has the following block data: \{.*\}$
+# Retire after physically stopping and recovering the rejected donor. No output hopper or Infinity generation gesture is used.
+cmd tp TestClient 4.5 150 9.5 0 0
+client wait_position {"pos":[4.5,150,9.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 749 tick\(s\)$
+client look_at {"pos":[4.5,151.2,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,7]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 773 tick\(s\)$
+cmd execute if block 4 151 7 minecraft:lever[face=floor,facing=south,powered=true] if block 4 151 6 minecraft:hopper[facing=down,enabled=false] if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_LEVER_4_ON
+expect \bINF_INPUT_LEVER_4_ON$
+cmd tp TestClient 4.5 150 3.5 0 0
+client wait_position {"pos":[4.5,150,3.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 777 tick\(s\)$
+client look_at {"pos":[4.5,151.75,6.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 801 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/index","equals":40}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/34/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/34/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 817 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":34,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 833 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/34/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/34/count","equals":3}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 841 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] if block 4 151 6 minecraft:hopper[facing=down,enabled=false] unless data block 4 151 6 Items[0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] if data block 6 150 6 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data block 6 150 6 Items[{Slot:1b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 6 150 6 Items[2] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_REFUSED_DONOR_RETURNED
+expect \bINF_INPUT_REFUSED_DONOR_RETURNED$
+cmd tp TestClient 6.5 150 3.5 0 0
+client wait_position {"pos":[6.5,150,3.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 845 tick\(s\)$
+client look_at {"pos":[6.5,150.55,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,6]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 869 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/title","equals":"Iron Barrel"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/49/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 885 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 16 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 901 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/49/count","equals":4}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/50/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 917 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":50,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 933 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 941 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" if data block 4 150 6 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data block 4 150 6 UpgradeItems[1] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] unless data block 6 150 6 Items[0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_NEIGHBOR_CARGO_RETURNED
+expect \bINF_INPUT_NEIGHBOR_CARGO_RETURNED$
+cmd tp TestClient 4.5 150 3.5 0 0
+client wait_position {"pos":[4.5,150,3.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 945 tick\(s\)$
+client look_at {"pos":[4.5,150.55,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,6]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 969 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/title","equals":"Survival Infinity Upgrade"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/slots/9/properties/model","equals":"sophisticatedstorage:survival_infinity_upgrade"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/45/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":9,"button":0,"mode":"swap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 985 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/title","equals":"Diamond Barrel"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/45/properties/model","equals":"sophisticatedstorage:survival_infinity_upgrade"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" unless data block 4 150 6 UpgradeItems[0] if data block 4 150 6 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data block 4 150 6 Items[1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_WRAPPER_RETURNED
+expect \bINF_INPUT_WRAPPER_RETURNED$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1001 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":48,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1017 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/48/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1025 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" unless data block 4 150 6 Items[0] unless data block 6 150 6 Items[0] unless data block 4 150 6 UpgradeItems[0] unless data block 4 151 6 Items[0] unless data block 5 151 6 Items[0] unless data block 6 151 6 Items[0] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_ALL_PHYSICAL_RETURNED
+expect \bINF_INPUT_ALL_PHYSICAL_RETURNED$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 4 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 5 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 151 6
+expect has the following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 1025 tick\(s\)$
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 4.5 150 3.5 0 0
+client wait_position {"pos":[4.5,150,3.5],"tolerance":0.1}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 1029 tick\(s\)$
+tick 48
+completed-clock
+cmd time query gametime
+expect ^The game time is 1077 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 6 sophisticatedstorage:controller if data block 4 150 6 "sophisticatedstorage:adjacent_controller" if data block 6 150 6 "sophisticatedstorage:adjacent_controller" unless data block 4 150 6 Items[0] unless data block 6 150 6 Items[0] unless data block 4 150 6 UpgradeItems[0] unless data block 4 151 6 Items[0] unless data block 5 151 6 Items[0] unless data block 6 151 6 Items[0] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{InfinityInput:6601}}}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{InfinityInput:6602}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{InfinityInput:6603}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{InfinityInput:6604}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{InfinityInput:6603}}}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say INF_INPUT_FINAL_COLD_NO_COPY
+expect \bINF_INPUT_FINAL_COLD_NO_COPY$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 150 6
+expect has the following block data: \{.*\}$
+cmd data get block 4 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 5 151 6
+expect has the following block data: \{.*\}$
+cmd data get block 6 151 6
+expect has the following block data: \{.*\}$
+cmd clear TestClient sophisticatedstorage:survival_infinity_upgrade 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:diamond 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 4 matching item
+client assert_no_render_errors
+client disconnect
+stop
