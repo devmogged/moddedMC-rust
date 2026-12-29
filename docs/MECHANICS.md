@@ -2373,6 +2373,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Conductor's Cap
 - [ ] Conductor entities
   - The [wireless conductor](../tests/scenarios/railways-seated-wireless-conductor.txt) drives and brakes in both directions, takes a junction after restart and yields to a player or an active schedule.
+- [x] Ordinary grounded default Redstone Operator Conductor direct main-hand Survival Wrench hits substitute ten incoming damage before armour; an ordinary punch, offhand Wrench, and vanilla Iron Golem control retain ordinary damage. Real marked Andesite Casing heals the Conductor, refuses at full health, and normal cold loading retains the same Conductor, cap and payer-owned Wrench. The [paid Native case](../tests/scenarios/railways-conductor-wrench-damage-paid.txt) and [matching Stock Java case](../tests/client/railways-conductor-wrench-damage-paid.txt) verify exact typed health, inventory and cold custody; Stock observes changed client health after one completed server tick, not immediate frozen metadata delivery.
 - [ ] Paint and connected textures
 - [ ] Additional gauges
 - [ ] Rolling stock and schedules
