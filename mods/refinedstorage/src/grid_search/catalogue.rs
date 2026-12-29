@@ -479,7 +479,9 @@ pub(super) fn catalogue_click(api: Runtime, ctx: &GhostClick<'_>) -> bool {
     let accepts = match &view.target {
         Target::Fluid(grid) => {
             !grid.depleted(&ctx.player, &view.dimension)
-                && (!view.typed_fluids || grid.catalogue_cells_owned(api, ctx.world))
+                && (!view.typed_fluids
+                    || grid.catalogue_cells_owned(api, ctx.world)
+                    || grid.local_registered_water_click(api, ctx))
         }
         Target::Portable(grid) => grid.container_fluid(),
     };
