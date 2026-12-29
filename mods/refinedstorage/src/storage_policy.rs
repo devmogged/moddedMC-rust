@@ -632,6 +632,85 @@ impl Target {
             && !self.policy.void_excess
     }
 
+    fn ordinary_drive_pair(&self) -> bool {
+        matches!(self.backend, Backend::Drive)
+            && self.policy.access == Access::Both
+            && self.policy.redstone == Redstone::Ignore
+            && !self.policy.void_excess
+            && !self.policy.allowlist
+            && !self.policy.fuzzy
+            && self.policy.filters.iter().all(Option::is_none)
+            && self.policy.fluid_filters.iter().all(Option::is_none)
+    }
+
+    fn drive_pair_image(&self, before: &EntitySnapshot) -> Option<bool> {
+        if !self.ordinary_drive_pair() || !self.matches(before) {
+            return None;
+        }
+        let root = fastnbt::from_bytes::<Compound>(&before.nbt).ok()?;
+        Some(disk::Drive::decode(&root)?.one_physical_item_disk())
+    }
+
+    pub(crate) fn ordinary_drive_pair_current(&self, world: World<'_>) -> Option<bool> {
+        self.drive_pair_image(&world.entity_snapshot(self.site)?)
+    }
+
+    fn ordinary_drive_pair_total(
+        &self,
+        before: &EntitySnapshot,
+        item: &Stack,
+        disks: usize,
+    ) -> Option<u32> {
+        if !self.ordinary_drive_pair() || !self.matches(before) {
+            return None;
+        }
+        let root: Compound = fastnbt::from_bytes(&before.nbt).ok()?;
+        disk::exact_physical_pair_total(&root, item, disks)
+    }
+
+    pub(crate) fn ordinary_drive_pair_current_total(
+        &self,
+        world: World<'_>,
+        item: &Stack,
+        disks: usize,
+    ) -> Option<u32> {
+        self.ordinary_drive_pair_total(&world.entity_snapshot(self.site)?, item, disks)
+    }
+
+    /// In a selected three-cartridge withdrawal, the high-priority two-disk
+    /// bank must exhaust both exact stocks and the low-priority single disk
+    /// must pay all of the remainder. Recheck the actual images to be paid.
+    pub(crate) fn prepare_exhaustive_drive_pair_withdraw(
+        &self,
+        world: World<'_>,
+        item: &Stack,
+        amount: u32,
+        disks: usize,
+        actor: &str,
+    ) -> Option<(EntitySnapshot, Vec<u8>, Moved)> {
+        let before = world.entity_snapshot(self.site)?;
+        let total = self.ordinary_drive_pair_total(&before, item, disks)?;
+        let expected = match disks {
+            2 if total < amount => total,
+            1 if amount > 0 && amount <= total => amount,
+            _ => return None,
+        };
+        let (replacement, moved) = self.prepare_image(world, &before, &before.nbt, |cell| {
+            Some(self.policy.change_as(
+                cell,
+                item,
+                amount,
+                false,
+                Some((actor, crate::autocrafting::now_millis())),
+            ))
+        })?;
+        (moved.accepted == expected && moved.stored == expected).then_some((
+            before,
+            replacement,
+            moved,
+        ))
+    }
+
     /// Distinguish a genuine empty/full exact quote from an unavailable or
     /// replaced provider. A zero offer still contributes its unchanged image
     /// to the combined gesture rather than skipping a busy or unreadable bank.
@@ -643,10 +722,7 @@ impl Target {
         insert: bool,
         actor: &str,
     ) -> Option<(EntitySnapshot, Vec<u8>, Moved)> {
-        if !self.ordinary_item_pair() {
-            return None;
-        }
-        let (before, mut replacement, moved) = self.prepare(world, |cell| {
+        let change = |cell: &mut dyn Cell| {
             Some(self.policy.change_as(
                 cell,
                 item,
@@ -654,7 +730,20 @@ impl Target {
                 insert,
                 Some((actor, crate::autocrafting::now_millis())),
             ))
-        })?;
+        };
+        let (before, mut replacement, moved) = if self.ordinary_item_pair() {
+            self.prepare(world, change)?
+        } else {
+            // Inspect the physical disk in the very preimage to be paid.
+            // A replacement after initial route selection cannot turn this
+            // quote into a multi-cartridge or general Drive operation.
+            let before = world.entity_snapshot(self.site)?;
+            if self.drive_pair_image(&before) != Some(true) {
+                return None;
+            }
+            let (replacement, moved) = self.prepare_image(world, &before, &before.nbt, change)?;
+            (before, replacement, moved)
+        };
         if moved.accepted != moved.stored || moved.accepted > amount {
             return None;
         }

@@ -416,15 +416,30 @@ fn vent_state(
         // not a per-state premerge asset fragment. An unavailable solidity
         // read refuses this new classification; it does not alter prior state.
         vanilla_cap_open(cap, world.block_solid(above))?
+    } else if vent_properties(&above_state).is_some() {
+        // All three released vent shapes have a full block of vertical
+        // extent and their legacy solid predicate blocks the vent below.
+        false
     } else {
-        // Keep the existing registered-fluid identity check for logical mod
-        // caps; their original material mappings are a separate port scope.
-        world.fluid_id(above).is_some_and(|fluid| {
+        // Preserve the existing registered-fluid block and waterlogged-cap
+        // distinction. A dry logical nonfluid cap now uses the authoritative
+        // loaded material predicate, not the old assumption that every logical
+        // nonfluid block blocks motion. Refuse an unavailable or changed cell.
+        let registered_fluid = world.fluid_id(above).is_some_and(|fluid| {
             fluid_world::require_placement()
                 .ok()
                 .and_then(|registry| registry.definition(&fluid))
                 .is_some_and(|info| info.block == cap)
-        })
+        });
+        if registered_fluid {
+            true
+        } else {
+            let cell = fluid_world::require().ok()?.inspect(world, above)?;
+            if cell.state != states[1] {
+                return None;
+            }
+            cell.fluid.is_none() && !cell.liquid_block && !cell.blocks_motion
+        }
     };
     let waterlogged = wet.map_or_else(String::new, |wet| format!(",waterlogged={wet}"));
     content.state(&format!(

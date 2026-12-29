@@ -1,0 +1,314 @@
+# packages: refinedstorage.mmc
+# Paid Interface menu canonical post-item session view, exact frozen item and bucket actions.
+seed 9940
+area 1018 145 1018 1038 158 1038
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+tick 20
+completed-clock
+cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say RF_INTERFACE_VIEW_LOADED_1
+expect \bRF_INTERFACE_VIEW_LOADED_1$
+cmd fill 1021 149 1021 1036 149 1036 minecraft:stone
+cmd fill 1021 150 1021 1036 155 1036 minecraft:air
+cmd setblock 1025 150 1025 refinedstorage:creative_controller
+cmd setblock 1026 150 1025 refinedstorage:interface
+cmd setworldspawn 1026 150 1028
+cmd execute if block 1026 149 1028 minecraft:stone if block 1026 150 1028 minecraft:air if block 1026 151 1028 minecraft:air run say RF_INTERFACE_VIEW_SAFE_SPAWN
+expect \bRF_INTERFACE_VIEW_SAFE_SPAWN$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Health:20.0f,DeathTime:0s} run say RF_INTERFACE_VIEW_ALIVE_1
+expect \bRF_INTERFACE_VIEW_ALIVE_1$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_log[minecraft:custom_data={InterfaceViewLog:9941}] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:lava_bucket 1
+cmd item replace entity TestClient hotbar.6 with minecraft:bucket 1
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={InterfaceViewActor:9940}] 1
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] unless data block 1026 150 1025 refinedstorage_interface.stock."0" unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_REAL_FUNDS
+expect \bRF_INTERFACE_VIEW_REAL_FUNDS$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd tp TestClient 1026.5 150 1027.9 180 20
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1027.9],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,150.5,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_INTERFACE_VIEW_SELECT_8_29002
+expect \bRF_INTERFACE_VIEW_SELECT_8_29002$
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client slot_click {"slot":41,"button":0,"mode":"pickup"}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} unless data block 1026 150 1025 refinedstorage_interface.stock."0" unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_PHYSICAL_FLUID_MODE
+expect \bRF_INTERFACE_VIEW_PHYSICAL_FLUID_MODE$
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5} run say RF_INTERFACE_VIEW_SELECT_5_29003
+expect \bRF_INTERFACE_VIEW_SELECT_5_29003$
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} if data block 1026 150 1025 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_REAL_LAVA_PAID
+expect \bRF_INTERFACE_VIEW_REAL_LAVA_PAID$
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_INTERFACE_VIEW_SELECT_8_29004
+expect \bRF_INTERFACE_VIEW_SELECT_8_29004$
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":28,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} if data block 1026 150 1025 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] if data block 1026 150 1025 refinedstorage_interface.stock."1"{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}} unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_REAL_BOTH_INPUTS_PAID
+expect \bRF_INTERFACE_VIEW_REAL_BOTH_INPUTS_PAID$
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+tick 20
+completed-clock
+cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say RF_INTERFACE_VIEW_LOADED_29005
+expect \bRF_INTERFACE_VIEW_LOADED_29005$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Health:20.0f,DeathTime:0s} run say RF_INTERFACE_VIEW_ALIVE_2
+expect \bRF_INTERFACE_VIEW_ALIVE_2$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} if data block 1026 150 1025 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] if data block 1026 150 1025 refinedstorage_interface.stock."1"{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}} unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_COLD_BOTH_INPUTS_PAID
+expect \bRF_INTERFACE_VIEW_COLD_BOTH_INPUTS_PAID$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd tp TestClient 1026.5 150 1027.9 180 20
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1027.9],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,150.5,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5} run say RF_INTERFACE_VIEW_SELECT_5_29007
+expect \bRF_INTERFACE_VIEW_SELECT_5_29007$
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+# Same current menu, no world tick or reopen from here through exact paid bucket.
+client slot_click {"slot":28,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} if data block 1026 150 1025 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_SAME_VIEW_ITEM_PAID
+expect \bRF_INTERFACE_VIEW_SAME_VIEW_ITEM_PAID$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} unless data block 1026 150 1025 refinedstorage_interface.stock."0" unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_SAME_VIEW_BUCKET_PAID
+expect \bRF_INTERFACE_VIEW_SAME_VIEW_BUCKET_PAID$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} unless data block 1026 150 1025 refinedstorage_interface.stock."0" unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_AFTER_CLOSE_BOTH_PAID
+expect \bRF_INTERFACE_VIEW_AFTER_CLOSE_BOTH_PAID$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6} run say RF_INTERFACE_VIEW_SELECT_6_29010
+expect \bRF_INTERFACE_VIEW_SELECT_6_29010$
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/87/count","equals":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Interface"}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/87/count","equals":1}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} unless data block 1026 150 1025 refinedstorage_interface.stock."0" unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_EMPTY_INTERFACE_REFUSES
+expect \bRF_INTERFACE_VIEW_EMPTY_INTERFACE_REFUSES$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+tick 20
+completed-clock
+cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say RF_INTERFACE_VIEW_LOADED_29013
+expect \bRF_INTERFACE_VIEW_LOADED_29013$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Health:20.0f,DeathTime:0s} run say RF_INTERFACE_VIEW_ALIVE_3
+expect \bRF_INTERFACE_VIEW_ALIVE_3$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:interface if block 1026 149 1025 minecraft:stone if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{InterfaceViewActor:9940}}}] unless data block 1026 150 1025 refinedstorage_interface.stock."2" unless data block 1026 150 1025 refinedstorage_interface.stock."3" unless data block 1026 150 1025 refinedstorage_interface.stock."4" unless data block 1026 150 1025 refinedstorage_interface.stock."5" unless data block 1026 150 1025 refinedstorage_interface.stock."6" unless data block 1026 150 1025 refinedstorage_interface.stock."7" unless data block 1026 150 1025 refinedstorage_interface.stock."8" unless data block 1026 150 1025 refinedstorage_interface.requested."0" unless data block 1026 150 1025 refinedstorage_interface.requested."1" unless data block 1026 150 1025 refinedstorage_interface.requested."2" unless data block 1026 150 1025 refinedstorage_interface.requested."3" unless data block 1026 150 1025 refinedstorage_interface.requested."4" unless data block 1026 150 1025 refinedstorage_interface.requested."5" unless data block 1026 150 1025 refinedstorage_interface.requested."6" unless data block 1026 150 1025 refinedstorage_interface.requested."7" unless data block 1026 150 1025 refinedstorage_interface.requested."8" unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data block 1026 150 1025 {refinedstorage_interface:{fluid_edit:1b,redstone:0b}} unless data block 1026 150 1025 refinedstorage_interface.stock."0" unless data block 1026 150 1025 refinedstorage_interface.stock."1" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{InterfaceViewLog:9941}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] run say RF_INTERFACE_VIEW_FINAL_COLD_NO_COPY
+expect \bRF_INTERFACE_VIEW_FINAL_COLD_NO_COPY$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+client assert_no_render_errors
+client disconnect
+stop

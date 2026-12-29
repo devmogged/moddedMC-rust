@@ -99,6 +99,26 @@ fn load(generation: u64) -> Option<Maps> {
     })
 }
 
+/// Resolve the fluid represented by one ghost sample without consuming it.
+/// The unsided Hatch service accepts plain fluid variants only.
+pub(crate) fn sample_fluid(stack: &[u8]) -> Option<(String, u32)> {
+    let drained = DRAIN.get()?.simulate(stack)?;
+    if !drained.fluid.components.is_empty() {
+        return None;
+    }
+    let id = drained.fluid.id;
+    let unit = if id == crate::blaze_fuel::XP {
+        1
+    } else {
+        let maps = MAPS.current(
+            load,
+            "Cannot load experience fuel maps, keeping the previous values",
+        );
+        *maps.units.get(&id)?
+    };
+    Some((id, unit))
+}
+
 pub fn get(id: &str, stack: &[u8]) -> Option<Fuel> {
     let maps = MAPS.current(
         load,

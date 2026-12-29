@@ -1,4 +1,4 @@
-//! Explicit saved light nibbles from stopped, Full 26.3 Anvil chunks.
+//! Explicit saved light nibbles from stopped, Full 26.3 or selected 26.4.1 Anvil chunks.
 //! A missing array is not an observation of uniform darkness or skylight.
 
 use std::{
@@ -13,7 +13,20 @@ use crate::scenario::{Area, Position};
 
 use super::{compound, decode_palette, read_region_chunk, validate_terrain_chunk};
 
-const DATA_VERSION: i32 = 5023; // Minecraft 26.3
+#[derive(Clone, Copy)]
+struct SavedLightVersion {
+    minecraft: &'static str,
+    data_version: i32,
+}
+
+const LEGACY: SavedLightVersion = SavedLightVersion {
+    minecraft: "26.3",
+    data_version: 5023,
+};
+const CURRENT: SavedLightVersion = SavedLightVersion {
+    minecraft: "26.4.1",
+    data_version: 5141,
+};
 const LIGHT_BYTES: usize = 2048;
 const MAX_SAMPLES: usize = 65_536;
 
@@ -65,8 +78,17 @@ pub fn compare_lights(
     reference: &Path,
     subject: &Path,
     area: Area,
+    minecraft: &str,
 ) -> Result<LightComparison, String> {
-    compare(&lights(reference, area)?, &lights(subject, area)?)
+    let version = match minecraft {
+        "26.3" => LEGACY,
+        "26.4.1" => CURRENT,
+        _ => return Err("saved light comparison supports --minecraft 26.3 or 26.4.1".into()),
+    };
+    compare(
+        &lights(reference, area, version)?,
+        &lights(subject, area, version)?,
+    )
 }
 
 fn compare(
@@ -113,7 +135,11 @@ fn compare(
 
 /// Every requested cell must have a stored state and both explicit light arrays.
 /// Never recompute light, invent a default for a missing array, or write terrain.
-fn lights(dir: &Path, area: Area) -> Result<BTreeMap<Position, LightSample>, String> {
+fn lights(
+    dir: &Path,
+    area: Area,
+    version: SavedLightVersion,
+) -> Result<BTreeMap<Position, LightSample>, String> {
     let count = (0..3)
         .try_fold(1usize, |count, axis| {
             let length =
@@ -128,7 +154,7 @@ fn lights(dir: &Path, area: Area) -> Result<BTreeMap<Position, LightSample>, Str
     for (x, z) in area.chunks() {
         let data = read_region_chunk(dir, &mut regions, Vector2::new(x, z), true)?
             .ok_or_else(|| format!("missing saved terrain chunk {x} {z} in {}", dir.display()))?;
-        collect_chunk(&data, &mut samples, area, x, z)
+        collect_chunk(&data, &mut samples, area, x, z, version)
             .map_err(|error| format!("terrain chunk {x} {z} in {}: {error}", dir.display()))?;
     }
     if samples.len() != count {
@@ -147,10 +173,15 @@ fn collect_chunk(
     area: Area,
     x: i32,
     z: i32,
+    version: SavedLightVersion,
 ) -> Result<(), String> {
     validate_terrain_chunk(data, x, z)?;
-    if !matches!(data.get("DataVersion"), Some(NbtTag::Int(DATA_VERSION))) {
-        return Err("expected a 26.3 chunk DataVersion".into());
+    let actual_version = data.get("DataVersion");
+    if !matches!(actual_version, Some(NbtTag::Int(value)) if *value == version.data_version) {
+        return Err(format!(
+            "expected a {} chunk DataVersion",
+            version.minecraft
+        ));
     }
     if !matches!(data.get("isLightOn"), Some(NbtTag::Byte(1))) {
         return Err("chunk is not explicitly marked light-ready".into());
@@ -262,7 +293,7 @@ mod tests {
         let mut data = NbtCompound::new();
         data.put_int("xPos", -1);
         data.put_int("zPos", 1);
-        data.put_int("DataVersion", DATA_VERSION);
+        data.put_int("DataVersion", LEGACY.data_version);
         data.put_string("Status", "minecraft:full".into());
         data.put_bool("isLightOn", true);
         data.put_list("sections", sections);
@@ -271,7 +302,7 @@ mod tests {
 
     fn read(data: &NbtCompound) -> Result<BTreeMap<Position, LightSample>, String> {
         let mut samples = BTreeMap::new();
-        collect_chunk(data, &mut samples, AREA, -1, 1)?;
+        collect_chunk(data, &mut samples, AREA, -1, 1, LEGACY)?;
         Ok(samples)
     }
 
@@ -362,7 +393,7 @@ mod tests {
             ("xPos", Some(NbtTag::Int(0))),
             ("zPos", Some(NbtTag::Int(0))),
             ("Status", Some(NbtTag::String("minecraft:spawn".into()))),
-            ("DataVersion", Some(NbtTag::Int(DATA_VERSION - 1))),
+            ("DataVersion", Some(NbtTag::Int(LEGACY.data_version - 1))),
             ("isLightOn", Some(NbtTag::Byte(0))),
             ("isLightOn", Some(NbtTag::Int(1))),
             ("isLightOn", None),
@@ -413,16 +444,8 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn actual_anvil_region_is_read_without_writes_and_bad_header_is_refused()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let dir = tempfile::tempdir()?;
-        let region = dir.path().join("r.-1.0.mca");
-        assert!(lights(dir.path(), AREA).is_err());
-        assert!(!region.exists());
-
+    fn region_bytes(data: NbtCompound) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
         // One uncompressed region record in the exact slot for (-1, 1).
-        let data = chunk(vec![NbtTag::Compound(section(-1))]);
         let payload = Nbt::new(String::new(), data).write_canonical();
         let sectors = (payload.len() + 5).div_ceil(4096);
         let mut bytes = vec![0; (2 + sectors) * 4096];
@@ -433,9 +456,22 @@ mod tests {
         bytes[8192..8196].copy_from_slice(&length.to_be_bytes());
         bytes[8196] = 3;
         bytes[8197..8197 + payload.len()].copy_from_slice(&payload);
+        Ok(bytes)
+    }
+
+    #[test]
+    fn actual_anvil_region_is_read_without_writes_and_bad_header_is_refused()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let region = dir.path().join("r.-1.0.mca");
+        assert!(lights(dir.path(), AREA, LEGACY).is_err());
+        assert!(!region.exists());
+
+        let data = chunk(vec![NbtTag::Compound(section(-1))]);
+        let mut bytes = region_bytes(data)?;
         std::fs::write(&region, &bytes)?;
 
-        let samples = lights(dir.path(), AREA)?;
+        let samples = lights(dir.path(), AREA, LEGACY)?;
         assert_eq!(samples.len(), 8);
         assert_eq!(
             samples.get(&[-15, -16, 16]).map(|sample| sample.sky),
@@ -446,8 +482,100 @@ mod tests {
         // Unrelated malformed header slot must refuse even a readable target.
         bytes[..4].copy_from_slice(&257u32.to_be_bytes());
         std::fs::write(&region, &bytes)?;
-        assert!(lights(dir.path(), AREA).is_err());
+        assert!(lights(dir.path(), AREA, LEGACY).is_err());
         assert_eq!(std::fs::read(&region)?, bytes);
         Ok(())
+    }
+
+    #[test]
+    fn explicit_current_version_is_required_on_both_saved_region_inputs()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let reference = tempfile::tempdir()?;
+        let subject = tempfile::tempdir()?;
+        let reference_file = reference.path().join("r.-1.0.mca");
+        let subject_file = subject.path().join("r.-1.0.mca");
+        let run = |options: &[&str]| {
+            let mut args = vec![
+                "compare-lights".to_owned(),
+                reference.path().to_string_lossy().into_owned(),
+                subject.path().to_string_lossy().into_owned(),
+                "-16".into(),
+                "-16".into(),
+                "16".into(),
+                "-15".into(),
+                "-15".into(),
+                "17".into(),
+            ];
+            args.extend(options.iter().map(|option| (*option).to_owned()));
+            crate::cli(&args)
+        };
+
+        let legacy = region_bytes(chunk(vec![NbtTag::Compound(section(-1))]))?;
+        std::fs::write(&reference_file, &legacy)?;
+        std::fs::write(&subject_file, &legacy)?;
+        assert_eq!(run(&[])?, 0);
+        assert_eq!(run(&["--minecraft", "26.3"])?, 0);
+        assert!(run(&["--minecraft", "26.4.1"]).is_err());
+
+        // Both current status spellings are known, but the data version
+        // must agree across both inputs. Use each writer's palette form.
+        let mut current_reference = chunk(vec![NbtTag::Compound(section(-1))]);
+        current_reference.put_int("DataVersion", CURRENT.data_version);
+        let _ = current_reference.child_tags.remove("Status");
+        current_reference.put_string("status", "minecraft:full".into());
+        let current_reference = region_bytes(current_reference)?;
+
+        let mut native_section = section(-1);
+        let mut palette_entry = NbtCompound::new();
+        palette_entry.put_string("Name", "minecraft:air".into());
+        let mut states = NbtCompound::new();
+        states.put_list("palette", vec![NbtTag::Compound(palette_entry)]);
+        native_section.put_compound("block_states", states);
+        let mut current_subject = chunk(vec![NbtTag::Compound(native_section)]);
+        current_subject.put_int("DataVersion", CURRENT.data_version);
+        let current_subject = region_bytes(current_subject)?;
+
+        std::fs::write(&reference_file, &current_reference)?;
+        assert!(run(&[]).is_err());
+        assert!(run(&["--minecraft", "26.4.1"]).is_err());
+        std::fs::write(&subject_file, &current_subject)?;
+        assert_eq!(run(&["--minecraft", "26.4.1"])?, 0);
+        assert!(run(&[]).is_err());
+        assert!(run(&["--minecraft", "26.3"]).is_err());
+        assert!(run(&["--minecraft", "26.4"]).is_err());
+        assert!(run(&["--minecraft"]).is_err());
+        assert!(run(&["--minecraft", "26.4.1", "--minecraft", "26.4.1"]).is_err());
+        assert_eq!(std::fs::read(&reference_file)?, current_reference);
+        assert_eq!(std::fs::read(&subject_file)?, current_subject);
+        Ok(())
+    }
+
+    #[test]
+    fn selected_current_version_never_defaults_missing_or_invalid_light() {
+        let read_current = |data: &NbtCompound| {
+            let mut samples = BTreeMap::new();
+            collect_chunk(data, &mut samples, AREA, -1, 1, CURRENT)
+        };
+        let mut section_without_sky = section(-1);
+        let _ = section_without_sky.child_tags.remove("SkyLight");
+        let current_chunk = |section| {
+            let mut data = chunk(vec![NbtTag::Compound(section)]);
+            data.put_int("DataVersion", CURRENT.data_version);
+            data
+        };
+        assert!(read_current(&current_chunk(section(-1))).is_ok());
+        assert!(read_current(&current_chunk(section_without_sky)).is_err());
+
+        let mut partial = current_chunk(section(-1));
+        partial.put_string("status", "minecraft:light".into());
+        assert!(read_current(&partial).is_err());
+
+        let mut not_ready = current_chunk(section(-1));
+        not_ready.put_bool("isLightOn", false);
+        assert!(read_current(&not_ready).is_err());
+
+        let mut wrong_type = current_chunk(section(-1));
+        wrong_type.put("DataVersion", NbtTag::Long(i64::from(CURRENT.data_version)));
+        assert!(read_current(&wrong_type).is_err());
     }
 }

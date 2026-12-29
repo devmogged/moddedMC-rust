@@ -1,5 +1,6 @@
-# Stock 26.3: an actual charged throw pays one Frostmint Spear; the wave
-# freezes without hurting bystanders or breaking the wall, then the spear is recovered.
+# This physical Stock case originally ran on 26.3. Current qualification checks
+# the corrected timer and preserves the held no-living-damage mismatch; the real
+# charged throw still pays one Frostmint Spear and recovers it.
 seed 12345
 area 0 146 0 31 159 15
 properties gamemode=survival
@@ -11,6 +12,8 @@ cmd gamerule minecraft:spawn_mobs false
 # Isolate immediate wave injury from the independent native cold-damage timer.
 cmd gamerule minecraft:freeze_damage false
 cmd forceload add 0 0 31 15
+cmd execute if loaded 6 150 6 if loaded 22 150 6
+expect ^Test passed$
 cmd fill 1 149 1 30 149 14 minecraft:smooth_stone
 cmd fill 1 150 1 30 156 14 minecraft:air
 cmd fill 16 150 3 16 155 10 minecraft:stone
@@ -50,9 +53,9 @@ expect following entity data: 60f$
 cmd data get entity @e[tag=stock_mint_open,limit=1] Health
 expect following entity data: 60f$
 cmd data get entity @e[tag=stock_mint_open,limit=1] TicksFrozen
-expect following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$
+expect following entity data: (?:2[1-9][0-9]|3[0-3][0-9]|340)$
 cmd data get entity @e[tag=stock_mint_screened,limit=1] TicksFrozen
-expect following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$
+expect following entity data: (?:2[1-9][0-9]|3[0-3][0-9]|340)$
 client assert_sound {"id":"alexscaves:frostmint_spear_throw","since_tick":0}
 client assert_sound {"id":"alexscaves:frostmint_spear_hit","since_tick":0}
 client assert_particle {"id":"minecraft:snowflake","since_tick":0}
@@ -68,7 +71,7 @@ client look_at {"pos":[8.8,151.1,3.5]}
 tick 25
 client-step 6 attack {"ticks":1}
 cmd data get entity @e[tag=stock_mint_melee,limit=1] TicksFrozen
-expect following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$
+expect following entity data: (?:2[1-9][0-9]|3[0-3][0-9]|340)$
 cmd execute unless entity @e[tag=stock_mint_melee,nbt={Health:10f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}]
 expect ^Test passed$
 client assert_no_render_errors

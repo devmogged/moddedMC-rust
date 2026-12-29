@@ -11,7 +11,7 @@ use moddedmc_api::{
     items, resources, tags, worldgen_lookup,
 };
 
-use crate::{CONTENT, IDENTITY, exchange, module_enabled};
+use crate::{CONTENT, exchange, module_enabled};
 
 static DROP_DOWN: OnceLock<()> = OnceLock::new();
 
@@ -138,23 +138,7 @@ fn register_block(
 ) -> Result<(), RegistrationError> {
     let path = format!("{material}_ladder");
     let model = format!("quark:block/{path}");
-    let variants = std::array::from_fn::<_, 8, _>(|index| {
-        let (facing, y) = [("north", 0), ("east", 90), ("south", 180), ("west", 270)][index / 2];
-        let wet = index % 2 != 0;
-        let properties = format!("facing={facing},waterlogged={wet}");
-        let physical = format!("minecraft:ladder[{properties}]");
-        (properties, physical, y)
-    });
-    let states = variants.each_ref().map(|(properties, physical, y)| State {
-        properties,
-        physical,
-        model: &model,
-        rotating_model: "",
-        x: 0,
-        y: *y,
-        orientation: IDENTITY,
-        shape: &[],
-    });
+    let states = State::vanilla_ladder_states(&model);
     let id = format!("quark:{path}");
     content.add_block(
         registry,
