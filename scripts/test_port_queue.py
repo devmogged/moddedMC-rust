@@ -236,6 +236,7 @@ else:
         # queue_status nor run_worker should inspect desktop/cloud routing
         # configuration, and blocked prerequisites must never choose a route.
         router = SimpleNamespace(
+            mode="local",
             remote_capacity=mock.Mock(return_value=0),
             summary=mock.Mock(return_value={}),
             choose=mock.Mock(side_effect=AssertionError("blocked qualification must not route work")),
