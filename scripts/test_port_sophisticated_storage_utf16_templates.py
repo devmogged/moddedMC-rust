@@ -217,9 +217,29 @@ class NamedTemplateUtf16Receipt(unittest.TestCase):
         self.assertEqual(self.lines[-5:], [
             "client assert_no_render_errors", "client disconnect",
             r"reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error",
-            "reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown)",
+            "reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))",
             "stop",
         ])
+        storage = re.compile(self.lines[-2].removeprefix("reject-log "))
+        for message in (
+            "Failed to save maps: denied",
+            "Failed flushing chunk data: denied",
+            "Failed flushing entity data: denied",
+            "Failed flushing due regions: denied",
+            "Failed syncing idle regions: denied",
+            "Failed writing Chunk to disk denied",
+            "Failed writing region file: denied",
+            "Failed to join map save task: denied",
+            "Failed to join map save task during shutdown: denied",
+        ):
+            self.assertIsNotNone(storage.search("WARN " + message))
+        for message in (
+            "Failed to flush client packet queue",
+            "Failed flushing network data",
+            "failed writing Chunk to disk",
+            "Failed to join map save tasking",
+        ):
+            self.assertIsNone(storage.search("WARN " + message))
 
 
 if __name__ == "__main__":
