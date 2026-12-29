@@ -7,7 +7,7 @@ existing `tests/client/refinedstorage/grid-search.txt` (bbae192f) and
 separate transfer, paid portable-grid and restart controls.
 
 Use only a matching, independently verified 26.4.1 host/bot/harness,
-Companion and Testkit (engine d06740ebd2739f98afb125ea2f076abf1cb89037), one
+Companion and Testkit (engine 8619917b0f2ba9c49119889b81b03e6a001c09d1), one
 exact package of this draft, the existing isolated stock profile and
 graphical slot, verified hashes and resource delivery, a fresh owned run root
 and unused loopback port. No personal launcher/profile or public server.
