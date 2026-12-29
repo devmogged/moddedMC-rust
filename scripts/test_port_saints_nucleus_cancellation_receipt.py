@@ -211,6 +211,22 @@ class NucleusCancellationReceipt(unittest.TestCase):
             receipt.parse_value("1026, 200, 1027 has the following block data: "
                                 + byte_list(OWNER).replace("-128b", "128b", 1), receipt.A, "bytes")
 
+    def test_current_native_storage_failure_cannot_hide_behind_a_normal_stop(self):
+        valid, log = authored_receipt()
+        for marker in (
+            b"Failed to save", b"Failed flushing chunk data", b"Failed flushing entity data",
+            b"Failed flushing due regions", b"Failed syncing idle regions",
+            b"Failed writing Chunk to disk", b"Failed writing region file",
+            b"Failed to join map save task:", b"Failed to join map save task during shutdown:",
+        ):
+            changed = log + marker + b" fixture diagnostic\n"
+            with self.subTest(marker=marker), self.assertRaises(ValueError):
+                receipt.verify(rebased_log(valid, log, changed), changed, PACKAGE_SHA)
+        for marker in (b"Failed to flush packet", b"Failed to flush client connection"):
+            changed = log + marker + b" fixture diagnostic\n"
+            with self.subTest(marker=marker):
+                receipt.verify(rebased_log(valid, log, changed), changed, PACKAGE_SHA)
+
     def test_refuses_wrong_package_or_incomplete_actual_boot(self):
         valid, log = authored_receipt()
         with self.assertRaises(ValueError):

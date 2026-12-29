@@ -15,25 +15,46 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = ("prepare-native", "prepare-stock", "run-cohort", "verify-actions", "verify-client",
-         "verify-art", "initial-modules", "modules", "plan", "hooks", "verify-installed", "verify",
+         "verify-art", "render-locked-json-settings", "render-locked-machine-results",
+         "render-locked-native-machine-envelopes", "render-locked-native-pose-rows",
+         "render-locked-saved-banks", "render-locked-native-screen-slots",
+         "render-locked-boolean-variants",
+         "render-locked-native-stack-limits",
+         "render-locked-native-machine-owner-unions", "render-locked-native-armor-components", "initial-modules",
+         "render-locked-native-item-fuel-defaults",
+         "modules", "plan", "hooks", "verify-installed", "verify",
          "verify-items", "verify-mobs", "verify-targets", "verify-blocks", "verify-worldgen",
          "verify-states", "verify-tags", "verify-filters", "verify-recipes", "batch", "suite")
-PREVIEWS = ("modules-preview", "initial-modules-preview")
+PREVIEWS = ("modules-preview", "initial-modules-preview", "render-locked-json-settings-preview",
+            "render-locked-native-item-fuel-defaults-preview",
+            "render-locked-machine-results-preview",
+            "render-locked-native-machine-envelopes-preview", "render-locked-native-pose-rows-preview",
+            "render-locked-saved-banks-preview", "render-locked-native-screen-slots-preview",
+            "render-locked-boolean-variants-preview",
+            "render-locked-native-stack-limits-preview",
+            "render-locked-native-machine-owner-unions-preview", "render-locked-native-armor-components-preview")
 LINK_ERRORS = ("NoSuchMethodError", "NoSuchFieldError", "NoClassDefFoundError", "AbstractMethodError",
                "IncompatibleClassChangeError", "UnsupportedClassVersionError", "IllegalAccessError")
-LAUNCH_ERRORS = (*LINK_ERRORS, "OutOfMemoryError")
+JAVA_LAUNCH_ERRORS = (*LINK_ERRORS, "OutOfMemoryError")
+LAUNCH_ERRORS = (*JAVA_LAUNCH_ERRORS, "MissingEGL", "MissingFlite")
 MODES_EXTRA = ("prepare-native-run", "prepare-stock-run", "next", "slice", "method", "callers", "checks",
-               "intake", "intake-plan", *PREVIEWS)
+               "intake", "intake-plan", "stock-inputs", *PREVIEWS)
 MEASURES = {
+    "stock-inputs": ("objects_verified", "missing", "changed"),
     "checks": ("selected", "issues", "standalone", "needs_kit", "unchecked_stock_syntax"),
     "plan": ("planned", "drift"),
     "intake-plan": ("planned", "failed", "reduced", "drift", "rejected", "alternatives",
                     "settings_drafts", "settings_fields", "goal_drafts"),
 }
 HINTS = {
+    "stock-inputs": "Run mmc_port.py stock-inputs --gradle-home HOME. Restore the pinned files before a stock build.",
     "linkage": "Inspect the launcher exception and check testkit classes, Companion and dependency versions before rerunning.",
     "client-memory": "Inspect JVM heap and process memory pressure in the failed client run.",
     "disconnect": "Check launcher.log and client exit before interpreting the last step as a gameplay failure.",
+    "readiness": "Inspect launcher.log and the client exit before retrying. No gameplay assertion ran at this boot.",
+    "registration": "Inspect the actual registration failure and any exact observed duplicate block ID in the current boot. Check both registration owners before retrying; code 2 alone does not identify the registry or cause.",
+    "stock-graphics": "The retained first-boot launcher reports a failed forced OpenGL EGL load. Verify the exact EGL/Mesa dependency and real authenticated Xvfb software-renderer context before retrying; do not widen the readiness timeout.",
+    "stock-narrator": "The exact strict render assertion and retained launcher report failed native Flite loading. Verify the signed versioned runtime library and actual Linux Narrator initialization before repeating Stock; keep the strict render assertion.",
     "reply-timeout": "Check the client thread, launcher and last reply before changing the deadline.",
     "inventory": "Compare the observed slot, count and menu generation with the previous action.",
     "terrain": "Check visible sections, missing chunks and the camera before adjusting a timeout.",
@@ -91,7 +112,14 @@ def run(main, tool):
         mode = "intake-plan"
     if mode.startswith("prepare-") and "--run" in args:
         mode += "-run"
-    if mode in ("modules", "initial-modules") and "--write" not in args:
+    if mode in ("modules", "initial-modules", "render-locked-json-settings",
+                "render-locked-native-item-fuel-defaults",
+                "render-locked-machine-results",
+                "render-locked-native-machine-envelopes", "render-locked-native-pose-rows",
+                "render-locked-saved-banks", "render-locked-native-screen-slots",
+                "render-locked-boolean-variants",
+                "render-locked-native-stack-limits",
+                "render-locked-native-machine-owner-unions", "render-locked-native-armor-components") and "--write" not in args:
         mode += "-preview"
     try:
         resources = port_capacity.snapshot(ROOT)
@@ -116,6 +144,27 @@ def run(main, tool):
         _current = None
 
 
+def check_blockers(report):
+    """Use full-selection counts, including when a pinned checkout predates the CLI exit gate."""
+    if not isinstance(report, dict) or any(type(report.get(k)) is not int or report[k] < 0
+                                          for k in MEASURES["checks"]):
+        return {"invalid": "Expected the complete mmc_port.py checks count fields."}
+    blockers = {}
+    if not report["selected"]:
+        blockers["empty"] = "No linked fixtures. Supply --native NAME or --stock NAME, or add the missing links."
+    if report["issues"]:
+        blockers["issues"] = "Fix the reported cases or check an independent selection by exact name."
+    if report["needs_kit"]:
+        blockers["needs_kit"] = "Supply --mods-directory KIT or declare exact fixture packages."
+    if report["standalone"]:
+        blockers["standalone"] = "Run standalone cases separately from the cohort."
+    if report["unchecked_stock_syntax"]:
+        blockers["unchecked_stock_syntax"] = "Pass --harness PATH to parse the selected stock fixtures."
+    if not blockers and report.get("ok", True) is not True:
+        blockers["rejected"] = "Importer preflight did not pass."
+    return blockers
+
+
 def measure(mode, report):
     """Only record counts. Inputs, class names and evidence stay in their own reports."""
     emit("counts", mode=mode, counts={name: report.get(name, 0) for name in MEASURES[mode]})
@@ -130,16 +179,28 @@ def module_exit(rows, write):
 
 
 def failure_group(detail, status):
+    signal = detail.get("launcher_signal") if isinstance(detail, dict) else detail
+    if signal == "MissingEGL":
+        return "stock-graphics"
+    if signal == "MissingFlite":
+        return "stock-narrator"
     if isinstance(detail, FileNotFoundError):
         return "artifact"
+    reason = detail.get("reason", "") if isinstance(detail, dict) else detail
+    if isinstance(reason, str) and re.match(
+        r"(?:FAIL: )?moddedmc: [a-z0-9][a-z0-9_.-]{0,63} failed to register \(code -?[0-9]{1,10}\)", reason
+    ):
+        return "registration"
     if isinstance(detail, dict):
         detail = " ".join(str(detail.get(field, "")) for field in ("launcher_signal", "reason", "step", "replies"))
     text = str(detail).lower()
     if "input hash mismatch" in text and "moddedmc-companion-" in text:
         return "companion"
     for group, patterns in (
+        ("stock-inputs", ("stock game inputs incomplete", "offline gradle cache is missing", "stock wrapper is missing")),
         ("client-memory", ("outofmemoryerror",)),
         ("linkage", tuple(name.lower() for name in LINK_ERRORS)),
+        ("readiness", ("client launcher exited before readiness", "client readiness deadline exceeded")),
         ("disconnect", ("client disconnected before replying",)),
         ("reply-timeout", ("client reply deadline exceeded",)),
         ("claimed", ("already claimed",)),
@@ -290,6 +351,8 @@ def summarize(files, since, until, *, roots=()):
                     continue
                 try:
                     row = json.loads(raw)
+                    if type(row["at"]) in (float, int) and math.isfinite(row["at"]) and row["at"] >= until:
+                        continue
                     if row["v"] != 1 or not math.isfinite(row["at"]) or not re.fullmatch("[a-f0-9]{32}", row["id"]):
                         raise ValueError
                     key = row["id"]
@@ -330,6 +393,7 @@ def summarize(files, since, until, *, roots=()):
     nonzero_modes, group_seconds, mode_seconds = Counter(), Counter(), Counter()
     intervals = []
     totals = defaultdict(Counter)
+    check_outcomes = Counter()
     nonzero = unconfirmed = pending = reviewed = choices = 0
     for key, start in starts.items():
         end = ends.get(key)
@@ -343,6 +407,11 @@ def summarize(files, since, until, *, roots=()):
                     start["at"] <= sample["at"] <= end["at"]):
                 counts = sample["counts"]
                 totals[start["mode"]].update(counts)
+                if start["mode"] == "checks":
+                    if check_blockers(counts):
+                        check_outcomes["blocked" if end["exit"] else "false_success"] += 1
+                    elif end["exit"] == 0:
+                        check_outcomes["passed"] += 1
             if end["exit"] != 0:
                 nonzero += 1
                 nonzero_modes[start["mode"]] += 1
@@ -369,7 +438,7 @@ def summarize(files, since, until, *, roots=()):
     return dict(completed=len(intervals), nonzero=nonzero, unconfirmed=unconfirmed,
                 previews_with_changes=pending, plans_with_drift_only=reviewed, plans_needing_selection=choices,
                 other_nonzero=nonzero - pending - reviewed - choices,
-                counts=dict(totals),
+                counts=dict(totals), check_outcomes=check_outcomes,
                 unmatched_ends=sum(since <= end["at"] < until and key not in starts for key, end in ends.items()),
                 recorded_wall_s=coverage(intervals), modes=modes, nonzero_modes=nonzero_modes,
                 mode_run_s={k: round(v, 3) for k, v in mode_seconds.items()},

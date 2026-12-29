@@ -4,9 +4,9 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ImageButton;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 /** Released panel and optional external button offsets for the real native worn screen. */
@@ -41,7 +41,7 @@ final class WornCargoPanel {
 
     private static void slice(GuiGraphicsExtractor graphics, Identifier texture,
                               int x, int y, int v, int height) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, v,
+        graphics.blit(GuiPipeline.TEXTURED, texture, x, y, 0, v,
                 WornCargoLayout.IMAGE_WIDTH, height, 256, 256);
     }
 

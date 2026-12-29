@@ -17,3 +17,18 @@ pub(crate) const SMALL_CONNECTOR: [&str; 1] = ["createaddition:connector"];
 pub(crate) const SMALL_LIGHT_CONNECTOR: [&str; 1] = ["createaddition:small_light_connector"];
 pub(crate) const TESLA_COIL: [&str; 1] = ["createaddition:tesla_coil"];
 pub(crate) const TESLA_COIL_ENERGY_PORTS: [&str; 1] = TESLA_COIL;
+
+#[rustfmt::skip]
+pub(crate) const CONNECTOR_NATIVE_IDS: [&str; 3] = [
+    SMALL_CONNECTOR[0],
+    SMALL_LIGHT_CONNECTOR[0],
+    LARGE_CONNECTOR[0],
+];
+
+#[rustfmt::skip]
+pub(crate) const WIRE_NATIVE_IDS: [&str; 4] = [
+    SMALL_CONNECTOR[0],
+    SMALL_LIGHT_CONNECTOR[0],
+    LARGE_CONNECTOR[0],
+    REDSTONE_RELAY[0],
+];

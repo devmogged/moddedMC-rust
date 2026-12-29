@@ -257,7 +257,7 @@ class ReboundOwner(Registrations):
 def rebound_profile(jar, owner):
     # A concrete reviewed visitor can skip all other verified warm members.
     reader = ReboundOwner(owner)
-    release = Release(jar, reader, normalize=False)
+    release = Release.visit_members(jar, reader)
     if not reader.classes or owner in class_members(release.hashes).numeric_shadows:
         raise ValueError("missing or version-dependent rebound owner")
     methods = next(method_groups([reader], "--typed-tables", "--private-members"))

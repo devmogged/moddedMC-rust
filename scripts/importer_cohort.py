@@ -11,6 +11,7 @@ import re
 import random
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -21,7 +22,9 @@ import native_batch as nb
 import port_audit
 import port_capacity
 import port_checks
-from port_clients import harness_report, outcome
+import port_stock_inputs
+import port_screen_art
+from port_clients import check_client_actions, harness_report, outcome
 from port_server import client_batch_command, client_command
 from port_jar import safe_path
 
@@ -38,17 +41,22 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def read_json(path, expected=None):
+def read_pinned_json(path, expected=None):
     with path.open("rb") as f:
         raw = f.read((2 << 20) + 1)
     require(len(raw) <= 2 << 20, "oversized plan")
+    digest = hashlib.sha256(raw).hexdigest()
     if expected is not None:
-        require(hashlib.sha256(raw).hexdigest() == expected, "unreviewed or changed plan")
+        require(digest == expected, "unreviewed or changed plan")
     def unique(pairs):
         obj = dict(pairs)
         require(len(obj) == len(pairs), "duplicate JSON key")
         return obj
-    return json.loads(raw, object_pairs_hook=unique)
+    return json.loads(raw, object_pairs_hook=unique), digest
+
+
+def read_json(path, expected=None):
+    return read_pinned_json(path, expected)[0]
 
 
 def pin(rec):
@@ -140,13 +148,19 @@ def drain(tasks, width, run, update, initial=None, stopping=lambda: False, overl
     status = dict(initial or {})
     active, ready = {}, set()
     used = [0, 0, 0]
+    dependents = {name: 0 for name in tasks}
+    for row in tasks.values():
+        for dep in row["after"]:
+            if dep in dependents:
+                dependents[dep] += 1
+    ordered_tasks = sorted(tasks.items(), key=lambda item: -dependents[item[0]])
     def record(n, state, **fields):
         status[n] = state
         update(n, {"status": state, "at": time.time(), **fields})
     with ThreadPoolExecutor(max_workers=min(len(tasks), width + stock_slots + 1)) as workers:
         while len(status) < len(tasks) or active:
             reserve_full = False
-            for n, row in tasks.items():
+            for n, row in ordered_tasks:
                 if n in status:
                     continue
                 deps = [status.get(d) for d in row["after"]]
@@ -287,14 +301,17 @@ def stock_path(pwsh):
     return path
 
 
-def stock_fixture_sources(root, scene, packages=None):
+def stock_fixture_sources(root, scene, packages=None, *, lines=None):
     # The harness remains the gameplay grammar authority. A reviewed optional
     # leading package declaration binds the exact supplied immutable kit, not
     # inferred namespaces, item strings or transitive dependency guesses.
     declared = None
     inputs = []
     leading = True
-    for raw_line in scene.read_text(encoding="utf-8-sig").splitlines():
+    if lines is None:
+        lines = scene.read_text(encoding="utf-8-sig").splitlines()
+    check_client_actions(lines, scene.name)
+    for raw_line in lines:
         line = raw_line.strip()
         if re.match(r"^#\s*packages\s*:", line):
             require(leading and declared is None, "duplicate or late stock package declaration")
@@ -322,11 +339,28 @@ def stock_fixture_sources(root, scene, packages=None):
     return declared, inputs
 
 
-def stock_fixture_inputs(root, revision, scene, packages):
-    _, inputs = stock_fixture_sources(root, scene, packages)
+def stock_fixture_inputs(root, revision, scene, packages, *, lines=None):
+    _, inputs = stock_fixture_sources(root, scene, packages, lines=lines)
     for name in inputs:
         dep = tracked(root, revision, name)
         require(dep.stat().st_size <= 64 << 20, "stock fixture exceeds harness limit")
+
+
+def preflight_stock_scenes(names, root, revision, packages):
+    """Verify tracked stock fixtures, deterministic client rules and declared packages before hashing."""
+    require(all(isinstance(name, str) and CLIENT.fullmatch(name) for name in names)
+            and len(set(names)) == len(names), "invalid or duplicate stock fixture selection")
+    scenes = []
+    screens = set()
+    lines_by_name = {}
+    for name in names:
+        path = tracked(root, revision, "tests/client/" + name + ".txt")
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+        stock_fixture_inputs(root, revision, path, packages, lines=lines)
+        screens.update(port_screen_art.required_screens(lines))
+        scenes.append(path)
+        lines_by_name[name] = lines
+    return scenes, sorted(screens), lines_by_name
 
 
 LINUX_NATIVE_MIRROR_SHA256 = "755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e"
@@ -362,6 +396,83 @@ def stock_native_mirror_receipt(log, spec):
     require(marks and all(line == marker for line in marks), "stock launcher did not verify the planned Linux native mirror")
 
 
+PF_EMI_MIRROR_SHA256 = "5988a0eda799d8eb1f20830c8e941572942ad5af7928ce976ec42c731fe8d0d3"
+PF_EMI_MIRROR_VARS = ("MMC_CLIENT_PF_EMI_REPO", "MMC_CLIENT_PF_EMI_SHA256")
+
+
+def stock_pf_emi_mirror(rig):
+    # The actual Companion launcher verifies both exact code files before any
+    # cache reuse; Gradle settings independently verifies before resolution.
+    ambient = {name: os.environ[name] for name in PF_EMI_MIRROR_VARS if name in os.environ}
+    if "pf_emi_mirror" not in rig:
+        require(not ambient, "stock PF-EMI mirror requires an explicit rig pin")
+        return {}
+    spec = rig["pf_emi_mirror"]
+    nb.exact_keys(spec, "path sha256")
+    require(isinstance(spec["path"], str) and spec["sha256"] == PF_EMI_MIRROR_SHA256,
+            "unreviewed PF-EMI mirror pin")
+    path = Path(spec["path"])
+    require(path.is_absolute() and str(path) == spec["path"] and path.resolve(strict=True) == path
+            and safe_path(path, directory=True).is_dir(), "PF-EMI mirror must be a canonical directory")
+    selected = dict(zip(PF_EMI_MIRROR_VARS, (str(path), spec["sha256"]), strict=True))
+    require(all(selected[name] == value for name, value in ambient.items()),
+            "ambient PF-EMI mirror differs from the explicit rig pin")
+    return selected
+
+
+def stock_pf_emi_mirror_receipt(log, spec):
+    if spec is None:
+        return
+    marker = ("[stock-runtime] pf-emi-mirror-sha256=" + spec["sha256"] + " files=2").encode("ascii")
+    with safe_path(log).open("rb") as stream:
+        marks = [line.strip() for line in stream if line.strip().startswith(b"[stock-runtime] pf-emi-mirror-sha256=")]
+    require(marks and all(line == marker for line in marks), "stock launcher did not verify the planned PF-EMI mirror")
+
+
+ORIGINAL_MINECRAFT_METADATA_SHA256 = "357e97fcea9159ae972397c8dcc6936b54725a203f9058f92cff145f87b4fcf2"
+ORIGINAL_MINECRAFT_METADATA_ENV = "MMC_CLIENT_MINECRAFT_METADATA_SHA256"
+ORIGINAL_MINECRAFT_METADATA_PATH = "caches/fabric-loom/26.4.1/minecraft_info_c4676b62.json"
+
+
+def stock_original_minecraft_metadata(rig):
+    ambient = os.environ.get(ORIGINAL_MINECRAFT_METADATA_ENV)
+    if "original_minecraft_metadata_sha256" not in rig:
+        require(ambient is None, "original Minecraft metadata requires an explicit reviewed rig pin")
+        return {}
+    require(rig["original_minecraft_metadata_sha256"] == ORIGINAL_MINECRAFT_METADATA_SHA256
+            and ambient in (None, ORIGINAL_MINECRAFT_METADATA_SHA256),
+            "changed or ambient original Minecraft metadata pin")
+    home = Path(rig["gradle_home"])
+    require(home.is_absolute() and home.resolve(strict=True) == home and home.is_dir(),
+            "original Minecraft metadata requires the canonical private Gradle home")
+    path = home / ORIGINAL_MINECRAFT_METADATA_PATH
+    info = path.lstat()
+    require(path.resolve(strict=True) == path and stat.S_ISREG(info.st_mode)
+            and info.st_nlink == 1 and info.st_size == 47944,
+            "missing or changed original Minecraft metadata file")
+    nb.verify_file({"path": str(safe_path(path)), "sha256": ORIGINAL_MINECRAFT_METADATA_SHA256})
+    return {ORIGINAL_MINECRAFT_METADATA_ENV: ORIGINAL_MINECRAFT_METADATA_SHA256}
+
+
+def stock_original_minecraft_metadata_receipt(log, pin):
+    if pin is None:
+        return
+    require(pin == ORIGINAL_MINECRAFT_METADATA_SHA256, "unreviewed original Minecraft metadata receipt pin")
+    # Separate launcher context and actual Loom configuration markers;
+    # a reused warm case must retain the same authenticated origin log.
+    prefixes = (b"[stock-runtime] original-minecraft-metadata-context-sha256=",
+                b"[stock-runtime] original-minecraft-metadata-sha256=")
+    found = {prefix: [] for prefix in prefixes}
+    with safe_path(log).open("rb") as stream:
+        for line in stream:
+            line = line.strip()
+            for prefix in prefixes:
+                if line.startswith(prefix):
+                    found[prefix].append(line)
+    require(all(found[prefix] and all(mark == prefix + pin.encode("ascii") for mark in found[prefix])
+                for prefix in prefixes), "stock launcher or actual Loom original metadata receipt missing or changed")
+
+
 def stock_headless_audio(rig):
     name = "MMC_CLIENT_HEADLESS_AUDIO"
     if "headless_audio" not in rig:
@@ -389,20 +500,36 @@ def stock_syntax(harness, scenes, root):
 COMPANION_JAR = "companion/build/libs/moddedmc-companion-0.1.0.jar"
 
 
-def stock_inputs(row, root, revision, names):
+def stock_inputs(row, root, revision, names, *, preflighted=None):
     require(sys.platform.startswith("linux"), "pinned stock cohort supports only the Linux owned supervisor")
     kit = row["kit"]
     nb.exact_keys(kit, "server bot mods_directory packages asset_jars")
+    require(isinstance(kit["packages"], dict), "invalid stock package set")
+    if preflighted is None:
+        scenes, screens, _ = preflight_stock_scenes(names, root, revision, kit["packages"])
+    else:
+        scenes, screens = preflighted
     server, bot, mods, jars = nb.inputs(kit)
     require(not jars, "stock v1 needs packaged-only art; use the ordinary launcher for other asset modes")
     harness = nb.verify_file(row["harness"], executable=True)
     rig = row["rig"]
     nb.exact_keys(rig, "gradle_home java pwsh companion"
                   + (" linux_natives" if "linux_natives" in rig else "")
+                  + (" pf_emi_mirror" if "pf_emi_mirror" in rig else "")
+                  + (" original_minecraft_metadata_sha256" if "original_minecraft_metadata_sha256" in rig else "")
                   + (" headless_audio" if "headless_audio" in rig else ""))
     audio = stock_headless_audio(rig)
     mirror = stock_native_mirror(rig)
+    pf_emi_mirror = stock_pf_emi_mirror(rig)
+    original_metadata = stock_original_minecraft_metadata(rig)
 
+    if original_metadata:
+        tracked(root, revision, "companion/build.gradle")
+        tracked(root, revision, "client-testkit/build.gradle")
+        tracked(root, revision, "scripts/client-companion-artifact.ps1")
+    if pf_emi_mirror:
+        tracked(root, revision, "companion/settings.gradle")
+        tracked(root, revision, "scripts/client-companion-artifact.ps1")
     if mirror:
         tracked(root, revision, "client-testkit/settings.gradle")
         tracked(root, revision, "client-testkit/build.gradle")
@@ -414,11 +541,7 @@ def stock_inputs(row, root, revision, names):
     require(java == (common.parent / "cache/jdk-25.0.5+8/bin" / leaf).resolve(strict=True),
             "pinned Java is not the offline launcher's actual selected JDK")
     pwsh = nb.verify_file(rig["pwsh"], executable=True)
-    scenes = []
-    for name in names:
-        path = tracked(root, revision, "tests/client/" + name + ".txt")
-        stock_fixture_inputs(root, revision, path, kit["packages"])
-        scenes.append(path)
+    port_screen_art.check_screens(screens, (mods / name for name in kit["packages"]))
     stock_syntax(harness, scenes, root)
     verified_path = stock_path(pwsh)
     if audio:
@@ -432,11 +555,16 @@ def stock_inputs(row, root, revision, names):
 def prepare_companion(root, revision, rig, inputs):
     """Only a new plan can acquire a new Companion digest."""
     _, _, _, _, _, home, pwsh, verified_path = inputs
+    if port_stock_inputs.has_auto_recovery_config():
+        port_stock_inputs.auto_recover_from_env(home)
+    port_stock_inputs.verify_worker(home)
     script = tracked(root, revision, "scripts/prepare-stock-companion.ps1")
     tracked(root, revision, "scripts/client-companion-artifact.ps1")
     tracked(root, revision, "companion/gradle/wrapper/gradle-wrapper.jar")
     verify_pwsh7(pwsh, rig["pwsh"]["sha256"])
     env = dict(os.environ, MMC_CLIENT_OFFLINE="1", GRADLE_USER_HOME=str(home), PATH=verified_path)
+    env.update(stock_pf_emi_mirror(rig))
+    env.update(stock_original_minecraft_metadata(rig))
     result = subprocess.run([pwsh, "-NoProfile", "-NonInteractive", "-File", script, "-Java", rig["java"]["path"]],
                             cwd=root, env=env, stdout=subprocess.PIPE)
     digest = result.stdout.strip()
@@ -503,7 +631,7 @@ def stock_headless_audio_receipt(origin, mode, expected_pid=None):
 _STOCK_LIFECYCLE = re.compile(r"^(start|restart|stop)(?:\s+#(?:\s.*)?|\s*)$")
 
 
-def stock_warm_admission(scene):
+def stock_warm_admission(scene, *, lines=None):
     """Classify only explicit cold/absolute client requirements; the harness still parses actions."""
     lifecycle = []
     fresh = False
@@ -530,7 +658,9 @@ def stock_warm_admission(scene):
             raise ValueError("ambiguous client JSON keys")
         return result
 
-    for raw in safe_path(scene).read_text(encoding="utf-8-sig").splitlines():
+    if lines is None:
+        lines = safe_path(scene).read_text(encoding="utf-8-sig").splitlines()
+    for raw in lines:
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -582,7 +712,7 @@ def stock_warm_admission(scene):
     return "fresh" if fresh else "reuse"
 
 
-def stock_warm_chunks(names, root, revision, batch_size):
+def stock_warm_chunks(names, root, revision, batch_size, *, lines_by_name=None):
     """Keep selected order and let cold/unknown cases use their own fresh task."""
     require(all(isinstance(name, str) and CLIENT.fullmatch(name) for name in names)
             and len(set(names)) == len(names), "invalid or duplicate stock fixture selection")
@@ -591,8 +721,11 @@ def stock_warm_chunks(names, root, revision, batch_size):
     chunks = []
     pending = []
     for name in names:
-        scene = tracked(root, revision, "tests/client/" + name + ".txt")
-        mode = stock_warm_admission(scene)
+        if lines_by_name is not None and name in lines_by_name:
+            mode = stock_warm_admission(None, lines=lines_by_name[name])
+        else:
+            scene = tracked(root, revision, "tests/client/" + name + ".txt")
+            mode = stock_warm_admission(scene)
         if pending and (mode != "reuse" or len(pending) == batch_size):
             chunks.append(pending)
             pending = []
@@ -666,8 +799,10 @@ def stock_warm_origin_receipt(report, run, trial):
     return origin, origin_log, data["game_pid"], data["reused"]
 
 
-def stock_boots(report, trial, kit, scene, linux_natives=None, headless_audio=None, companion_sha256=None, *, batch_origin=None):
-    strict = linux_natives is not None or headless_audio is not None
+def stock_boots(report, trial, kit, scene, linux_natives=None, headless_audio=None, companion_sha256=None,
+                *, batch_origin=None, pf_emi_mirror=None, original_metadata_sha256=None):
+    strict = (linux_natives is not None or headless_audio is not None or pf_emi_mirror is not None
+              or original_metadata_sha256 is not None)
     # ClientReport::save retains each boot's own raw server console beside the staged package set.
     directory = Path(report["directory"])
     run = (safe_path(directory, directory=True) if strict else directory).resolve(strict=True)
@@ -682,6 +817,8 @@ def stock_boots(report, trial, kit, scene, linux_natives=None, headless_audio=No
     else:
         raise ValueError("stock fixture or actual launcher log mismatch")
     stock_native_mirror_receipt(origin_log, linux_natives)
+    stock_pf_emi_mirror_receipt(origin_log, pf_emi_mirror)
+    stock_original_minecraft_metadata_receipt(origin_log, original_metadata_sha256)
     stock_headless_audio_receipt(origin, headless_audio, expected_pid=expected_pid)
     with safe_path(run / "report.json").open("rb") as f:
         require(json.load(f) == report, "stock stdout does not match the retained harness report")
@@ -769,10 +906,16 @@ def stock_batch(raw, code, scenes, trial, kit, rig=None):
                 rig.get("headless_audio"),
                 rig.get("companion", {}).get("sha256"),
                 batch_origin=origin,
+                pf_emi_mirror=rig.get("pf_emi_mirror"),
+                original_metadata_sha256=rig.get("original_minecraft_metadata_sha256"),
             )
             active_origin = origin[:3] if origin is not None and not configured and mode != "single" else None
             if "linux_natives" in rig:
                 data["verified_linux_native_mirror"] = rig["linux_natives"]["sha256"]
+            if "pf_emi_mirror" in rig:
+                data["verified_pf_emi_mirror"] = rig["pf_emi_mirror"]["sha256"]
+            if "original_minecraft_metadata_sha256" in rig:
+                data["verified_original_minecraft_metadata"] = rig["original_minecraft_metadata_sha256"]
             if "headless_audio" in rig:
                 data["verified_headless_audio"] = rig["headless_audio"]
             launcher = Path(item["directory"]) / "launcher.log"
@@ -844,6 +987,10 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         checked = prep(row, root, revision)
         if kind == "stock":
             harness, scenes, server, bot, mods, home, pwsh, verified_path = checked
+            # A reviewed plan can outlive its VM or use a prebuilt Companion.
+            if port_stock_inputs.has_auto_recovery_config():
+                port_stock_inputs.auto_recover_from_env(home)
+            port_stock_inputs.verify_worker(home)
             fixture_digests = {name: nb.sha(path) for name, path in zip(
                 row.get("scenarios") or [row["scenario"]], scenes, strict=True)}
             verify_pwsh7(pwsh, row["rig"]["pwsh"]["sha256"])
@@ -862,6 +1009,8 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
                        MODDEDMC_TESTKIT_RIGS="1" if row["rigs"] else "0",
                        PATH=verified_path)
             env.update(stock_native_mirror(row["rig"]))
+            env.update(stock_pf_emi_mirror(row["rig"]))
+            env.update(stock_original_minecraft_metadata(row["rig"]))
             env.update(stock_headless_audio(row["rig"]))
             if stock_slots > 1:
                 env["MMC_CLIENT_SLOTS"] = str(stock_slots)
@@ -924,9 +1073,15 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
                         data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0],
                                                                      row["rig"].get("linux_natives"),
                                                                      row["rig"].get("headless_audio"),
-                                                                     row["rig"]["companion"]["sha256"])
+                                                                     row["rig"]["companion"]["sha256"],
+                                                                     pf_emi_mirror=row["rig"].get("pf_emi_mirror"),
+                                                                     original_metadata_sha256=row["rig"].get("original_minecraft_metadata_sha256"))
                         if "linux_natives" in row["rig"]:
                             data["verified_linux_native_mirror"] = row["rig"]["linux_natives"]["sha256"]
+                        if "pf_emi_mirror" in row["rig"]:
+                            data["verified_pf_emi_mirror"] = row["rig"]["pf_emi_mirror"]["sha256"]
+                        if "original_minecraft_metadata_sha256" in row["rig"]:
+                            data["verified_original_minecraft_metadata"] = row["rig"]["original_minecraft_metadata_sha256"]
                         if "headless_audio" in row["rig"]:
                             data["verified_headless_audio"] = row["rig"]["headless_audio"]
                     result.update(ok=data["status"] == "passed", report=data)
@@ -951,8 +1106,18 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
 def status(plan, root):
     """Read only this plan's state. A missing terminal result never authorizes replay."""
     tasks, _ = precheck(plan, "auto")
-    out = safe_path(root / "run/importer-cohorts" / digest_obj(plan), directory=True)
-    require(out.is_dir(), "no claim for this exact plan")
+    digest = digest_obj(plan)
+    out = safe_path(root / "run/importer-cohorts" / digest, directory=True)
+    if not out.is_dir():
+        parent = out.parent
+        latest = None
+        if parent.is_dir():
+            claims = [d for d in parent.iterdir() if d.is_dir() and len(d.name) == 64]
+            if claims:
+                latest = max(claims, key=lambda d: d.stat().st_mtime).name
+        if latest:
+            require(False, f"no claim for this exact plan ({digest[:12]}); pass the original claimed plan (latest existing claim: {latest[:12]})")
+        require(False, f"no claim for this exact plan ({digest[:12]}); submit the reviewed plan before polling --status")
     now = time.time()
     rows = {}
     for name, task in tasks.items():
@@ -1001,6 +1166,8 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
     if automatic:
         capacity = port_capacity.snapshot(root)
         width = port_capacity.width("native", capacity)
+        if limit := os.environ.get("MMC_QUEUE_NATIVE_WIDTH"):
+            width = max(1, min(width, int(limit)))
         print(f"Native capacity: {width} ({capacity})", flush=True)
     out = root / "run/importer-cohorts" / digest_obj(plan)
     require(not (root / "run").is_symlink() and not out.parent.is_symlink(), "redirected cohort root")
@@ -1055,7 +1222,8 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
                 scene_names = row["scenarios"] if "scenarios" in row else [row["scenario"]]
                 ids = [digest_obj(["stock", plan["revision"], s, kit["packages"], row["rigs"],
                        row["harness"]["sha256"], kit["server"]["sha256"], kit["bot"]["sha256"],
-                       rig["java"]["sha256"], rig["pwsh"]["sha256"], rig["companion"]["sha256"]])
+                       rig["java"]["sha256"], rig["pwsh"]["sha256"], rig["companion"]["sha256"]] +
+                       ([rig["original_minecraft_metadata_sha256"]] if "original_minecraft_metadata_sha256" in rig else []))
                        for s in scene_names]
             else:
                 ids = [digest_obj([row["kind"], row["package"], row.get("release", {}).get("sha256")])]
@@ -1239,6 +1407,9 @@ def prepare_stock(argv):
                         help="verify or build Companion offline before pinning the draft (automatic with --run)")
     parser.add_argument("--rigs", action="store_true", help="enable MODDEDMC_TESTKIT_RIGS=1")
     parser.add_argument("--linux-natives", type=Path, default=None, help="optional approved Linux native mirror directory")
+    parser.add_argument("--pf-emi-mirror", type=Path, default=None, help="optional exact approved PF-EMI compile mirror directory")
+    parser.add_argument("--original-minecraft-metadata", action="store_true",
+                        help="explicit original approved 26.4.1 metadata SHA-256 in the private Gradle home")
     parser.add_argument("--headless-audio", choices=("pulse",), default=None,
                         help="optional explicit Linux headless software audio mode")
     parser.add_argument("--asset-jar", action="append", type=Path, default=[])
@@ -1270,6 +1441,13 @@ def prepare_stock(argv):
         mods = args.mods_directory.resolve(strict=True)
         files = sorted(p for p in mods.iterdir() if p.suffix.lower() == ".mmc")
         require(files and all(nb.MOD.fullmatch(p.name) and p.is_file() for p in files), "invalid or empty kit")
+        require(args.batch_size >= 1, "batch-size must be >= 1")
+        # Preflight tracked fixtures, deterministic client rules, declared kits
+        # and packaged screen art before hashing binaries or building Companion.
+        scenes, screens, lines_by_name = preflight_stock_scenes(
+            args.scenario, root, revision, [p.name for p in files])
+        port_screen_art.check_screens(screens, files)
+        chunks = stock_warm_chunks(args.scenario, root, revision, args.batch_size, lines_by_name=lines_by_name)
         assets = [file_pin(p) for p in args.asset_jar]
         paths = [pin["path"] for pin in assets]
         require(len(paths) == len(set(paths)) and all(os.pathsep not in p for p in paths), "invalid asset path list")
@@ -1291,11 +1469,13 @@ def prepare_stock(argv):
             # path/pin as execution; Gradle verifies all 34 files at launch.
             rig["linux_natives"] = dict(path=str(args.linux_natives.absolute()),
                                         sha256=LINUX_NATIVE_MIRROR_SHA256)
+        if args.pf_emi_mirror is not None:
+            rig["pf_emi_mirror"] = dict(path=str(args.pf_emi_mirror.absolute()), sha256=PF_EMI_MIRROR_SHA256)
+        if args.original_minecraft_metadata:
+            rig["original_minecraft_metadata_sha256"] = ORIGINAL_MINECRAFT_METADATA_SHA256
         if args.headless_audio is not None:
             rig["headless_audio"] = args.headless_audio
         harness = file_pin(args.harness, executable=True)
-        require(args.batch_size >= 1, "batch-size must be >= 1")
-        chunks = stock_warm_chunks(args.scenario, root, revision, args.batch_size)
         base_port = args.port_number if args.port_number is not None else pick_free_port_base(len(args.scenario))
         tasks = []
         used_ids = set()
@@ -1316,7 +1496,7 @@ def prepare_stock(argv):
         precheck(plan, 1)
         # Every draft task shares this exact kit and rig. Check all scenes in
         # one pass instead of hashing the whole kit once per cold client.
-        inputs = stock_inputs(tasks[0], root, revision, args.scenario)
+        inputs = stock_inputs(tasks[0], root, revision, args.scenario, preflighted=(scenes, screens))
         if args.run or args.build_companion:
             digest = prepare_companion(root, revision, rig, inputs)
             rig["companion"] = dict(path=str(companion), sha256=digest)

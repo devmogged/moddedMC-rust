@@ -105,7 +105,20 @@ class FactoryStrength(JavaFixture):
         self.assertEqual(skipped.keys(), checks.keys() | review.keys())
 
     def test_locked_literal_strength_arguments_and_initial_generation(self):
+        from unittest.mock import patch
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            with patch.object(self, "root", root):
+                self._exercise_locked_literal_strength_arguments_and_initial_generation()
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def _exercise_locked_literal_strength_arguments_and_initial_generation(self):
         import hashlib
+        import subprocess
+        from contextlib import redirect_stdout
+
         import port_modules
 
         self.compile_fixture({
@@ -255,6 +268,34 @@ class FactoryStrength(JavaFixture):
         self.assertNotIn(b"STONE_RESISTANCE", generated)
         self.assertNotIn(b"CABLE_RESISTANCE", generated)
 
+        # A pinned base factory from a differently declared archive must
+        # not acquire the replacement archive's identity after verification.
+        from port_jar import Release
+
+        substituted = self.root / "substituted-strength.jar"
+        with zipfile.ZipFile(path) as source, zipfile.ZipFile(substituted, "w") as archive:
+            for info in source.infolist():
+                raw = (b'[[mods]]\nmodId="other"\n' if info.filename == "META-INF/neoforge.mods.toml"
+                       else source.read(info))
+                archive.writestr(info, raw)
+        stale_digest = hashlib.sha256(substituted.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "source or namespace"):
+            strength.released_strength_module(substituted, rules, stale_digest)
+        verified = []
+
+        def substitute_after_release(source, *args, **kwargs):
+            self.assertEqual(source, substituted)
+            receipt = Release(source, *args, **kwargs)
+            verified.append(receipt.sha256)
+            source.write_bytes(path.read_bytes())
+            return receipt
+
+        with patch("port_jar.Release", side_effect=substitute_after_release):
+            with self.assertRaisesRegex(ValueError, "metadata bytes changed since release analysis"):
+                strength.released_strength_module(substituted, rules, stale_digest)
+        self.assertEqual(verified, [stale_digest])
+        self.assertEqual(substituted.read_bytes(), path.read_bytes())
+
         port = self.root / "demo-port"
         (port / "src").mkdir(parents=True)
         (port / "Cargo.toml").write_text('[package]\nname="demo"\nversion="1.0.0"\n', encoding="utf-8")
@@ -270,6 +311,84 @@ class FactoryStrength(JavaFixture):
         (port / strength.OUTPUT).write_text("// manual edit", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "refuses local edits"):
             port_modules.initial_modules(port, path, ["block_strengths"], expected=digest, write=True)
+
+        # Additive authority on the same actual synthetic compiled archive.
+        root = self.root / "strength-extension-repo"
+        locked = root / "mods" / "demo"
+        (locked / "src").mkdir(parents=True)
+        (locked / "Cargo.toml").write_text('[package]\nname="demo"\nversion="1.0.0"\n', encoding="utf-8")
+        rule, output, lock = locked / "block_strengths-rules.json", locked / strength.OUTPUT, locked / port_modules.LOCK
+
+        def write_policy(value):
+            rule.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+        prior_policy = policy({"cable": rules["bindings"]["cable"]})
+        prior_bytes, prior_proof = strength.released_strength_module(path, prior_policy, digest)
+        write_policy(prior_policy)
+        previous_rule = rule.read_bytes()
+        output.write_bytes(prior_bytes)
+        entry = dict(port=str(locked), jar=str(path))
+        port_modules.refresh([entry], ("block_strengths",), write=True, explicit=True)
+        prior_lock = lock.read_bytes()
+        for args in (["init", "-q"], ["add", "mods"],
+                     ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                      "commit", "-qm", "reviewed strength baseline"]):
+            subprocess.run(["git", *args], cwd=root, check=True)
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+        # A same-decoded but different tracked policy is not the old locked rule.
+        rule.write_bytes(previous_rule + b"\n")
+        subprocess.run(["git", "add", "mods"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "-qm", "changed tracked bytes"], cwd=root, check=True)
+        wrong_revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+
+        with patch.object(port_modules, "ROOT", root):
+            write_policy(rules)
+            with self.assertRaisesRegex(ValueError, "exact locked rules"):
+                port_modules.refresh([entry], extend_block_strengths=wrong_revision, write=True, explicit=True)
+            with self.assertRaisesRegex(ValueError, "policy or generator changed"):
+                port_modules.refresh([entry], write=True, explicit=True)
+            for bad, diagnostic in (
+                    (prior_policy, "at least one new binding"),
+                    (policy({"painting": rules["bindings"]["painting"]}), "edit or retire"),
+                    ({**rules, "namespace": "other"}, "unchanged primary namespace"),
+                    ({**rules, "classes": {**rules["classes"], "demo/Cable": "0" * 64}}, "edit or retire"),
+                    ({**rules, "bindings": {**rules["bindings"],
+                        "cable": {**rules["bindings"]["cable"], "emit": ["resistance"]}}}, "edit or retire"),
+                    ({**rules, "classes": {**rules["classes"], "demo/Paint": "0" * 64}}, "class pin")):
+                write_policy(bad)
+                with self.subTest(strength_extension=bad), self.assertRaisesRegex(ValueError, diagnostic):
+                    port_modules.refresh([entry], extend_block_strengths=revision, write=True, explicit=True)
+                self.assertEqual(output.read_bytes(), prior_bytes)
+                self.assertEqual(lock.read_bytes(), prior_lock)
+            write_policy(rules)
+            output.write_bytes(prior_bytes + b"\n")
+            with self.assertRaisesRegex(ValueError, "cannot reproduce exact previous block_strengths output"):
+                port_modules.refresh([entry], extend_block_strengths=revision, write=True, explicit=True)
+            self.assertEqual(lock.read_bytes(), prior_lock)
+            output.write_bytes(prior_bytes)
+            args = [str(path), "--port-dir", str(locked), "--modules", "--json", "--extend-block-strengths", revision]
+            with redirect_stdout(io.StringIO()) as report:
+                self.assertEqual(port_batch.main(args), 1)
+            self.assertEqual(set(json.loads(report.getvalue())[0]["changes"]), {strength.OUTPUT, port_modules.LOCK})
+            self.assertEqual(output.read_bytes(), prior_bytes)
+            self.assertEqual(lock.read_bytes(), prior_lock)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(port_batch.main([*args, "--write"]), 0)
+            self.assertEqual(output.read_bytes(), generated)
+            self.assertEqual(port_modules.refresh([entry], explicit=True)[0]["changes"], [])
+            old, new = json.loads(prior_lock), json.loads(lock.read_bytes())
+            old["modules"].pop("block_strengths")
+            new["modules"].pop("block_strengths")
+            self.assertEqual(old, new)
+            changed = {**values, "cable": {**values["cable"], "bits": {"hardness": "40000000"}}}
+            with self.assertRaisesRegex(ValueError, "changed existing released argument proof"):
+                port_modules.check_extension(locked, json.loads(lock.read_bytes()),
+                                             {"block_strengths_source": changed,
+                                              "block_strengths": strength.strength_module(changed)},
+                                             {rule: rule.read_bytes()},
+                                             ("block_strengths", previous_rule, rule.read_bytes(), None),
+                                             (prior_proof, prior_bytes))
 
         failures = [
             binding("demo/BadTwice", "<init>", "()V", port_blocks.BLOCK, ["hardness"]),

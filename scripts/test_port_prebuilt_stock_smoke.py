@@ -1,5 +1,6 @@
 """Synthetic-only #3115 receipt validation; no JVM, server, or real artifacts."""
 import copy
+import errno
 import hashlib
 import json
 import os
@@ -49,7 +50,7 @@ def bundle_receipts():
                   companion_version="0.1.0", testkit_version="0.1.0")
     build = {"schema": 1, "origin": "prebuilt-bundle", "id": "moddedmc-companion",
              "cacheable_context": False, "checkout_commit": PINS[1], "input_sha256": "1" * 64,
-             "jar_sha256": "3" * 64, "version": "0.1.0", "minecraft": "26.3"}
+             "jar_sha256": "3" * 64, "version": "0.1.0", "minecraft": "26.4.1"}
     return bundle, build, f"Verified prebuilt stock client bundle SHA-256 {PINS[0]}.\n"
 
 
@@ -124,6 +125,27 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
         self.assertEqual(proof["server_zip_sha1"], ZIP_SHA)
         self.assertEqual(proof["manifest_pack_version"], "d" * 64)
 
+    def test_matching_edited_stock_scene_receipt_is_refused(self):
+        self.assertEqual(checker.verify_report(synthetic_report(self.scenario), self.scenario, RUN), [100, 150, 200])
+        for removed in (
+            'client assert_model {"pos":[0,149,0],"expected":"minecraft:block/diamond_block"}\n',
+            'client screenshot {"name":"diamond","hide_hud":true}\n',
+            "cmd data get entity TestClient equipment.chest.id\n",
+        ):
+            edited = self.scenario.replace(removed, "", 1)
+            self.assertNotEqual(edited, self.scenario)
+            with self.subTest(removed=removed), self.assertRaisesRegex(
+                ValueError, "Changed/missing exact receipt scene provenance"
+            ):
+                checker.verify_report(synthetic_report(edited), edited, RUN)
+
+    def test_previous_runtime_is_rejected_even_when_both_receipts_agree(self):
+        bundle, build, launcher = bundle_receipts()
+        bundle.update(minecraft="26.3", loom="1.19.6", fabric_api="0.166.2+26.3")
+        build["minecraft"] = "26.3"
+        with self.assertRaisesRegex(ValueError, "Wrong stock runtime minecraft"):
+            checker.verify_bundle(bundle, build, launcher, PINS)
+
     def test_receipt_origin_independent_pins_and_cross_jar(self):
         for index, changes in (
             (0, {"origin": "local-build"}), (0, {"bundle_sha256": "9" * 64}),
@@ -159,6 +181,28 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
             with self.subTest(bad=negatives.index(bad)), self.assertRaises(ValueError):
                 checker.verify_epochs(bad)
 
+    def test_actual_protocol_answer_capability_mask_and_archive_dependency(self):
+        http = epoch(1, "asset pack")
+        game = "assets over the game connection"
+        # Valid older subset and the current archive-bearing negotiated mode.
+        for flags in (0x20001, 0x120001, 0x1ffff7):
+            found, epochs = checker.verify_epochs(http + epoch(flags, game))
+            self.assertEqual(found, DIGEST)
+            self.assertEqual(epochs[1]["flags"], flags)
+            self.assertEqual(epochs[1]["transport"], "game")
+        # These would be masked or refused by Protocol.answer and cannot
+        # appear in the current Companion's active-capabilities message.
+        for flags, transport in (
+            (0x100001, "asset pack"),  # archive slices without game transport
+            (0x200001, "asset pack"),  # unknown bit
+            (0x320001, game),          # archive + game, but unknown bit
+        ):
+            for log in (http + epoch(flags, transport), epoch(flags, transport) + http):
+                with self.subTest(flags=flags, log=log), self.assertRaisesRegex(
+                    ValueError, "Impossible configuration answer"
+                ):
+                    checker.verify_epochs(log)
+
     def test_server_manifest_and_restarted_pack_binding(self):
         for logs, metadata, digest in (
             ([server_log(), server_log("9" * 40)], MANIFEST, DIGEST),
@@ -170,6 +214,18 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 checker.verify_server(logs, metadata, digest)
+
+    def test_retained_native_boot_save_or_flush_failures_are_refused(self):
+        ordinary = checker.verify_server([server_log(), server_log()], MANIFEST, DIGEST)
+        self.assertEqual(ordinary["server_zip_sha1"], ZIP_SHA)
+        for boot in (0, 1):
+            for marker in ("Failed to save", "Failed to flush",
+                           "Failed to write chunk", "Failed to write region"):
+                with self.subTest(boot=boot, marker=marker):
+                    logs = [server_log(), server_log()]
+                    logs[boot] += f"12:30:11 ERROR {marker}: synthetic failure\n"
+                    with self.assertRaisesRegex(ValueError, "Native boot log reports save or flush failure"):
+                        checker.verify_server(logs, MANIFEST, DIGEST)
 
     def test_no_missing_rows_or_failed_actual_smoke_results(self):
         good = synthetic_report(self.scenario)
@@ -208,6 +264,35 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
                 return  # Windows may not grant symlink creation in ordinary tests.
             with self.assertRaises(ValueError):
                 checker.read_owned(root, "client/alias.json", 100)
+
+
+    def test_owned_regular_file_refuses_stable_hardlink(self):
+        if not hasattr(os, "link"):
+            self.skipTest("Hardlinks are unavailable on this platform")
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp).resolve()
+            root = parent / "run"
+            (root / "client").mkdir(parents=True)
+            sibling = parent / "synthetic-other-receipt.json"
+            sibling.write_bytes(b"{}")
+            alias = root / "client" / "receipt.json"
+            try:
+                os.link(sibling, alias)
+            except NotImplementedError:
+                self.skipTest("Hardlinks are unsupported")
+            except OSError as error:
+                unsupported = {getattr(errno, name, -1) for name in ("ENOSYS", "ENOTSUP", "EOPNOTSUPP")}
+                if error.errno in unsupported or getattr(error, "winerror", None) in (1, 50):
+                    self.skipTest("Hardlinks are unsupported on this filesystem")
+                raise
+            self.assertGreater(alias.lstat().st_nlink, 1)
+            with self.assertRaisesRegex(ValueError, "Hardlinked retained artifact"):
+                checker.read_owned(root, "client/receipt.json", 100)
+            self.assertEqual(sibling.read_bytes(), b"{}")
+            # A regular independent producer file remains admissible.
+            alias.unlink()
+            alias.write_bytes(b"{}")
+            self.assertEqual(checker.read_owned(root, "client/receipt.json", 2), b"{}")
 
 
 if __name__ == "__main__":

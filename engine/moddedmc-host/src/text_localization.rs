@@ -14,10 +14,7 @@ use pumpkin_data::{
     },
     item_stack::ItemStack,
 };
-use pumpkin_util::{
-    translation::{Locale, TRANSLATIONS},
-    version::JavaMinecraftVersion,
-};
+use pumpkin_util::translation::{Locale, TRANSLATIONS};
 use serde_json::{Value, json};
 
 const MAX_DEPTH: usize = 32;
@@ -135,7 +132,7 @@ fn stack_text(stack: &ItemStack, details: bool) -> Option<String> {
         return Some(String::new());
     }
     let name = if let Some(custom) = stack.get_custom_name() {
-        custom.to_json_value_for_version(&JavaMinecraftVersion::V_26_3)
+        custom.to_json_value_for_version(&pumpkin_data::packet::CURRENT_MC_VERSION)
     } else if let Some(entry) = pumpkin_data::content::item(stack.item.id)
         && !stack
             .patch
@@ -175,11 +172,9 @@ fn stack_text(stack: &ItemStack, details: bool) -> Option<String> {
         if visible(DataComponent::Lore)
             && let Some(lore) = stack.get_data_component::<LoreImpl>()
         {
-            lines.extend(
-                lore.lines
-                    .iter()
-                    .map(|line| line.to_json_value_for_version(&JavaMinecraftVersion::V_26_3)),
-            );
+            lines.extend(lore.lines.iter().map(|line| {
+                line.to_json_value_for_version(&pumpkin_data::packet::CURRENT_MC_VERSION)
+            }));
         }
     }
     let mods = MOD_LANGUAGES.read().unwrap_or_else(PoisonError::into_inner);
@@ -392,6 +387,7 @@ mod tests {
             Some("Mine\nEfficiency III\nBasement")
         );
         stack.set_data_component(TooltipDisplayImpl {
+            split_lines: false,
             hide_tooltip: false,
             hidden_components: vec![DataComponent::Lore].into(),
         });

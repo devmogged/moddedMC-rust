@@ -24,6 +24,13 @@ CASES = (
 SEED_LINE = re.compile(r"^native biome fixture: observed seed=([0-9]+)$", re.MULTILINE)
 STOCK_SEED_LINE = re.compile(r"Seed: \[([0-9]+)\]$", re.MULTILINE)
 OVERLAP_LINE = "native biome fixture: concurrent selector callbacks observed"
+# Current native storage diagnostics. Do not mistake network packet writes
+# or socket flush errors for a world storage error.
+STORAGE_FAILURE = re.compile(
+    r"(?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)"
+    r"|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file"
+    r"|Failed to join map save task during shutdown)"
+)
 MAX_LOG_BYTES = 32 * 1024 * 1024
 
 
@@ -51,6 +58,9 @@ def validate_receipt(log: str, seed: int, with_mod: bool, require_overlap: bool)
             raise ValueError("Fresh target generation did not demonstrate concurrent callbacks")
     elif observed or overlap:
         raise ValueError("The no-mod world unexpectedly ran a native selector")
+    # A normal process exit alone does not exclude native save errors.
+    if STORAGE_FAILURE.search(log):
+        raise ValueError("Native storage failure in scenario receipt")
 
 
 def create_package(library: Path, package: Path, native_name: str, abi: int) -> str:

@@ -12,5 +12,6 @@
       ],
       "classes": []
     }
-  }
+  },
+  "native_screen_slots": {"HOLD": "paged_storage"}
 }

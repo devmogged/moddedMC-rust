@@ -1,0 +1,402 @@
+# Exact selected ordinary Candy Cane Hook Far Flung and Straight Hook: five real marked held casts and paid reels, common dry level flight, raw same hook UUID, measured equal windows, cold no copy. No Sharp Cane, RNG-dispersion, visual, wall/riding or enchant acquisition claim.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 149 1024 1039 154 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1039 1055
+cmd execute if loaded 1028 149 1026 if loaded 1036 149 1026 if loaded 1028 154 1042 if loaded 1036 154 1042 run say CANEFLIGHT_LOADED
+expect \bCANEFLIGHT_LOADED$
+cmd fill 1028 149 1026 1036 149 1042 minecraft:smooth_stone
+cmd fill 1028 150 1026 1036 154 1042 minecraft:air
+cmd setworldspawn 1032 150 1029
+cmd execute if block 1032 149 1029 minecraft:smooth_stone if block 1032 150 1029 minecraft:air if block 1032 151 1029 minecraft:air if block 1032 151 1040 minecraft:air run say CANEFLIGHT_READY
+expect \bCANEFLIGHT_READY$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1032,149,1029],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,150,1029.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[-?0(?:\.0+)?f,\s*-?0(?:\.0+)?f\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[0] unless entity @e[type=alexscaves:candy_cane_hook] run say CANEFLIGHT_FRESH_REAL_PAYER
+expect \bCANEFLIGHT_FRESH_REAL_PAYER$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:candy_cane_hook[minecraft:custom_data={CaneHookPaid:9911000}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:candy_cane_hook[minecraft:custom_data={CaneHookPaid:9911001},minecraft:enchantments={"alexscaves:far_flung":1}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:candy_cane_hook[minecraft:custom_data={CaneHookPaid:9911002},minecraft:enchantments={"alexscaves:far_flung":3}]
+cmd item replace entity TestClient hotbar.3 with alexscaves:candy_cane_hook[minecraft:custom_data={CaneHookPaid:9911003},minecraft:enchantments={"alexscaves:straight_hook":1}]
+cmd item replace entity TestClient hotbar.4 with alexscaves:candy_cane_hook[minecraft:custom_data={CaneHookPaid:9911004},minecraft:enchantments={"alexscaves:far_flung":3,"alexscaves:straight_hook":1}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1}}}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1}}}] unless data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1}}}] unless data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_EXACT_FUNDS
+expect \bCANEFLIGHT_EXACT_FUNDS$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":0}
+client assert_pick {"expected":null}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[-?0(?:\.0+)?f,\s*-?0(?:\.0+)?f\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] unless entity @e[type=alexscaves:candy_cane_hook] run say CANEFLIGHT_ORDINARY_START
+expect \bCANEFLIGHT_ORDINARY_START$
+client-step 1 use {"phase":"tap"}
+client assert_sound {"id":"alexscaves:candy_cane_hook_launch"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.62,z=1030.95,distance=..0.65] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000,Reeling:0b}}}] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] run say CANEFLIGHT_ORDINARY_LAUNCHED
+expect \bCANEFLIGHT_ORDINARY_LAUNCHED$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*CaneHookPaid: 9911000, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=150.732,z=1034.840,distance=..0.458] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000,Reeling:0b}}}] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] run say CANEFLIGHT_ORDINARY_FLIGHT
+expect \bCANEFLIGHT_ORDINARY_FLIGHT$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*CaneHookPaid: 9911000, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$
+client assert_pick {"expected":null}
+client-step 1 use {"phase":"tap"}
+client assert_sound {"id":"alexscaves:candy_cane_hook_reel"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000,Reeling:1b},"minecraft:damage":1}}] run say CANEFLIGHT_ORDINARY_REEL_PAID
+expect \bCANEFLIGHT_ORDINARY_REEL_PAID$
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_ORDINARY_RETURNED
+expect \bCANEFLIGHT_ORDINARY_RETURNED$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":1}
+client assert_pick {"expected":null}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[-?0(?:\.0+)?f,\s*-?0(?:\.0+)?f\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1}}}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] unless entity @e[type=alexscaves:candy_cane_hook] run say CANEFLIGHT_FAR_I_START
+expect \bCANEFLIGHT_FAR_I_START$
+client-step 1 use {"phase":"tap"}
+client assert_sound {"id":"alexscaves:candy_cane_hook_launch"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.62,z=1031.05,distance=..0.75] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001,Reeling:0b},"minecraft:enchantments":{"alexscaves:far_flung":1}}}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] run say CANEFLIGHT_FAR_I_LAUNCHED
+expect \bCANEFLIGHT_FAR_I_LAUNCHED$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*CaneHookPaid: 9911001, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=150.732,z=1035.718,distance=..0.510] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001,Reeling:0b},"minecraft:enchantments":{"alexscaves:far_flung":1}}}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] run say CANEFLIGHT_FAR_I_FLIGHT
+expect \bCANEFLIGHT_FAR_I_FLIGHT$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*CaneHookPaid: 9911001, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$
+client assert_pick {"expected":null}
+client-step 1 use {"phase":"tap"}
+client assert_sound {"id":"alexscaves:candy_cane_hook_reel"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001,Reeling:1b},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] run say CANEFLIGHT_FAR_I_REEL_PAID
+expect \bCANEFLIGHT_FAR_I_REEL_PAID$
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_FAR_I_RETURNED
+expect \bCANEFLIGHT_FAR_I_RETURNED$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":2}
+client assert_pick {"expected":null}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[-?0(?:\.0+)?f,\s*-?0(?:\.0+)?f\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] unless entity @e[type=alexscaves:candy_cane_hook] run say CANEFLIGHT_FAR_III_START
+expect \bCANEFLIGHT_FAR_III_START$
+client-step 1 use {"phase":"tap"}
+client assert_sound {"id":"alexscaves:candy_cane_hook_launch"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.62,z=1031.25,distance=..0.95] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002,Reeling:0b},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] run say CANEFLIGHT_FAR_III_LAUNCHED
+expect \bCANEFLIGHT_FAR_III_LAUNCHED$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*CaneHookPaid: 9911002, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=150.732,z=1037.475,distance=..0.620] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002,Reeling:0b},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] run say CANEFLIGHT_FAR_III_FLIGHT
+expect \bCANEFLIGHT_FAR_III_FLIGHT$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*CaneHookPaid: 9911002, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$
+client assert_pick {"expected":null}
+client-step 1 use {"phase":"tap"}
+client assert_sound {"id":"alexscaves:candy_cane_hook_reel"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002,Reeling:1b},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] run say CANEFLIGHT_FAR_III_REEL_PAID
+expect \bCANEFLIGHT_FAR_III_REEL_PAID$
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_FAR_III_RETURNED
+expect \bCANEFLIGHT_FAR_III_RETURNED$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":3}
+client assert_pick {"expected":null}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[-?0(?:\.0+)?f,\s*-?0(?:\.0+)?f\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1}}}] unless data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=alexscaves:candy_cane_hook] run say CANEFLIGHT_STRAIGHT_START
+expect \bCANEFLIGHT_STRAIGHT_START$
+client-step 1 use {"phase":"tap"}
+client assert_sound {"id":"alexscaves:candy_cane_hook_launch"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.62,z=1030.95,distance=..0.65] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003,Reeling:0b},"minecraft:enchantments":{"alexscaves:straight_hook":1}}}] unless data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] run say CANEFLIGHT_STRAIGHT_LAUNCHED
+expect \bCANEFLIGHT_STRAIGHT_LAUNCHED$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*CaneHookPaid: 9911003, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.620,z=1034.840,distance=..0.415] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003,Reeling:0b},"minecraft:enchantments":{"alexscaves:straight_hook":1}}}] unless data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] run say CANEFLIGHT_STRAIGHT_FLIGHT
+expect \bCANEFLIGHT_STRAIGHT_FLIGHT$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*CaneHookPaid: 9911003, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$
+client assert_pick {"expected":null}
+client-step 1 use {"phase":"tap"}
+client assert_sound {"id":"alexscaves:candy_cane_hook_reel"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003,Reeling:1b},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] run say CANEFLIGHT_STRAIGHT_REEL_PAID
+expect \bCANEFLIGHT_STRAIGHT_REEL_PAID$
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_STRAIGHT_RETURNED
+expect \bCANEFLIGHT_STRAIGHT_RETURNED$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":4}
+client assert_pick {"expected":null}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[-?0(?:\.0+)?f,\s*-?0(?:\.0+)?f\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1}}}] unless data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=alexscaves:candy_cane_hook] run say CANEFLIGHT_COMBINED_START
+expect \bCANEFLIGHT_COMBINED_START$
+client-step 1 use {"phase":"tap"}
+client assert_sound {"id":"alexscaves:candy_cane_hook_launch"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.62,z=1031.25,distance=..0.95] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004,Reeling:0b},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1}}}] unless data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] run say CANEFLIGHT_COMBINED_LAUNCHED
+expect \bCANEFLIGHT_COMBINED_LAUNCHED$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*CaneHookPaid: 9911004, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.620,z=1037.475,distance=..0.592] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004,Reeling:0b},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1}}}] unless data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] run say CANEFLIGHT_COMBINED_FLIGHT
+expect \bCANEFLIGHT_COMBINED_FLIGHT$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+expect ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*CaneHookPaid: 9911004, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$
+client assert_pick {"expected":null}
+client-step 1 use {"phase":"tap"}
+client assert_sound {"id":"alexscaves:candy_cane_hook_reel"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004,Reeling:1b},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] run say CANEFLIGHT_COMBINED_REEL_PAID
+expect \bCANEFLIGHT_COMBINED_REEL_PAID$
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_COMBINED_RETURNED
+expect \bCANEFLIGHT_COMBINED_RETURNED$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_WARM_ALL_REELS
+expect \bCANEFLIGHT_WARM_ALL_REELS$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client disconnect
+restart
+cmd execute if loaded 1028 149 1026 if loaded 1036 149 1026 if loaded 1028 154 1042 if loaded 1036 154 1042 run say CANEFLIGHT_COLD_LOADED
+expect \bCANEFLIGHT_COLD_LOADED$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_COLD_ALL_REAL_CUSTODY
+expect \bCANEFLIGHT_COLD_ALL_REAL_CUSTODY$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_COLD_NO_COPY
+expect \bCANEFLIGHT_COLD_NO_COPY$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+stop

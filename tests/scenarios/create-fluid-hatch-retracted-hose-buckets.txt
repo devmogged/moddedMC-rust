@@ -1,0 +1,269 @@
+# -Seed 20261227
+# Dragons Plus real Fluid Hatch ↔ fully retracted Create Hose ordinary buckets. All held payments and reclaims on a frozen world.
+mods target/mods/create.mmc target/mods/create-dragons-plus.mmc
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 6821001: [0-9]+ tick\(s\)$ && tick query completed 6821001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 30 \bHoseHatchArena$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say HoseHatchArena
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 157 15 minecraft:air
+cmd setblock 7 150 8 create:hose_pulley[facing=north]
+cmd setblock 12 150 8 create:hose_pulley[facing=north]
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6821002: [0-9]+ tick\(s\)$ && tick query completed 6821002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:hose_pulley\[facing=north\] at 7 150 8 Speed=-?0(?:\.0)? Stress= && kinetics 7 150 8
+await-cmd 30 ^create:hose_pulley\[facing=north\] at 12 150 8 Speed=-?0(?:\.0)? Stress= && kinetics 12 150 8
+await-cmd 30 Replaced a slot on tester with \[Fluid Hatch\]$ && item replace entity tester hotbar.4 with create_dragons_plus:fluid_hatch[minecraft:custom_data={HoseHatch:1001}] 1
+cmd tp tester 4.5 150 8.5 -90 35
+await 15 \[bot\] teleported to .*
+bot hotbar 4
+await 10 ^\[bot\] did: hotbar 4$
+await-cmd 30 \bHoseHatchPlaceOffer4$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:4} if data entity tester Inventory[{Slot:4b,id:"create_dragons_plus:fluid_hatch",count:1,components:{"minecraft:custom_data":{HoseHatch:1001}}}] if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 minecraft:air unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say HoseHatchPlaceOffer4
+bot look-at 7.001 150.5 8.5
+await 8 ^\[bot\] did: look-at
+await-cmd 45 ^Completed overworld game time 6821003: [0-9]+ tick\(s\)$ && tick query completed 6821003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot use 7 150 8 west main 0.001 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6821004: [0-9]+ tick\(s\)$ && tick query completed 6821004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bHoseHatchPlacePaid4$ && execute if entity @a[name=tester,gamemode=survival] if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say HoseHatchPlacePaid4
+await-cmd 30 Replaced a slot on tester with \[Fluid Hatch\]$ && item replace entity tester hotbar.5 with create_dragons_plus:fluid_hatch[minecraft:custom_data={HoseHatch:1002}] 1
+cmd tp tester 9.5 150 8.5 -90 35
+await 15 \[bot\] teleported to .*
+bot hotbar 5
+await 10 ^\[bot\] did: hotbar 5$
+await-cmd 30 \bHoseHatchPlaceOffer5$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:5} if data entity tester Inventory[{Slot:5b,id:"create_dragons_plus:fluid_hatch",count:1,components:{"minecraft:custom_data":{HoseHatch:1002}}}] if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 minecraft:air unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say HoseHatchPlaceOffer5
+bot look-at 12.001 150.5 8.5
+await 8 ^\[bot\] did: look-at
+await-cmd 45 ^Completed overworld game time 6821005: [0-9]+ tick\(s\)$ && tick query completed 6821005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot use 12 150 8 west main 0.001 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6821006: [0-9]+ tick\(s\)$ && tick query completed 6821006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bHoseHatchPlacePaid5$ && execute if entity @a[name=tester,gamemode=survival] if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say HoseHatchPlacePaid5
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6821007: [0-9]+ tick\(s\)$ && tick query completed 6821007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:hose_pulley\[facing=north\] at 7 150 8 Speed=-?0(?:\.0)? Stress= && kinetics 7 150 8
+await-cmd 30 ^create:hose_pulley\[facing=north\] at 12 150 8 Speed=-?0(?:\.0)? Stress= && kinetics 12 150 8
+cmd data merge block 12 150 8 {Tank:{Fluid:{id:"minecraft:water",amount:250}}}
+await-cmd 30 \bHoseHatchRetractionAndControl$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 7 150 8 Tank.Fluid unless data entity tester Inventory[0] run say HoseHatchRetractionAndControl
+await-cmd 30 following block data: \{.*\}$ && data get block 7 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 12 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 6 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 11 150 8
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 Replaced a slot on tester with \[Water Bucket\]$ && item replace entity tester hotbar.0 with minecraft:water_bucket[minecraft:custom_data={HoseHatch:1011}] 1
+await-cmd 30 Replaced a slot on tester with \[Water Bucket\]$ && item replace entity tester hotbar.1 with minecraft:water_bucket[minecraft:custom_data={HoseHatch:1012}] 1
+await-cmd 30 Replaced a slot on tester with \[Lava Bucket\]$ && item replace entity tester hotbar.2 with minecraft:lava_bucket[minecraft:custom_data={HoseHatch:1013}] 1
+cmd tp tester 4.5 150 8.5 -90 35
+await 15 \[bot\] teleported to .*
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bHoseHatchWaterOffer$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 7 150 8 Tank.Fluid if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1011}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] if data entity tester {SelectedItemSlot:0} run say HoseHatchWaterOffer
+await-cmd 45 ^Completed overworld game time 6821008: [0-9]+ tick\(s\)$ && tick query completed 6821008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 6.5001 150.45 8.5
+await 8 ^\[bot\] did: look-at
+bot use 6 150 8 west main 0.5 0.45 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6821009: [0-9]+ tick\(s\)$ && tick query completed 6821009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bHoseHatchWaterPaidFrozen$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] unless data entity tester Inventory[3] run say HoseHatchWaterPaidFrozen
+await-cmd 30 following block data: \{.*\}$ && data get block 7 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 12 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 6 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 11 150 8
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 6821010: [0-9]+ tick\(s\)$ && tick query completed 6821010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+await-cmd 30 \bHoseHatchHalfSpaceOffer$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] if data entity tester {SelectedItemSlot:1} run say HoseHatchHalfSpaceOffer
+await-cmd 45 ^Completed overworld game time 6821011: [0-9]+ tick\(s\)$ && tick query completed 6821011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 6.5001 150.45 8.5
+await 8 ^\[bot\] did: look-at
+bot use 6 150 8 west main 0.5 0.45 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6821012: [0-9]+ tick\(s\)$ && tick query completed 6821012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bHoseHatchHalfSpaceRefused$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] unless data entity tester Inventory[3] run say HoseHatchHalfSpaceRefused
+await-cmd 30 following block data: \{.*\}$ && data get block 7 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 12 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 6 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 11 150 8
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 6821013: [0-9]+ tick\(s\)$ && tick query completed 6821013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 9.5 150 8.5 -90 35
+await 15 \[bot\] teleported to .*
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 30 \bHoseHatchWrongFluidOffer$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] if data entity tester {SelectedItemSlot:2} run say HoseHatchWrongFluidOffer
+await-cmd 45 ^Completed overworld game time 6821014: [0-9]+ tick\(s\)$ && tick query completed 6821014
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 11.5001 150.45 8.5
+await 8 ^\[bot\] did: look-at
+bot use 11 150 8 west main 0.5 0.45 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6821015: [0-9]+ tick\(s\)$ && tick query completed 6821015
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bHoseHatchWrongFluidRefused$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] unless data entity tester Inventory[3] run say HoseHatchWrongFluidRefused
+await-cmd 30 following block data: \{.*\}$ && data get block 7 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 12 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 6 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 11 150 8
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 6821016: [0-9]+ tick\(s\)$ && tick query completed 6821016
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 6821017: [0-9]+ tick\(s\)$ && tick query completed 6821017
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bHoseHatchWaterPaidCold$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] unless data entity tester Inventory[3] run say HoseHatchWaterPaidCold
+await-cmd 30 following block data: \{.*\}$ && data get block 7 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 12 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 6 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 11 150 8
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 6821018: [0-9]+ tick\(s\)$ && tick query completed 6821018
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6821019: [0-9]+ tick\(s\)$ && tick query completed 6821019
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:hose_pulley\[facing=north\] at 7 150 8 Speed=-?0(?:\.0)? Stress= && kinetics 7 150 8
+await-cmd 30 ^create:hose_pulley\[facing=north\] at 12 150 8 Speed=-?0(?:\.0)? Stress= && kinetics 12 150 8
+cmd tp tester 4.5 150 8.5 -90 35
+await 15 \[bot\] teleported to .*
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bHoseHatchWaterReclaimReady$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:water",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] if data entity tester {SelectedItemSlot:0} run say HoseHatchWaterReclaimReady
+await-cmd 45 ^Completed overworld game time 6821020: [0-9]+ tick\(s\)$ && tick query completed 6821020
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 6.5001 150.45 8.5
+await 8 ^\[bot\] did: look-at
+bot use 6 150 8 west main 0.5 0.45 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6821021: [0-9]+ tick\(s\)$ && tick query completed 6821021
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bHoseHatchWaterRealReturn$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 7 150 8 Tank.Fluid if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] unless data entity tester Inventory[3] run say HoseHatchWaterRealReturn
+await-cmd 30 following block data: \{.*\}$ && data get block 7 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 12 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 6 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 11 150 8
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 6821022: [0-9]+ tick\(s\)$ && tick query completed 6821022
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 30 \bHoseHatchLavaOffer$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 7 150 8 Tank.Fluid if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1013}}}] if data entity tester {SelectedItemSlot:2} run say HoseHatchLavaOffer
+await-cmd 45 ^Completed overworld game time 6821023: [0-9]+ tick\(s\)$ && tick query completed 6821023
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 6.5001 150.45 8.5
+await 8 ^\[bot\] did: look-at
+bot use 6 150 8 west main 0.5 0.45 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6821024: [0-9]+ tick\(s\)$ && tick query completed 6821024
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bHoseHatchLavaPaidFrozen$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:lava",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[3] run say HoseHatchLavaPaidFrozen
+await-cmd 30 following block data: \{.*\}$ && data get block 7 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 12 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 6 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 11 150 8
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 6821025: [0-9]+ tick\(s\)$ && tick query completed 6821025
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 6821026: [0-9]+ tick\(s\)$ && tick query completed 6821026
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bHoseHatchLavaPaidCold$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:lava",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[3] run say HoseHatchLavaPaidCold
+await-cmd 30 following block data: \{.*\}$ && data get block 7 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 12 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 6 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 11 150 8
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 6821027: [0-9]+ tick\(s\)$ && tick query completed 6821027
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6821028: [0-9]+ tick\(s\)$ && tick query completed 6821028
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:hose_pulley\[facing=north\] at 7 150 8 Speed=-?0(?:\.0)? Stress= && kinetics 7 150 8
+await-cmd 30 ^create:hose_pulley\[facing=north\] at 12 150 8 Speed=-?0(?:\.0)? Stress= && kinetics 12 150 8
+cmd tp tester 4.5 150 8.5 -90 35
+await 15 \[bot\] teleported to .*
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 30 \bHoseHatchLavaReclaimReady$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 7 150 8 Tank.Fluid{id:"minecraft:lava",amount:1000} unless data block 7 150 8 Tank.Fluid.components if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester {SelectedItemSlot:2} run say HoseHatchLavaReclaimReady
+await-cmd 45 ^Completed overworld game time 6821029: [0-9]+ tick\(s\)$ && tick query completed 6821029
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 6.5001 150.45 8.5
+await 8 ^\[bot\] did: look-at
+bot use 6 150 8 west main 0.5 0.45 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6821030: [0-9]+ tick\(s\)$ && tick query completed 6821030
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bHoseHatchLavaRealReturn$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 7 150 8 Tank.Fluid if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[3] run say HoseHatchLavaRealReturn
+await-cmd 30 following block data: \{.*\}$ && data get block 7 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 12 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 6 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 11 150 8
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 Found 2 matching item && clear tester minecraft:water_bucket 0
+await-cmd 30 Found 1 matching item && clear tester minecraft:lava_bucket 0
+await-cmd 45 ^Completed overworld game time 6821031: [0-9]+ tick\(s\)$ && tick query completed 6821031
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 6821032: [0-9]+ tick\(s\)$ && tick query completed 6821032
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bHoseHatchFinalColdNoCopy$ && execute if entity @a[name=tester,gamemode=survival] if loaded 7 150 8 if loaded 12 150 8 if block 7 150 8 create:hose_pulley[facing=north] if block 6 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 7 150 8 AffectedArea unless data block 6 150 8 Filter if block 12 150 8 create:hose_pulley[facing=north] if block 11 150 8 create_dragons_plus:fluid_hatch[facing=east,waterlogged=false] unless data block 12 150 8 AffectedArea unless data block 11 150 8 Filter if data block 12 150 8 Tank.Fluid{id:"minecraft:water",amount:250} unless data block 12 150 8 Tank.Fluid.components unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 7 150 8 Tank.Fluid if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{HoseHatch:1012}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] unless data entity tester Inventory[3] run say HoseHatchFinalColdNoCopy
+await-cmd 30 following block data: \{.*\}$ && data get block 7 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 12 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 6 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 11 150 8
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 Found 2 matching item && clear tester minecraft:water_bucket 0
+await-cmd 30 Found 1 matching item && clear tester minecraft:lava_bucket 0
+await-cmd 45 ^Completed overworld game time 6821033: [0-9]+ tick\(s\)$ && tick query completed 6821033
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop

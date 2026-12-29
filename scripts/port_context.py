@@ -113,6 +113,57 @@ def mechanic_links(heading, port, topic):
     return rows[0], links
 
 
+def standalone_bot_verbs(source):
+    """Read only the current outer Bot dispatch's literal names, never its argument grammar.
+
+    This deliberately recognizes the existing rustfmt-shaped match, not arbitrary
+    Rust. If that dispatch moves or becomes another form, fail closed rather than
+    silently accepting unknown commands or maintaining a second list.
+    """
+    header = "        let result = match verb {\n"
+    footer = '            _ => Err(format!("unknown step: {line}")),\n        };\n'
+    error = "current Bot standalone dispatch source shape changed; cannot verify names"
+    if source.count(header) != 1 or source.count(footer) != 1:
+        raise ValueError(error)
+    start, stop = source.index(header) + len(header), source.index(footer)
+    if not start < stop:
+        raise ValueError(error)
+    literal = r'"[a-z][a-z0-9-]{0,63}"'
+    pattern = re.compile(rf'(?:\|\s*)?{literal}(?:\s*\|\s*{literal})*')
+    names, pending = set(), False
+    for raw in source[start:stop].splitlines():
+        row = raw.strip()
+        if not row or row.startswith("//"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent < 12:
+            raise ValueError(error)
+        if indent == 12:
+            if row.startswith(('"', "|")):
+                if row.startswith("|") != pending:
+                    raise ValueError(error)
+                matched = pattern.match(row)
+                if matched is None:
+                    raise ValueError(error)
+                tail = row[matched.end():].strip()
+                if tail and not tail.startswith(("if ", "=>")):
+                    raise ValueError(error)
+                names.update(value[1:-1] for value in re.findall(literal, matched.group()))
+                pending = "=>" not in tail
+            elif pending or row not in {"{", "}", "},", ")", "),"}:
+                raise ValueError(error)
+        elif pending:
+            # Only a multiline guard or its terminating arrow may precede
+            # the next top-level body. Do not extract strings from its tests.
+            if indent <= 12 or not row.startswith(("if ", "|| ", "&& ", "=>")):
+                raise ValueError(error)
+            if "=>" in row:
+                pending = False
+    if pending or not names:
+        raise ValueError(error)
+    return frozenset(names)
+
+
 def native_inputs(name, packages, *, fast=False):
     """Preview only the inputs. Native preparation will verify all blobs against Git."""
     import fast_scenario
@@ -120,9 +171,10 @@ def native_inputs(name, packages, *, fast=False):
 
     files = {}
     total = 0
+    bot_verbs = None
 
     def stage(*paths):
-        nonlocal total
+        nonlocal total, bot_verbs
         for path in paths:
             if path in files:
                 continue
@@ -137,6 +189,24 @@ def native_inputs(name, packages, *, fast=False):
             if b"\0" in raw:
                 raise ValueError(f"expected text fixture {path}")
             files[path] = raw.decode("utf-8-sig").splitlines()
+            if path.startswith(("tests/scenarios/", "tests/fixtures/scenario-steps/")):
+                for number, line in enumerate(files[path], 1):
+                    parts = line.split(None, 2)
+                    if not parts or parts[0].lower() != "bot":
+                        continue
+                    if bot_verbs is None:
+                        dispatch = safe_path(ROOT / "engine/moddedmc-bot/src/main.rs")
+                        if not dispatch.is_file():
+                            raise ValueError("current Bot dispatch source is missing")
+                        with dispatch.open("rb") as source:
+                            data = source.read((1 << 20) + 1)
+                        if len(data) > 1 << 20 or b"\0" in data:
+                            raise ValueError("current Bot dispatch source is oversized or not text")
+                        bot_verbs = standalone_bot_verbs(data.decode("utf-8").replace("\r\n", "\n"))
+                    if len(parts) < 2 or parts[1] not in bot_verbs:
+                        verb = parts[1] if len(parts) >= 2 else ""
+                        raise ValueError(f"{path}:{number}: unknown standalone bot verb {verb!r} "
+                                         "(current Bot dispatch; arguments are not checked)")
 
     def datapack_members(relative):
         _, members = fast_scenario.strict_datapack_members(ROOT, relative)
@@ -158,9 +228,10 @@ def fixture(kind, name, source):
     if not result["exists"]:
         return result
     if kind == "client":
-        result["stock_mode"] = importer_cohort.stock_warm_admission(file)
         try:
-            declared, inputs = importer_cohort.stock_fixture_sources(ROOT, file)
+            lines = file.read_text(encoding="utf-8-sig").splitlines()
+            result["stock_mode"] = importer_cohort.stock_warm_admission(file, lines=lines)
+            declared, inputs = importer_cohort.stock_fixture_sources(ROOT, file, lines=lines)
             if declared:
                 result["declared_packages"] = sorted(declared)
             for relative in inputs:
@@ -168,7 +239,7 @@ def fixture(kind, name, source):
                 if not dep.is_file() or dep.stat().st_size > 64 << 20:
                     raise ValueError(f"missing or oversized stock fixture input {relative}")
         except (OSError, ValueError) as error:
-            result["kit_issue"] = str(error)[:240]
+            result["kit_issue"] = str(error)[:800]
         return result
     try:
         steps, settings = fast_scenario.read_strict_scenario(file)

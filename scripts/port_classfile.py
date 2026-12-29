@@ -483,16 +483,22 @@ def _reader_cache_root():
 
 
 @cache
-def _resolve_jdk_tool_cached(name, path_env, java_home):
-    if shutil.which(name, path=path_env):
-        return name
+def _resolve_jdk_tool_cached(name, path_env, java_home, repo_root):
     suffix = ".exe" if os.name == "nt" else ""
     leaf = name + suffix
-    if java_home:
-        candidate = Path(java_home) / "bin" / leaf
-        if candidate.is_file():
-            return str(candidate)
-    cache_dir = Path(__file__).resolve().parent.parent / "cache"
+    candidate = Path(java_home) / "bin" / leaf if java_home else None
+    if candidate and candidate.is_file():
+        # A worker can have an older system javac first on PATH.
+        with suppress(OSError):
+            with (Path(java_home) / "release").open("rb") as stream:
+                version = re.search(rb'^JAVA_VERSION="(\d+)\b', stream.read(65536), re.M)
+            if version and int(version[1]) >= 25:
+                return str(candidate)
+    if shutil.which(name, path=path_env):
+        return name
+    if candidate and candidate.is_file():
+        return str(candidate)
+    cache_dir = repo_root / "cache"
     if cache_dir.is_dir():
         for jdk in sorted(cache_dir.glob("jdk-*"), reverse=True):
             candidate = jdk / "bin" / leaf
@@ -502,25 +508,10 @@ def _resolve_jdk_tool_cached(name, path_env, java_home):
 
 
 def _resolve_jdk_tool(name, *, repo_root=None):
-    """Locate java/javac from PATH, JAVA_HOME, or a repo-local cache/jdk-* directory."""
+    """Prefer a known Java 25+ JAVA_HOME, then PATH and local fallbacks."""
     if repo_root is None:
-        return _resolve_jdk_tool_cached(name, os.environ.get("PATH"), os.environ.get("JAVA_HOME") or "")
-    if shutil.which(name):
-        return name
-    suffix = ".exe" if os.name == "nt" else ""
-    leaf = name + suffix
-    java_home = os.environ.get("JAVA_HOME")
-    if java_home:
-        candidate = Path(java_home) / "bin" / leaf
-        if candidate.is_file():
-            return str(candidate)
-    cache_dir = Path(repo_root) / "cache"
-    if cache_dir.is_dir():
-        for jdk in sorted(cache_dir.glob("jdk-*"), reverse=True):
-            candidate = jdk / "bin" / leaf
-            if candidate.is_file():
-                return str(candidate)
-    return name
+        repo_root = Path(__file__).resolve().parents[1]
+    return _resolve_jdk_tool_cached(name, os.environ.get("PATH"), os.environ.get("JAVA_HOME") or "", Path(repo_root))
 
 
 _resolve_jdk_tool.cache_clear = _resolve_jdk_tool_cached.cache_clear
@@ -608,6 +599,12 @@ _READER_TIMEOUT = 90
 _REGISTRATION_CHUNK = 65536
 _REGISTRATION_FENCE = struct.pack(">i", -1)
 _REGISTRATION_END = bytes(4)
+_STREAM_READER_LIMITS = {
+    "CompareMethods": (0, 0),
+    "ReadRegistrations": (8, 128),
+    "ReadStructureRefs": (0, 0),
+    "ReadPortHooks": (512, 1024),
+}
 
 
 class GroupedRegistrationFrames:
@@ -640,12 +637,13 @@ class GroupedRegistrationFrames:
 class RegistrationProcess:
     """Only checked-in parser bytecode runs here; release classes are wire data."""
 
-    def __init__(self, source):
+    def __init__(self, source, reader="ReadRegistrations"):
+        self.reader = reader
         self.source = source
         self.errors = tempfile.TemporaryFile()
         self.error_at = 0
         try:
-            cmd = _reader_command("ReadRegistrations", source, "--request-stream")
+            cmd = _reader_command(reader, source, "--request-stream")
             self.child = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                           stderr=self.errors)
         except BaseException:
@@ -730,12 +728,12 @@ class RegistrationProcess:
                 worker.join(max(0, deadline - time.monotonic()))
             if any(worker.is_alive() for worker in workers):
                 self.close(kill=True)
-                raise ValueError("ReadRegistrations exceeded 90 seconds")
+                raise ValueError(f"{self.reader} exceeded 90 seconds")
             if errors:
                 # Both pumps stopped, so let a failed parser finish writing
                 # its diagnostic (including the existing oversized fallback).
                 detail = self.close()
-                raise ValueError("JDK 25+ ReadRegistrations failed: " + (detail or str(errors[0]))) from errors[0]
+                raise ValueError(f"JDK 25+ {self.reader} failed: " + (detail or str(errors[0]))) from errors[0]
             lines = result.decode("ascii").splitlines()
             # The actual parser emits no successful-request stderr. Still
             # isolate any JVM diagnostics without changing its file position.
@@ -753,31 +751,39 @@ class RegistrationProcess:
 
 @contextmanager
 def reuse_registration_process():
-    """Share a parser only during the existing synchronous, exact batch."""
+    """Share warm bounded parser JVMs only during the existing synchronous, exact batch."""
     if _REGISTRATION_PROCESS.get() is not None:
         yield
         return
-    scope = {}
+    scope = {"workers": {}}
     token = _REGISTRATION_PROCESS.set(scope)
     try:
         yield
     finally:
         try:
-            worker = scope.get("worker")
-            if worker is not None:
-                worker.close()
+            seen = set()
+            for worker in list(scope.get("workers", {}).values()) + [scope.get("worker")]:
+                if worker is not None and id(worker) not in seen:
+                    seen.add(id(worker))
+                    worker.close()
         finally:
             _REGISTRATION_PROCESS.reset(token)
 
 
-def _registration_request(scope, source, chunks, options):
-    worker = scope.get("worker")
+def _registration_request(scope, source, chunks, options, reader="ReadRegistrations"):
+    workers = scope.setdefault("workers", {})
+    worker = workers.get(reader)
+    if worker is None and reader == "ReadRegistrations":
+        worker = scope.get("worker")
     if worker is not None and (worker.child is None or worker.child.poll() is not None
-                               or worker.source != source):
+                               or worker.source != source or worker.reader != reader):
         worker.close()
         worker = None
     if worker is None:
-        worker = scope["worker"] = RegistrationProcess(source)
+        worker = RegistrationProcess(source, reader=reader)
+        workers[reader] = worker
+        if reader == "ReadRegistrations":
+            scope["worker"] = worker
     return worker.request(chunks, options)
 
 
@@ -786,12 +792,13 @@ def read_classes(reader, frames, *options):
     source = Path(__file__).with_name(reader + ".java").read_bytes()
     try:
         scope = _REGISTRATION_PROCESS.get()
-        if (scope is not None and reader == "ReadRegistrations" and len(options) <= 8
-                and all(option.isascii() and len(option) <= 128 for option in options)):
+        limits = _STREAM_READER_LIMITS.get(reader)
+        if (scope is not None and limits is not None and len(options) <= limits[0]
+                and all(option.isascii() and len(option) <= limits[1] for option in options)):
             chunks = frames.chunks() if isinstance(frames, GroupedRegistrationFrames) else (frames,)
             # No aggregate bytearray, and no temporary mutation of the original
             # caller's frames. The worker writes the same single zero fence.
-            return _registration_request(scope, source, chunks, options)
+            return _registration_request(scope, source, chunks, options, reader=reader)
         if isinstance(frames, GroupedRegistrationFrames):
             frames = frames.contiguous()
         frames.extend(_REGISTRATION_END)

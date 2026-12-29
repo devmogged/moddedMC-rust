@@ -43,7 +43,7 @@ class PortAssistantTest(JavaFixture):
         path.write_text(text, encoding="utf-8")
         return path
 
-    def run_cli(self, *args, error=None):
+    def run_cli(self, *args, error=None, exit_code=0):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             if error:
@@ -52,8 +52,143 @@ class PortAssistantTest(JavaFixture):
                 self.assertNotEqual(result.exception.code, 0)
                 self.assertIn(error, err.getvalue())
                 return
-            self.assertEqual(mmc_port.main(args), 0)
+            self.assertEqual(mmc_port.main(args), exit_code, out.getvalue())
         return json.loads(out.getvalue())
+
+    def paired_draft(self):
+        return {
+            "format": 1,
+            "actors": {"KEEPER": {"native": "ColumnNameKeeper", "stock": "TestClient"}},
+            "rows": [
+                {"kind": "clock", "age": 0, "native_receipt_id": 6659001,
+                 "native_timeout": 45, "native_ack": {"mode": "none"}},
+                {"kind": "clock", "age": 5, "native_receipt_id": 6659002,
+                 "native_timeout": 45, "native_ack": {"mode": "prejoin", "timeout": 45}},
+                {"kind": "marker", "marker": "COLNAME_REAL_FUNDED", "native_timeout": 45,
+                 "command": ('execute if entity @a[name=@PORT_KEEPER@,gamemode=survival,limit=1] '
+                             'if data entity @PORT_KEEPER@ Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] '
+                             'run say COLNAME_REAL_FUNDED')},
+                {"kind": "clock", "age": 29, "native_receipt_id": 6659003,
+                 "native_timeout": 45, "native_ack": {"mode": "joined", "timeout": 45}},
+                {"kind": "clock", "age": 29, "native_receipt_id": 6659004,
+                 "native_timeout": 45, "native_ack": {"mode": "none"}},
+            ],
+        }
+
+    def paired_cli(self, raw, *extra, error=None):
+        path = self.root.resolve() / "paired.json"
+        path.write_bytes(raw)
+        return self.run_cli("paired-fragments", str(path), "--bytes", str(len(raw)),
+                            "--sha256", hashlib.sha256(raw).hexdigest(), *extra, error=error)
+
+    def test_paired_fragments_are_explicit_drafts_not_preflight_or_actions(self):
+        candidate = self.paired_draft()
+        raw = json.dumps(candidate).encode()
+        with (patch.object(port_context, "port_info", side_effect=AssertionError("source lookup")),
+              patch.object(subprocess, "run", side_effect=AssertionError("execution"))):
+            report = self.paired_cli(raw)
+            self.assertEqual(self.paired_cli(raw), report)
+        self.assertTrue(report["draft"])
+        self.assertFalse(report["admission"])
+        self.assertFalse(report["syntax_checked"])
+        self.assertEqual(report["gameplay"], "not_run")
+        self.assertEqual(report["input_raw_sha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(report["input_bytes"], len(raw))
+        zero, prejoin, marker, joined, repeated = report["fragments"]
+        self.assertEqual(zero["native"], [
+            r"await-cmd 45 ^Completed overworld game time 6659001: 0 tick\(s\)$ && tick query completed 6659001",
+        ])
+        self.assertEqual(prejoin["native"], [
+            r"await 45 ^The game is sprinting$",
+            r"await-cmd 45 ^Completed overworld game time 6659002: 5 tick\(s\)$ && tick query completed 6659002",
+        ])
+        command = candidate["rows"][2]["command"]
+        self.assertEqual(marker["native"], [
+            r"await-cmd 45 \bCOLNAME_REAL_FUNDED$ && " + command.replace("@PORT_KEEPER@", "ColumnNameKeeper"),
+        ])
+        self.assertEqual(marker["stock"], [
+            "cmd " + command.replace("@PORT_KEEPER@", "TestClient"), r"expect \bCOLNAME_REAL_FUNDED$",
+        ])
+        self.assertEqual(joined["native"], [
+            r"await 45 commands\.tick\.sprint\.report",
+            r"await-cmd 45 ^Completed overworld game time 6659003: 29 tick\(s\)$ && tick query completed 6659003",
+        ])
+        for fragment, age in ((zero, 0), (prejoin, 5), (joined, 29), (repeated, 29)):
+            self.assertEqual(fragment["stock"], [
+                "completed-clock", "cmd time query gametime", rf"expect ^The game time is {age} tick\(s\)$",
+            ])
+        self.assertEqual(repeated["native"], [
+            r"await-cmd 45 ^Completed overworld game time 6659004: 29 tick\(s\)$ && tick query completed 6659004",
+        ])
+        candidate["rows"][3]["native_ack"]["mode"] = "joined_either"
+        either = self.paired_cli(json.dumps(candidate).encode())["fragments"][3]["native"]
+        self.assertEqual(either, [r"await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )",
+                                  joined["native"][1]])
+
+        # The existing Native parser still validates complete authored source.
+        scenario = self.write("tests/scenarios/fragment.txt", "\n".join([
+            "start frozen", *zero["native"], "cmd tick sprint 5t", *prejoin["native"],
+            "botstart ColumnNameKeeper", *marker["native"],
+            "cmd tick sprint 24t", *joined["native"], "stop", "start frozen",
+            *repeated["native"], "stop",
+        ]) + "\n")
+        self.assertTrue(fast_scenario.read_strict_scenario(scenario)[0])
+        bad = self.write("tests/scenarios/actorless-fragment.txt", "\n".join([
+            "start frozen", "cmd tick sprint 24t", *joined["native"], "stop",
+        ]) + "\n")
+        with self.assertRaisesRegex(ValueError, "actorless sprint completion report"):
+            fast_scenario.read_strict_scenario(bad)
+
+        # A draft cannot be substituted for fixture checks (including verify's
+        # existing separate checks subprocess).
+        self.run_cli("checks", "demo", "--draft-paired-fragments", str(scenario), error="unrecognized arguments")
+        self.paired_cli(raw, "--offset", "1", error="full ordered draft")
+
+    def test_paired_fragments_reject_ambiguous_or_unpinned_candidates(self):
+        from port_check_steps import paired_fragments
+
+        raw = json.dumps(self.paired_draft()).encode()
+        path = self.root.resolve() / "paired.json"
+        path.write_bytes(raw)
+        self.run_cli("paired-fragments", str(path), "--bytes", str(len(raw)),
+                     "--sha256", "0" * 64, error="content pin mismatch")
+        self.run_cli("paired-fragments", str(path), "--bytes", str(len(raw) + 1),
+                     "--sha256", hashlib.sha256(raw).hexdigest(), error="pinned-size")
+        self.paired_cli(b'{"format":1,"format":1,"actors":{},"rows":[]}', error="duplicate")
+        for index, changes in (
+            (0, {"age": False}),
+            (0, {"age": -1}),
+            (0, {"native_timeout": 0}),
+            (0, {"native_receipt_id": 0}),
+            (0, {"native_ack": {"mode": "none", "timeout": 45}}),
+            (1, {"native_ack": {"mode": "joined", "timeout": True}}),
+            (1, {"native_ack": {"mode": "guess", "timeout": 45}}),
+            (2, {"marker": "OTHER_MARKER"}),
+            (2, {"marker": "a.*"}),
+            (2, {"command": "execute if loaded 0 0 0 run say COLNAME_REAL_FUNDED\nstop"}),
+            (2, {"command": "execute if loaded 0 0 0 run setblock 0 0 0 stone run say COLNAME_REAL_FUNDED"}),
+            (2, {"command": "execute if entity @PORT_UNKNOWN@ run say COLNAME_REAL_FUNDED"}),
+            (2, {"command": "execute if entity @PORT_KEEPER run say COLNAME_REAL_FUNDED"}),
+            (2, {"command": "execute if entity @port_KEEPER@ run say COLNAME_REAL_FUNDED"}),
+            (2, {"command": "execute if entity x@PORT_KEEPER@ run say COLNAME_REAL_FUNDED"}),
+            (3, {"native_receipt_id": 6659002}),
+            (3, {"tick": 24}),
+        ):
+            candidate = self.paired_draft()
+            candidate["rows"][index].update(changes)
+            with self.subTest(index=index, changes=changes), self.assertRaises(ValueError):
+                paired_fragments(candidate)
+        candidate = self.paired_draft()
+        candidate["rows"].append(candidate["rows"][2])
+        with self.assertRaisesRegex(ValueError, "duplicate paired fragment marker"):
+            paired_fragments(candidate)
+        candidate = self.paired_draft()
+        candidate["actors"]["OTHER"] = {"native": "Other", "stock": "Another"}
+        with self.assertRaisesRegex(ValueError, "unused paired fragment actor"):
+            paired_fragments(candidate)
+        candidate["actors"]["OTHER"]["stock"] = "testclient"
+        with self.assertRaisesRegex(ValueError, "duplicate paired fragment actor"):
+            paired_fragments(candidate)
 
     def test_moved_row_links_only_its_checks_and_finds_handwritten_and_sdk_code(self):
         self.write("mods/demo/module-lock.json", json.dumps({"modules": {"mill": {"path": "src/mill_data.rs"}}}))
@@ -115,6 +250,27 @@ impl Items {
             self.assertIn("line 2", report["checks"]["client"]["syntax_issue"])
             self.assertNotIn("syntax_checked", report["checks"]["client"])
 
+    def test_checks_block_empty_incomplete_and_off_page_failures_but_keep_good_selections(self):
+        self.checklist.write_text("## demo\n- [ ] Unlinked mill\n")
+        empty = self.run_cli("checks", "demo", "Unlinked", exit_code=1)
+        self.assertFalse(empty["ok"])
+        self.assertIn("--native", empty["blockers"]["empty"])
+        self.write("tests/scenarios/mill.txt", "mods target/mods/demo.mmc\nstart\nstop\n")
+        args = ["checks", "demo", "--native", "mill"]
+        partial = self.run_cli(*args, "--native", "missing", "--limit", "1", exit_code=1)
+        self.assertIn("issues", partial["blockers"])
+        self.assertEqual(partial["first_issue"]["name"], "missing")
+        self.assertEqual(partial["first_issue"]["offset"], 1)
+        self.assertEqual(partial["batches"][0]["selection_args"], ["--scenario", "mill"])
+        self.assertTrue(self.run_cli(*args)["ok"])
+        self.write("tests/client/stock.txt", "start\nclient join\nstop\n")
+        stock = self.run_cli("checks", "demo", "--stock", "stock", exit_code=1)
+        self.assertEqual(set(stock["blockers"]), {"needs_kit", "unchecked_stock_syntax"})
+        self.write("tests/client/stock.txt", "# packages: demo.mmc\nstart\nclient join\nstop\n")
+        with patch.object(importer_cohort, "stock_syntax"):
+            ready = self.run_cli("checks", "demo", "--stock", "stock", "--harness", str(Path(sys.executable).resolve()))
+        self.assertTrue(ready["ok"])
+
     def test_checks_keep_kits_separate_and_reject_only_bad_cases(self):
         self.write("tests/scenarios/paid-mill.txt", "# -Seed 42\nmods target/mods/demo.mmc\nstart\nstop\n")
         self.write("tests/scenarios/other.txt", "mods target/mods/peer.mmc\nstart\nstop\n")
@@ -128,7 +284,7 @@ impl Items {
             if any(p.name == "broken.txt" for p in paths):
                 raise ValueError("invalid client action")
         with patch.object(importer_cohort, "stock_syntax", side_effect=validate):
-            report = self.run_cli(*args, "--harness", str(Path(sys.executable).resolve()))
+            report = self.run_cli(*args, "--harness", str(Path(sys.executable).resolve()), exit_code=1)
         self.assertEqual((report["selected"], report["issues"], report["batch_count"]), (4, 1, 2))
         rows = {c["name"]: c for c in report["cases"]}
         self.assertNotIn("demo-grain", rows)
@@ -144,12 +300,43 @@ impl Items {
         kit.mkdir()
         with zipfile.ZipFile(kit / "demo.mmc", "w") as package:
             package.writestr("mod.json", '{"id":"demo"}')
-        checked = self.run_cli("checks", "demo", "excess", "--native", "other", "--mods-directory", str(kit))
+        checked = self.run_cli("checks", "demo", "excess", "--native", "other", "--mods-directory", str(kit), exit_code=1)
         self.assertEqual(checked["issues"], 2)
         self.assertEqual(checked["cases"][2]["missing"], ["peer.mmc"])
         self.assertEqual(checked["batches"][0]["selection_args"], ["--scenario", "paid-mill"])
         self.write("tests/client/demo/paid-mill.txt", "config-file missing.txt input.txt\nstart\nclient join\nstop\n")
-        self.assertIn("missing", self.run_cli("checks", "demo", "excess")["cases"][1]["issue"])
+        self.assertIn("missing", self.run_cli("checks", "demo", "excess", exit_code=1)["cases"][1]["issue"])
+
+    def test_checks_surface_all_tp_wait_position_pairs_and_testkit_errors_without_harness(self):
+        self.write("tests/client/demo/multi-tp.txt", "\n".join([
+            "# packages: demo.mmc",
+            "start", "client join",
+            "cmd tp TestClient 4.5 152 8 0 35",
+            'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}',
+            "cmd tp TestClient 12.5 152 8 0 35",
+            'client wait_position {"pos":[12.5,152,8],"tolerance":0.2}',
+            "cmd tp TestClient 12.5 152 11 0 35",
+            'client wait_position {"pos":[12.5,152,11],"tolerance":0.2}',
+            "cmd tp TestClient 4.5 152 11 0 35",
+            'client wait_position {"pos":[4.5,152,11],"tolerance":0.2}',
+            "stop",
+        ]) + "\n")
+        self.write("tests/client/demo/good.txt", "\n".join([
+            "# packages: demo.mmc",
+            "start", "client join",
+            "cmd tp TestClient 4.5 152 8.0 0 35",
+            'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}',
+            "stop",
+        ]) + "\n")
+        report = self.run_cli("checks", "demo", "--stock", "demo/multi-tp", "--stock", "demo/good", exit_code=1)
+        self.assertEqual((report["selected"], report["issues"], report["batch_count"]), (2, 1, 1))
+        rows = {c["name"]: c for c in report["cases"]}
+        issue = rows["demo/multi-tp"]["issue"]
+        for snippet in ("4 preflight issues", "lines 4->5:", "lines 6->7:", "lines 8->9:", "lines 10->11:",
+                        "use Z=8.0", "use Z=11.0"):
+            self.assertIn(snippet, issue)
+        self.assertNotIn("issue", rows["demo/good"])
+        self.assertEqual(report["batches"][0]["selection_args"], ["--scenario", "demo/good"])
 
     def test_checks_route_alternate_profiles_and_never_offer_a_partial_page(self):
         header = "mods target/mods/demo.mmc\n"
@@ -161,10 +348,10 @@ impl Items {
         self.write("tests/scenarios/implicit.txt", "start\nstop\n")
         names = ["one", "two", "cold", "keep", "data", "typo", "bad", "implicit"]
         args = ["checks", "demo", *(word for name in names for word in ("--native", name))]
-        page = self.run_cli(*args, "--limit", "1")
+        page = self.run_cli(*args, "--limit", "1", exit_code=1)
         self.assertEqual((page["omitted"], page["next_offset"]), (7, 1))
         self.assertNotIn("selection_args", page["batches"][0])
-        report = self.run_cli(*args, "--limit", "10")
+        report = self.run_cli(*args, "--limit", "10", exit_code=1)
         self.assertEqual((report["standalone"], report["issues"], report["needs_kit"]), (2, 2, 1))
         normal, cold = report["batches"]
         self.assertEqual((normal["runner"], cold["runner"]), ("python-v3", "pwsh-v2"))
@@ -172,6 +359,59 @@ impl Items {
         self.assertEqual(cold["selection_args"], ["--scenario", "cold", "--scenario", "keep"])
         self.assertIn("unsupported capsule operation", report["cases"][6]["issue"])
         self.assertEqual(report["cases"][4]["runner"], "scenario.ps1")
+
+    def test_entity_uuid_width_in_scenarios_and_shared_steps(self):
+        header = "mods target/mods/demo.mmc\nstart\n"
+        def assertion(n):
+            fields = ",".join([r"\s*-?\d+"] * n)
+            return rf"await-cmd 20 following entity data: \[I;{fields}\]$ && data get entity CampTerrain UUID" + "\n"
+        self.write("tests/fixtures/scenario-steps/uuid.txt", "# helper\n" + assertion(3))
+        cases = {"bad-width": assertion(3), "bad-step": "steps uuid\n", "valid": assertion(4),
+                 "unrelated": assertion(3).replace(" UUID", " Pos"),
+                 "alternative": assertion(3).replace("following", "other|following")}
+        for name, step in cases.items():
+            self.write(f"tests/scenarios/{name}.txt", header + step + "stop\n")
+        report = self.run_cli("checks", "demo", *(x for name in cases for x in ("--native", name)), exit_code=1)
+        issues = {r["name"]: r["issue"] for r in report["cases"] if r.get("issue")}
+        self.assertEqual(set(issues), {"bad-width", "bad-step"}, issues)
+        self.assertIn("bad-width.txt:3: entity UUID needs 4", issues["bad-width"])
+        self.assertIn("uuid.txt:2: entity UUID needs 4", issues["bad-step"])
+
+    def test_checks_reject_unknown_standalone_bot_verb_in_parents_and_helpers(self):
+        # Read the actual tracked Bot dispatcher, not a second hand-maintained
+        # list. No client, server, or new Bot binary needs to be launched.
+        dispatch = Path(__file__).resolve().parents[1] / "engine/moddedmc-bot/src/main.rs"
+        source = dispatch.read_text(encoding="utf-8")
+        names = port_context.standalone_bot_verbs(source)
+        self.assertIn("drop-item", names)
+        self.assertIn("inventory-click", names)
+        self.assertNotIn("drop-stack", names)
+        self.assertNotIn("inventory-within", names)  # A guard's string is not a verb.
+        old_arm = '            "quit" => break,'
+        self.assertEqual(source.count(old_arm), 1)
+        self.assertIn("new-reviewed-verb", port_context.standalone_bot_verbs(
+            source.replace(old_arm, '            "quit" | "new-reviewed-verb" => break,', 1)))
+        with self.assertRaisesRegex(ValueError, "dispatch source shape changed"):
+            port_context.standalone_bot_verbs(source.replace(old_arm, "            other => break,", 1))
+        self.write("engine/moddedmc-bot/src/main.rs", source)
+        header = "mods target/mods/demo.mmc\nstart\nbotstart tester\n"
+        self.write("tests/scenarios/bad-bot.txt", header + "bot drop-stack\nstop\n")
+        self.write("tests/scenarios/bad-bot-alternate.txt", header + "bot drop-stack\nstop keep\n")
+        self.write("tests/fixtures/scenario-steps/bot-typo.txt", "# helper\nbot drop-stack\n")
+        self.write("tests/scenarios/bad-bot-helper.txt", header + "steps bot-typo\nstop\n")
+        self.write("tests/scenarios/valid-bot.txt", header +
+                   "bot drop-item\nbot inventory-click 0 drop-stack\nstop\n")
+        names = ("bad-bot", "bad-bot-alternate", "bad-bot-helper", "valid-bot")
+        report = self.run_cli("checks", "demo", *(part for name in names for part in ("--native", name)), exit_code=1)
+        self.assertEqual((report["selected"], report["issues"], report["batch_count"]), (4, 3, 1))
+        cases = {row["name"]: row for row in report["cases"]}
+        self.assertIn("tests/scenarios/bad-bot.txt:4: unknown standalone bot verb 'drop-stack'",
+                      cases["bad-bot"]["issue"])
+        self.assertIn("unknown standalone bot verb 'drop-stack'", cases["bad-bot-alternate"]["issue"])
+        self.assertIn("tests/fixtures/scenario-steps/bot-typo.txt:2: unknown standalone bot verb 'drop-stack'",
+                      cases["bad-bot-helper"]["issue"])
+        self.assertNotIn("issue", cases["valid-bot"])
+        self.assertEqual(report["batches"][0]["selection_args"], ["--scenario", "valid-bot"])
 
     def test_checks_admit_bounded_initial_json_datapack_in_native_v3(self):
         source = "tests/fixtures/paid-datapack"
@@ -186,6 +426,12 @@ impl Items {
         self.assertEqual(report["batches"][0]["selection_args"], ["--scenario", "pack-paid"])
 
     def test_mechanic_selector_prepares_exact_tracked_cases_and_rejects_stale_links(self):
+        # Keep the setup's owned root, checklist and patched module paths; only isolate Git.
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(lambda _root: self._exercise_mechanic_selector_prepares_exact_tracked_cases_and_rejects_stale_links())
+
+    def _exercise_mechanic_selector_prepares_exact_tracked_cases_and_rejects_stale_links(self):
         self.write("tests/scenarios/paid-mill.txt", "# -Seed 42\nmods target/mods/demo.mmc\nstart\nstop\n")
         self.write("tests/scenarios/demo-grain.txt", "start\nstop\n")
         self.write("tests/client/demo/paid-mill.txt", "# packages: demo.mmc\nstart\nclient join\nstop\n")
@@ -196,7 +442,7 @@ impl Items {
                                                      "commit", "-qm", "inputs"]):
             subprocess.run(["git", *args], cwd=self.root, check=True)
         revision = importer_cohort.nb.git(self.root, "rev-parse", "HEAD").decode().strip()
-        preview = self.run_cli("checks", "demo", "excess")
+        preview = self.run_cli("checks", "demo", "excess", exit_code=1)
         native, stock = preview["batches"]
         self.assertEqual(native["selection_args"], stock["selection_args"])
         self.assertEqual(stock["packages"], ["demo.mmc"])
@@ -296,6 +542,29 @@ impl Items {
             self.assertEqual((page["findings"], page["details"]), (2, [miss]))
             self.assertEqual(lookup.call_count, 1)
             self.assertEqual(lookup.call_args.args[3], "oven")
+
+    def test_stock_marker_conditions_require_exact_fixture_command_and_expectation(self):
+        plan = dict(version=1, revision="f" * 40, tasks=[
+            dict(kind="stock", id="stock", after=[], port=36200, rigs=False, scenario="belt",
+                 kit={}, harness={}, rig={})])
+        key = importer_cohort.digest_obj(plan)
+        base = Path("run/importer-cohorts") / key
+        self.write(base / "plan.json", json.dumps(plan))
+        prefix = "cmd execute " + "if block 5 150 7 create:belt " * 11
+        command = prefix + "if entity @a[name=TestClient] run say Saved"
+        fixture = self.write("tests/client/belt.txt", command + "\nexpect Saved$\n")
+        first = dict(step="expect Saved$", reason="console did not match Saved$", previous=command[:300],
+                     console=dict(line=1, output_lines=0))
+        state = dict(status="failed", first=first, fixture_sha256=dict(belt=hashlib.sha256(fixture.read_bytes()).hexdigest()))
+        self.write(base / "stock/state.json", json.dumps(state))
+        entry = self.run_cli("diagnose", key)["details"][0]
+        self.assertEqual(entry["conditions"][-1]["condition"], "if entity @a[name=TestClient]")
+        fixture.write_text(command + "\nexpect Other$\n")
+        self.assertNotIn("conditions", self.run_cli("diagnose", key)["details"][0])
+        for suffix in ("if entity @a[tag=secret] run say Saved", "run say Other", "run kill @a"):
+            fixture.write_text(prefix + suffix)
+            state["fixture_sha256"]["belt"] = hashlib.sha256(fixture.read_bytes()).hexdigest()
+            self.assertEqual(port_failure.stock_conditions(self.root, "belt", state, first), {})
 
     def test_recovers_only_the_admitted_source_of_a_truncated_native_condition(self):
         revision = "f" * 40

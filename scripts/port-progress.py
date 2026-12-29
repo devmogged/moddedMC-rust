@@ -1,9 +1,10 @@
 """Measures how much of each original mod the Rust port has, for the progress site and its SVG chart.
 
-For ports with a verified release-pinned registry catalog, compare those declaration IDs with the
-Rust source without opening an original archive. Other ports retain a language-label estimate from a
-cached release JAR, not a registry inventory; recipe-only add-ons use namespace-scoped recipe files. The source-name
-match is not live native registration. Status
+For ports with verified release-pinned catalogs, compare registry declaration IDs with Rust source
+or compare recipe-file IDs from a complete project-owner release receipt with the port's own recipe
+files, without opening an original archive. Other ports retain a language-label or recipe-file
+measurement from a cached release JAR, not a registry inventory. A source-name or recipe-file match
+is not live native registration or recipe behavior acceptance. Status
 (done / in progress / not started) comes from docs/BACKLOG.md, and the mechanics bar from the checklists
 in docs/MECHANICS.md; only a full registry-catalog or recipe-file match with every mechanic ticked
 can automatically mark a port done.
@@ -82,6 +83,60 @@ REGISTRY_INDEX = Path("scripts/port-registry-catalogs.json")
 REGISTRY_KINDS = {"block", "item", "entity"}
 MAX_CATALOG_BYTES = 4 * 1024 * 1024
 MAX_CATALOG_IDS = 100_000
+# These public recipe-only ports use reviewed tracked receipts, never an archive fallback.
+# A missing, malformed or stale receipt must not silently change their measurement basis.
+RECIPE_CATALOG_PROJECTS = {
+    "create_copper_and_zinc": "create-copper-zinc",
+    "create_ultimate_factory": "create-ultimate-factory",
+}
+RECIPE_CATALOG_IDENTITY = {"namespace", "slug", "release", "release_id", "release_sha512", "source"}
+
+# Recycle's published project is CurseForge, not a Modrinth slug. This separate
+# fixed receipt is reviewed against the complete historical source comparison.
+# The owner-local SHA-512 does not substitute for the tracked release SHA-1.
+# The receipt binds the reviewed pin source revision/blob; the Pages sparse
+# checkout deliberately does not need that historical inventory file.
+RECYCLE_PORT = ("Create Recycle Everything", None, None, "create_crush_everything", "create-recycle")
+RECYCLE_RECEIPT = Path("scripts/registry-catalogs/create-recycle-recipes-CF4714469.json")
+RECYCLE_RECEIPT_SHA256 = "82606100c1623153d3959a2b7f2798e1e89cb231f79de3e4600a2534f3072f28"
+RECYCLE_RELEASE = {
+    "platform": "curseforge",
+    "project": "create-recycle-everything",
+    "file_id": 4714469,
+    "version": "1.0.2",
+    "filename": "create_recycle_1.0.2_forge_1.20.1.jar",
+    "minecraft": "1.20.1",
+    "loader": "forge",
+    "tracked_release_sha1": {
+        "digest": "e388ad4db938eaeddcaac49b49d5997794a3cfc8",
+        "repository": "devmogged/moddedMC-rust",
+        "revision": "9974f23584d988cfaf208a4fe5281e45f32b82a3",
+        "path": "docs/STATE-IDS-INVENTORY.json",
+        "blob": "6da3c5d6b3b334963e3cf3e14c45c61278874850"
+    },
+    "owner_local_sha512": {
+        "digest": "782e0f16459df7d73706d7730393536ff95661e7fc1438f0ea7d0a660b37e06f978b3b0b11f7378cd440a32ebd881306dba8a2d37f1562f8227a242aefc9f94f",
+        "issue": 1211,
+        "comment": 7385608770
+    }
+}
+RECYCLE_SOURCE = {
+    "repository": "devmogged/moddedMC-rust",
+    "revision": "2c1a5b33f857a3dcdca400b41a05e771e388b467",
+    "issue": 1211,
+    "pull_request": 1252,
+    "comments": [
+        7385608770,
+        7385702911,
+        7386392389,
+        7386550412
+    ]
+}
+RECYCLE_ROOTS = {
+    "create": "82d63c8336150d6fe2060ca86459554e63fe45a1",
+    "create_crush_everything": "790e1a9cec62e7b45f06bdeb7a65b2d60a03c9f3",
+}
+RECYCLE_OBSERVED_REVISION = "9974f23584d988cfaf208a4fe5281e45f32b82a3"
 
 # The pinned releases retain translations that do not name their own registry entries.
 NON_REGISTRY_TRANSLATIONS = {
@@ -341,6 +396,45 @@ def _valid_provenance(source):
     return False
 
 
+def _recipe_catalog_port(slug, ns):
+    return ns in RECIPE_CATALOG_PROJECTS or slug in RECIPE_CATALOG_PROJECTS.values()
+
+
+def _valid_recipe_provenance(source, slug, ns):
+    """A reviewed project-owned receipt identifies the historical complete recipe tree."""
+    if (not isinstance(source, dict)
+            or set(source) != {"kind", "repository", "revision", "recipe_tree", "recipe_path",
+                               "issue", "pull_request", "comments"}
+            or source["kind"] != "project-owner-recipe-receipt"
+            or source["repository"] != "devmogged/moddedMC-rust"
+            or not _hex_digest(source["revision"], 40)
+            or not _hex_digest(source["recipe_tree"], 40)
+            or source["recipe_path"] != f"mods/{slug}/resources/data/{ns}/recipe"):
+        return False
+    comments = source["comments"]
+    return (all(type(source[key]) is int and 0 < source[key] < 2**63 for key in ("issue", "pull_request"))
+            and isinstance(comments, list) and 1 <= len(comments) <= 16
+            and all(type(comment) is int and 0 < comment < 2**63 for comment in comments)
+            and comments == sorted(set(comments)))
+
+
+def _recipe_catalog_spec(spec, slug, pin, ns):
+    if (RECIPE_CATALOG_PROJECTS.get(ns) != slug
+            or not isinstance(spec, dict)
+            or set(spec) != RECIPE_CATALOG_IDENTITY | {"basis", "file", "sha256"}
+            or spec["basis"] != "recipe-files" or spec["namespace"] != ns or spec["slug"] != slug
+            or not isinstance(spec["release"], str) or not 1 <= len(spec["release"]) <= 128
+            or not isinstance(spec["release_id"], str) or not re.fullmatch(r"[A-Za-z0-9]{8}", spec["release_id"])
+            or spec["file"] != f"scripts/registry-catalogs/{ns}-recipes-{spec['release_id']}.json"
+            or not _hex_digest(spec["sha256"], 64)
+            or not _hex_digest(spec["release_sha512"], 128)
+            or not _valid_recipe_provenance(spec["source"], slug, ns)):
+        raise ValueError("invalid recipe catalog identity or provenance: " + ns)
+    if pin not in (spec["release"], spec["release_id"]):
+        raise ValueError("recipe catalog release pin mismatch: " + ns)
+    return spec
+
+
 def catalog_spec(slug, pin, ns, *, root=Path(".")):
     """Select a catalog only for its reviewed namespace, project and release/build pin."""
     index = _read_catalog_json(_catalog_path(root, REGISTRY_INDEX))
@@ -348,6 +442,8 @@ def catalog_spec(slug, pin, ns, *, root=Path(".")):
             or type(index["version"]) is not int or index["version"] != 1
             or not isinstance(index["catalogs"], dict)):
         raise ValueError("invalid registry catalog index")
+    if _recipe_catalog_port(slug, ns):
+        return _recipe_catalog_spec(index["catalogs"].get(ns), slug, pin, ns)
     if ns not in index["catalogs"]:
         return None
     spec = index["catalogs"][ns]
@@ -387,8 +483,37 @@ def catalog_keys(spec, *, root=Path(".")):
     return keys
 
 
+def recipe_catalog_keys(spec, *, root=Path(".")):
+    """Verify bounded receipt bytes, repeated source identity, and canonical full recipe IDs."""
+    path = _catalog_path(root, spec["file"])
+    if _inventory_path(path, directory=False, label="recipe catalog") is None:
+        raise ValueError("recipe catalog is not a regular repository file")
+    receipt = _read_catalog_json(path, spec["sha256"])
+    if (not isinstance(receipt, dict) or set(receipt) != RECIPE_CATALOG_IDENTITY | {"recipe"}
+            or not _valid_recipe_provenance(receipt["source"], spec["slug"], spec["namespace"])
+            or any(receipt[key] != spec[key] for key in RECIPE_CATALOG_IDENTITY)):
+        raise ValueError("recipe catalog receipt identity mismatch")
+    names = receipt["recipe"]
+    if (not isinstance(names, list) or not 1 <= len(names) <= MAX_CATALOG_IDS
+            or any(not isinstance(name, str) or not 1 <= len(name) <= 256
+                   or not re.fullmatch(r"[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*", name)
+                   or any(part in {".", ".."} for part in name.split("/")) for name in names)
+            or names != sorted(set(names))):
+        raise ValueError("invalid, repeated or unordered recipe identifier")
+    return {("recipe", name) for name in names}
+
+
 def release_content(slug, pin, ns, *, root=Path("."), cached_only=False):
     """Return IDs and their measurement basis; catalog ports never need an original JAR."""
+    if _recipe_catalog_port(slug, ns):
+        try:
+            spec = catalog_spec(slug, pin, ns, root=root)
+            keys = recipe_catalog_keys(spec, root=root)
+        except (OSError, ValueError, RuntimeError) as error:
+            return None, {"content_basis": "unavailable", "release_pin": pin, "content_reason": str(error)}
+        return keys, {"content_basis": "recipe-files", "release_pin": pin,
+                      "release_id": spec["release_id"], "release_sha512": spec["release_sha512"],
+                      "catalog_sha256": spec["sha256"], "catalog_source": spec["source"]}
     spec = catalog_spec(slug, pin, ns, root=root)
     if spec is not None:
         return catalog_keys(spec, root=root), {
@@ -504,6 +629,94 @@ def _recipe_names(root, namespace):
         for path in _inventory_files(directory, ".json", label="recipe inventory", skip_unsafe_files=True):
             recipes.add(path.relative_to(directory).as_posix()[:-5])
     return recipes
+
+
+def _recycle_port(name, ns, crate):
+    # A partly changed selector must become unavailable, not fall back to a
+    # private count or misleading Modrinth slug.
+    return name == RECYCLE_PORT[0] or ns == RECYCLE_PORT[3] or crate == RECYCLE_PORT[4]
+
+
+def _recycle_identity(actual, expected):
+    # Python's normal dict/list equality conflates integer, float and boolean
+    # JSON identities. A rehashed receipt must still preserve their exact types.
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(expected, dict):
+        return actual.keys() == expected.keys() and all(
+            _recycle_identity(actual[key], value) for key, value in expected.items())
+    if isinstance(expected, list):
+        return len(actual) == len(expected) and all(
+            _recycle_identity(a, b) for a, b in zip(actual, expected))
+    return actual == expected
+
+
+def _recycle_receipt(root):
+    """Validate the fixed owner receipt and collect fully qualified recipe-file IDs."""
+    path = _catalog_path(root, RECYCLE_RECEIPT)
+    if _inventory_path(path, directory=False, label="manual recipe catalog") is None:
+        raise ValueError("manual recipe catalog is not a regular repository file")
+    receipt = _read_catalog_json(path, RECYCLE_RECEIPT_SHA256)
+    observation = {"revision": RECYCLE_OBSERVED_REVISION, "recipe_roots": [
+        {"namespace": ns, "recipe_tree": tree} for ns, tree in RECYCLE_ROOTS.items()]}
+    if (not isinstance(receipt, dict) or set(receipt) != {
+            "version", "kind", "crate", "release", "source", "current_tree_observation"}
+            or type(receipt["version"]) is not int or receipt["version"] != 1
+            or receipt["kind"] != "curseforge-project-owner-recipe-receipt"
+            or receipt["crate"] != RECYCLE_PORT[4]
+            or not _recycle_identity(receipt["release"], RECYCLE_RELEASE)
+            or not _recycle_identity(receipt["current_tree_observation"], observation)):
+        raise ValueError("Recycle Everything recipe receipt identity mismatch")
+    source = receipt["source"]
+    if (not isinstance(source, dict) or set(source) != set(RECYCLE_SOURCE) | {"recipe_roots"}
+            or any(not _recycle_identity(source[key], value) for key, value in RECYCLE_SOURCE.items())
+            or not isinstance(source["recipe_roots"], list)
+            or len(source["recipe_roots"]) != len(RECYCLE_ROOTS)):
+        raise ValueError("Recycle Everything recipe provenance mismatch")
+    keys = set()
+    for (ns, tree), category in zip(RECYCLE_ROOTS.items(), source["recipe_roots"]):
+        if (not isinstance(category, dict)
+                or set(category) != {"namespace", "recipe_path", "recipe_tree", "recipe_ids"}
+                or category["namespace"] != ns or category["recipe_tree"] != tree
+                or category["recipe_path"] != f"mods/{RECYCLE_PORT[4]}/resources/data/{ns}/recipe"):
+            raise ValueError("Recycle Everything recipe root mismatch")
+        ids = category["recipe_ids"]
+        if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_CATALOG_IDS
+                or any(not isinstance(name, str) or not 1 <= len(name) <= 256
+                       or not re.fullmatch(rf"{ns}:[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*", name)
+                       or any(part in {".", ".."} for part in name.split(":", 1)[1].split("/"))
+                       for name in ids)
+                or ids != sorted(set(ids))):
+            raise ValueError("invalid, repeated or unordered Recycle Everything recipe identifier")
+        keys.update(("recipe", name) for name in ids)
+        if len(keys) > MAX_CATALOG_IDS:
+            raise ValueError("Recycle Everything recipe catalog exceeds id bound")
+    return keys
+
+
+def recycle_measurement(name, slug, pin, ns, crate, *, root=Path(".")):
+    """Recompute a manual port's recipe-file coverage from its own current data only."""
+    try:
+        if (name, slug, pin, ns, crate) != RECYCLE_PORT:
+            raise ValueError("invalid Recycle Everything manual selector")
+        keys = _recycle_receipt(root)
+        # The base Create crate can expose identical ids. Only files staged in
+        # this add-on's own two namespaces may satisfy its receipt.
+        actual = {f"{namespace}:{tail}" for namespace in RECYCLE_ROOTS
+                  for tail in _recipe_names(root / "mods" / crate, namespace)}
+        measured = coverage(keys, lambda kind, name: kind == "recipe" and name in actual)
+    except (OSError, ValueError, RuntimeError) as error:
+        return {"content_basis": "unavailable", "release_pin": RECYCLE_RELEASE["version"],
+                "content_reason": str(error)}
+    return {**measured, "content_basis": "recipe-files", "release_platform": "curseforge",
+            "release_pin": RECYCLE_RELEASE["version"], "release_file_id": RECYCLE_RELEASE["file_id"],
+            "tracked_release_sha1": RECYCLE_RELEASE["tracked_release_sha1"],
+            "owner_local_sha512": RECYCLE_RELEASE["owner_local_sha512"],
+            "catalog_sha256": RECYCLE_RECEIPT_SHA256, "catalog_source": {
+                **RECYCLE_SOURCE, "kind": "curseforge-project-owner-recipe-receipt",
+                "recipe_roots": [{"namespace": namespace, "recipe_tree": tree,
+                                  "recipe_path": f"mods/{crate}/resources/data/{namespace}/recipe"}
+                                 for namespace, tree in RECYCLE_ROOTS.items()]}}
 
 
 def port_has(crate, mods=Path("mods"), *, namespace):
@@ -705,7 +918,9 @@ def measure(*, cached_only=False):
         assert st in ("done", "doing", "todo"), (name, st)
         port = {"name": name, "state": st, "slug": slug, "version": version, "crate": crate,
                 "scenarios": scenarios.get(name, {"bot": 0, "client": 0})}
-        if name in private:
+        if _recycle_port(name, ns, crate):
+            port |= recycle_measurement(name, slug, version, ns, crate)
+        elif name in private and not _recipe_catalog_port(slug, ns):
             port |= {"private": True, **private_measurement(private[name], slug, version, ns)}
         elif slug:
             keys, basis = release_content(slug, version, ns, cached_only=cached_only)
@@ -714,7 +929,10 @@ def measure(*, cached_only=False):
                 port |= coverage(keys, port_has(crate, namespace=ns) if crate else (lambda *_: False))
         port["mechanics"] = checklist[name]  # KeyError: add the port to docs/MECHANICS.md
         m = port["mechanics"]
-        if m["total"] and m["done"] == m["total"] and measured_complete(port):
+        # Recycle retains the recorded BACKLOG status: recipe-file completeness
+        # cannot settle the separately registered material items or gameplay.
+        if (not _recycle_port(name, ns, crate) and m["total"]
+                and m["done"] == m["total"] and measured_complete(port)):
             port["state"] = "done"
         out.append(port)
     missing = {p.name for p in Path("mods").iterdir() if p.is_dir()} - {p[4] for p in PORTS} - {"counter", "wayshrine", "create-dragons-plus"}

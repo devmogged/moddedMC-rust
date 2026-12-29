@@ -18,3 +18,13 @@ pub(crate) const RECEIVER: [&str; 1] = ["storagenetwork:receiver"];
 pub(crate) const REQUEST: [&str; 1] = ["storagenetwork:request"];
 pub(crate) const REQUEST_EXPANDED: [&str; 1] = ["storagenetwork:request_expanded"];
 pub(crate) const STORAGE_KABEL: [&str; 1] = ["storagenetwork:storage_kabel"];
+
+#[rustfmt::skip]
+pub(crate) const HOPPER_NATIVE_IDS: [&str; 6] = [
+    REQUEST[0],
+    REQUEST_EXPANDED[0],
+    INVENTORY[0],
+    MASTER[0],
+    COLLECTOR_ITEM_PORTS[0],
+    EXCHANGE_ITEM_PORTS[0],
+];

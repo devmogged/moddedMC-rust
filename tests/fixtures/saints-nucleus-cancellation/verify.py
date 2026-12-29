@@ -10,6 +10,12 @@ import struct
 HERE = Path(__file__).resolve().parent
 SCENE = HERE / "scenario.txt"
 LIMIT = 64 << 20
+# Current native server/world/file-manager disk errors, not unrelated socket flush messages.
+STORAGE_FAILURE = re.compile(
+    r"Failed to save|Failed flushing (?:chunk data|entity data|due regions)"
+    r"|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file"
+    r"|Failed to join map save task(?::| during shutdown:)"
+)
 PACKAGE_LIMIT = 512 << 20
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 BYTE_LIST = re.compile(r"\[(-?\d+b(?:,\s*-?\d+b){15})\]$")
@@ -118,6 +124,8 @@ def verify_packages(log, expected):
         if re.search(r"moddedmc: (?:using local |cannot read local asset JAR|\S+(?:: registration failed| failed to register))"
                      r"|panicked|could not register|\[bot\] error", line, re.IGNORECASE):
             raise ValueError("forbidden native log admission/failure")
+        if STORAGE_FAILURE.search(line):
+            raise ValueError("native storage failure in actual log")
         if line.startswith("[mods] SHA256 "):
             match = re.fullmatch(r"\[mods\] SHA256 ([0-9a-fA-F]{64}) saints-dragons\.mmc", line)
             if state or pending or match is None or match[1].lower() != expected:

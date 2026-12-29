@@ -429,9 +429,30 @@ fn process(offer: OfferV2<'_>) -> ProposalV2 {
     )
 }
 
+fn admit_snapshot(
+    live_state: u32,
+    face_of: impl Fn(u32) -> Option<usize>,
+    snapshot: impl FnOnce() -> Option<EntitySnapshot>,
+) -> Option<(EntitySnapshot, usize)> {
+    face_of(live_state)?;
+    let saved = snapshot()?;
+    let facing = face_of(saved.state)?;
+    Some((saved, facing))
+}
+
+fn owned_snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, usize)> {
+    // A queued event or cached loaded position can refer to a replaced block.
+    // Do not ask the host to materialize a known foreign block entity, and
+    // independently qualify the state returned with the snapshot.
+    let mut live = [content::UNLOADED_STATE];
+    if !world.read(&[pos], &mut live) {
+        return None;
+    }
+    admit_snapshot(live[0], face, || world.entity_snapshot(pos))
+}
+
 fn load(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Tag)> {
-    let old = world.entity_snapshot(pos)?;
-    face(old.state)?;
+    let (old, _) = owned_snapshot(world, pos)?;
     let tag = fastnbt::from_bytes(&old.nbt).ok()?;
     Some((old, tag))
 }
@@ -613,9 +634,7 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         if !loaded.contains_key(&pos) && !is_state(event.state) {
             continue;
         }
-        let current = world
-            .entity_snapshot(pos)
-            .and_then(|s| face(s.state).map(|f| (s.incarnation, f)));
+        let current = owned_snapshot(world, pos).map(|(saved, face)| (saved.incarnation, face));
         if let Some((incarnation, face)) = current {
             if loaded
                 .get(&pos)
@@ -672,4 +691,50 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         all.values().any(|l| !l.is_empty()),
         std::sync::atomic::Ordering::Relaxed,
     );
+}
+
+#[cfg(test)]
+mod custody_tests {
+    use super::*;
+
+    fn fixture_face(state: u32) -> Option<usize> {
+        match state {
+            42 => Some(0),
+            43 => Some(1),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn foreign_and_unloaded_states_do_not_request_a_press_snapshot() {
+        for live in [900, content::UNLOADED_STATE] {
+            let result = admit_snapshot(live, fixture_face, || panic!("foreign snapshot request"));
+            assert!(result.is_none());
+        }
+    }
+
+    #[test]
+    fn a_returned_foreign_snapshot_is_refused() {
+        let foreign = EntitySnapshot {
+            state: 900,
+            incarnation: 7,
+            nbt: vec![1, 2, 3],
+        };
+        assert!(admit_snapshot(42, fixture_face, || Some(foreign)).is_none());
+        assert!(admit_snapshot(42, fixture_face, || None).is_none());
+    }
+
+    #[test]
+    fn another_owned_facing_retains_the_exact_snapshot() {
+        let owned = EntitySnapshot {
+            state: 43,
+            incarnation: 19,
+            nbt: vec![1, 2, 3],
+        };
+        let (actual, facing) = admit_snapshot(42, fixture_face, || Some(owned.clone())).unwrap();
+        assert_eq!(facing, 1);
+        assert_eq!(actual.state, owned.state);
+        assert_eq!(actual.incarnation, owned.incarnation);
+        assert_eq!(actual.nbt, owned.nbt);
+    }
 }

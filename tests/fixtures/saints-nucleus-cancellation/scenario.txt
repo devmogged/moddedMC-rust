@@ -49,8 +49,8 @@ await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Not Secure\] .+ NC_ACT
 await-cmd 15 following entity data: \[I;\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+\]$ && data get entity @e[tag=nc_owned,limit=1] UUID
 await-cmd 15 following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1027 members[0]
 # Only these deliberately stale entries are authored. Ordinary native admin NBT, no save-file edits.
-cmd summon minecraft:ravager 1029.5 200 1026.5 {UUID:[I;33686018,33686018,33686018,33686018],Tags:["nc_foreign"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"},"saintsdragons:nucleus_encounter":{position:[1026,200,1027]}}}
-cmd summon minecraft:spider 1033.5 202 1034.5 {UUID:[I;50529027,50529027,50529027,50529027],Tags:["nc_other"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:latcher"},"saintsdragons:nucleus_encounter":{position:[1033,200,1033]}}}
+cmd summon saintsdragons:cindervane 1029.5 200 1026.5 {UUID:[I;33686018,33686018,33686018,33686018],Tags:["nc_foreign"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"},"saintsdragons:nucleus_encounter":{position:[1026,200,1027]}}}
+cmd summon saintsdragons:latcher 1033.5 202 1034.5 {UUID:[I;50529027,50529027,50529027,50529027],Tags:["nc_other"],PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:latcher"},"saintsdragons:nucleus_encounter":{position:[1033,200,1033]}}}
 cmd data merge block 1033 200 1033 {wave:1b,spawned:6b,complete:0b,members:[[3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b]]}
 cmd data modify block 1026 200 1027 members append value [2b,2b,2b,2b,2b,2b,2b,2b,2b,2b,2b,2b,2b,2b,2b,2b]
 cmd data modify block 1026 200 1027 members append value [3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b,3b]
@@ -92,4 +92,4 @@ await-cmd 15 following block data: \[\]$ && data get block 1026 200 1027 members
 await-cmd 15 following block data: \[3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b,\s*3b\]$ && data get block 1033 200 1033 members[0]
 bot quit
 stop
-reject-log (?i)panicked|could not register|\[bot\] error
+reject-log (?:(?i:panicked|could not register|\[bot\] error)|(?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:)))

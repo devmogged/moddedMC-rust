@@ -2,14 +2,14 @@
 # Prepares a fresh Linux machine (a cloud agent VM or CI box) to build, run and benchmark the server.
 # Sized for small VMs (2 cores, 8 GB RAM, ~8 GB free disk): one target dir under cache/, no
 # incremental cache, two build jobs. A pack build of pack-dev and the bot fits in that budget.
-#   scripts/vm-setup.sh            # tools, submodules, the 26.3 server jar
+#   scripts/vm-setup.sh            # tools, submodules, the 26.4.1 server jar
 #   scripts/vm-setup.sh --build    # also puts pack-dev and moddedmc-bot in cache/bin: CI's prebuilt
 #                                  # binaries when they match HEAD (seconds), else a local build
 # Then: source cache/vm-env.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-MC_VERSION=26.3  # Keep in sync with pumpkin-data/build.rs.
+MC_VERSION=26.4.1  # Keep in sync with pumpkin-data/build.rs.
 PWSH_VERSION=7.4.6
 
 need() { command -v "$1" >/dev/null 2>&1; }
@@ -78,5 +78,10 @@ if [[ ${1:-} == --build ]]; then
     mkdir -p cache/bin
     cp "$CARGO_TARGET_DIR/pack/pack-dev" "$CARGO_TARGET_DIR/pack/moddedmc-bot" cache/bin/
   fi
+fi
+
+# Zero-touch idempotent stock-asset bootstrap on fresh/reset VMs when configured via env.
+if [[ -n "${MMC_STOCK_GRADLE_HOME:-}" ]]; then
+  python3 -B scripts/mmc_port.py stock-inputs --gradle-home "$MMC_STOCK_GRADLE_HOME" --auto-recover
 fi
 echo "ready: source cache/vm-env.sh"

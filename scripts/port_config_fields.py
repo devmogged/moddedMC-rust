@@ -40,7 +40,7 @@ class FieldWriters(Registrations):
 def references(jar, digest, names):
     """A helper can use a subclass owner. Count all writes to each name and descriptor."""
     refs = FieldWriters(names)
-    if Release(jar, refs, normalize=False).sha256 != digest:
+    if Release.visit_members(jar, refs).sha256 != digest:
         raise ValueError("release changed during configuration writer analysis")
     index = next(method_groups([refs], "--config-writes"))
     return Counter(op[2:] for (_, method, _), body in index.items() if method == "<writes>" for op in body)
@@ -72,6 +72,37 @@ def literal(code, owner, storage, name, kind, writes):
             raise ValueError("expected a literal boolean")
         operand = bool(operand)
     return dict(storage=storage, descriptor=kind, operand=operand)
+
+
+def declared_autoconfig_ui(methods, owner, row):
+    """Report explicit GUI annotation operands separately from admitted native defaults."""
+    if "auto_config" not in row:
+        return {}
+    declarations = methods.get((owner, "<auto-config-ui>", "-"), [])
+    counts = Counter(op[0] for op in declarations if op)
+    result = {}
+    for op in declarations:
+        if len(op) not in (4, 5):
+            continue
+        name, kind, lower, upper, *category = op
+        value = row["literals"].get(name)
+        if (counts[name] != 1 or kind != "I" or name in row["review"] or not value
+                or value["storage"] != "INSTANCE" or value["descriptor"] != "I"):
+            continue
+        if any(not re.fullmatch(r"-?(?:0|[1-9][0-9]{0,9})", n) for n in (lower, upper)):
+            continue
+        low, high = int(lower), int(upper)
+        if not -(2**31) <= low <= high < 2**31:
+            continue
+        if category and not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}", category[0]):
+            continue
+        metadata = dict(annotation="Lme/shedaniel/autoconfig/annotation/ConfigEntry$BoundedDiscrete;",
+                        bounds=[low, high])
+        if category:
+            metadata.update(category=category[0],
+                            category_annotation="Lme/shedaniel/autoconfig/annotation/ConfigEntry$Category;")
+        result[name] = metadata
+    return result
 
 
 def profiles(jar, digest, annotated):
@@ -106,6 +137,9 @@ def profiles(jar, digest, annotated):
             row["literals"][name] = literal(code, owner, storage, name, kind, writes)
         except ValueError as error:
             row["review"][name] = dict(type=kind, reason=str(error))
+    for owner, row in result.items():
+        if ui := declared_autoconfig_ui(methods, owner, row):
+            row["declared_autoconfig_ui"] = ui
     return result
 
 

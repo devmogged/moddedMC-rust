@@ -11,7 +11,18 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:blobfish";
-const BUCKET: &str = "alexsmobs:blobfish_bucket";
+pub(super) const BUCKET: &str = "alexsmobs:blobfish_bucket";
+// AMWorldRegistry.java:124–125; DefaultBiomes.java:316–317.
+pub(super) const SPAWN: Spawn<'static> = Spawn {
+    kind: KIND,
+    biomes: "#minecraft:is_deep_ocean",
+    category: SpawnCategory::WaterAmbient,
+    weight: 30,
+    min_count: 2,
+    max_count: 2,
+    location: SpawnLocation::InWater,
+    carrier_rules: false,
+};
 
 #[derive(Serialize, Deserialize)]
 struct State {
@@ -269,21 +280,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         false,
         "",
     )?;
-    // AMWorldRegistry.java:124–125; DefaultBiomes.java:316–317.
-    m.add_spawn(
-        reg,
-        &Spawn {
-            kind: KIND,
-            biomes: "#minecraft:is_deep_ocean",
-            category: SpawnCategory::WaterAmbient,
-            weight: 30,
-            min_count: 2,
-            max_count: 2,
-            location: SpawnLocation::InWater,
-            carrier_rules: false,
-        },
-        super::spawn_rule,
-    )?;
+    m.add_spawn(reg, &SPAWN, super::spawn_rule)?;
     m.on_death(reg, KIND, death)?;
     interaction::require()
         .map_err(missing)?

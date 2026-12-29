@@ -61,5 +61,7 @@
   },
   "saved_banks": {
     "FURNACE_SAVED_ITEMS": "NUCLEAR_FURNACE_SLOTS"
-  }
+  },
+  "fixed_saved_banks": ["FURNACE_SAVED_ITEMS"],
+  "native_screen_slots": {"FURNACE": "fixed_caller_role"}
 }

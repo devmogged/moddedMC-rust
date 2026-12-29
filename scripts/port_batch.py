@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rank port work and verify modules. See --audit, --capacity, --prepare-native --help, --prepare-stock --help and --run-cohort --help."""
+"""Rank port work and verify modules. See --audit, --capacity, --prepare-native --help, --prepare-stock --help, --run-cohort --help, --render-locked-json-settings --help and --render-locked-machine-results --help."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -97,24 +97,25 @@ def scan(entries, allowed, *, methods=False, allow_new=False, jobs=1):
     reports, groups, seen = [], defaultdict(Counter), set()
     needs_method_batch = bool(methods and any(isinstance(entry, dict) and "against" in entry for entry in entries))
     workers = max(1, int(jobs or 1))
-    if not needs_method_batch and workers > 1 and len(entries) > 1:
-        tasks = [(entry, allowed, allow_new) for entry in entries]
-        with ProcessPoolExecutor(max_workers=min(workers, len(entries))) as pool:
-            raw_reports = list(pool.map(_inspect_worker, tasks))
-        batch = None
-    else:
-        batch = port_classfile.MethodDiff() if methods else None
-        raw_reports = [inspect(entry, allowed, batch, allow_new=allow_new) for entry in entries]
-    for entry, report in zip(entries, raw_reports):
-        key = (Path(report["port"]).resolve(), report["sha256"])
-        if key in seen:
-            raise ValueError(f"duplicate release for {entry['port']}: {entry['jar']}")
-        seen.add(key)
-        reports.append(report)
-        for row in report["candidates"]:
-            groups[row["family"], row["status"]][report["port"]] += 1
-    if batch:
-        batch.finish()
+    with port_classfile.reuse_registration_process():
+        if not needs_method_batch and workers > 1 and len(entries) > 1:
+            tasks = [(entry, allowed, allow_new) for entry in entries]
+            with ProcessPoolExecutor(max_workers=min(workers, len(entries))) as pool:
+                raw_reports = list(pool.map(_inspect_worker, tasks))
+            batch = None
+        else:
+            batch = port_classfile.MethodDiff() if methods else None
+            raw_reports = [inspect(entry, allowed, batch, allow_new=allow_new) for entry in entries]
+        for entry, report in zip(entries, raw_reports):
+            key = (Path(report["port"]).resolve(), report["sha256"])
+            if key in seen:
+                raise ValueError(f"duplicate release for {entry['port']}: {entry['jar']}")
+            seen.add(key)
+            reports.append(report)
+            for row in report["candidates"]:
+                groups[row["family"], row["status"]][report["port"]] += 1
+        if batch:
+            batch.finish()
     families = [dict(family=kind, status=status, total=sum(ports.values()), ports=dict(ports))
                 for (kind, status), ports in sorted(groups.items())]
     families.sort(key=lambda g: (-len(g["ports"]), -g["total"]))
@@ -138,10 +139,10 @@ def review_methods(report, limit):
         print(f"  {len(changed) - limit} more. Use --json for all paths and signatures.")
 
 
-def native_report(entries):
+def native_report(entries, *, preloaded=None):
     from port_native import release_pairs
     releases, groups, seen = [], defaultdict(Counter), set()
-    for entry, release, declarations, updates in release_pairs(entries, ("items", "blocks", "crops")):
+    for entry, release, declarations, updates in release_pairs(entries, ("items", "blocks", "crops"), preloaded=preloaded):
         key = (Path(entry["port"]).resolve(), release.sha256)
         if key in seen:
             raise ValueError(f"duplicate release for {entry['port']}: {entry['jar']}")
@@ -158,14 +159,26 @@ def native_report(entries):
     return dict(releases=releases, gaps=gaps)
 
 
-def plan_report(entries, allowed):
+def plan_report(entries, allowed, *, args=None):
     """Use the same release, method, registration and policy checks for every planning entry point."""
+    from concurrent.futures import ThreadPoolExecutor
     import port_plan
     from port_factory_receivers import reuse_class_tables
     from port_jar import reuse_release_metadata
     with reuse_release_metadata(), reuse_class_tables():
-        data = scan(entries, allowed, methods=True, allow_new=True)
-        return port_plan.build(data, native_report(entries), entries)
+        paired = any(isinstance(entry, dict) and "against" in entry for entry in entries)
+        # The planner's first pass uses the same host/queue ceiling as ordinary
+        # scans. Method pairs stay serial; retain the existing eight-job cap.
+        with port_capacity.batch_workers(args, 1 if paired else min(len(entries), 8), "scan") as scan_jobs:
+            data = scan(entries, allowed, methods=True, allow_new=True, jobs=scan_jobs)
+        if not isinstance(data, dict) or "releases" not in data:
+            native = native_report(entries)
+            return port_plan.build(data, native, entries)
+        prescanned = port_plan.prescan(entries, data["releases"])
+        with ThreadPoolExecutor(max_workers=1) as hooks_pool:
+            hooks_future = hooks_pool.submit(port_plan.finish_hook_batches, prescanned)
+            native = native_report(entries, preloaded=prescanned["native"])
+            return port_plan.build(data, native, entries, prescanned=prescanned, hooks_future=hooks_future)
 
 
 def review_native(report, limit):
@@ -224,7 +237,9 @@ def parse_args(argv):
     extensions.add_argument("--extend-machine-owners", metavar="PRIOR_COMMIT",
                             help="append reviewed physical owner groups after exact prior tracked rule and lock proof")
     extensions.add_argument("--extend-settings", metavar="PRIOR_COMMIT",
-                            help="append reviewed primary startup scalars after exact prior rules and lock proof")
+                            help="append reviewed primary startup scalars or named JSON bindings after exact prior rules and lock proof")
+    extensions.add_argument("--extend-block-strengths", metavar="PRIOR_COMMIT",
+                            help="append literal block strength bindings after exact prior rules and lock proof")
     parser.add_argument("--write", action="store_true", help="apply reviewed module changes after preflight")
     mode.add_argument("--goals", action="store_true", help="survey native AI goals and release changes (JDK 25+)")
     mode.add_argument("--hooks", action="store_true", help="rank Java injection and event targets (JDK 25+)")
@@ -391,7 +406,8 @@ def parse_args(argv):
                           (args.extend_constructor_widths, "--extend-constructor-widths"),
                           (args.extend_inventory_limits, "--extend-inventory-limits"),
                           (args.extend_machine_owners, "--extend-machine-owners"),
-                          (args.extend_settings, "--extend-settings")):
+                          (args.extend_settings, "--extend-settings"),
+                          (args.extend_block_strengths, "--extend-block-strengths")):
         if prior is not None and (not args.modules or args.against or args.adopt or args.regenerate or args.bind_factory
                                   or args.factory_group or len(prior) != 40
                                   or any(ch not in "0123456789abcdef" for ch in prior)):
@@ -415,6 +431,83 @@ def parse_args(argv):
     return parser, args, verifying
 
 
+def locked_binding_main(argv, family):
+    modes = {
+        "settings": ("render-locked-json-settings", "settings"),
+        "maps": ("render-locked-native-item-fuel-defaults", "native item fuel defaults"),
+        "machine": ("render-locked-machine-results", "machine results"),
+        "machine_envelopes": ("render-locked-native-machine-envelopes", "native machine envelopes"),
+        "models": ("render-locked-native-pose-rows", "native pose rows"),
+        "layouts": ("render-locked-saved-banks", "fixed saved banks"),
+        "native_screen_slots": ("render-locked-native-screen-slots", "native screen slots"),
+        "block_defaults": ("render-locked-boolean-variants", "native boolean variants"),
+        "block_domain_fragments": ("render-locked-domain-fragments", "native domain property fragments"),
+        "item_stack_limits": ("render-locked-native-stack-limits", "native stack limits"),
+        "machine_owners": ("render-locked-native-machine-owner-unions", "native machine owner unions"),
+        "tool": ("render-locked-native-armor-components", "native armor components"),
+        "scalar_components": ("render-locked-native-scalar-stack-bindings", "native scalar stack bindings"),
+    }
+    if family not in modes:
+        raise ValueError("unsupported retained native binding family")
+    mode, label = modes[family]
+    parser = argparse.ArgumentParser(
+        prog=f"port_batch.py --{mode}",
+        description=("Adopt exact protected prior compiled standalone armor artifacts without extracting a release."
+                     if family == "tool" else
+                     f"Render native bindings of a trusted protected prior {label} lock, without extracting a release."))
+    parser.add_argument("manifest", type=Path, help="JSON array of exact {port} entries; no archive paths")
+    parser.add_argument("--prior-commit", required=True, help="full verified protected prior Git commit")
+    parser.add_argument("--write", action="store_true", help="publish the pure binding output and updated lock")
+    parser.add_argument("--json", action="store_true", help="include retained evidence and exact output digests")
+    parser.add_argument("--receipt-patch", action="store_true",
+                        help="include bounded reversible generated file byte patches in the JSON receipt")
+    args = parser.parse_args(argv)
+    if args.receipt_patch and not args.json:
+        parser.error("--receipt-patch requires --json")
+    try:
+        import port_modules
+        from port_jar import safe_path
+
+        with safe_path(args.manifest.absolute()).open("rb") as file:
+            raw = file.read((1 << 20) + 1)
+        if len(raw) > 1 << 20:
+            raise ValueError(f"locked {label} render manifest exceeds the input bound")
+        entries = decode(raw, args.manifest)[0]
+        render = {
+            "settings": port_modules.render_locked_json_settings,
+            "maps": port_modules.render_locked_native_item_fuel_defaults,
+            "machine": port_modules.render_locked_machine_results,
+            "machine_envelopes": port_modules.render_locked_native_machine_envelopes,
+            "models": port_modules.render_locked_native_pose_rows,
+            "layouts": port_modules.render_locked_saved_banks,
+            "native_screen_slots": port_modules.render_locked_native_screen_slots,
+            "block_defaults": port_modules.render_locked_boolean_variants,
+            "block_domain_fragments": port_modules.render_locked_domain_fragments,
+            "item_stack_limits": port_modules.render_locked_native_stack_limits,
+            "machine_owners": port_modules.render_locked_native_machine_owner_unions,
+            "tool": port_modules.render_locked_native_armor_components,
+            "scalar_components": port_modules.render_locked_native_scalar_stack_bindings,
+        }[family]
+        if args.receipt_patch:
+            rows = port_modules.render_locked_binding(entries, args.prior_commit, family,
+                                                      write=args.write, receipt_patch=True)
+        else:
+            rows = render(entries, args.prior_commit, write=args.write)
+        if args.json:
+            print(json.dumps({"fresh_archive_verified": False, "ports": rows}, sort_keys=True, indent=2))
+        else:
+            for row in rows:
+                detail = ", ".join(row["changes"]) or "unchanged"
+                print(f"{row['port']}: {detail} (retained {label} binding render; no fresh archive proof)")
+        return port_audit.module_exit(rows, args.write)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        parser.error(str(error))
+
+
+def locked_json_settings_main(argv):
+    return locked_binding_main(argv, "settings")
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["--audit"]:
@@ -434,6 +527,32 @@ def main(argv=None):
     if argv[:1] == ["--run-cohort"]:
         from importer_cohort import main as cohort
         return cohort(argv[1:])
+    if argv[:1] == ["--render-locked-json-settings"]:
+        return locked_json_settings_main(argv[1:])
+    if argv[:1] == ["--render-locked-native-item-fuel-defaults"]:
+        return locked_binding_main(argv[1:], "maps")
+    if argv[:1] == ["--render-locked-machine-results"]:
+        return locked_binding_main(argv[1:], "machine")
+    if argv[:1] == ["--render-locked-native-machine-envelopes"]:
+        return locked_binding_main(argv[1:], "machine_envelopes")
+    if argv[:1] == ["--render-locked-native-pose-rows"]:
+        return locked_binding_main(argv[1:], "models")
+    if argv[:1] == ["--render-locked-saved-banks"]:
+        return locked_binding_main(argv[1:], "layouts")
+    if argv[:1] == ["--render-locked-native-screen-slots"]:
+        return locked_binding_main(argv[1:], "native_screen_slots")
+    if argv[:1] == ["--render-locked-boolean-variants"]:
+        return locked_binding_main(argv[1:], "block_defaults")
+    if argv[:1] == ["--render-locked-domain-fragments"]:
+        return locked_binding_main(argv[1:], "block_domain_fragments")
+    if argv[:1] == ["--render-locked-native-stack-limits"]:
+        return locked_binding_main(argv[1:], "item_stack_limits")
+    if argv[:1] == ["--render-locked-native-machine-owner-unions"]:
+        return locked_binding_main(argv[1:], "machine_owners")
+    if argv[:1] == ["--render-locked-native-armor-components"]:
+        return locked_binding_main(argv[1:], "tool")
+    if argv[:1] == ["--render-locked-native-scalar-stack-bindings"]:
+        return locked_binding_main(argv[1:], "scalar_components")
     parser, args, verifying = parse_args(argv)
     try:
         if args.results:
@@ -492,6 +611,7 @@ def main(argv=None):
                     ("extend_inventory_limits", args.extend_inventory_limits),
                     ("extend_machine_owners", args.extend_machine_owners),
                     ("extend_settings", args.extend_settings),
+                    ("extend_block_strengths", args.extend_block_strengths),
                 ) if value is not None}
                 with port_capacity.batch_workers(args, len(entries), "modules") as jobs:
                     rows = port_modules.refresh(entries, args.adopt or (), regenerate=args.regenerate or (),
@@ -506,7 +626,7 @@ def main(argv=None):
                         print(f"{row['port']} ({', '.join(row['modules'])}) {detail}")
                 return port_audit.module_exit(rows, args.write)
             import port_plan
-            report = plan_report(entries, set(args.recipe_type))
+            report = plan_report(entries, set(args.recipe_type), args=args)
             if args.goal_adapters:
                 report = port_plan.shared_goals(report, args.select)
             if args.json:
@@ -529,7 +649,10 @@ def main(argv=None):
                 validate(entry)
             if args.goals:
                 import port_goals
-                report = port_goals.batch(entries)
+                from port_factory_receivers import reuse_class_tables
+                from port_jar import reuse_release_metadata
+                with reuse_release_metadata(), reuse_class_tables():
+                    report = port_goals.batch(entries)
                 if args.json:
                     print(json.dumps(report, sort_keys=True, indent=2))
                 else:
@@ -546,7 +669,10 @@ def main(argv=None):
                     port_hooks.summary(report, args.limit)
                 return 0
             if args.native:
-                report = native_report(entries)
+                from port_factory_receivers import reuse_class_tables
+                from port_jar import reuse_release_metadata
+                with reuse_release_metadata(), reuse_class_tables():
+                    report = native_report(entries)
                 if args.json:
                     print(json.dumps(report, sort_keys=True, indent=2))
                 else:

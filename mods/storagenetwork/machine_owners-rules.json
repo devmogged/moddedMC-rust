@@ -35,5 +35,15 @@
         "registerCapabilities"
       ]
     }
-  ]
+  ],
+  "native_registration_unions": {
+    "HOPPER_NATIVE_IDS": [
+      "REQUEST",
+      "REQUEST_EXPANDED",
+      "INVENTORY",
+      "MASTER",
+      "COLLECTOR_ITEM_PORTS",
+      "EXCHANGE_ITEM_PORTS"
+    ]
+  }
 }

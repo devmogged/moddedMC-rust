@@ -14,23 +14,44 @@
     "block_strengths": {
       "path": "src/release_block_strengths.rs",
       "rules": {
-        "block_strengths-rules.json": "6a50791a7565182e1ab5dbd847c179116636f0cb01561a9527817adc456c2026"
+        "block_strengths-rules.json": "233a6210e3bb9a46f546f16e6c51ab9484bcacab1bcef9a4ecc3dbb3874af45c"
       },
-      "sha256": "aa043536bc9d17153e0d1d79c2967f8ade37ff7e29d4827533924d1e103434fb"
+      "sha256": "ac997fb2e71e010e56ba4af8019ba200e453b5efa072cfad05624164ec0eff25"
+    },
+    "catalog": {
+      "path": "src/release_item_catalog.rs",
+      "rules": {
+        "catalog-rules.json": "ee472374b69e5c513097cee3cd93432f6d0649ec240ba16c79ea5a3f599b62d1"
+      },
+      "sha256": "ad89b3039e2f97ec9f1fe0e3ffebe74c2582f1e8eab4d3f25ac5897f453fe95a"
+    },
+    "item_stack_limits": {
+      "path": "src/release_item_stack_limits.rs",
+      "rules": {
+        "item_stack_limits-rules.json": "bd7056c8327ca510219df2b06438b7d5b8568e5826369acb5eed7e39d145a554"
+      },
+      "sha256": "c7f23f3dd74f93da94d162b30f82c1bd35deb82054542f0c07ca90a8742a7d5d"
     },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "5949844924fbed49f1bc93765f68b897951ea5d4b28244a767ddd3cdbaa9b61b"
+        "layouts-rules.json": "b6f032996188ce7942f27050e084f2202c3a33b010f68b61eec70fea143a7b91"
       },
-      "sha256": "e51d2f90e5f32013d6abc7774df8023dc766796f4195827e3038b7957adcc296"
+      "sha256": "e7a3fa7968291584ec1749228eb85ecfb1ff9efa000ae26a42ce60338d159a3b"
     },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "d65a67b6b9f9c6e26dfd9e5d63ec18349ba878b5c38ff12c8ee27b6cce5680d2"
+        "machine_owners-rules.json": "b2c2f6fbd6ad7755a351514f5649acad6a3c9dafec15f52ac64ddb9ffb8dd0b7"
       },
-      "sha256": "bd927b44b781015af638ea8fb710c5172c45f0381275fec76314c8252039be5c"
+      "sha256": "2cb33b89923612d889cc09c7973d1f9236076278e93e5a5b614b2fc7ad4c04ef"
+    },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "7bfaacad0e481dcba438df0a42e3e26f1ed6ba885187e6c8e22ea3e063b3450f"
+      },
+      "sha256": "5c169a061444c8d53b500a3e340f233fc13ce969c2ed07513532331870dc5130"
     },
     "settings": {
       "path": "src/release_settings.rs",

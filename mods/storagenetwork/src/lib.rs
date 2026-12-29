@@ -26,8 +26,11 @@ mod process;
 mod receiver;
 mod release_admission;
 mod release_block_strengths;
+mod release_item_catalog;
+mod release_item_stack_limits;
 mod release_layouts;
 mod release_machine_owners;
+mod release_saved_fields;
 mod release_settings;
 mod release_startup_id_lists;
 mod remote;
@@ -59,6 +62,7 @@ use moddedmc_api::{
     text_localization::{self, StackText},
 };
 use preferences::{Listing, Owner, Setting};
+use release_item_stack_limits::native_stack_limit as remote_stack_limit;
 use std::collections::HashMap;
 use std::sync::{
     Arc, LazyLock, Mutex, OnceLock,
@@ -107,7 +111,10 @@ const CRAFTER_PREVIEW: usize = 13;
 /// takes a one-count copy of the carried stack (`SAVE_FILTER_IN` / `SAVE_FILTER_OUT`).
 const PROCESS_INPUT_SET: u64 = 2500;
 const PROCESS_OUTPUT_SET: u64 = PROCESS_INPUT_SET + PROCESS_GHOSTS as u64;
-const PROCESS_GHOSTS: usize = 9;
+const PROCESS_GHOSTS: usize = release_layouts::PROCESS_INPUT_FILTER_SLOTS;
+// The native processing panel's two banks have a fixed three-by-three shape.
+const _: () =
+    assert!(PROCESS_GHOSTS == 9 && release_layouts::PROCESS_OUTPUT_FILTER_SLOTS == PROCESS_GHOSTS);
 const PROCESS_OUTPUT_SLOT: usize = 31;
 const SESSION_TTL: u64 = 20 * 60 * 5;
 
@@ -227,14 +234,7 @@ impl Mod for StorageNetwork {
         )?;
         early.input.register(
             registry,
-            &[
-                "storagenetwork:request",
-                "storagenetwork:request_expanded",
-                "storagenetwork:inventory",
-                release_machine_owners::MASTER[0],
-                release_machine_owners::COLLECTOR_ITEM_PORTS[0],
-                release_machine_owners::EXCHANGE_ITEM_PORTS[0],
-            ],
+            &release_machine_owners::HOPPER_NATIVE_IDS,
             receive_hopper,
         )?;
         exchange::register(early.input, registry)?;
@@ -271,26 +271,26 @@ impl Mod for StorageNetwork {
                 "Builder Remote",
                 "minecraft:compass",
             ),
-            (
-                "storagenetwork:speed_upgrade",
-                "Speed Upgrade",
-                "minecraft:repeater",
-            ),
-            (
-                "storagenetwork:stack_upgrade",
-                "Stack Upgrade",
-                "minecraft:repeater",
-            ),
-            (
-                "storagenetwork:operation_upgrade",
-                "Operation Upgrade",
-                "minecraft:repeater",
-            ),
-            (
-                "storagenetwork:stock_upgrade",
-                "Stock Upgrade",
-                "minecraft:repeater",
-            ),
+        ] {
+            let model = format!(
+                "storagenetwork:item/{}",
+                id.strip_prefix("storagenetwork:").unwrap()
+            );
+            let item = Item {
+                id,
+                display_name: label,
+                carrier,
+                model: &model,
+            };
+            early
+                .item_defaults
+                .add_item(registry, &item, &remote_defaults(id)?)?;
+            if let Some(ticks) = carried_ticks {
+                ticks.register::<remote::PassiveTooltip>(registry, id)?;
+            }
+        }
+        release_item_catalog::register(registry, early.items)?;
+        for (id, label, carrier) in [
             (
                 "storagenetwork:single_upgrade",
                 "Single Item Upgrade",
@@ -316,22 +316,15 @@ impl Mod for StorageNetwork {
                 "storagenetwork:item/{}",
                 id.strip_prefix("storagenetwork:").unwrap()
             );
-            let item = Item {
-                id,
-                display_name: label,
-                carrier,
-                model: &model,
-            };
-            if is_remote_item(id) {
-                early
-                    .item_defaults
-                    .add_item(registry, &item, &remote_defaults(id)?)?;
-                if let Some(ticks) = carried_ticks {
-                    ticks.register::<remote::PassiveTooltip>(registry, id)?;
-                }
-            } else {
-                early.items.add_item(registry, &item)?;
-            }
+            early.items.add_item(
+                registry,
+                &Item {
+                    id,
+                    display_name: label,
+                    carrier,
+                    model: &model,
+                },
+            )?;
         }
         early.items.add_item(
             registry,
@@ -433,12 +426,11 @@ static EARLY: OnceLock<Early> = OnceLock::new();
 /// Canonicalizing the target means linked inventory counts stay exact and an
 /// import/export cable cannot attempt to transfer between the two views of
 /// that same physical chest. Non-chest containers keep their actual position.
-fn inventory_identity(content: Content, world: World<'_>, target: Pos) -> Pos {
-    let mut state = [content::UNLOADED_STATE];
-    if !world.read(&[target], &mut state) || state[0] == content::UNLOADED_STATE {
+fn inventory_identity_state(content: Content, world: World<'_>, target: Pos, state: u32) -> Pos {
+    if state == content::UNLOADED_STATE {
         return target;
     }
-    topology::canonical_chest_state(content, target, state[0], |other| {
+    topology::canonical_chest_state(content, target, state, |other| {
         let mut neighbor = [content::UNLOADED_STATE];
         (world.read(&[other], &mut neighbor) && neighbor[0] != content::UNLOADED_STATE)
             .then_some(neighbor[0])
@@ -499,19 +491,16 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment, foreign_
         if !node.role.endpoint() {
             continue;
         }
-        let mut state = [content::UNLOADED_STATE];
-        let Some(filter) = world
-            .read(&[cable], &mut state)
-            .then(|| blocks::kind(api.content, state[0]))
-            .flatten()
-            .and_then(|(def, _)| filter::load(world, cable, def.id))
-        else {
+        let Some(filter) = world.entity_snapshot(cable).and_then(|snapshot| {
+            let (def, _) = blocks::kind(api.content, snapshot.state)?;
+            filter::decode_snapshot_cached(world.id(), cable, def.id, &snapshot)
+        }) else {
             net.missing_link |= node.role == Role::Link;
             continue;
         };
         // An unpowered redstone-controlled storage link is absent from the available
         // storage views, but remains a member of the physical cable topology.
-        if node.role == Role::Link && !filter.enabled(world.has_neighbor_signal(cable)) {
+        if node.role == Role::Link && filter.needs_redstone && !world.has_neighbor_signal(cable) {
             continue;
         }
         let process_faces = (filter.process.input_face, filter.process.output_face);
@@ -537,15 +526,20 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment, foreign_
         };
         if attached {
             let mut target_state = [content::UNLOADED_STATE];
-            if world.read(&[target], &mut target_state)
+            let read_ok = world.read(&[target], &mut target_state);
+            if read_ok
                 && target_state[0] != content::UNLOADED_STATE
                 && !settings::allows_target(api.content, target_state[0])
             {
                 continue;
             }
-            let target = *identities
-                .entry(target)
-                .or_insert_with(|| inventory_identity(api.content, world, target));
+            let target = *identities.entry(target).or_insert_with(|| {
+                if read_ok {
+                    inventory_identity_state(api.content, world, target, target_state[0])
+                } else {
+                    target
+                }
+            });
             net.endpoints.push(Endpoint {
                 cable,
                 target,
@@ -1185,27 +1179,21 @@ fn indicator(id: &str) -> Option<Vec<u8>> {
 }
 
 fn is_remote_item(id: &str) -> bool {
-    matches!(
-        id,
-        "storagenetwork:inventory_remote"
-            | "storagenetwork:crafting_remote"
-            | "storagenetwork:expanded_remote"
-            | "storagenetwork:collector_remote"
-            | "storagenetwork:picker_remote"
-            | "storagenetwork:builder_remote"
-    )
+    remote_stack_limit(id).is_some()
 }
 
 fn remote_defaults(id: &str) -> Result<Vec<u8>, RegistrationError> {
     use fastnbt::Value;
-    // All six released tools call stacksTo(1); inheriting the compass carrier's
-    // stack size would leave a crafted stack that cannot be bound individually.
+    // Preserve the existing singleton native registration from the exact
+    // released requested operand, without inheriting the compass carrier's cap
+    // or inferring the external Java parent implementation.
+    let limit = remote_stack_limit(id).ok_or(RegistrationError::InvalidDefinition)?;
     fastnbt::to_bytes(&HashMap::from([
         ("id", Value::String("minecraft:compass".into())),
         (
             "components",
             Value::Compound(HashMap::from([
-                ("minecraft:max_stack_size".into(), Value::Int(1)),
+                ("minecraft:max_stack_size".into(), Value::Int(limit)),
                 (
                     "minecraft:lore".into(),
                     Value::List(remote::tooltip_lines(id, None)),
@@ -1214,6 +1202,46 @@ fn remote_defaults(id: &str) -> Result<Vec<u8>, RegistrationError> {
         ),
     ]))
     .map_err(|_| RegistrationError::InvalidDefinition)
+}
+
+#[test]
+fn released_remote_stack_limits_preserve_native_default_components() -> Result<(), &'static str> {
+    use fastnbt::Value;
+    for id in [
+        "storagenetwork:inventory_remote",
+        "storagenetwork:crafting_remote",
+        "storagenetwork:expanded_remote",
+        "storagenetwork:collector_remote",
+        "storagenetwork:picker_remote",
+        "storagenetwork:builder_remote",
+    ] {
+        assert!(is_remote_item(id));
+        let bytes = remote_defaults(id).map_err(|_| "remote defaults")?;
+        let actual: HashMap<String, Value> =
+            fastnbt::from_bytes(&bytes).map_err(|_| "remote default components")?;
+        let expected = HashMap::from([
+            ("id".into(), Value::String("minecraft:compass".into())),
+            (
+                "components".into(),
+                Value::Compound(HashMap::from([
+                    ("minecraft:max_stack_size".into(), Value::Int(1)),
+                    (
+                        "minecraft:lore".into(),
+                        Value::List(remote::tooltip_lines(id, None)),
+                    ),
+                ])),
+            ),
+        ]);
+        assert_eq!(actual, expected);
+    }
+    for id in [
+        "storagenetwork:stack_upgrade",
+        "storagenetwork:receiver",
+        "minecraft:compass",
+    ] {
+        assert!(!is_remote_item(id));
+    }
+    Ok(())
 }
 
 fn opens_remote_menu(id: &str) -> bool {
@@ -2677,7 +2705,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let Some((policy, snapshot)) = filter::load_snapshot(world, site, definition.id) else {
             continue;
         };
-        if snapshot.state != state || !policy.enabled(world.has_neighbor_signal(site)) {
+        if snapshot.state != state || (policy.needs_redstone && !world.has_neighbor_signal(site)) {
             continue;
         }
         let should_run = {
@@ -2805,3 +2833,23 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
 }
 
 moddedmc_api::export_mod!(StorageNetwork);
+
+#[cfg(test)]
+mod native_machine_owner_union_tests {
+    use super::*;
+
+    #[test]
+    fn generated_machine_owner_unions_preserve_native_registration_order() {
+        assert_eq!(
+            release_machine_owners::HOPPER_NATIVE_IDS,
+            [
+                "storagenetwork:request",
+                "storagenetwork:request_expanded",
+                "storagenetwork:inventory",
+                "storagenetwork:master",
+                "storagenetwork:collector",
+                "storagenetwork:exchange",
+            ]
+        );
+    }
+}

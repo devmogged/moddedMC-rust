@@ -56,6 +56,7 @@ static CHUNKS: abi::ChunksV1 = abi::ChunksV1 {
     region_status,
     generate_full,
     trim_saved,
+    region_metadata,
 };
 static CHUNK_TICKETS: abi::ChunkTicketsV1 = abi::ChunkTicketsV1 {
     size: size_of::<abi::ChunkTicketsV1>(),
@@ -367,6 +368,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::MACHINE_NATIVE_ITEM_PLACEMENT, 1) => {
             ptr::from_ref(&crate::containers::mixed::MACHINE_NATIVE_ITEM_PLACEMENT).cast()
+        }
+        (abi::NATIVE_INVENTORY_TRANSFER, 23) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V23).cast()
         }
         (abi::NATIVE_INVENTORY_TRANSFER, 22) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V22).cast()
@@ -724,6 +728,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NAMED_NATURAL_SPAWNS, 1) => ptr::from_ref(&crate::mobs::NAMED_NATURAL_SPAWNS).cast(),
         (abi::MOB_STORAGE, 1) => ptr::from_ref(&crate::mobs::MOB_STORAGE).cast(),
         (abi::MOB_STORAGE, 2) => ptr::from_ref(&crate::mobs::MOB_STORAGE_V2).cast(),
+        (abi::MOB_STORAGE, 3) => ptr::from_ref(&crate::mobs::MOB_STORAGE_V3).cast(),
         (abi::STRUCTURE_MOBS, 1) => ptr::from_ref(&crate::mobs::STRUCTURE_MOBS).cast(),
         (abi::MOB_HEALTH, 1) => ptr::from_ref(&crate::mobs::MOB_HEALTH).cast(),
         (abi::ATTRIBUTE_MODIFIERS, 1) => ptr::from_ref(&crate::mobs::ATTRIBUTE_MODIFIERS).cast(),
@@ -1328,12 +1333,110 @@ unsafe extern "C" fn region_status(
     ctx: *mut c_void,
     completed: unsafe extern "C" fn(*mut c_void, Str),
 ) -> bool {
+    // SAFETY: the host borrows the dimension only until this call returns.
+    query_region(unsafe { dimension.str() }, x, z, ctx, completed, false)
+}
+
+unsafe extern "C" fn region_metadata(
+    dimension: Str,
+    x: i32,
+    z: i32,
+    ctx: *mut c_void,
+    completed: unsafe extern "C" fn(*mut c_void, Str),
+) -> bool {
+    // SAFETY: the host borrows the dimension only until this call returns.
+    query_region(unsafe { dimension.str() }, x, z, ctx, completed, true)
+}
+
+// The engine distinguishes an unreadable slot from a readable absent slot.
+#[derive(Clone, Copy)]
+enum RegionSlot<T> {
+    Unknown,
+    Empty,
+    Present(T),
+}
+
+impl<T> RegionSlot<T> {
+    fn from_known(slot: Option<T>) -> Self {
+        slot.map_or(Self::Empty, Self::Present)
+    }
+}
+
+const fn status_byte(status: RegionSlot<pumpkin_data::chunk::ChunkStatus>) -> u8 {
+    use pumpkin_data::chunk::ChunkStatus;
+    match status {
+        RegionSlot::Present(ChunkStatus::Full) => abi::REGION_STATUS_FULL,
+        RegionSlot::Empty | RegionSlot::Present(ChunkStatus::Empty) => abi::REGION_STATUS_EMPTY,
+        RegionSlot::Present(_) => abi::REGION_STATUS_PARTIAL,
+        RegionSlot::Unknown => abi::REGION_STATUS_UNKNOWN,
+    }
+}
+
+const fn terrain_byte(slot: RegionSlot<pumpkin_world::chunk::format::TerrainInfo>) -> u8 {
+    use pumpkin_data::chunk::ChunkStatus;
+    use pumpkin_world::chunk::format::TerrainSource;
+    let info = match slot {
+        RegionSlot::Unknown => return abi::REGION_STATUS_UNKNOWN,
+        RegionSlot::Empty => return abi::REGION_STATUS_EMPTY,
+        RegionSlot::Present(info) => info,
+    };
+    let mut byte = match info.status {
+        ChunkStatus::Full => abi::REGION_STATUS_FULL,
+        _ => abi::REGION_STATUS_PARTIAL,
+    };
+    if info.current_version {
+        byte |= abi::REGION_CURRENT_VERSION;
+    }
+    match info.source {
+        TerrainSource::Memory => byte |= abi::REGION_IN_MEMORY,
+        TerrainSource::Pump => byte |= abi::REGION_PUMP,
+        TerrainSource::Nbt {
+            has_light_tag,
+            positive_last_update,
+        } => {
+            if has_light_tag {
+                byte |= abi::REGION_LIGHT_TAG;
+            }
+            if positive_last_update {
+                byte |= abi::REGION_POSITIVE_UPDATE;
+            }
+        }
+    }
+    byte
+}
+
+async fn region_bytes(
+    level: &pumpkin_world::level::Level,
+    region: Vector2<i32>,
+    metadata: bool,
+) -> [u8; 1024] {
+    // A failed open can retain unloaded writes. Metadata observes those
+    // writes. The legacy read still reports unknown until disk is readable.
+    if metadata {
+        level
+            .region_chunk_info(region)
+            .await
+            .map(|slot| terrain_byte(slot.map_or(RegionSlot::Unknown, RegionSlot::from_known)))
+    } else {
+        level
+            .region_chunk_statuses(region)
+            .await
+            .map(|slot| status_byte(slot.map_or(RegionSlot::Unknown, RegionSlot::from_known)))
+    }
+}
+
+fn query_region(
+    name: &str,
+    x: i32,
+    z: i32,
+    ctx: *mut c_void,
+    completed: unsafe extern "C" fn(*mut c_void, Str),
+    metadata: bool,
+) -> bool {
     const LIMIT: u32 = (i32::MAX as u32 >> 9) - 2;
     if x.unsigned_abs() > LIMIT || z.unsigned_abs() > LIMIT {
         return false;
     }
-    // SAFETY: dimension is borrowed for this call.
-    let name = unsafe { dimension.str() };
     let Some(server) = SERVER.get() else {
         return false;
     };
@@ -1355,15 +1458,8 @@ unsafe extern "C" fn region_status(
         status: None,
     };
     server.spawn_task(async move {
-        use pumpkin_data::chunk::ChunkStatus;
-        completion.status = Some(level.region_chunk_statuses(Vector2::new(x, z)).await.map(
-            |status| match status {
-                Some(Some(ChunkStatus::Full)) => abi::REGION_STATUS_FULL,
-                Some(None | Some(ChunkStatus::Empty)) => abi::REGION_STATUS_EMPTY,
-                Some(Some(_)) => abi::REGION_STATUS_PARTIAL,
-                None => abi::REGION_STATUS_UNKNOWN,
-            },
-        ));
+        let region = Vector2::new(x, z);
+        completion.status = Some(region_bytes(&level, region, metadata).await);
         drop(completion);
     });
     drop(gate);
@@ -3086,6 +3182,147 @@ unsafe extern "C" fn failure(source: *const c_void, message: Str) {
             context
                 .source
                 .send_error(TextComponent::text(text(message)));
+        }
+    }
+}
+
+#[cfg(test)]
+mod region_tests {
+    use super::{RegionSlot, Vector2, abi, region_bytes, status_byte, terrain_byte};
+    use pumpkin_data::chunk::ChunkStatus;
+    use pumpkin_world::chunk::format::{TerrainInfo, TerrainSource};
+
+    #[test]
+    fn failed_region_open_retains_unloaded_terrain_until_retry() -> std::io::Result<()> {
+        use pumpkin_config::{chunk::ChunkConfig, world::LevelConfig};
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_world::{
+            chunk::{
+                ChunkData,
+                io::{FileIO, converter::RegionFormat, region_chunk_index},
+            },
+            level::Level,
+        };
+        use std::sync::atomic::Ordering;
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let dir = tempfile::tempdir()?;
+        let config = LevelConfig {
+            chunk: ChunkConfig::Pump,
+            ..LevelConfig::default()
+        };
+        let open =
+            || Level::from_root_folder(&config, dir.path().to_owned(), 7526, Dimension::OVERWORLD);
+        runtime.block_on(async {
+            let level = open()?;
+            let region = Vector2::new(-1, 1);
+            let pos = Vector2::new(-2, 35);
+            let index = region_chunk_index(pos);
+            let path = level
+                .level_folder
+                .region_folder
+                .join(RegionFormat::Pump.file_name(region));
+
+            // Block the real region file without depending on file permissions.
+            std::fs::create_dir_all(&path)?;
+            let chunk = ChunkData::empty_sync(pos.x, pos.y);
+            chunk.dirty.store(true, Ordering::Relaxed);
+            assert!(
+                level
+                    .chunk_saver
+                    .save_chunks(&level.level_folder, vec![(pos, chunk)])
+                    .await
+                    .is_err()
+            );
+            let mut expected = [abi::REGION_STATUS_UNKNOWN; 1024];
+            assert_eq!(region_bytes(&level, region, false).await, expected);
+            expected[index] = abi::REGION_STATUS_FULL | abi::REGION_IN_MEMORY;
+            assert_eq!(region_bytes(&level, region, true).await, expected);
+            assert_eq!(level.loaded_chunk_count(), 0);
+
+            std::fs::remove_dir(&path)?;
+            level
+                .chunk_saver
+                .flush_all()
+                .await
+                .map_err(std::io::Error::other)?;
+            drop(level);
+            assert!(path.is_file());
+            let reopened = open()?;
+            expected.fill(abi::REGION_STATUS_EMPTY);
+            expected[index] =
+                abi::REGION_STATUS_FULL | abi::REGION_PUMP | abi::REGION_CURRENT_VERSION;
+            assert_eq!(region_bytes(&reopened, region, true).await, expected);
+            expected[index] = abi::REGION_STATUS_FULL;
+            assert_eq!(region_bytes(&reopened, region, false).await, expected);
+            assert_eq!(reopened.loaded_chunk_count(), 0);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn metadata_does_not_change_legacy_status_bytes() {
+        assert_eq!(status_byte(RegionSlot::Unknown), abi::REGION_STATUS_UNKNOWN);
+        assert_eq!(
+            terrain_byte(RegionSlot::Unknown),
+            abi::REGION_STATUS_UNKNOWN
+        );
+        assert_eq!(
+            status_byte(RegionSlot::from_known(None)),
+            abi::REGION_STATUS_EMPTY
+        );
+        assert_eq!(
+            terrain_byte(RegionSlot::from_known(None)),
+            abi::REGION_STATUS_EMPTY
+        );
+        for (source, flags) in [
+            (TerrainSource::Memory, abi::REGION_IN_MEMORY),
+            (TerrainSource::Pump, abi::REGION_PUMP),
+            (
+                TerrainSource::Nbt {
+                    has_light_tag: true,
+                    positive_last_update: false,
+                },
+                abi::REGION_LIGHT_TAG,
+            ),
+            (
+                TerrainSource::Nbt {
+                    has_light_tag: false,
+                    positive_last_update: true,
+                },
+                abi::REGION_POSITIVE_UPDATE,
+            ),
+        ] {
+            let record = |status, current_version| {
+                RegionSlot::from_known(Some(TerrainInfo {
+                    status,
+                    current_version,
+                    source,
+                }))
+            };
+            let full = record(ChunkStatus::Full, true);
+            assert_eq!(
+                status_byte(RegionSlot::from_known(Some(ChunkStatus::Full))),
+                abi::REGION_STATUS_FULL
+            );
+            assert_eq!(
+                terrain_byte(full),
+                abi::REGION_STATUS_FULL | flags | abi::REGION_CURRENT_VERSION
+            );
+            let partial = record(ChunkStatus::Spawn, false);
+            assert_eq!(
+                status_byte(RegionSlot::from_known(Some(ChunkStatus::Spawn))),
+                abi::REGION_STATUS_PARTIAL
+            );
+            assert_eq!(terrain_byte(partial), abi::REGION_STATUS_PARTIAL | flags);
+            let empty = record(ChunkStatus::Empty, false);
+            assert_eq!(
+                status_byte(RegionSlot::from_known(Some(ChunkStatus::Empty))),
+                abi::REGION_STATUS_EMPTY
+            );
+            assert_eq!(terrain_byte(empty), abi::REGION_STATUS_PARTIAL | flags);
         }
     }
 }

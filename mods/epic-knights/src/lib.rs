@@ -881,68 +881,49 @@ fn horse_armor_components(path: &str) -> Option<HashMap<String, Value>> {
 
 fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     let id = format!("magistuarmory:{}", armor.id);
-    // MedievalArmorItem.java:24-28 delegates to vanilla humanoidArmor.
-    let modifier_id = match armor.slot {
-        "head" => "minecraft:armor.helmet",
-        "chest" => "minecraft:armor.chestplate",
-        "legs" => "minecraft:armor.leggings",
-        "feet" => "minecraft:armor.boots",
-        _ => unreachable!("unknown catalog armor slot"),
-    };
-    let attributes = [
-        ("armor", armor.defense),
-        ("armor_toughness", armor.toughness),
-        ("knockback_resistance", armor.knockback),
-    ]
-    .into_iter()
-    .filter(|(_, amount)| *amount != 0.0)
-    .map(|(attribute, amount)| {
-        let mut modifier = HashMap::from([
-            ("id".into(), text(modifier_id)),
-            ("type".into(), text(format!("minecraft:{attribute}"))),
-            ("amount".into(), Value::Double(f64::from(amount))),
-            ("operation".into(), text("add_value")),
-            ("slot".into(), text(armor.slot)),
-        ]);
-        if attribute == "knockback_resistance" {
-            // The 26.1.2 tooltip shows a percentage. Preserve the original
-            // additive modifier while overriding only its 26.3 display text.
-            let percent = format!("{:.2}", amount * 100.0);
-            let value = map([
-                ("translate", text("attribute.modifier.plus.1")),
-                ("color", text("blue")),
-                (
-                    "with",
-                    Value::List(vec![
-                        map([(
-                            "text",
-                            text(percent.trim_end_matches('0').trim_end_matches('.')),
-                        )]),
-                        map([("translate", text("attribute.name.knockback_resistance"))]),
-                    ]),
-                ),
-            ]);
-            modifier.insert(
-                "display".into(),
-                map([("type", text("override")), ("value", value)]),
-            );
-        }
-        Value::Compound(modifier)
-    })
-    .collect();
-    let mut components =
-        equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
+    let mut components = crate::release_tool_properties::native_armor_components(
+        [
+            &id,
+            armor.slot,
+            armor.equip_sound,
+            &format!("magistuarmory:{}", armor_asset(armor.id)),
+        ],
+        [
+            f64::from(armor.defense),
+            f64::from(armor.toughness),
+            f64::from(armor.knockback),
+        ],
+        [armor.durability, armor.enchant],
+        Vec::new(),
+        |attribute, amount, modifier| {
+            if attribute == "knockback_resistance" {
+                // The 26.1.2 tooltip shows a percentage. Preserve the original
+                // additive modifier while overriding only its 26.3 display text.
+                let percent = format!("{:.2}", (amount as f32) * 100.0);
+                let value = map([
+                    ("translate", text("attribute.modifier.plus.1")),
+                    ("color", text("blue")),
+                    (
+                        "with",
+                        Value::List(vec![
+                            map([(
+                                "text",
+                                text(percent.trim_end_matches('0').trim_end_matches('.')),
+                            )]),
+                            map([("translate", text("attribute.name.knockback_resistance"))]),
+                        ]),
+                    ),
+                ]);
+                modifier.insert(
+                    "display".into(),
+                    map([("type", text("override")), ("value", value)]),
+                );
+            }
+        },
+    );
     components.insert(
-        "minecraft:equippable".into(),
-        map([
-            ("slot", text(armor.slot)),
-            // The released material cue is independent of the vanilla carrier.
-            ("equip_sound", text(armor.equip_sound)),
-            (
-                "asset_id",
-                text(format!("magistuarmory:{}", armor_asset(armor.id))),
-            ),
-        ]),
+        "minecraft:repairable".into(),
+        map([("items", text(armor.repair))]),
     );
     let dye_color = armor_color(armor.id);
     if let Some(color) = dye_color {
@@ -1361,5 +1342,157 @@ mod tests {
         );
         sync_penalty_lore(&mut components, false);
         assert_eq!(components[key], Value::List(vec![custom]));
+    }
+}
+
+#[cfg(test)]
+mod native_armor_tests {
+    use super::*;
+
+    fn previous_components(armor: &catalog::Armor) -> HashMap<String, Value> {
+        let id = format!("magistuarmory:{}", armor.id);
+        // MedievalArmorItem.java:24-28 delegates to vanilla humanoidArmor.
+        let modifier_id = match armor.slot {
+            "head" => "minecraft:armor.helmet",
+            "chest" => "minecraft:armor.chestplate",
+            "legs" => "minecraft:armor.leggings",
+            "feet" => "minecraft:armor.boots",
+            _ => unreachable!("unknown catalog armor slot"),
+        };
+        let attributes = [
+            ("armor", armor.defense),
+            ("armor_toughness", armor.toughness),
+            ("knockback_resistance", armor.knockback),
+        ]
+        .into_iter()
+        .filter(|(_, amount)| *amount != 0.0)
+        .map(|(attribute, amount)| {
+            let mut modifier = HashMap::from([
+                ("id".into(), text(modifier_id)),
+                ("type".into(), text(format!("minecraft:{attribute}"))),
+                ("amount".into(), Value::Double(f64::from(amount))),
+                ("operation".into(), text("add_value")),
+                ("slot".into(), text(armor.slot)),
+            ]);
+            if attribute == "knockback_resistance" {
+                // The 26.1.2 tooltip shows a percentage. Preserve the original
+                // additive modifier while overriding only its 26.3 display text.
+                let percent = format!("{:.2}", amount * 100.0);
+                let value = map([
+                    ("translate", text("attribute.modifier.plus.1")),
+                    ("color", text("blue")),
+                    (
+                        "with",
+                        Value::List(vec![
+                            map([(
+                                "text",
+                                text(percent.trim_end_matches('0').trim_end_matches('.')),
+                            )]),
+                            map([("translate", text("attribute.name.knockback_resistance"))]),
+                        ]),
+                    ),
+                ]);
+                modifier.insert(
+                    "display".into(),
+                    map([("type", text("override")), ("value", value)]),
+                );
+            }
+            Value::Compound(modifier)
+        })
+        .collect();
+        let mut components =
+            equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
+        components.insert(
+            "minecraft:equippable".into(),
+            map([
+                ("slot", text(armor.slot)),
+                // The released material cue is independent of the vanilla carrier.
+                ("equip_sound", text(armor.equip_sound)),
+                (
+                    "asset_id",
+                    text(format!("magistuarmory:{}", armor_asset(armor.id))),
+                ),
+            ]),
+        );
+        let dye_color = armor_color(armor.id);
+        if let Some(color) = dye_color {
+            components.insert("minecraft:dyed_color".into(), Value::Int(color));
+            // 10.18 adds the equipment hints before vanilla's dye information.
+            components.insert(
+                "minecraft:custom_data".into(),
+                map([("moddedmc:lore_before_dye", Value::Byte(1))]),
+            );
+        }
+        // JoustingItem.java:38-41 overrides the dyeable armor tooltip entirely.
+        if (36..=39).any(|slot| jousting_armor(slot, &id)) {
+            components.insert(
+                "minecraft:lore".into(),
+                Value::List(vec![penalty_lore_line("slowmovementspeed")]),
+            );
+        } else if dye_color.is_some() {
+            // DyeableMedievalArmorItem.java:38-41; en_us.json:424 (10.18).
+            let mut lore = vec![translated_lore(
+                "dyeable_armor.description",
+                "blue",
+                true,
+                None,
+            )];
+            // DyeableWearableArmorDecorationItem.java:61-65 appends the slot hint
+            // after the inherited dyeability hint; ModItems.java:260-261 selects helmets.
+            if matches!(armor.id, "crown_decoration" | "flowercrown_decoration") {
+                lore.push(translated_lore(
+                    "armor_decoration.helmet.description",
+                    "blue",
+                    true,
+                    None,
+                ));
+            }
+            components.insert("minecraft:lore".into(), Value::List(lore));
+        }
+        components
+    }
+
+    #[test]
+    fn generated_native_armor_components_preserve_epic_piece_defaults_and_configured_overrides() {
+        for armor in catalog::ARMOR {
+            let configured = config::armor(*armor);
+            for profile in [
+                configured,
+                catalog::Armor {
+                    defense: 0.0,
+                    toughness: 0.0,
+                    knockback: 0.0,
+                    ..configured
+                },
+                catalog::Armor {
+                    durability: 479,
+                    defense: 7.25,
+                    toughness: 0.6,
+                    knockback: 0.13,
+                    enchant: 14,
+                    ..configured
+                },
+            ] {
+                let actual = armor_components(&profile);
+                let previous = previous_components(&profile);
+                let actual = fastnbt::to_bytes(&Value::Compound(actual)).unwrap();
+                let previous = fastnbt::to_bytes(&Value::Compound(previous)).unwrap();
+                assert_eq!(
+                    fastnbt::from_bytes::<Value>(&actual).unwrap(),
+                    fastnbt::from_bytes::<Value>(&previous).unwrap(),
+                    "{}",
+                    armor.id,
+                );
+            }
+        }
+        let invalid = catalog::Armor {
+            slot: "unknown",
+            defense: 0.0,
+            toughness: 0.0,
+            knockback: 0.0,
+            ..catalog::ARMOR[0]
+        };
+        assert!(std::panic::catch_unwind(|| armor_components(&invalid)).is_err());
+        assert!(std::panic::catch_unwind(|| previous_components(&invalid)).is_err());
     }
 }

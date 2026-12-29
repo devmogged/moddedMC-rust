@@ -22,7 +22,7 @@ const GOLD: &str = "alexsmobs:toucan_golden_foods";
 const ENCHANTED: &str = "alexsmobs:toucan_enchanted_golden_foods";
 const BIOMES: &str = "minecraft:jungle|minecraft:sparse_jungle|terralith:amethyst_canyon|terralith:amethyst_rainforest|terralith:jungle_mountains|terralith:rocky_jungle|terralith:tropical_jungle|terralith:skylands_summer";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     initialized: bool,
@@ -46,10 +46,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn fly(&mut self, m: mobs::Mobs, mob: Entity<'_>, enabled: bool) {
         self.flying = enabled && m.age(mob).unwrap_or(0) >= 0;
@@ -99,6 +99,13 @@ fn is_fruit(id: &str) -> bool {
 }
 fn pos(at: [f64; 3]) -> Pos {
     Pos::from_coords(at)
+}
+fn wander_radial_start(sampled: [f64; 3]) -> Pos {
+    Pos {
+        x: sampled[0] as i32,
+        y: sampled[1] as i32,
+        z: sampled[2] as i32,
+    }
 }
 fn center(p: Pos) -> [f64; 3] {
     p.center()
@@ -501,7 +508,7 @@ fn wander_destination(
     if flight {
         let radius = (7 + random(8)) as f64;
         let angle = f64::from(v.body_yaw).to_radians() + 3.15 + random(2001) as f64 / 1000. - 1.;
-        let p = pos([
+        let p = wander_radial_start([
             v.position[0] - radius * angle.sin(),
             v.position[1],
             v.position[2] + radius * angle.cos(),
@@ -840,4 +847,23 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         s.save(mob);
     }
     false
+}
+
+#[cfg(test)]
+mod wander_radial_start_tests {
+    use super::wander_radial_start;
+
+    #[test]
+    fn sampled_wander_coordinates_cast_toward_zero() {
+        for (sampled, expected) in [
+            ([-4.75, -2.5, 3.75], [-4, -2, 3]),
+            ([4.75, 2.5, -3.75], [4, 2, -3]),
+            ([-0.75, 0.75, -0.5], [0, 0, 0]),
+            ([-4., 2., -3.], [-4, 2, -3]),
+            ([2.25, -0.75, 4.], [2, 0, 4]),
+        ] {
+            let p = wander_radial_start(sampled);
+            assert_eq!([p.x, p.y, p.z], expected);
+        }
+    }
 }
