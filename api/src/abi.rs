@@ -11724,6 +11724,19 @@ pub struct MobStorageV2 {
         unsafe extern "C" fn(WorldRef, Str, Str, Vec3, f32, *const OutputArchiveEdit) -> bool,
 }
 
+/// Read-only snapshots of ordinary live, unmounted, storable living roots.
+#[repr(C)]
+pub struct MobStorageV3 {
+    pub base: MobStorageV2,
+    /// Canonical named-root NBT (at most MAX_STACK_BYTES), never player data,
+    /// passengers or a removed entity. No mutation, transfer or restoration.
+    pub snapshot_living_root: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MobStorageV3, snapshot_living_root) == size_of::<MobStorageV2>());
+};
+
 pub const FISH_BUCKETS: &str = "moddedmc:fish_buckets";
 
 #[repr(C)]
