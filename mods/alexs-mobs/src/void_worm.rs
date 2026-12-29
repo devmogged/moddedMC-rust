@@ -927,9 +927,7 @@ fn death(world: World<'_>, mob: Entity<'_>) {
     }
     if let Ok(loot) = mobs::require_loot() {
         if splitter {
-            loot.suppress(mob);
-        } else {
-            loot.select_default(mob, "alexsmobs:entities/void_worm");
+            loot.select_default(mob, "alexsmobs:entities/void_worm_splitter");
         }
         let flags = abi::death_drop_flags::NO_GRAVITY
             | abi::death_drop_flags::GLOWING

@@ -998,11 +998,6 @@ pub fn spawn_rule(w: World<'_>, check: &SpawnCheck<'_>) -> bool {
             || tagged("block", "alexsmobs:caiman_spawns", id)
     })
 }
-fn death(_: World<'_>, e: Entity<'_>) {
-    if let Ok(l) = mobs::require_loot() {
-        l.suppress(e);
-    }
-}
 pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(entities::EntitiesExtension::FluidDepths)?;
     mobs::require_loot()?;
@@ -1069,7 +1064,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    m.on_death(reg, KIND, death)?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         reg,
         KIND,

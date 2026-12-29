@@ -719,14 +719,8 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
 pub fn spawn_rule(w: World<'_>, check: &SpawnCheck<'_>) -> bool {
     super::semi_aquatic::surface_spawn(w, check.position)
 }
-fn death(_: World<'_>, e: Entity<'_>) {
-    if let Ok(l) = mobs::require_loot() {
-        l.suppress(e);
-    }
-}
 pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_presentation()?;
-    mobs::require_loot()?;
     mobs::require_lifecycle()?;
     mobs::require_health()?.require_attributes()?;
     mobs::require_fish_buckets()?.require_preserved_data()?;
@@ -797,7 +791,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    m.on_death(reg, KIND, death)?;
     effects::require().map_err(missing)?.mob_sounds(
         reg,
         KIND,

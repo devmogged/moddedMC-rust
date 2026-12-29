@@ -1,0 +1,25 @@
+# 1.22.9 rain_frog has no pools. Only an explicit override should drop items.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops true
+cmd forceload add 1024 1024
+await-cmd 20 ^Test passed && execute if loaded 1032 185 1032
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 10 Successfully filled|No blocks were filled
+cmd summon alexsmobs:rain_frog 1028.5 185 1028.5 {NoAI:1b,Age:0,Tags:["EmptyFrog"],DeathLootTableSeed:3L}
+await-cmd 5 following entity data: "alexsmobs:entities/rain_frog"$ && data get entity @e[tag=EmptyFrog,limit=1] DeathLootTable
+cmd damage @e[tag=EmptyFrog,limit=1] 100 minecraft:generic
+await 10 Applied 100 damage
+await-cmd 8 ^Test passed && execute unless entity @e[tag=EmptyFrog]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..4]
+
+cmd summon alexsmobs:rain_frog 1035.5 185 1035.5 {NoAI:1b,Age:0,Tags:["CustomFrog"],DeathLootTable:"alexsmobs:entities/roadrunner",DeathLootTableSeed:3L}
+await-cmd 5 following entity data: "alexsmobs:entities/roadrunner"$ && data get entity @e[tag=CustomFrog,limit=1] DeathLootTable
+await-cmd 5 following entity data: 3L$ && data get entity @e[tag=CustomFrog,limit=1] DeathLootTableSeed
+cmd damage @e[tag=CustomFrog,limit=1] 100 minecraft:generic
+await 10 Applied 100 damage
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1035.5,y=185,z=1035.5,distance=..4,nbt={Item:{id:"alexsmobs:roadrunner_feather",count:1}}]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1035.5,y=185,z=1035.5,distance=..4,nbt={Item:{id:"minecraft:feather",count:2}}]
+reject (?i)panic|panicked
+stop

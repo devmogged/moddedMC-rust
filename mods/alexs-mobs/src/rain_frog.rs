@@ -576,11 +576,6 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         )
     })
 }
-fn death(_: World<'_>, mob: Entity<'_>) {
-    if let Ok(l) = mobs::require_loot() {
-        l.suppress(mob);
-    }
-}
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let c = content::require()?;
     for ext in [
@@ -602,7 +597,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     }
     entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
     mobs::require_presentation()?;
-    mobs::require_loot()?;
     stacks::require()?.require_pickup()?;
     stacks::require()?.require_damage()?;
     effects::require()?.require_mob_sounds()?;
@@ -667,7 +661,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     super::release_goals::register(reg, KIND)?;
     m.on_bred(reg, KIND, bred)?;
-    m.on_death(reg, KIND, death)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     interaction::require()
         .map_err(missing)?

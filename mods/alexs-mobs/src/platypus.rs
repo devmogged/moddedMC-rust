@@ -559,9 +559,6 @@ pub(super) fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
     )
 }
 fn death(world: World<'_>, e: Entity<'_>) {
-    if let Ok(l) = mobs::require_loot() {
-        l.suppress(e);
-    }
     if let (Ok(m), Some(v)) = (mobs::require(), e.view())
         && State::load(m, e).fedora
     {
@@ -616,7 +613,6 @@ fn register_egg(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    mobs::require_loot()?;
     effects::require()?.require_mob_sounds()?;
     content::require()?.require_random_tick()?;
     stacks::require()?.require_pickup()?;

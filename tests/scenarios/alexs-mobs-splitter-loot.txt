@@ -1,0 +1,32 @@
+# Saved Void Worm state {"splitter":true}. Only the original head drops the eye and mandibles.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops true
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1039
+await-cmd 20 ^Test passed && execute if loaded 1032 185 1032 if loaded 1048 185 1032
+cmd fill 1024 184 1024 1055 184 1039 minecraft:stone
+await 10 Successfully filled|No blocks were filled
+cmd summon minecraft:phantom 1032.5 185 1032.5 {NoAI:1b,NoGravity:1b,Tags:["DefaultSplit"],DeathLootTableSeed:3L,data:{moddedmc:{mob:"alexsmobs:void_worm",state:[B;123b,34b,115b,112b,108b,105b,116b,116b,101b,114b,34b,58b,116b,114b,117b,101b,125b]}}}
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:void_worm,tag=DefaultSplit]
+await-cmd 5 following entity data: "alexsmobs:entities/void_worm"$ && data get entity @e[tag=DefaultSplit,limit=1] DeathLootTable
+await-cmd 5 following entity data: 3L$ && data get entity @e[tag=DefaultSplit,limit=1] DeathLootTableSeed
+cmd damage @e[tag=DefaultSplit,limit=1] 1000 minecraft:generic
+await 10 Applied 1000 damage
+await-cmd 8 ^Test passed && execute unless entity @e[tag=DefaultSplit]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1032.5,y=185,z=1032.5,distance=..6]
+cmd summon minecraft:phantom 1048.5 185 1032.5 {NoAI:1b,NoGravity:1b,Tags:["CustomSplit"],DeathLootTable:"alexsmobs:entities/roadrunner",DeathLootTableSeed:3L,data:{moddedmc:{mob:"alexsmobs:void_worm",state:[B;123b,34b,115b,112b,108b,105b,116b,116b,101b,114b,34b,58b,116b,114b,117b,101b,125b]}}}
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:void_worm,tag=CustomSplit]
+await-cmd 5 following entity data: "alexsmobs:entities/roadrunner"$ && data get entity @e[tag=CustomSplit,limit=1] DeathLootTable
+await-cmd 5 following entity data: 3L$ && data get entity @e[tag=CustomSplit,limit=1] DeathLootTableSeed
+cmd damage @e[tag=CustomSplit,limit=1] 1000 minecraft:generic
+await 10 Applied 1000 damage
+await-cmd 8 ^Test passed && execute unless entity @e[tag=CustomSplit]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1048.5,y=185,z=1032.5,distance=..6,nbt={Age:-32768s,NoGravity:1b,Glowing:1b,Item:{id:"alexsmobs:roadrunner_feather",count:1}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1048.5,y=185,z=1032.5,distance=..6,nbt={Age:-32768s,NoGravity:1b,Glowing:1b,Item:{id:"minecraft:feather",count:2}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1048.5,y=185,z=1032.5,distance=..6,nbt={Item:{id:"alexsmobs:void_worm_eye"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1048.5,y=185,z=1032.5,distance=..6,nbt={Item:{id:"alexsmobs:void_worm_mandible"}}]
+reject (?i)panic|panicked
+stop

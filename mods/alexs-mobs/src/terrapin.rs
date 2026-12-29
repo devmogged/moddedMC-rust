@@ -1072,11 +1072,6 @@ pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
         }
     }
 }
-fn death(_: World<'_>, e: Entity<'_>) {
-    if let Ok(l) = mobs::require_loot() {
-        l.suppress(e);
-    }
-}
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     water(world, check.position)
 }
@@ -1085,7 +1080,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(content::WorldExtension::ClipColliders)?;
     interaction::require()?.require_extension(InteractionExtension::BlockItemPlaced)?;
     interaction::require()?.require_extension(InteractionExtension::HandBlockStateTransaction)?;
-    mobs::require_loot()?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
     moddedmc_api::equipment::require()?.require_living_hands()?;
@@ -1145,7 +1139,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     super::release_goals::register(reg, KIND)?;
-    m.on_death(reg, KIND, death)?;
     effects::require().map_err(missing)?.mob_sounds(
         reg,
         KIND,

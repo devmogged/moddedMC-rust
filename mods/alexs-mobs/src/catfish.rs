@@ -414,18 +414,18 @@ fn food_kind(s: &State, e: Entity<'_>) -> bool {
         && b.max[1] - b.min[1] <= 1.
         && restorable_prey(e).is_some()
 }
-fn nearest(
-    world: World<'_>,
-    e: Entity<'_>,
-    radius: f64,
-    predicate: impl Fn(Entity<'_>) -> bool,
-) -> Option<i32> {
+// EntityCatfish.TargetFoodGoal.canUse inflates the whole fish, including its height.
+fn food_search_bounds(body: abi::EntityBody) -> ([f64; 3], [f64; 3]) {
+    (body.min.map(|x| x - 8.), body.max.map(|x| x + 8.))
+}
+
+fn nearest_food(world: World<'_>, e: Entity<'_>, at: [f64; 3], s: &State) -> Option<i32> {
     let es = entities::require().ok()?;
-    let at = e.view()?.position;
+    let (min, max) = food_search_bounds(e.body()?);
     es.entities_matching(
         world,
-        at.map(|x| x - radius),
-        at.map(|x| x + radius),
+        min,
+        max,
         e.id(),
         entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_IS_PLAYER,
     )
@@ -433,7 +433,7 @@ fn nearest(
     .filter_map(|id| {
         es.with_entity(world, id, |other| {
             let v = other.view()?;
-            (other.flags() & entities::ENTITY_ALIVE != 0 && predicate(other))
+            (other.flags() & entities::ENTITY_ALIVE != 0 && food_kind(s, other))
                 .then_some((id, distance(at, v.position)))
         })
         .flatten()
@@ -594,7 +594,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                 s.food = if s.full() {
                     None
                 } else {
-                    nearest(world, e, 8., |o| food_kind(&s, o))
+                    nearest_food(world, e, v.position, &s)
                 };
                 s.food.is_some()
             }
@@ -872,6 +872,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn food_search_extends_eight_blocks_from_each_live_body_face() {
+        let body = abi::EntityBody {
+            min: [-1.625, 62., 4.375],
+            max: [-0.375, 62.9, 5.625],
+            ..Default::default()
+        };
+        let (min, max) = food_search_bounds(body);
+        assert_eq!(min, [-9.625, 54., -3.625]);
+        assert_eq!(max, [7.625, 70.9, 13.625]);
+    }
+
     #[test]
     fn failed_publication_does_not_retry_spend_or_reorder_cargo() {
         let mut fish = State {

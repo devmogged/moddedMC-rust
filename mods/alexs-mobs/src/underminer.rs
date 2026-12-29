@@ -675,9 +675,6 @@ pub fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str) -> bool {
             || !matches!(damage, "minecraft:player_attack" | "minecraft:mob_attack"))
 }
 fn death(world: World<'_>, mob: Entity<'_>) {
-    if let Ok(l) = mobs::require_loot() {
-        l.suppress(mob);
-    }
     let (Ok(stacks), Some(v)) = (stacks::require(), mob.view()) else {
         return;
     };
@@ -726,7 +723,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(entities::EntitiesExtension::Carriers)?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?.require_parts()?;
-    mobs::require_loot()?;
     mob_ai::require_goal_control()?;
     effects::require()?.require_mob_sounds()?;
     equipment::require()?.require_living_hands()?;

@@ -1177,22 +1177,19 @@ fn nearby_tusked(world: World<'_>, parent: Entity<'_>) -> bool {
     if variant(parent, "Tusked") != 0 {
         return true;
     }
-    let (Ok(entities), Ok(mobs), Some(view)) =
-        (entities::require(), mobs::require(), parent.view())
+    let (Ok(entities), Ok(mobs), Some(body)) =
+        (entities::require(), mobs::require(), parent.body())
     else {
         return false;
     };
-    let [x, y, z] = view.position;
+    // EntityElephant.getNearestTusked inflates the whole parent hitbox.
     entities
         .entities_matching(
             world,
-            [x - 15.0, y - 7.5, z - 15.0],
-            [x + 15.0, y + 7.5, z + 15.0],
+            [body.min[0] - 15., body.min[1] - 7.5, body.min[2] - 15.],
+            [body.max[0] + 15., body.max[1] + 7.5, body.max[2] + 15.],
             parent.id(),
-            entities::ENTITY_HANGING
-                | entities::ENTITY_PUSH_IGNORED
-                | entities::ENTITY_NON_LIVING
-                | entities::ENTITY_IS_PLAYER,
+            entities::ENTITY_NON_LIVING | entities::ENTITY_IS_PLAYER,
         )
         .into_iter()
         .any(|id| {
@@ -2010,10 +2007,27 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         kangaroo_eat_sound(click.world, mob, "minecraft:entity.horse.eat");
         return UseResult::Success;
     }
-    if kind == ELEPHANT && click.sneaking {
-        let result = super::pack3_pouch::elephant_use(click, &item);
-        if !matches!(result, UseResult::Pass) {
-            return result;
+    if kind == ELEPHANT {
+        // EntityElephant.mobInteract runs Animal first. The same stack can
+        // still supply a meal after the breeding debit, even in creative.
+        let fed = breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item))
+            && mobs.feed_breeding(mob, player, &mut click.stack);
+        if click.sneaking {
+            let result = super::pack3_pouch::elephant_use(click, &item);
+            if !matches!(result, UseResult::Pass) {
+                return if fed { UseResult::Success } else { result };
+            }
+        }
+        if click.stack.count() > 0
+            && food_tag(kind).is_some_and(|tag| tags.contains("item", tag, &item))
+            && let (Some(now), Some(uuid)) = (click.world.game_time(), mobs.uuid(player))
+            && begin_meal(mob, kind, item.clone(), Some(uuid), now)
+        {
+            click.stack.shrink(1);
+            return UseResult::Success;
+        }
+        if fed {
+            return UseResult::Success;
         }
     }
     if kind == CAPUCHIN
@@ -2047,21 +2061,10 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         mobs.heal(mob, 5.);
         return UseResult::Success;
     }
-    if kind == ELEPHANT
-        && food_tag(kind).is_some_and(|tag| tags.contains("item", tag, &item))
-        && !breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item))
-    {
-        let (Some(now), Some(uuid)) = (click.world.game_time(), mobs.uuid(player)) else {
-            return UseResult::Fail;
-        };
-        if click.stack.count() == 0 || !begin_meal(mob, kind, item, Some(uuid), now) {
-            return UseResult::Fail;
-        }
-        click.stack.shrink(1);
-        return UseResult::Success;
-    }
     if tamed || !tag.is_some_and(|tag| tags.contains("item", tag, &item)) {
-        if breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item)) {
+        if kind != ELEPHANT
+            && breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item))
+        {
             return if mobs.feed_breeding(mob, player, &mut click.stack) {
                 UseResult::Success
             } else {
