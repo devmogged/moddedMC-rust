@@ -31,6 +31,74 @@ const HORIZONTAL: [usize; 4] = [2, 5, 3, 4]; // north, east, south, west
 const FIND: [usize; 5] = [UP, 5, 2, 4, 3];
 const FILL: [usize; 5] = [DOWN, 5, 2, 4, 3];
 
+// The 1.20.1 Blocks registry constructs these as SlabBlock or its copper
+// subclass. Do not infer SimpleWaterloggedBlock from an arbitrary property.
+const RELEASED_VANILLA_SLABS: &[&str] = &[
+    "minecraft:acacia_slab",
+    "minecraft:andesite_slab",
+    "minecraft:bamboo_mosaic_slab",
+    "minecraft:bamboo_slab",
+    "minecraft:birch_slab",
+    "minecraft:blackstone_slab",
+    "minecraft:brick_slab",
+    "minecraft:cherry_slab",
+    "minecraft:cobbled_deepslate_slab",
+    "minecraft:cobblestone_slab",
+    "minecraft:crimson_slab",
+    "minecraft:cut_copper_slab",
+    "minecraft:cut_red_sandstone_slab",
+    "minecraft:cut_sandstone_slab",
+    "minecraft:dark_oak_slab",
+    "minecraft:dark_prismarine_slab",
+    "minecraft:deepslate_brick_slab",
+    "minecraft:deepslate_tile_slab",
+    "minecraft:diorite_slab",
+    "minecraft:end_stone_brick_slab",
+    "minecraft:exposed_cut_copper_slab",
+    "minecraft:granite_slab",
+    "minecraft:jungle_slab",
+    "minecraft:mangrove_slab",
+    "minecraft:mossy_cobblestone_slab",
+    "minecraft:mossy_stone_brick_slab",
+    "minecraft:mud_brick_slab",
+    "minecraft:nether_brick_slab",
+    "minecraft:oak_slab",
+    "minecraft:oxidized_cut_copper_slab",
+    "minecraft:petrified_oak_slab",
+    "minecraft:polished_andesite_slab",
+    "minecraft:polished_blackstone_brick_slab",
+    "minecraft:polished_blackstone_slab",
+    "minecraft:polished_deepslate_slab",
+    "minecraft:polished_diorite_slab",
+    "minecraft:polished_granite_slab",
+    "minecraft:prismarine_brick_slab",
+    "minecraft:prismarine_slab",
+    "minecraft:purpur_slab",
+    "minecraft:quartz_slab",
+    "minecraft:red_nether_brick_slab",
+    "minecraft:red_sandstone_slab",
+    "minecraft:sandstone_slab",
+    "minecraft:smooth_quartz_slab",
+    "minecraft:smooth_red_sandstone_slab",
+    "minecraft:smooth_sandstone_slab",
+    "minecraft:smooth_stone_slab",
+    "minecraft:spruce_slab",
+    "minecraft:stone_brick_slab",
+    "minecraft:stone_slab",
+    "minecraft:warped_slab",
+    "minecraft:waxed_cut_copper_slab",
+    "minecraft:waxed_exposed_cut_copper_slab",
+    "minecraft:waxed_oxidized_cut_copper_slab",
+    "minecraft:waxed_weathered_cut_copper_slab",
+    "minecraft:weathered_cut_copper_slab",
+];
+
+#[derive(Clone, Copy)]
+enum ReleasedPickup {
+    Slab,
+    Liquid,
+}
+
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::BlockDrops)?;
     content.require_extension(WorldExtension::Signal)?;
@@ -220,15 +288,44 @@ impl Reservoir<'_> {
         let mut removed = 0;
         let mut visited = HashSet::from([top]);
         let mut queue = VecDeque::from([(top, 0)]);
+        let mut initial = true;
         while let Some((position, depth)) = queue.pop_front() {
+            // The first root was handled above. A failed ordinary liquid
+            // pickup remains wet when dequeued again, so the released root
+            // branch counts it as well. A dry slab does not have fluid here.
+            if !initial
+                && let Some(cell) = self.cell(position)
+                && cell.fluid.is_some()
+                && let Some(pickup) = self.released_vanilla_pickup(&cell)
+            {
+                units +=
+                    usize::from(self.count_released_pickup(position, &cell, pickup) == Some(true));
+            }
+            initial = false;
+
             for face in HORIZONTAL {
                 let next = relative(position, face);
-                if !visited.insert(next) {
+                let Some(cell) = self.cell(next) else {
+                    visited.insert(next);
+                    continue;
+                };
+                let pickup = self.released_vanilla_pickup(&cell);
+                // The original ordinary pickup branches can revisit an
+                // unchanged cell. Keep the bounded legacy walk for all
+                // other (not class-proven) carriers.
+                if pickup.is_none() && !visited.insert(next) {
                     continue;
                 }
-                if let Some(cell) = self.cell(next)
-                    && let Some(source) = self.remove(next, &cell, family.as_deref())
+                if let (Some(fluid), Some(family)) = (cell.fluid.as_deref(), family.as_deref())
+                    && fluid != family
                 {
+                    continue;
+                }
+                let counted = match pickup {
+                    Some(pickup) => self.count_released_pickup(next, &cell, pickup),
+                    None => self.remove(next, &cell, family.as_deref()),
+                };
+                if let Some(source) = counted {
                     if family.is_none() {
                         family = cell.fluid;
                     }
@@ -248,8 +345,49 @@ impl Reservoir<'_> {
         units
     }
 
-    /// Work on actual wet/replaceable cells. A dry waterloggable state or a
-    /// flowing extension must not fund an extra paid source on the outlet.
+    fn released_vanilla_pickup(&self, cell: &FluidCell) -> Option<ReleasedPickup> {
+        let description = self.content.describe_state(cell.state)?;
+        let id = description.split('[').next()?;
+        if cell.has_waterlogged_property
+            && RELEASED_VANILLA_SLABS.binary_search(&id).is_ok()
+            && ((!cell.waterlogged && cell.fluid.is_none())
+                || (cell.waterlogged
+                    && cell.source
+                    && cell.fluid.as_deref() == Some("minecraft:water")))
+        {
+            Some(ReleasedPickup::Slab)
+        } else if cell.liquid_block
+            && matches!(
+                (id, cell.fluid.as_deref()),
+                ("minecraft:water", Some("minecraft:water"))
+                    | ("minecraft:lava", Some("minecraft:lava"))
+            )
+        {
+            Some(ReleasedPickup::Liquid)
+        } else {
+            None
+        }
+    }
+
+    fn count_released_pickup(
+        &self,
+        pos: Pos,
+        cell: &FluidCell,
+        pickup: ReleasedPickup,
+    ) -> Option<bool> {
+        match pickup {
+            // SimpleWaterloggedBlock always increments the neighbour count
+            // and sets waterlogged=false. An already dry slab is unchanged.
+            ReleasedPickup::Slab if !cell.waterlogged => Some(true),
+            // LiquidBlock implements BucketPickup. Nonzero LEVEL refuses
+            // pickup without changing the cell; Drain still counts it.
+            ReleasedPickup::Liquid if !cell.source => Some(true),
+            _ => self.remove(pos, cell, cell.fluid.as_deref()).map(|_| true),
+        }
+    }
+
+    /// Work on the actual wet/replaceable cells of existing other carriers.
+    /// Do not apply Java pickup semantics without an exact class mapping.
     fn remove(&self, pos: Pos, cell: &FluidCell, family: Option<&str>) -> Option<bool> {
         if let (Some(fluid), Some(family)) = (cell.fluid.as_deref(), family)
             && fluid != family
@@ -369,5 +507,40 @@ impl Reservoir<'_> {
                 0.8 + self.world.random_float().unwrap_or(0.5) * 0.4,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RELEASED_VANILLA_SLABS;
+
+    #[test]
+    fn released_slab_class_table_is_sorted_and_explicit() {
+        assert_eq!(RELEASED_VANILLA_SLABS.len(), 57);
+        assert!(
+            RELEASED_VANILLA_SLABS
+                .windows(2)
+                .all(|pair| pair[0] < pair[1])
+        );
+        assert!(
+            RELEASED_VANILLA_SLABS
+                .binary_search(&"minecraft:oak_slab")
+                .is_ok()
+        );
+        assert!(
+            RELEASED_VANILLA_SLABS
+                .binary_search(&"minecraft:cut_copper_slab")
+                .is_ok()
+        );
+        assert!(
+            RELEASED_VANILLA_SLABS
+                .binary_search(&"minecraft:oak_fence")
+                .is_err()
+        );
+        assert!(
+            RELEASED_VANILLA_SLABS
+                .binary_search(&"alexscaves:pewen_slab")
+                .is_err()
+        );
     }
 }

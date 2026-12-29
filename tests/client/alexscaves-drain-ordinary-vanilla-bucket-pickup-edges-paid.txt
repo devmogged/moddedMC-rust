@@ -1,0 +1,264 @@
+# packages: alexscaves.mmc
+# Alex's Caves 2.0.2 ordinary Drain counts an unchanged dry slab and a failed flowing BucketPickup.
+# Two separate actual Survival water-bucket payments; dry/flowing neighbouring states are explicitly environmental setup.
+# No output is authored. The first lane is cold-checked before advancing its scheduled fluid ticks.
+seed 12345
+area 1024 146 1024 1055 158 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+cmd execute if loaded 1030 150 1030 if loaded 1046 150 1030 if loaded 1040 150 1040 run say DRAIN_PICKUP_LOADED
+expect \bDRAIN_PICKUP_LOADED$
+cmd fill 1024 149 1024 1055 149 1055 minecraft:bedrock
+cmd fill 1024 150 1024 1055 157 1055 minecraft:air
+cmd fill 1027 146 1027 1033 154 1033 minecraft:smooth_stone
+cmd fill 1030 148 1030 1030 149 1030 minecraft:air
+cmd setblock 1031 148 1030 minecraft:air
+cmd setblock 1030 148 1031 minecraft:air
+cmd fill 1030 151 1030 1030 154 1030 minecraft:air
+cmd fill 1030 150 1031 1031 154 1032 minecraft:air
+cmd fill 1031 152 1028 1033 156 1032 minecraft:air
+cmd setblock 1030 151 1031 minecraft:smooth_stone
+cmd setblock 1030 149 1032 minecraft:air
+cmd setblock 1030 148 1032 minecraft:bedrock
+cmd setblock 1031 151 1030 minecraft:bedrock
+cmd setblock 1030 150 1030 alexscaves:drain
+cmd setblock 1030 150 1031 minecraft:lever[face=floor,facing=north,powered=false]
+cmd setblock 1030 151 1029 minecraft:oak_slab[type=bottom,waterlogged=false]
+cmd fill 1043 146 1027 1049 154 1033 minecraft:smooth_stone
+cmd fill 1046 148 1030 1046 149 1030 minecraft:air
+cmd setblock 1047 148 1030 minecraft:air
+cmd setblock 1046 148 1031 minecraft:air
+cmd setblock 1045 148 1030 minecraft:air
+cmd fill 1046 151 1030 1046 154 1030 minecraft:air
+cmd fill 1046 150 1031 1047 154 1032 minecraft:air
+cmd fill 1047 152 1028 1049 156 1032 minecraft:air
+cmd setblock 1046 151 1031 minecraft:smooth_stone
+cmd setblock 1046 149 1032 minecraft:air
+cmd setblock 1046 148 1032 minecraft:bedrock
+cmd setblock 1047 151 1030 minecraft:bedrock
+cmd setblock 1046 150 1030 alexscaves:drain
+cmd setblock 1046 150 1031 minecraft:lever[face=floor,facing=north,powered=false]
+cmd setblock 1046 151 1029 minecraft:air
+cmd execute if block 1040 149 1040 minecraft:bedrock if block 1040 150 1040 minecraft:air if block 1040 151 1040 minecraft:air unless entity @e[x=1040.5,y=150,z=1040.5,distance=..2] run say DRAIN_PICKUP_SUPPORTED_SPAWN
+expect \bDRAIN_PICKUP_SUPPORTED_SPAWN$
+cmd gamerule minecraft:respawn_radius 0
+expect ^Game rule respawn_radius is now set to 0$
+cmd setworldspawn 1040 150 1040
+expect ^Set the world spawn point to 1040, 150, 1040 .* in minecraft:overworld$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1040.5,150,1040.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1040\.5d,\s*150d,\s*1040\.5d\]$
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[0] if block 1030 150 1030 alexscaves:drain[open=false] if block 1030 150 1031 minecraft:lever[powered=false] if block 1030 151 1030 minecraft:air if block 1030 151 1029 minecraft:oak_slab[type=bottom,waterlogged=false] if block 1030 148 1030 minecraft:air if block 1031 148 1030 minecraft:air if block 1030 148 1031 minecraft:air if block 1029 148 1030 minecraft:smooth_stone if block 1030 149 1030 minecraft:air if block 1046 150 1030 alexscaves:drain[open=false] if block 1046 150 1031 minecraft:lever[powered=false] if block 1046 151 1030 minecraft:air if block 1046 151 1029 minecraft:air if block 1046 148 1030 minecraft:air if block 1047 148 1030 minecraft:air if block 1046 148 1031 minecraft:air if block 1045 148 1030 minecraft:air if block 1046 149 1030 minecraft:air run say DRAIN_PICKUP_EMPTY_PAYER
+expect \bDRAIN_PICKUP_EMPTY_PAYER$
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={DrainWitness:68650999}]
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1030 150 1030 alexscaves:drain[open=false] if block 1030 150 1031 minecraft:lever[powered=false] if block 1030 151 1030 minecraft:air if block 1030 151 1029 minecraft:oak_slab[type=bottom,waterlogged=false] if block 1030 148 1030 minecraft:air if block 1031 148 1030 minecraft:air if block 1030 148 1031 minecraft:air if block 1029 148 1030 minecraft:smooth_stone if block 1030 149 1030 minecraft:air if block 1046 150 1030 alexscaves:drain[open=false] if block 1046 150 1031 minecraft:lever[powered=false] if block 1046 151 1030 minecraft:air if block 1046 151 1029 minecraft:air if block 1046 148 1030 minecraft:air if block 1047 148 1030 minecraft:air if block 1046 148 1031 minecraft:air if block 1045 148 1030 minecraft:air if block 1046 149 1030 minecraft:air run say DRAIN_PICKUP_PAID_PREIMAGE
+expect \bDRAIN_PICKUP_PAID_PREIMAGE$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1030.5 149 1032.5 180 12
+client wait_position {"pos":[1030.5,149,1032.5],"tolerance":0.05}
+client camera {"pos":[1030.5,149,1032.5],"yaw":180,"pitch":12,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1030.5,150.24,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1031]}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 2 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1030 150 1030 alexscaves:drain[open=true] if block 1030 150 1031 minecraft:lever[powered=true] if block 1030 151 1030 minecraft:air if block 1030 151 1029 minecraft:oak_slab[type=bottom,waterlogged=false] if block 1030 148 1030 minecraft:air if block 1031 148 1030 minecraft:air if block 1030 148 1031 minecraft:air if block 1029 148 1030 minecraft:smooth_stone if block 1030 149 1030 minecraft:air run say DRAIN_DRY_ARMED_EMPTY
+expect \bDRAIN_DRY_ARMED_EMPTY$
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 17 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1030 150 1030 alexscaves:drain[open=true] if block 1030 150 1031 minecraft:lever[powered=true] if block 1030 151 1030 minecraft:air if block 1030 151 1029 minecraft:oak_slab[type=bottom,waterlogged=false] if block 1030 148 1030 minecraft:air if block 1031 148 1030 minecraft:air if block 1030 148 1031 minecraft:air if block 1029 148 1030 minecraft:smooth_stone if block 1030 149 1030 minecraft:air run say DRAIN_DRY_PRE_DUE_EMPTY
+expect \bDRAIN_DRY_PRE_DUE_EMPTY$
+cmd tp TestClient 1031.5 152 1030.5 90 69
+client wait_position {"pos":[1031.5,152,1030.5],"tolerance":0.05}
+client camera {"pos":[1031.5,152,1030.5],"yaw":90,"pitch":69,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,150.98,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1030]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 18 tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 19 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1030 150 1030 alexscaves:drain[open=true] if block 1030 150 1031 minecraft:lever[powered=true] if block 1030 151 1030 minecraft:water[level=0] if block 1030 151 1029 minecraft:oak_slab[type=bottom,waterlogged=false] if block 1030 148 1030 minecraft:air if block 1031 148 1030 minecraft:air if block 1030 148 1031 minecraft:air if block 1029 148 1030 minecraft:smooth_stone if block 1030 149 1030 minecraft:air run say DRAIN_DRY_PAID_BUCKET_BEFORE_DUE
+expect \bDRAIN_DRY_PAID_BUCKET_BEFORE_DUE$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 21 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1030 150 1030 alexscaves:drain[open=true] if block 1030 150 1031 minecraft:lever[powered=true] if block 1030 151 1030 minecraft:air if block 1030 151 1029 minecraft:oak_slab[type=bottom,waterlogged=false] if block 1030 148 1030 minecraft:water[level=0] if block 1031 148 1030 minecraft:water[level=0] if block 1030 148 1031 minecraft:air if block 1029 148 1030 minecraft:smooth_stone if block 1030 149 1030 minecraft:air if block 1046 150 1030 alexscaves:drain[open=false] if block 1046 150 1031 minecraft:lever[powered=false] if block 1046 151 1030 minecraft:air if block 1046 151 1029 minecraft:air if block 1046 148 1030 minecraft:air if block 1047 148 1030 minecraft:air if block 1046 148 1031 minecraft:air if block 1045 148 1030 minecraft:air if block 1046 149 1030 minecraft:air run say DRAIN_DRY_COUNTED_UNCHANGED_SLAB_TWO_OUTPUTS
+expect \bDRAIN_DRY_COUNTED_UNCHANGED_SLAB_TWO_OUTPUTS$
+cmd tp TestClient 1030.5 149 1032.5 180 12
+client wait_position {"pos":[1030.5,149,1032.5],"tolerance":0.05}
+client camera {"pos":[1030.5,149,1032.5],"yaw":180,"pitch":12,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1030.5,150.24,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1031]}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 23 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1030 150 1030 alexscaves:drain[open=false] if block 1030 150 1031 minecraft:lever[powered=false] if block 1030 151 1030 minecraft:air if block 1030 151 1029 minecraft:oak_slab[type=bottom,waterlogged=false] if block 1030 148 1030 minecraft:water[level=0] if block 1031 148 1030 minecraft:water[level=0] if block 1030 148 1031 minecraft:air if block 1029 148 1030 minecraft:smooth_stone if block 1030 149 1030 minecraft:air run say DRAIN_DRY_OFF_WARM
+expect \bDRAIN_DRY_OFF_WARM$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1040.5 150 1040.5 0 0
+client wait_position {"pos":[1040.5,150,1040.5],"tolerance":0.05}
+client camera {"pos":[1040.5,150,1040.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1040.5,150,1040.5],"tolerance":0.05}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 23 tick\(s\)$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1040\.5d,\s*150d,\s*1040\.5d\]$
+cmd execute if loaded 1030 150 1030 if loaded 1046 150 1030 if loaded 1040 150 1040 run say DRAIN_DRY_COLD_LOADED
+expect \bDRAIN_DRY_COLD_LOADED$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1030 150 1030 alexscaves:drain[open=false] if block 1030 150 1031 minecraft:lever[powered=false] if block 1030 151 1030 minecraft:air if block 1030 151 1029 minecraft:oak_slab[type=bottom,waterlogged=false] if block 1030 148 1030 minecraft:water[level=0] if block 1031 148 1030 minecraft:water[level=0] if block 1030 148 1031 minecraft:air if block 1029 148 1030 minecraft:smooth_stone if block 1030 149 1030 minecraft:air if block 1046 150 1030 alexscaves:drain[open=false] if block 1046 150 1031 minecraft:lever[powered=false] if block 1046 151 1030 minecraft:air if block 1046 151 1029 minecraft:air if block 1046 148 1030 minecraft:air if block 1047 148 1030 minecraft:air if block 1046 148 1031 minecraft:air if block 1045 148 1030 minecraft:air if block 1046 149 1030 minecraft:air run say DRAIN_DRY_OFF_COLD
+expect \bDRAIN_DRY_OFF_COLD$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1046.5 149 1032.5 180 12
+client wait_position {"pos":[1046.5,149,1032.5],"tolerance":0.05}
+client camera {"pos":[1046.5,149,1032.5],"yaw":180,"pitch":12,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1046.5,150.24,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1046,150,1031]}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 25 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1046 150 1030 alexscaves:drain[open=true] if block 1046 150 1031 minecraft:lever[powered=true] if block 1046 151 1030 minecraft:air if block 1046 151 1029 minecraft:air if block 1046 148 1030 minecraft:air if block 1047 148 1030 minecraft:air if block 1046 148 1031 minecraft:air if block 1045 148 1030 minecraft:air if block 1046 149 1030 minecraft:air run say DRAIN_FLOW_ARMED_EMPTY
+expect \bDRAIN_FLOW_ARMED_EMPTY$
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1046 150 1030 alexscaves:drain[open=true] if block 1046 150 1031 minecraft:lever[powered=true] if block 1046 151 1030 minecraft:air if block 1046 151 1029 minecraft:air if block 1046 148 1030 minecraft:air if block 1047 148 1030 minecraft:air if block 1046 148 1031 minecraft:air if block 1045 148 1030 minecraft:air if block 1046 149 1030 minecraft:air run say DRAIN_FLOW_PRE_DUE_EMPTY
+expect \bDRAIN_FLOW_PRE_DUE_EMPTY$
+cmd tp TestClient 1047.5 152 1030.5 90 69
+client wait_position {"pos":[1047.5,152,1030.5],"tolerance":0.05}
+client camera {"pos":[1047.5,152,1030.5],"yaw":90,"pitch":69,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client hotbar_select {"slot":1}
+client look_at {"pos":[1046.5,150.98,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1046,150,1030]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 41 tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 42 tick\(s\)$
+cmd setblock 1046 151 1029 minecraft:water[level=4]
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1046 150 1030 alexscaves:drain[open=true] if block 1046 150 1031 minecraft:lever[powered=true] if block 1046 151 1030 minecraft:water[level=0] if block 1046 151 1029 minecraft:water[level=4] if block 1046 148 1030 minecraft:air if block 1047 148 1030 minecraft:air if block 1046 148 1031 minecraft:air if block 1045 148 1030 minecraft:air if block 1046 149 1030 minecraft:air run say DRAIN_FLOW_PAID_BUCKET_BEFORE_DUE
+expect \bDRAIN_FLOW_PAID_BUCKET_BEFORE_DUE$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 44 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1046 150 1030 alexscaves:drain[open=true] if block 1046 150 1031 minecraft:lever[powered=true] if block 1046 151 1030 minecraft:air if block 1046 151 1029 minecraft:water[level=4] if block 1046 148 1030 minecraft:water[level=0] if block 1047 148 1030 minecraft:water[level=0] if block 1046 148 1031 minecraft:air if block 1045 148 1030 minecraft:water[level=0] if block 1046 149 1030 minecraft:air run say DRAIN_FLOW_FAILED_PICKUP_THREE_OUTPUTS
+expect \bDRAIN_FLOW_FAILED_PICKUP_THREE_OUTPUTS$
+cmd tp TestClient 1046.5 149 1032.5 180 12
+client wait_position {"pos":[1046.5,149,1032.5],"tolerance":0.05}
+client camera {"pos":[1046.5,149,1032.5],"yaw":180,"pitch":12,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1046.5,150.24,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1046,150,1031]}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 46 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1046 150 1030 alexscaves:drain[open=false] if block 1046 150 1031 minecraft:lever[powered=false] if block 1046 151 1030 minecraft:air if block 1046 151 1029 minecraft:water[level=4] if block 1046 148 1030 minecraft:water[level=0] if block 1047 148 1030 minecraft:water[level=0] if block 1046 148 1031 minecraft:air if block 1045 148 1030 minecraft:water[level=0] if block 1046 149 1030 minecraft:air run say DRAIN_FLOW_OFF_WARM
+expect \bDRAIN_FLOW_OFF_WARM$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1040.5 150 1040.5 0 0
+client wait_position {"pos":[1040.5,150,1040.5],"tolerance":0.05}
+client camera {"pos":[1040.5,150,1040.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1040.5,150,1040.5],"tolerance":0.05}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 46 tick\(s\)$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1040\.5d,\s*150d,\s*1040\.5d\]$
+cmd execute if loaded 1030 150 1030 if loaded 1046 150 1030 if loaded 1040 150 1040 run say DRAIN_FLOW_COLD_LOADED
+expect \bDRAIN_FLOW_COLD_LOADED$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{DrainWitness:68650999}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1024,y=146,z=1024,dx=31,dy=12,dz=31] if block 1046 150 1030 alexscaves:drain[open=false] if block 1046 150 1031 minecraft:lever[powered=false] if block 1046 151 1030 minecraft:air if block 1046 151 1029 minecraft:water[level=4] if block 1046 148 1030 minecraft:water[level=0] if block 1047 148 1030 minecraft:water[level=0] if block 1046 148 1031 minecraft:air if block 1045 148 1030 minecraft:water[level=0] if block 1046 149 1030 minecraft:air if block 1030 150 1030 alexscaves:drain[open=false] if block 1030 150 1031 minecraft:lever[powered=false] if block 1030 151 1030 minecraft:air if block 1030 151 1029 minecraft:oak_slab[type=bottom,waterlogged=false] if block 1030 148 1030 minecraft:water[level=0] if block 1031 148 1030 minecraft:water[level=0] unless block 1030 148 1031 minecraft:water[level=0] run say DRAIN_FLOW_OFF_COLD
+expect \bDRAIN_FLOW_OFF_COLD$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop
