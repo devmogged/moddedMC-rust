@@ -257,9 +257,13 @@ fn target(entity: Entity<'_>) -> Option<Target> {
 
 fn projection(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
     let uuid = Mind::load(mob).projection?;
+    // The released projection resolves only in the Notor's own loaded level.
+    let id = mobs::require().ok()?.by_uuid(world, &uuid)?;
     entities::require()
         .ok()?
-        .with_entity_uuid(world, uuid, |_, projected| target(projected))?
+        .with_entity(world, id, |projected| {
+            target(projected).filter(|found| found.uuid == uuid)
+        })?
 }
 
 fn distance_sq(a: Point, b: Point) -> f64 {

@@ -1,0 +1,194 @@
+# Alex's Caves 2.0.2 Mind over Magnet: real near and far ordinary lethal holds.
+# Two real marked egg payments; one actual returned and physically re-equipped sword.
+# Gold and Telecore are deliberately funded inputs; no natural loot, icon or audio claim.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1008 1008 1055 1055
+await-cmd 180 \bMAGNET_CHALLENGE_FILL_CHUNKS_LOADED$ && execute if loaded 1008 0 1008 if loaded 1008 0 1024 if loaded 1008 0 1040 if loaded 1024 0 1008 if loaded 1024 0 1024 if loaded 1024 0 1040 if loaded 1040 0 1008 if loaded 1040 0 1024 if loaded 1040 0 1040 run say MAGNET_CHALLENGE_FILL_CHUNKS_LOADED
+cmd fill 1020 149 1020 1055 149 1055 minecraft:bedrock
+cmd fill 1020 150 1020 1055 156 1055 minecraft:air
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 \bMAGNET_CHALLENGE_SPAWN_SAFE$ && execute if block 1024 149 1024 minecraft:bedrock if block 1024 150 1024 minecraft:air if block 1024 151 1024 minecraft:air unless entity @e[x=1024.5,y=150,z=1024.5,distance=..2] run say MAGNET_CHALLENGE_SPAWN_SAFE
+await-cmd 45 ^Game rule respawn_radius is now set to 0$ && gamerule minecraft:respawn_radius 0
+await-cmd 45 ^Set the world spawn point to 1024, 150, 1024 .* in minecraft:overworld$ && setworldspawn 1024 150 1024
+botstart magnet_witness
+await 30 \[bot\] joined as magnet_witness
+bot physics manual
+await-cmd 45 ^magnet_witness has the following entity data: 20f$ && data get entity magnet_witness Health
+await-cmd 45 ^magnet_witness has the following entity data: \[1024\.5d,\s*150d,\s*1024\.5d\]$ && data get entity magnet_witness Pos
+cmd gamemode survival magnet_witness
+await-cmd 45 ^Completed overworld game time 67514001: 0 tick\(s\)$ && tick query completed 67514001
+await-cmd 45 ^The game time is 0 tick\(s\)$ && time query gametime
+await-cmd 45 \bMAGNET_CHALLENGE_LOADED_EMPTY$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if entity @a[name=magnet_witness,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] unless data entity magnet_witness Inventory[0] unless entity @e[type=minecraft:cow,x=1020,y=149,z=1020,dx=35,dy=8,dz=35] unless entity @e[type=alexscaves:magnetic_weapon] if loaded 1024 150 1024 if loaded 1032 150 1024 if loaded 1039 150 1039 if block 1032 149 1024 minecraft:bedrock if block 1039 149 1039 minecraft:bedrock if block 1032 150 1024 minecraft:air if block 1039 150 1039 minecraft:air run say MAGNET_CHALLENGE_LOADED_EMPTY
+cmd item replace entity magnet_witness hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={MagnetGlove:6751401}]
+cmd item replace entity magnet_witness weapon.offhand with minecraft:iron_sword[minecraft:damage=2,minecraft:custom_data={MagnetSword:6751402}]
+cmd item replace entity magnet_witness hotbar.2 with minecraft:cow_spawn_egg[minecraft:custom_data={MagnetEgg:6751403}] 2
+cmd item replace entity magnet_witness hotbar.6 with alexscaves:telecore[minecraft:custom_data={MagnetTelecore:6751406}]
+cmd item replace entity magnet_witness hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={MagnetBank:6751499}]
+await-cmd 45 \bMAGNET_CHALLENGE_FUNDED$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if entity @a[name=magnet_witness,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_data":{MagnetGlove:6751401}}}] unless data entity magnet_witness Inventory[{Slot:0b,components:{"minecraft:damage":1}}] if data entity magnet_witness Inventory[{Slot:2b,id:"minecraft:cow_spawn_egg",count:2,components:{"minecraft:custom_data":{MagnetEgg:6751403}}}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] if data entity magnet_witness Inventory[{Slot:-106b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{MagnetSword:6751402}}}] unless data entity magnet_witness Inventory[{Slot:1b}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetSword:6751402}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetEgg:6751403}}}}] run say MAGNET_CHALLENGE_FUNDED
+await-cmd 45 ^magnet_witness has the following entity data: \[\{.*\}\]$ && data get entity magnet_witness Inventory
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity magnet_witness UUID
+cmd tp magnet_witness 1030.5 150 1024.5 -90 39
+await 25 \[bot\] teleported to
+bot expect block-within 25 1030 149 1024 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1030 149 1024 bedrock$
+await-cmd 45 ^magnet_witness has the following entity data: \[1030\.5d,\s*150d,\s*1024\.5d\]$ && data get entity magnet_witness Pos
+bot hotbar 2
+await 20 ^\[bot\] did: hotbar 2$
+bot look -90 39
+await 20 ^\[bot\] did: look -90 39$
+bot use 1032 149 1024 up
+await 20 ^\[bot\] did: use 1032 149 1024 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67514002: 2 tick\(s\)$ && tick query completed 67514002
+await-cmd 45 ^The game time is 2 tick\(s\)$ && time query gametime
+cmd tag @e[type=minecraft:cow,x=1032.5,y=150,z=1024.5,distance=..1.5,limit=1] add magnet_near
+cmd data merge entity @e[type=minecraft:cow,tag=magnet_near,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd attribute @e[type=minecraft:cow,tag=magnet_near,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 45 \bMAGNET_NEAR_PAID_COW$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if entity @a[name=magnet_witness,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_data":{MagnetGlove:6751401}}}] unless data entity magnet_witness Inventory[{Slot:0b,components:{"minecraft:damage":1}}] if data entity magnet_witness Inventory[{Slot:2b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{MagnetEgg:6751403}}}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] if data entity magnet_witness Inventory[{Slot:-106b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{MagnetSword:6751402}}}] if entity @e[type=minecraft:cow,tag=magnet_near,x=1032.5,y=150,z=1024.5,distance=..0.6] if data entity @e[type=minecraft:cow,tag=magnet_near,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetSword:6751402}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetEgg:6751403}}}}] run say MAGNET_NEAR_PAID_COW
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=magnet_near,limit=1] UUID
+await-cmd 45 ^.+ has the following entity data: \[.+\]$ && data get entity @e[type=minecraft:cow,tag=magnet_near,limit=1] Pos
+cmd tp magnet_witness 1024.5 150 1024.5 -90 2
+await 25 \[bot\] teleported to
+bot expect block-within 25 1024 149 1024 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1024 149 1024 bedrock$
+await-cmd 45 ^magnet_witness has the following entity data: \[1024\.5d,\s*150d,\s*1024\.5d\]$ && data get entity magnet_witness Pos
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+bot look -90 2
+await 20 ^\[bot\] did: look -90 2$
+await-cmd 45 ^.+ has the following entity data: \[.+\]$ && data get entity @e[type=minecraft:cow,tag=magnet_near,limit=1] Pos
+await-cmd 45 \bMAGNET_NEAR_DISTANCE_PREIMAGE$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if entity @a[name=magnet_witness,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_data":{MagnetGlove:6751401}}}] unless data entity magnet_witness Inventory[{Slot:0b,components:{"minecraft:damage":1}}] if data entity magnet_witness Inventory[{Slot:2b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{MagnetEgg:6751403}}}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] if data entity magnet_witness Inventory[{Slot:-106b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{MagnetSword:6751402}}}] if entity @e[type=minecraft:cow,tag=magnet_near,x=1032.5,y=150,z=1024.5,distance=..0.6] if data entity @e[type=minecraft:cow,tag=magnet_near,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless entity @e[type=alexscaves:magnetic_weapon] run say MAGNET_NEAR_DISTANCE_PREIMAGE
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 17t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67514003: 19 tick\(s\)$ && tick query completed 67514003
+await-cmd 45 ^The game time is 19 tick\(s\)$ && time query gametime
+await-cmd 45 \bMAGNET_NEAR_WEAPON_PAID$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{MagnetGlove:6751401}}}] if data entity magnet_witness Inventory[{Slot:2b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{MagnetEgg:6751403}}}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] unless data entity magnet_witness Inventory[{components:{"minecraft:custom_data":{MagnetSword:6751402}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetSword:6751402}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetEgg:6751403}}}}] if entity @e[type=alexscaves:magnetic_weapon] run say MAGNET_NEAR_WEAPON_PAID
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:magnetic_weapon,limit=1] UUID
+cmd tick sprint 100t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67514004: 119 tick\(s\)$ && tick query completed 67514004
+await-cmd 45 ^The game time is 119 tick\(s\)$ && time query gametime
+await-cmd 45 \bMAGNET_NEAR_KILL_NO_CHALLENGE$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if entity @a[name=magnet_witness,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{MagnetGlove:6751401}}}] if data entity magnet_witness Inventory[{Slot:2b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{MagnetEgg:6751403}}}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] unless data entity magnet_witness Inventory[{components:{"minecraft:custom_data":{MagnetSword:6751402}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetSword:6751402}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetEgg:6751403}}}}] if entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:cow,tag=magnet_near] run say MAGNET_NEAR_KILL_NO_CHALLENGE
+bot release-item
+await 20 ^\[bot\] did: release-item$
+cmd tick sprint 80t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67514005: 199 tick\(s\)$ && tick query completed 67514005
+await-cmd 45 ^The game time is 199 tick\(s\)$ && time query gametime
+await-cmd 45 \bMAGNET_NEAR_EXACT_WORN_RETURN$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if entity @a[name=magnet_witness,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{MagnetGlove:6751401}}}] if data entity magnet_witness Inventory[{Slot:2b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{MagnetEgg:6751403}}}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] if data entity magnet_witness Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":4,"minecraft:custom_data":{MagnetSword:6751402}}}] unless data entity magnet_witness Inventory[{Slot:-106b}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetSword:6751402}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetEgg:6751403}}}}] unless entity @e[type=minecraft:cow,tag=magnet_near] run say MAGNET_NEAR_EXACT_WORN_RETURN
+await-cmd 45 ^magnet_witness has the following entity data: \[\{.*\}\]$ && data get entity magnet_witness Inventory
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity magnet_witness UUID
+bot hotbar 1
+await 20 ^\[bot\] did: hotbar 1$
+bot swap-hands
+await 20 ^\[bot\] did: swap-hands$
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67514006: 209 tick\(s\)$ && tick query completed 67514006
+await-cmd 45 ^The game time is 209 tick\(s\)$ && time query gametime
+await-cmd 45 \bMAGNET_SAME_WORN_SWORD_REEQUIPPED$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if entity @a[name=magnet_witness,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{MagnetGlove:6751401}}}] if data entity magnet_witness Inventory[{Slot:2b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{MagnetEgg:6751403}}}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] if data entity magnet_witness Inventory[{Slot:-106b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":4,"minecraft:custom_data":{MagnetSword:6751402}}}] unless data entity magnet_witness Inventory[{Slot:1b}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetSword:6751402}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetEgg:6751403}}}}] run say MAGNET_SAME_WORN_SWORD_REEQUIPPED
+await-cmd 45 ^magnet_witness has the following entity data: \[\{.*\}\]$ && data get entity magnet_witness Inventory
+cmd tp magnet_witness 1037.5 150 1039.5 -90 39
+await 25 \[bot\] teleported to
+bot expect block-within 25 1037 149 1039 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1037 149 1039 bedrock$
+await-cmd 45 ^magnet_witness has the following entity data: \[1037\.5d,\s*150d,\s*1039\.5d\]$ && data get entity magnet_witness Pos
+bot hotbar 2
+await 20 ^\[bot\] did: hotbar 2$
+bot look -90 39
+await 20 ^\[bot\] did: look -90 39$
+bot use 1039 149 1039 up
+await 20 ^\[bot\] did: use 1039 149 1039 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67514007: 211 tick\(s\)$ && tick query completed 67514007
+await-cmd 45 ^The game time is 211 tick\(s\)$ && time query gametime
+cmd tag @e[type=minecraft:cow,x=1039.5,y=150,z=1039.5,distance=..1.5,limit=1] add magnet_far
+cmd data merge entity @e[type=minecraft:cow,tag=magnet_far,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd attribute @e[type=minecraft:cow,tag=magnet_far,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 45 \bMAGNET_FAR_PAID_COW$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if entity @a[name=magnet_witness,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{MagnetGlove:6751401}}}] unless data entity magnet_witness Inventory[{Slot:2b}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] if data entity magnet_witness Inventory[{Slot:-106b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":4,"minecraft:custom_data":{MagnetSword:6751402}}}] if entity @e[type=minecraft:cow,tag=magnet_far,x=1039.5,y=150,z=1039.5,distance=..0.6] if data entity @e[type=minecraft:cow,tag=magnet_far,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetSword:6751402}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetEgg:6751403}}}}] run say MAGNET_FAR_PAID_COW
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=magnet_far,limit=1] UUID
+await-cmd 45 ^.+ has the following entity data: \[.+\]$ && data get entity @e[type=minecraft:cow,tag=magnet_far,limit=1] Pos
+cmd tp magnet_witness 1024.5 150 1024.5 -45 2
+await 25 \[bot\] teleported to
+bot expect block-within 25 1024 149 1024 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1024 149 1024 bedrock$
+await-cmd 45 ^magnet_witness has the following entity data: \[1024\.5d,\s*150d,\s*1024\.5d\]$ && data get entity magnet_witness Pos
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+bot look -45 2
+await 20 ^\[bot\] did: look -45 2$
+await-cmd 45 ^.+ has the following entity data: \[.+\]$ && data get entity @e[type=minecraft:cow,tag=magnet_far,limit=1] Pos
+await-cmd 45 \bMAGNET_FAR_DISTANCE_PREIMAGE$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if entity @a[name=magnet_witness,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=false}] if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{MagnetGlove:6751401}}}] unless data entity magnet_witness Inventory[{Slot:2b}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] if data entity magnet_witness Inventory[{Slot:-106b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":4,"minecraft:custom_data":{MagnetSword:6751402}}}] if entity @e[type=minecraft:cow,tag=magnet_far,x=1039.5,y=150,z=1039.5,distance=..0.6] if data entity @e[type=minecraft:cow,tag=magnet_far,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless entity @e[type=alexscaves:magnetic_weapon] run say MAGNET_FAR_DISTANCE_PREIMAGE
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 17t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67514008: 228 tick\(s\)$ && tick query completed 67514008
+await-cmd 45 ^The game time is 228 tick\(s\)$ && time query gametime
+await-cmd 45 \bMAGNET_FAR_WEAPON_PAID$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{MagnetGlove:6751401}}}] unless data entity magnet_witness Inventory[{Slot:2b}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] unless data entity magnet_witness Inventory[{components:{"minecraft:custom_data":{MagnetSword:6751402}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetSword:6751402}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetEgg:6751403}}}}] if entity @e[type=alexscaves:magnetic_weapon] run say MAGNET_FAR_WEAPON_PAID
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:magnetic_weapon,limit=1] UUID
+cmd tick sprint 120t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67514009: 348 tick\(s\)$ && tick query completed 67514009
+await-cmd 45 ^The game time is 348 tick\(s\)$ && time query gametime
+await-cmd 45 \bMAGNET_FAR_KILL_EARNS_CHALLENGE$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if entity @a[name=magnet_witness,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{MagnetGlove:6751401}}}] unless data entity magnet_witness Inventory[{Slot:2b}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] unless data entity magnet_witness Inventory[{components:{"minecraft:custom_data":{MagnetSword:6751402}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetSword:6751402}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetEgg:6751403}}}}] if entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:cow,tag=magnet_far] run say MAGNET_FAR_KILL_EARNS_CHALLENGE
+bot release-item
+await 20 ^\[bot\] did: release-item$
+cmd tick sprint 80t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67514010: 428 tick\(s\)$ && tick query completed 67514010
+await-cmd 45 ^The game time is 428 tick\(s\)$ && time query gametime
+await-cmd 45 \bMAGNET_FAR_EXACT_WORN_RETURN$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if entity @a[name=magnet_witness,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{MagnetGlove:6751401}}}] unless data entity magnet_witness Inventory[{Slot:2b}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] if data entity magnet_witness Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":6,"minecraft:custom_data":{MagnetSword:6751402}}}] unless data entity magnet_witness Inventory[{Slot:-106b}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetSword:6751402}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetEgg:6751403}}}}] unless entity @e[type=minecraft:cow,tag=magnet_far] run say MAGNET_FAR_EXACT_WORN_RETURN
+await-cmd 45 ^magnet_witness has the following entity data: \[\{.*\}\]$ && data get entity magnet_witness Inventory
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity magnet_witness UUID
+bot quit
+stop
+start frozen
+cmd tick freeze
+await 15 The game is frozen
+botstart magnet_witness
+await 30 \[bot\] joined as magnet_witness
+bot physics manual
+bot expect block-within 25 1024 149 1024 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1024 149 1024 bedrock$
+await-cmd 45 ^magnet_witness has the following entity data: \[1024\.5d,\s*150d,\s*1024\.5d\]$ && data get entity magnet_witness Pos
+await-cmd 45 ^Completed overworld game time 67514011: 428 tick\(s\)$ && tick query completed 67514011
+await-cmd 45 ^The game time is 428 tick\(s\)$ && time query gametime
+await-cmd 45 \bMAGNET_CHALLENGE_COLD_EXACT_CUSTODY$ && execute if entity @a[name=magnet_witness,gamemode=survival,limit=1] if data entity magnet_witness {Health:20f,DeathTime:0s} if entity @a[name=magnet_witness,advancements={alexscaves:alexscaves/galena_gauntlet_challenge=true}] if data entity magnet_witness Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{MagnetGlove:6751401}}}] unless data entity magnet_witness Inventory[{Slot:2b}] if data entity magnet_witness Inventory[{Slot:6b,id:"alexscaves:telecore",count:1,components:{"minecraft:custom_data":{MagnetTelecore:6751406}}}] if data entity magnet_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MagnetBank:6751499}}}] if data entity magnet_witness Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":6,"minecraft:custom_data":{MagnetSword:6751402}}}] unless data entity magnet_witness Inventory[{Slot:-106b}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetSword:6751402}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{MagnetEgg:6751403}}}}] unless entity @e[type=minecraft:cow,tag=magnet_near] unless entity @e[type=minecraft:cow,tag=magnet_far] if loaded 1024 150 1024 if loaded 1039 150 1039 run say MAGNET_CHALLENGE_COLD_EXACT_CUSTODY
+await-cmd 45 ^magnet_witness has the following entity data: \[\{.*\}\]$ && data get entity magnet_witness Inventory
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity magnet_witness UUID
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

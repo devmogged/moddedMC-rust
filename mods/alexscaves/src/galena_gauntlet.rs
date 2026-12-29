@@ -10,10 +10,10 @@ use std::{
 
 use fastnbt::{ByteArray, IntArray, Value};
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{Content, World, WorldExtension},
     effects::{self, SOUND_PLAYERS},
-    entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
+    entities::{self, ENTITY_ALIVE, ENTITY_IS_PLAYER, EntitiesExtension, Entity},
     equipment,
     interaction::{ItemUse, ItemUseControl, ItemUseStagePhase},
     mobs,
@@ -35,6 +35,7 @@ const CRYSTALS: &str = "alexscaves:galena_gauntlet_crystallization_items";
 const CRYSTALLIZATION: &str = "alexscaves:crystallization";
 const HASTE: &str = "alexscaves:ferrous_haste";
 const RANGE: &str = "alexscaves:field_extension";
+const LONG_RANGE_KILL: &str = "alexscaves:kill_mob_with_galena_gauntlet";
 const STOP_SOUND: &str = "alexscaves:galena_gauntlet_stop";
 const USE: NonZeroU32 = NonZeroU32::new(72_000).unwrap();
 const REACH: f32 = 30.;
@@ -121,11 +122,18 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     stacks.require_damage()?;
     stacks.require_extension(StacksExtension::Component)?;
     tags::require()?;
+    mobs::require()?.require_extension(mobs::MobsExtension::CriterionTriggers)?;
     Ok(())
 }
 
-pub(crate) fn register_kind(kind: ActorKind) -> Result<(), RegistrationError> {
-    KIND.set(kind).map_err(|_| RegistrationError::DuplicateId)
+pub(crate) fn register_kind(
+    registry: &mut Registry<'_>,
+    kind: ActorKind,
+) -> Result<(), RegistrationError> {
+    KIND.set(kind).map_err(|_| RegistrationError::DuplicateId)?;
+    mobs::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register_criterion_trigger(registry, LONG_RANGE_KILL)
 }
 
 fn compound(bytes: &[u8]) -> Option<Compound> {
@@ -439,6 +447,16 @@ fn attack_modifiers(stack: &[u8]) -> f32 {
     }).sum()
 }
 
+// MagneticWeaponEntity uses the actual player-to-living-target float distance,
+// not projectile travel distance or a rounded display value.
+fn challenge_distance(owner: [f64; 3], target: [f64; 3]) -> bool {
+    // Minecraft 1.20.1 Entity.distanceTo narrows each coordinate delta,
+    // then squares/adds in f32. Mth.sqrt converts that sum to f64 for sqrt.
+    let [x, y, z] = offset(owner, target).map(|delta| delta as f32);
+    let distance = f64::from((x * x + y * y) + z * z).sqrt() as f32;
+    distance.is_finite() && distance >= 19.5
+}
+
 fn strike(
     world: World<'_>,
     controller: Entity<'_>,
@@ -465,9 +483,8 @@ fn strike(
     };
     let mut damage = base as f32 + attack_modifiers(&stack);
     let mut fire_ticks = 0;
-    if mobs.health(victim).is_some_and(|(health, _)| health > 0.)
-        && let Some(decoded) = compound(&stack)
-    {
+    let living_before = mobs.health(victim).is_some_and(|(health, _)| health > 0.);
+    if living_before && let Some(decoded) = compound(&stack) {
         let levels = Levels::from_stack(&decoded);
         let sharpness = levels.level("minecraft:sharpness", u8::MAX);
         if sharpness > 0 {
@@ -499,6 +516,19 @@ fn strike(
     ) != Some(true)
     {
         return Step::Keep;
+    }
+    // The ordinary accepted lethal hit has already settled. Observe the same
+    // borrowed living target and actual player; no credit for a miss, a dead
+    // preimage, an absent view, or another source's unrelated death.
+    if living_before
+        && controller.flags() & ENTITY_IS_PLAYER != 0
+        && mobs.health(victim).is_some_and(|(health, _)| health == 0.)
+        && controller
+            .view()
+            .zip(victim.view())
+            .is_some_and(|(owner, target)| challenge_distance(owner.position, target.position))
+    {
+        let _ = mobs.fire_criterion_trigger(controller, LONG_RANGE_KILL, "{}");
     }
     if mobs.game_mode(controller) == Some(1) {
         return Step::Keep;
@@ -805,4 +835,28 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
         Phase::Used => {}
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::challenge_distance;
+
+    #[test]
+    fn released_criterion_uses_the_inclusive_player_to_target_float_distance() {
+        let owner = [0.; 3];
+        assert!(!challenge_distance(owner, [19.49, 0., 0.]));
+        assert!(challenge_distance(owner, [19.5, 0., 0.]));
+        assert!(challenge_distance(owner, [0., 19.5, 0.]));
+        // These two ordinary finite near-boundary vectors distinguish the
+        // released per-delta f32 arithmetic from a final cast of f64 hypot.
+        assert!(challenge_distance(
+            owner,
+            [-4.3099189268, -18.0568267898, -5.9687142261],
+        ));
+        assert!(!challenge_distance(
+            owner,
+            [5.9401779014, 18.0816220379, 4.2449038938],
+        ));
+        assert!(!challenge_distance(owner, [f64::NAN, 0., 0.]));
+    }
 }
