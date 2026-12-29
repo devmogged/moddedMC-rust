@@ -11,7 +11,7 @@ use moddedmc_api::{
     Command, Menu, MenuButton, Player, Pos,
     commands::{Argument, Commands},
     content::World,
-    entities::{ENTITY_ALIVE, Entity},
+    entities::{ENTITY_ALIVE, Entity, EntityBody},
     interaction::{UseMob, UseResult},
     native_entity::PayloadEdit,
     player_transactions::{DurableMobOverflowGive, require_durable_mob_overflow_give},
@@ -28,6 +28,7 @@ pub(crate) const SEND: u64 = 903;
 pub(crate) const CANCEL: u64 = 904;
 pub(crate) const SEND_TREATY: u64 = 908;
 
+const SCOUT_INTERVAL_SECONDS: u8 = 60;
 const ANSWER_ACTION: &str = "recruits:messenger/";
 static NEXT_ANSWER: AtomicU64 = AtomicU64::new(1);
 static ANSWERS: Mutex<BTreeMap<[u8; 16], Reply>> = Mutex::new(BTreeMap::new());
@@ -112,7 +113,7 @@ impl Mission {
 
     pub(crate) fn decode(class: Class, owner: [u8; 16], bytes: &[u8]) -> Option<Self> {
         match (class, bytes) {
-            (Class::Scout, [0, seconds]) if *seconds <= 60 => {
+            (Class::Scout, [0, seconds]) if *seconds <= SCOUT_INTERVAL_SECONDS => {
                 Some(Self::Scout { seconds: *seconds })
             }
             (Class::Messenger, [1, returning @ (0 | 1), lo, hi, rest @ ..]) => {
@@ -555,6 +556,13 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sqrt()
 }
 
+// MessageScoutTask searches the sender's bounding box inflated by 16 blocks.
+fn scout_in_range(sender: EntityBody, scout: EntityBody) -> bool {
+    (0..3).all(|axis| {
+        scout.max[axis] > sender.min[axis] - 16.0 && scout.min[axis] < sender.max[axis] + 16.0
+    })
+}
+
 pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
     let (Some(player), Some(mobs), Some(entities)) = (command.player, MOBS.get(), ENTITIES.get())
     else {
@@ -597,17 +605,28 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                     return false;
                 };
                 let was_listening = state.listens_to_owner();
-                if state.owner != Some(owner)
-                    || mob.flags() & ENTITY_ALIVE == 0
-                    || mob
-                        .view()
-                        .is_none_or(|v| distance(center, v.position) > 64.0)
+                if state.owner != Some(owner) || mob.flags() & ENTITY_ALIVE == 0 {
+                    return false;
+                }
+                if matches!(tag, SCOUT_START | SCOUT_STOP) {
+                    if !sender
+                        .body()
+                        .zip(mob.body())
+                        .is_some_and(|(sender, scout)| scout_in_range(sender, scout))
+                    {
+                        return false;
+                    }
+                } else if mob
+                    .view()
+                    .is_none_or(|v| distance(center, v.position) > 64.0)
                 {
                     return false;
                 }
                 match (tag, state.class) {
                     (SCOUT_START, Class::Scout) => {
-                        state.mission = Some(Mission::Scout { seconds: 0 })
+                        state.mission = Some(Mission::Scout {
+                            seconds: SCOUT_INTERVAL_SECONDS,
+                        })
                     }
                     (SCOUT_STOP, Class::Scout) => state.mission = None,
                     (SEND | SEND_TREATY, Class::Messenger) if state.mission.is_none() => {
@@ -663,6 +682,11 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 }
                 if !mobs.set_state(mob, &state.encode()) {
                     return false;
+                }
+                // ScoutEntity.startTask scans immediately and resets the minute timer.
+                // Only notify after the host accepts the new mission.
+                if tag == SCOUT_START {
+                    report(world, mob, &state, owner);
                 }
                 if state.listens_to_owner() != was_listening {
                     crate::maintenance::enqueue_groups(world, mob, &state);
@@ -895,7 +919,11 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
     match state.mission.take() {
         Some(Mission::Scout { seconds }) => {
             state.mission = Some(Mission::Scout {
-                seconds: if seconds <= 1 { 60 } else { seconds - 1 },
+                seconds: if seconds <= 1 {
+                    SCOUT_INTERVAL_SECONDS
+                } else {
+                    seconds - 1
+                },
             });
             if mobs.set_state(mob, &state.encode()) && seconds <= 1 {
                 report(world, mob, &state, owner);
@@ -1096,6 +1124,31 @@ mod tests {
     use std::cell::Cell;
 
     use super::{Delivery, MessengerPhase, Mission, return_unreachable_recipient};
+
+    #[test]
+    fn scout_tasks_require_overlap_with_the_senders_inflated_box() {
+        use super::{EntityBody, scout_in_range};
+
+        let sender = EntityBody {
+            min: [-0.25, 10.0, -0.25],
+            max: [0.25, 12.0, 0.25],
+            ..Default::default()
+        };
+        let mut scout = EntityBody {
+            min: [16.0, 27.75, -16.5],
+            max: [16.5, 29.75, -16.0],
+            ..Default::default()
+        };
+        assert!(scout_in_range(sender, scout));
+        scout.min[0] = 16.25;
+        assert!(!scout_in_range(sender, scout));
+        scout.min[0] = 16.0;
+        scout.max[2] = -16.25;
+        assert!(!scout_in_range(sender, scout));
+        scout.max[2] = -16.0;
+        scout.min[1] = 28.0;
+        assert!(!scout_in_range(sender, scout));
+    }
 
     #[test]
     fn unreachable_recipient_keeps_delivery_and_notifies_only_after_commit() {

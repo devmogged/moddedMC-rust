@@ -1,0 +1,41 @@
+# -Seed 1799152104185914547
+# MessageScoutTask calls startTask immediately, including while ticks are frozen.
+mods target\mods\recruits.mmc
+start
+steps recruits-specialist-noble
+steps recruits-specialist-lookout
+botselect alice
+bot cmd recruits scout @e[tag=hired_scout,limit=1] stop
+await 15 Companion mission updated
+bot cmd recruits group blue aggressive
+await 15 Order aggressive: updated 1/1
+cmd tp bob 1050.5 101 1025.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1025.5 if entity @a[name=bob,distance=..0.05]
+bot cmd recruits scout @e[tag=hired_scout,limit=1] start
+await-all 15 Companion mission updated && Scout: bob, 0 recruits, 19 blocks east$
+# No second report at the first maintenance pulse.
+cmd tp bob 1051.5 101 1025.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1051.5 101 1025.5 if entity @a[name=bob,distance=..0.05]
+cmd summon minecraft:item 1033.5 101.2 1033.5 {Item:{id:"minecraft:stone",count:1},Age:0s,PickupDelay:2000s,Tags:["clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=clock,limit=1] Age
+cmd tick step 40
+await-cmd 15 has the following entity data: 40s$ && data get entity @e[tag=clock,limit=1] Age
+reject-log Scout: bob, 0 recruits, 20 blocks east$
+# The owner's box inflated by 16 must intersect the Scout's box on every axis.
+cmd tp alice 1048.5 101 1025.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1048.5 101 1025.5 if entity @a[name=alice,distance=..0.05]
+bot cmd recruits scout @e[tag=hired_scout,limit=1] stop
+await 15 Select your own nearby companion
+cmd tp alice 1047.5 101 1034.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1047.5 101 1034.5 if entity @a[name=alice,distance=..0.05]
+bot cmd recruits scout @e[tag=hired_scout,limit=1] stop
+await 15 Companion mission updated
+bot cmd recruits scout @e[tag=hired_scout,limit=1] start
+await-all 15 Companion mission updated && Scout: bob, 0 recruits, 20 blocks east$
+bot cmd recruits scout @e[tag=hired_scout,limit=1] stop
+await 15 Companion mission updated
+bot quit
+botselect bob
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+stop
