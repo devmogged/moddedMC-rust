@@ -1,0 +1,202 @@
+mods target/mods/create.mmc
+# Two ordinary marked paid Create seats: occupied translating piston species contribution versus neutral control, then same cold/settled custody.
+# No rotating/train/new moving boarding or full release attachment absolute height claim.
+# -Seed 20270165
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add -8 -5 11 7
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded -7 149 -4 if loaded -7 149 6 if loaded 10 149 -4 if loaded 10 149 6
+await-cmd 45 ^Completed overworld game time 8474001: 0 tick\(s\)$ && tick query completed 8474001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd fill -8 150 -5 11 158 7 minecraft:air
+cmd fill -8 149 -5 11 149 7 minecraft:smooth_stone
+cmd setblock 1 151 3 minecraft:smooth_stone
+cmd setblock 0 150 0 create:creative_motor[facing=up]
+cmd kinetics 0 150 0 0
+cmd setblock 0 151 0 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill -3 151 0 -1 151 0 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd fill 1 151 0 1 151 1 minecraft:slime_block
+cmd tick sprint 4t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8474002: 4 tick\(s\)$ && tick query completed 8474002
+await-cmd 30 ^The game time is 4 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if block 0 151 0 create:sticky_mechanical_piston[facing=east,state=retracted] if block 1 151 0 minecraft:slime_block if block 1 151 1 minecraft:slime_block
+cmd tp tester 1.5 152 3.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos 1.5 152 3.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[1\.5d,\s*152d,\s*3\.5d\]$ && data get entity @a[name=tester,x=1.5,y=152,z=3.5,distance=..0.02,limit=1] Pos
+cmd item replace entity tester hotbar.8 with minecraft:stick[minecraft:custom_data={SeatWitness:9519}] 1
+cmd item replace entity tester hotbar.0 with create:red_seat[minecraft:custom_data={SeatWitness:9511}] 2
+await-cmd 30 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:2,components:{"minecraft:custom_data":{SeatWitness:9511}}}]
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+bot look-at 1.5 151.999 0.5
+await 8 \[bot\] did: look-at
+bot use 1 151 0 up main 0.5 0.999 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8474003: 5 tick\(s\)$ && tick query completed 8474003
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+await-cmd 30 \bPistonSeatPaidRed$ && execute if block 1 152 0 create:red_seat if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatWitness:9511}}}] run say PistonSeatPaidRed
+cmd item replace entity tester hotbar.1 with create:blue_seat[minecraft:custom_data={SeatWitness:9512}] 2
+await-cmd 30 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:blue_seat",count:2,components:{"minecraft:custom_data":{SeatWitness:9512}}}]
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+bot look-at 1.5 151.999 1.5
+await 8 \[bot\] did: look-at
+bot use 1 151 1 up main 0.5 0.999 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8474004: 6 tick\(s\)$ && tick query completed 8474004
+await-cmd 30 ^The game time is 6 tick\(s\)$ && time query gametime
+await-cmd 30 \bPistonSeatPaidBlue$ && execute if block 1 152 1 create:blue_seat if data entity tester Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatWitness:9512}}}] run say PistonSeatPaidBlue
+cmd summon minecraft:wolf 1.5 155 0.5 {Owner:[I;1,2,3,4],Sitting:0b,PersistenceRequired:1b,UUID:[I;0,0,0,9513],Tags:["piston_seat_wolf"]}
+cmd summon minecraft:pig 1.5 155 1.5 {PersistenceRequired:1b,UUID:[I;0,0,0,9514],Tags:["piston_seat_pig"]}
+cmd tick sprint 48t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8474005: 54 tick\(s\)$ && tick query completed 8474005
+await-cmd 30 ^The game time is 54 tick\(s\)$ && time query gametime
+await-cmd 30 \bPistonSeatInitialPaidCustody$ && execute if block 1 152 0 create:red_seat if block 1 152 1 create:blue_seat if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatWitness:9511}}}] if data entity tester Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatWitness:9512}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{SeatWitness:9519}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-8,y=148,z=-5,dx=19,dy=10,dz=12] run say PistonSeatInitialPaidCustody
+await-cmd 30 \bPistonSeatFixedWolf$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{},"moddedmc:stationary_seat":{rider_bias:0.0625d}}},x=1.5,y=152.125,z=0.5,distance=..0.005] unless data entity @s data."create:translating_seat" run say PistonSeatFixedWolf
+await-cmd 30 ^Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] UUID
+await-cmd 30 ^Wolf has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] Pos
+await-cmd 30 ^Wolf has the following entity data: 152\.125d$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s UUID
+await-cmd 30 ^Item Display has the following entity data: \[.*\]$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s Pos
+await-cmd 30 ^Item Display has the following entity data: 152\.125d$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \{.*\}$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s data."moddedmc:stationary_seat"
+await-cmd 30 \bPistonSeatFixedPig$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{},"moddedmc:stationary_seat":{}}},x=1.5,y=152.0625,z=1.5,distance=..0.005] unless data entity @s data."create:translating_seat" run say PistonSeatFixedPig
+await-cmd 30 ^Pig has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] UUID
+await-cmd 30 ^Pig has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] Pos
+await-cmd 30 ^Pig has the following entity data: 152\.0625d$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s UUID
+await-cmd 30 ^Item Display has the following entity data: \[.*\]$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s Pos
+await-cmd 30 ^Item Display has the following entity data: 152\.0625d$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \{.*\}$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s data."moddedmc:stationary_seat"
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kinetics 0 150 0 -128
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8474006: 59 tick\(s\)$ && tick query completed 8474006
+await-cmd 30 ^The game time is 59 tick\(s\)$ && time query gametime
+await-cmd 30 \bPistonSeatWarmMountedCustody$ && execute if block 0 151 0 create:sticky_mechanical_piston[facing=east,state=moving] if block 1 152 0 minecraft:air if block 1 152 1 minecraft:air if block 4 152 0 minecraft:air if block 4 152 1 minecraft:air if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatWitness:9511}}}] if data entity tester Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatWitness:9512}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{SeatWitness:9519}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-8,y=148,z=-5,dx=19,dy=10,dz=12] run say PistonSeatWarmMountedCustody
+await-cmd 30 ^0, 151, 0 has the following block data: (?:0\.25|0\.5|0\.75|1|1\.25)f$ && data get block 0 151 0 Piston.Offset
+await-cmd 30 ^0, 151, 0 has the following block data: \{.*\}$ && data get block 0 151 0
+await-cmd 30 \bPistonSeatWarmMountedWolf$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{},"create:translating_seat":{rider_bias:-0.0625d}}}] unless data entity @s data."moddedmc:stationary_seat" run say PistonSeatWarmMountedWolf
+await-cmd 30 ^Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] UUID
+await-cmd 30 ^Wolf has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] Pos
+await-cmd 30 ^Wolf has the following entity data: 152d$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s UUID
+await-cmd 30 ^Item Display has the following entity data: \[.*\]$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s Pos
+await-cmd 30 ^Item Display has the following entity data: 152d$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \{.*\}$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s data."create:translating_seat"
+await-cmd 30 \bPistonSeatWarmMountedPig$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{},"create:translating_seat":{}}}] unless data entity @s data."moddedmc:stationary_seat" run say PistonSeatWarmMountedPig
+await-cmd 30 ^Pig has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] UUID
+await-cmd 30 ^Pig has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] Pos
+await-cmd 30 ^Pig has the following entity data: 152\.0625d$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s UUID
+await-cmd 30 ^Item Display has the following entity data: \[.*\]$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s Pos
+await-cmd 30 ^Item Display has the following entity data: 152\.0625d$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \{.*\}$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s data."create:translating_seat"
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+reject-log (?i)panicked|\btrapped\b|failed to save|\[bot\] error:
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded -7 149 -4 if loaded -7 149 6 if loaded 10 149 -4 if loaded 10 149 6
+await-cmd 45 ^Completed overworld game time 8474007: 59 tick\(s\)$ && tick query completed 8474007
+await-cmd 30 ^The game time is 59 tick\(s\)$ && time query gametime
+await-cmd 30 \bPistonSeatColdMountedCustody$ && execute if block 0 151 0 create:sticky_mechanical_piston[facing=east,state=moving] if block 1 152 0 minecraft:air if block 1 152 1 minecraft:air if block 4 152 0 minecraft:air if block 4 152 1 minecraft:air if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatWitness:9511}}}] if data entity tester Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatWitness:9512}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{SeatWitness:9519}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-8,y=148,z=-5,dx=19,dy=10,dz=12] run say PistonSeatColdMountedCustody
+await-cmd 30 ^0, 151, 0 has the following block data: (?:0\.25|0\.5|0\.75|1|1\.25)f$ && data get block 0 151 0 Piston.Offset
+await-cmd 30 ^0, 151, 0 has the following block data: \{.*\}$ && data get block 0 151 0
+await-cmd 30 \bPistonSeatColdMountedWolf$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{},"create:translating_seat":{rider_bias:-0.0625d}}}] unless data entity @s data."moddedmc:stationary_seat" run say PistonSeatColdMountedWolf
+await-cmd 30 ^Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] UUID
+await-cmd 30 ^Wolf has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] Pos
+await-cmd 30 ^Wolf has the following entity data: 152d$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s UUID
+await-cmd 30 ^Item Display has the following entity data: \[.*\]$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s Pos
+await-cmd 30 ^Item Display has the following entity data: 152d$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \{.*\}$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s data."create:translating_seat"
+await-cmd 30 \bPistonSeatColdMountedPig$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{},"create:translating_seat":{}}}] unless data entity @s data."moddedmc:stationary_seat" run say PistonSeatColdMountedPig
+await-cmd 30 ^Pig has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] UUID
+await-cmd 30 ^Pig has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] Pos
+await-cmd 30 ^Pig has the following entity data: 152\.0625d$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s UUID
+await-cmd 30 ^Item Display has the following entity data: \[.*\]$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s Pos
+await-cmd 30 ^Item Display has the following entity data: 152\.0625d$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \{.*\}$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s data."create:translating_seat"
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd tick sprint 16t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8474008: 75 tick\(s\)$ && tick query completed 8474008
+await-cmd 30 ^The game time is 75 tick\(s\)$ && time query gametime
+await-cmd 30 \bPistonSeatWarmSettledCustody$ && execute if block 0 151 0 create:sticky_mechanical_piston[facing=east,state=extended] if block 4 151 0 minecraft:slime_block if block 4 151 1 minecraft:slime_block if block 4 152 0 create:red_seat if block 4 152 1 create:blue_seat if block 1 152 0 minecraft:air if block 1 152 1 minecraft:air if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatWitness:9511}}}] if data entity tester Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatWitness:9512}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{SeatWitness:9519}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-8,y=148,z=-5,dx=19,dy=10,dz=12] run say PistonSeatWarmSettledCustody
+await-cmd 30 \bPistonSeatWarmSettledWolf$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{},"moddedmc:stationary_seat":{rider_bias:0.0625d}}},x=4.5,y=152.125,z=0.5,distance=..0.005] unless data entity @s data."create:translating_seat" run say PistonSeatWarmSettledWolf
+await-cmd 30 ^Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] UUID
+await-cmd 30 ^Wolf has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] Pos
+await-cmd 30 ^Wolf has the following entity data: 152\.125d$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s UUID
+await-cmd 30 ^Item Display has the following entity data: \[.*\]$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s Pos
+await-cmd 30 ^Item Display has the following entity data: 152\.125d$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \{.*\}$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s data."moddedmc:stationary_seat"
+await-cmd 30 \bPistonSeatWarmSettledPig$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{},"moddedmc:stationary_seat":{}}},x=4.5,y=152.0625,z=1.5,distance=..0.005] unless data entity @s data."create:translating_seat" run say PistonSeatWarmSettledPig
+await-cmd 30 ^Pig has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] UUID
+await-cmd 30 ^Pig has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] Pos
+await-cmd 30 ^Pig has the following entity data: 152\.0625d$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s UUID
+await-cmd 30 ^Item Display has the following entity data: \[.*\]$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s Pos
+await-cmd 30 ^Item Display has the following entity data: 152\.0625d$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \{.*\}$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s data."moddedmc:stationary_seat"
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+reject-log (?i)panicked|\btrapped\b|failed to save|\[bot\] error:
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded -7 149 -4 if loaded -7 149 6 if loaded 10 149 -4 if loaded 10 149 6
+await-cmd 45 ^Completed overworld game time 8474009: 75 tick\(s\)$ && tick query completed 8474009
+await-cmd 30 ^The game time is 75 tick\(s\)$ && time query gametime
+await-cmd 30 \bPistonSeatColdSettledCustody$ && execute if block 0 151 0 create:sticky_mechanical_piston[facing=east,state=extended] if block 4 151 0 minecraft:slime_block if block 4 151 1 minecraft:slime_block if block 4 152 0 create:red_seat if block 4 152 1 create:blue_seat if block 1 152 0 minecraft:air if block 1 152 1 minecraft:air if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatWitness:9511}}}] if data entity tester Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatWitness:9512}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{SeatWitness:9519}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-8,y=148,z=-5,dx=19,dy=10,dz=12] run say PistonSeatColdSettledCustody
+await-cmd 30 \bPistonSeatColdSettledWolf$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{},"moddedmc:stationary_seat":{rider_bias:0.0625d}}},x=4.5,y=152.125,z=0.5,distance=..0.005] unless data entity @s data."create:translating_seat" run say PistonSeatColdSettledWolf
+await-cmd 30 ^Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] UUID
+await-cmd 30 ^Wolf has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] Pos
+await-cmd 30 ^Wolf has the following entity data: 152\.125d$ && data get entity @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s UUID
+await-cmd 30 ^Item Display has the following entity data: \[.*\]$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s Pos
+await-cmd 30 ^Item Display has the following entity data: 152\.125d$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \{.*\}$ && execute as @e[type=minecraft:wolf,tag=piston_seat_wolf,limit=1] on vehicle run data get entity @s data."moddedmc:stationary_seat"
+await-cmd 30 \bPistonSeatColdSettledPig$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{},"moddedmc:stationary_seat":{}}},x=4.5,y=152.0625,z=1.5,distance=..0.005] unless data entity @s data."create:translating_seat" run say PistonSeatColdSettledPig
+await-cmd 30 ^Pig has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] UUID
+await-cmd 30 ^Pig has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] Pos
+await-cmd 30 ^Pig has the following entity data: 152\.0625d$ && data get entity @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s UUID
+await-cmd 30 ^Item Display has the following entity data: \[.*\]$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s Pos
+await-cmd 30 ^Item Display has the following entity data: 152\.0625d$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s Pos[1]
+await-cmd 30 ^Item Display has the following entity data: \{.*\}$ && execute as @e[type=minecraft:pig,tag=piston_seat_pig,limit=1] on vehicle run data get entity @s data."moddedmc:stationary_seat"
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+reject-log (?i)panicked|\btrapped\b|failed to save|\[bot\] error:
+bot quit
+stop
