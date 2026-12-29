@@ -68,6 +68,10 @@ function Assert-PinnedSource {
     }
     [string]$head = & git --no-replace-objects -C $source rev-parse --verify HEAD
     if ($LASTEXITCODE -ne 0 -or $head -cne $Commit) { throw 'Bundle source commit changed or does not match.' }
+    # Git status may compare clean/process-filter output instead of the actual
+    # build input bytes. Inspect effective names only, including config includes.
+    $filters = @(& git --no-replace-objects -c 'core.fsmonitor=' -C $source config --includes --name-only --get-regexp '^filter\..*\.(clean|process)$' 2>&1)
+    Assert-ClientBundleGitFilterClear $LASTEXITCODE $filters
     # An explicit empty setting disables both legacy hook paths and newer monitors for these index reads.
     $dirty = @(& git --no-replace-objects -c 'core.fsmonitor=' -C $source status --porcelain=v1 --untracked-files=all --ignore-submodules=all)
     if ($LASTEXITCODE -ne 0 -or $dirty.Count -ne 0) { throw 'Bundle source checkout must be clean.' }
