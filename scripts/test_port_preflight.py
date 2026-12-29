@@ -19,6 +19,191 @@ import port_sweep
 import run_port_tests
 
 
+
+class SelectedWorktreeTests(unittest.TestCase):
+    @staticmethod
+    def _row_plan(rows, *, domain=None, sized_sha=None, binary=None, binary_sha=None, nested=None):
+        import port_delta as delta
+
+        thin = [{k: row[k] for k in ("path", "mode", "oid")} for row in rows]
+        sized = [{k: row[k] for k in ("path", "mode", "oid", "bytes")} for row in rows]
+        binary = binary if binary is not None else [
+            row for row in sized if port_preflight._selected_worktree_binary_path(row["path"])]
+        return dict(version=1, repo="devmogged/moddedMC-rust", roles={}, source_role="product",
+                    selected_rows=rows, selected_union=domain or delta._cofit_union_domain(thin),
+                    selected_sized_sha256=sized_sha or delta._public_rows_sha(sized),
+                    control_metadata_sha256="0" * 64, control_overrides=[],
+                    binary_rows=binary, binary_sha256=binary_sha or delta._public_rows_sha(binary),
+                    git_text_rows=nested if nested is not None else [
+                        row for row in thin if delta._cofit_git_text_path(row["path"])],
+                    source_config_rows=[], extra_scripts=[], gitlinks=[], product_roots=[], witnesses={})
+
+    def test_selected_source_real_glue_raptor_fluid_metadata_and_independent_pin(self):
+        # Three actual distinct source metadata subsets, not auto-discovered
+        # path selections: Create public PNG/Git text, Caves compile NBT,
+        # and RS exact targeted Bot source/ordinary Rust/fixture. No media read.
+        cases = json.loads(r'''[{"name":"glue","rows":[{"path":"app/.gitignore","mode":"100644","oid":"26579098199e991527a9e60619237601ebb60ecc","bytes":67},{"path":"mods/create/resources/assets/create/textures/block/factory_panel_connections_animated.png","mode":"100644","oid":"ca91d61b83914866bb5b7c02a0ba962ef0f04747","bytes":906},{"path":"mods/create/resources/assets/create/textures/block/factory_panel_connections_animated.png.mcmeta","mode":"100644","oid":"c6f8b9bd577c28e54c00f484c8bca2c983352cf2","bytes":68},{"path":"mods/create/src/glue.rs","mode":"100644","oid":"187c3b8614791517d4b285e37cde6100a289a7c2","bytes":23148}],"domain":{"rows":4,"path_mode_oid_json":{"bytes":531,"sha256":"213dbb122703890adb900edaea7a1a1268ca6fbc3e02a9a4e0d3058b6e2d1f1a"}},"sizeSha":"067698bf02b4b540f99cd1aa7173e6366281db236a64c6aed7c5c12abfa25848","binary":[{"path":"mods/create/resources/assets/create/textures/block/factory_panel_connections_animated.png","mode":"100644","oid":"ca91d61b83914866bb5b7c02a0ba962ef0f04747","bytes":906}],"binarySha":"1360d77843740797076d43304f0616abbef38ff4a77032356cafc908ec1a2b44","nested":[{"path":"app/.gitignore","mode":"100644","oid":"26579098199e991527a9e60619237601ebb60ecc"}]},{"name":"raptor","rows":[{"path":"engine/moddedmc-bot/src/main.rs","mode":"100644","oid":"324cbb6a4b347b95e90c9c88bc3e60875d1766aa","bytes":44389},{"path":"mods/alexscaves/src/worldgen/cabins/underground_cabin_0.nbt","mode":"100644","oid":"064d41db6dc190ce0a4348869b87a17c23367668","bytes":14111},{"path":"tests/scenarios/alexscaves-vallumraptor-ordinary-owner-defence-paid.txt","mode":"100644","oid":"e722537b90823475059588788cb824ed0ea48447","bytes":33370}],"domain":{"rows":3,"path_mode_oid_json":{"bytes":393,"sha256":"2c625648c5799e67c86cee6c0f6d42ab3cd9c3e25d96bc28cf4a3657cd7c36dc"}},"sizeSha":"4638a903b58a0cb42347f28e5fdbb9b3b29d16eef9996dbbbb4ae0740111bb71","binary":[{"path":"mods/alexscaves/src/worldgen/cabins/underground_cabin_0.nbt","mode":"100644","oid":"064d41db6dc190ce0a4348869b87a17c23367668","bytes":14111}],"binarySha":"8f248bc35c23e9143518c9bc9edbe10915f92875f4cb2b0d2344b2ffcf97c9df","nested":[]},{"name":"fluid","rows":[{"path":"engine/moddedmc-bot/src/actions.rs","mode":"100644","oid":"df2c1ac96fc002db3c637635d15e398cca941d81","bytes":54025,"sha256":"eac19e0fa0e61e8de62f8e6293e771c7360599599a3f61111e15df6727f310ce"},{"path":"mods/refinedstorage/src/bridge.rs","mode":"100644","oid":"0e544d8be05875c275b3f5148ac37b17611eb022","bytes":77978,"sha256":"0d11445bcbe2290ad5fe04770cfedf1ecf47060ca95de171ceb789a178c668ca"},{"path":"tests/scenarios/refinedstorage-fluid-grid-occupied-pitcher-paid.txt","mode":"100644","oid":"0e320ccd82238e60df8160a621a7cbf12efdc27c","bytes":28555,"sha256":"69465aae79c7e34e5ba309f0f62e997179f5053ad0f873618be4ce7a6eaec369"}],"domain":{"rows":3,"path_mode_oid_json":{"bytes":366,"sha256":"fc67abbd2218053cbd6bc86dc027f6fc63f6afdb6e66c8f594083336d9b4c4ec"}},"sizeSha":"933a6e4e7a83ecd374cc7849a5c1f0b6d53f83de1ffbb13a2a1b5ccae479aaa6","binary":[],"binarySha":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","nested":[]}]''')
+        for case in cases:
+            with self.subTest(case=case["name"]):
+                plan = self._row_plan(case["rows"], domain=case["domain"], sized_sha=case["sizeSha"],
+                                      binary=case["binary"], binary_sha=case["binarySha"],
+                                      nested=case["nested"])
+                rows, thin = port_preflight._selected_worktree_rows(plan)
+                self.assertEqual(len(rows), len(case["rows"]))
+                self.assertEqual([r["git_blob"] for r in rows], [r["oid"] for r in case["rows"]])
+                incomplete = dict(plan, selected_rows=plan["selected_rows"][:-1])
+                with self.assertRaises(ValueError):
+                    port_preflight._selected_worktree_rows(incomplete)
+                changed = json.loads(json.dumps(plan))
+                changed["selected_rows"][0]["bytes"] += 1
+                with self.assertRaisesRegex(ValueError, "sized row digest"):
+                    port_preflight._selected_worktree_rows(changed)
+                if case["binary"]:
+                    with self.assertRaisesRegex(ValueError, "binary source data"):
+                        port_preflight._selected_worktree_rows(dict(plan, binary_rows=[]))
+                if case["nested"]:
+                    with self.assertRaises(ValueError):
+                        port_preflight._selected_worktree_rows(dict(plan, git_text_rows=[]))
+        common_config = dict(path="engine/.cargo/config.toml", mode="100644",
+                             oid="e4b166d943c7c90ccdb0668857ae745c17775884", bytes=162)
+        common_text = dict(path="engine/moddedmc-bot/src/main.rs", mode="100644",
+                           oid="324cbb6a4b347b95e90c9c88bc3e60875d1766aa", bytes=44389)
+        common_plan = self._row_plan([common_config, common_text])
+        with self.assertRaisesRegex(ValueError, "unapproved selected common"):
+            port_preflight._selected_worktree_rows(common_plan)
+        common_plan.update(source_role="control", source_config_rows=[common_config])
+        self.assertEqual(len(port_preflight._selected_worktree_rows(common_plan)[0]), 2)
+        for path in ("mods/create/resources/assets/create/sounds/example.ogg",
+                     "mods/create/resources/assets/create/alternate/private.png",
+                     "mods/create/.env", "tests/client/../outside.txt",
+                     "engine/.cargo/other.toml"):
+            row = dict(path=path, mode="100644", oid="a" * 40, bytes=1)
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                port_preflight._selected_worktree_rows(self._row_plan([row]))
+
+    @unittest.skipUnless(os.name == "posix", "selected source materialization currently uses POSIX modes")
+    def test_selected_worktree_materializes_only_reviewed_files_and_exact_index(self):
+        import port_delta as delta
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve() / "public-source"
+            root.mkdir()
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args]).decode().strip()
+
+            git("init", "-q")
+            git("config", "user.name", "Source fixture")
+            git("config", "user.email", "source-fixture@example.invalid")
+
+            def put(path, body, executable=False):
+                out = root / path
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(body)
+                if executable:
+                    out.chmod(0o755)
+
+            for name in sorted(delta._COFIT_CONTROL_ROOTS):
+                body = (b"[submodule \"engine/pumpkin\"]\n\tpath=engine/pumpkin\n"
+                        b"\turl=https://example.invalid/owner.git\n") if name == ".gitmodules" else b"# fixture\n"
+                put(name, body)
+            put("scripts/source.sh", b"#!/bin/sh\n", executable=True)
+            put("mods/other/src/unselected.rs", b"// intentionally not selected\n")
+            git("add", ".")
+            git("commit", "-qm", "initial fixture")
+            owner = git("rev-parse", "HEAD")
+            git("update-index", "--add", "--cacheinfo", f"160000,{owner},engine/pumpkin")
+            git("commit", "-qm", "control fixture")
+            control = git("rev-parse", "HEAD")
+            control_tree = git("rev-parse", "HEAD^{tree}")
+            control_paths = sorted(delta._COFIT_CONTROL_ROOTS | {"scripts/source.sh"})
+            old = delta._public_tree_entries(root, control, control_paths)
+            custody = dict(head=control, tree=control_tree,
+                           rows=[[path, old[path][2], old[path][3],
+                                  hashlib.sha256((root / path).read_bytes()).hexdigest()]
+                                 for path in control_paths])
+            control_domain = delta._cofit_control_domains([
+                dict(path=path, mode=old[path][0], blob=old[path][2], bytes=old[path][3])
+                for path in control_paths])["control_full"]["digests"]["git_content_oid_size_tsv"]["sha256"]
+            added = {
+                "mods/create/src/lib.rs": b"// fixture only\n",
+                "mods/create/resources/assets/create/textures/block/example.png": b"\x89PNG\r\n\x1a\nfixture",
+                "mods/alexscaves/src/worldgen/cabin.nbt": b"\x0a\x00\x00\x00",
+                "app/.gitignore": b"local-only\n",
+                "engine/moddedmc-bot/src/actions.rs": b"// target witness fixture\n",
+                "tests/scenarios/paired.txt": b"# selected fixture\n",
+                "scripts/test_example.py": b"# additional exact source script\n",
+            }
+            for path, data in added.items():
+                put(path, data)
+            git("add", "--", *added.keys())
+            git("commit", "-qm", "product fixture")
+            head = git("rev-parse", "HEAD")
+            tree = git("rev-parse", "HEAD^{tree}")
+            selected = sorted(set(control_paths) | added.keys())
+            entries = delta._public_tree_entries(root, head, selected)
+            rows = [dict(path=p, mode=entries[p][0], oid=entries[p][2], bytes=entries[p][3],
+                         sha256=hashlib.sha256((root / p).read_bytes()).hexdigest()) for p in selected]
+            plan = self._row_plan(rows)
+            plan.update(roles={
+                "control": dict(head=control, rootTree=control_tree, parents=[owner], change_paths=[]),
+                "product": dict(head=head, rootTree=tree, parents=[control], change_paths=sorted(added)),
+            }, control_metadata_sha256=control_domain, extra_scripts=["scripts/test_example.py"],
+                gitlinks=[dict(path="engine/pumpkin", oid=owner)],
+                witnesses={"product": [{k: row[k] for k in ("path", "mode", "oid")}
+                                         for row in rows if row["path"] == "engine/moddedmc-bot/src/actions.rs"]})
+
+            # Actual partial stores emit the exact known inventory warning.
+            # All fixture objects are already local, no network/fetch needed.
+            git("config", "remote.origin.url", "https://github.com/devmogged/moddedMC-rust.git")
+            git("config", "remote.origin.promisor", "true")
+            git("config", "remote.origin.partialclonefilter", "blob:none")
+            hook_marker = root.parent / "hook-ran"
+            hook = root / ".git/hooks/post-index-change"
+            hook.write_text(f"#!/bin/sh\nprintf marker > '{hook_marker}'\n", encoding="utf-8")
+            hook.chmod(0o755)
+            bad = json.loads(json.dumps(plan))
+            bad["selected_rows"][-1]["sha256"] = "0" * 64
+            refused = root.parent / "wt-refused"
+            with self.assertRaisesRegex(ValueError, "byte/SHA-256"):
+                port_preflight.materialize_selected_worktree(root, refused, bad, custody)
+            self.assertFalse(refused.exists())
+            missing_link = root.parent / "wt-missing-link"
+            with self.assertRaisesRegex(ValueError, "undeclared or changed owner Gitlinks"):
+                port_preflight.materialize_selected_worktree(root, missing_link, dict(plan, gitlinks=[]), custody)
+            self.assertFalse(missing_link.exists())
+            destination = root.parent / "wt-selected"
+            report = port_preflight.materialize_selected_worktree(root, destination, plan, custody)
+            self.assertTrue(report["content_verified"])
+            self.assertTrue(report["git_membership_verified"])
+            self.assertFalse(report["full_worktree_claim"])
+            self.assertFalse(report["admission"])
+            self.assertFalse(report["owner_checkout_ready"])
+            self.assertEqual(report["head"], head)
+            self.assertEqual(report["rootTree"], tree)
+            self.assertEqual(report["selected_rows"], len(rows))
+            self.assertEqual(report["selected_bytes"], sum(r["bytes"] for r in rows))
+            self.assertEqual(report["skip_worktree_rows"], 1)
+            self.assertEqual(report["index_rows"], len(rows) + 2)
+            self.assertTrue((destination / "engine/pumpkin").is_dir())
+            self.assertFalse(any((destination / "engine/pumpkin").iterdir()))
+            self.assertTrue(report["sparse_git_status_clean"])
+            self.assertFalse(hook_marker.exists())
+            self.assertEqual(subprocess.check_output(["git", "-C", str(destination),
+                                                     "-c", "core.hooksPath=/dev/null", "status",
+                                                     "--porcelain=v1", "--untracked-files=normal",
+                                                     "--ignore-submodules=none"]), b"")
+            self.assertFalse(hook_marker.exists())
+            self.assertFalse((destination / "mods/other/src/unselected.rs").exists())
+            for row in rows:
+                self.assertEqual((destination / row["path"]).read_bytes(), (root / row["path"]).read_bytes())
+            self.assertEqual(os.stat(destination / "scripts/source.sh").st_mode & 0o777, 0o755)
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                port_preflight.materialize_selected_worktree(root, destination, plan, custody)
+
+
+
 class ThroughputPreflightAndPipelineTests(unittest.TestCase):
     def test_public_source_draft_reproduces_exact_manual_order_correction(self):
         # The actual Manual source transport red used these seven intact
