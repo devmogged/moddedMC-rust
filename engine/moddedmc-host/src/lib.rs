@@ -273,7 +273,10 @@ fn duplicate_content_block_diagnostic_requires_one_exact_id_and_failed_registrat
     let mut bounded = DuplicateContentBlock::default();
     assert_eq!(longest.len(), 120);
     assert_eq!(bounded.reject(&longest), code::DUPLICATE_ID);
-    assert_eq!(bounded.failed_id(code::DUPLICATE_ID), Some(longest.as_str()));
+    assert_eq!(
+        bounded.failed_id(code::DUPLICATE_ID),
+        Some(longest.as_str())
+    );
 
     for invalid in [
         "minecraft:stone".to_owned(),
