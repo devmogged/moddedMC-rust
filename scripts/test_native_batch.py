@@ -48,6 +48,48 @@ class NativeBatchTest(unittest.TestCase):
                          packages={"sample.mmc": hashlib.sha256(b"sample").hexdigest()}, asset_jars=[],
                          cases=[dict(name="good", seed=4, port=29600), dict(name="bad", seed=4, port=29610)])
 
+    def test_named_screen_upload_freezes_exact_text_fixture_and_digest(self):
+        data = bytes.fromhex("1f8b010203")
+        digest = hashlib.sha256(data).hexdigest()
+        path = "tests/fixtures/create-cannon/paid.nbt.hex"
+        scenario = "mods target/mods/sample.mmc\nstart frozen\nbotstart owner\n" + (
+            f"bot screen-upload {path} {digest}\nstop\n")
+        self.write(batch.FAST_RUNNER, (batch.ROOT / batch.FAST_RUNNER).read_text(encoding="utf-8"))
+        self.write(path, data.hex() + "\n")
+        self.write("tests/scenarios/good.txt", scenario)
+        self.git("add", "scripts", "tests")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example",
+                 "commit", "-qm", "named screen upload")
+        rev = self.git("rev-parse", "HEAD").decode().strip()
+        # The exact tracked text fixture is retained, not inferred/omitted.
+        staged = self.repo / "screen-upload"
+        batch.freeze(self.repo, rev, staged, [self.plan["cases"][0]], self.plan["packages"],
+                     runner=batch.FAST_RUNNER)
+        self.assertEqual((staged / path).read_text(encoding="ascii"), data.hex() + "\n")
+        import port_context
+        bot_source = "engine/moddedmc-bot/src/main.rs"
+        self.write(bot_source, (batch.ROOT / bot_source).read_text(encoding="utf-8"))
+        with patch.object(port_context, "ROOT", self.repo.resolve()):
+            port_context.native_inputs("good", self.plan["packages"], fast=True)
+        self.write(path, "1f8b0102\n")
+        self.git("add", path)
+        self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example",
+                 "commit", "-qm", "wrong named upload digest")
+        bad = self.git("rev-parse", "HEAD").decode().strip()
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            batch.freeze(self.repo, bad, None, [self.plan["cases"][0]], self.plan["packages"],
+                         runner=batch.FAST_RUNNER)
+        (self.repo / path).write_bytes(b"\xef\xbb\xbf" + data.hex().encode("ascii") + b"\n")
+        with patch.object(port_context, "ROOT", self.repo.resolve()), self.assertRaises(UnicodeDecodeError):
+            port_context.native_inputs("good", self.plan["packages"], fast=True)
+        self.git("add", path)
+        self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example",
+                 "commit", "-qm", "BOM named upload fixture")
+        bom = self.git("rev-parse", "HEAD").decode().strip()
+        with self.assertRaises(UnicodeDecodeError):
+            batch.freeze(self.repo, bom, None, [self.plan["cases"][0]], self.plan["packages"],
+                         runner=batch.FAST_RUNNER)
+
     def test_importer_native_profile(self):
         plan = dict(self.plan, version=2, profile="importer")
         batch.validate(plan)
