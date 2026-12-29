@@ -966,11 +966,14 @@ fn slither_contact(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, t: i64
         return;
     };
     s.contact.retain(|c| c.until > t);
-    for id in entities.entities_in(
+    for id in entities.entities_matching(
         world,
         inflate(body.min, [-0.75, -0.35, -0.75]),
         inflate(body.max, [0.75, 0.35, 0.75]),
         mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_NON_LIVING,
     ) {
         if s.contact.iter().any(|c| c.id == id) {
             continue;
@@ -1832,11 +1835,14 @@ fn engaged(world: World<'_>, mob: Entity<'_>, primary: i32, body: EntityBody) ->
         return 1;
     };
     entities
-        .entities_in(
+        .entities_matching(
             world,
             inflate(body.min, [-18.0, -6.0, -18.0]),
             inflate(body.max, [18.0, 6.0, 18.0]),
             mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter(|&id| {
@@ -2101,7 +2107,15 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
             }),
         )
     };
-    let mut candidates = entities.entities_in(world, min, max, mob.id());
+    let mut candidates = entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_NON_LIVING,
+    );
     if matches!(
         attack,
         Attack::Gungnir | Attack::Precise | Attack::Slam | Attack::Swipe | Attack::Bite

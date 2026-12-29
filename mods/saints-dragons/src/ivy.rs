@@ -3786,11 +3786,15 @@ fn hostile_priority(kind: &str) -> Option<u8> {
 fn nearest_hostile(world: World<'_>, ivy: Entity<'_>) -> Option<i32> {
     let (entities, from) = (ENTITIES.get()?, ivy.view()?.position);
     entities
-        .entities_in(
+        .entities_matching(
             world,
             from.map(|v| v - 32.0),
             from.map(|v| v + 32.0),
             ivy.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING
+                | moddedmc_api::entities::ENTITY_IS_PLAYER,
         )
         .into_iter()
         .filter_map(|id| {

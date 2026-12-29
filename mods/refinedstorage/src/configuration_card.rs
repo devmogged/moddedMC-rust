@@ -76,10 +76,20 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
     let mut config = Compound::new();
     match role {
         Role::Importer | Role::Exporter => {
-            Port::decode(root, role == Role::Exporter)?.encode(&mut config)?
+            let mut state = Port::decode(root, role == Role::Exporter)?;
+            state.fluid_edit = false;
+            state.encode(&mut config)?;
         }
-        Role::External => External::decode(root)?.encode(&mut config)?,
-        Role::Drive | Role::Storage => Policy::decode(root)?.encode(&mut config)?,
+        Role::External => {
+            let mut state = External::decode(root)?;
+            state.fluid_edit = false;
+            state.encode(&mut config)?;
+        }
+        Role::Drive | Role::Storage => {
+            let mut state = Policy::decode(root)?;
+            state.fluid_edit = false;
+            state.encode(&mut config)?;
+        }
         Role::Interface => {
             let mut state = crate::interface::Interface::decode(root)?;
             state.stock = Default::default();
@@ -96,7 +106,12 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
             }
             .encode(&mut config)?;
         }
-        Role::Detector => Detector::decode(root)?.encode(&mut config)?,
+        Role::Detector => {
+            let mut state = Detector::decode(root)?;
+            // The native fluid-entry toggle belongs to the local editor, not the card.
+            state.fluid_edit = false;
+            state.encode(&mut config)?;
+        }
         Role::Relay => crate::relay::Config::decode(root)?.encode(&mut config)?,
         Role::StorageMonitor => {
             let mut state = crate::storage_monitor::Monitor::decode(root)?;
@@ -166,14 +181,24 @@ fn apply(
             let exporter = role == Role::Exporter;
             let mut state = Port::decode(config, exporter)?;
             let desired = std::mem::take(&mut state.upgrades);
-            state.upgrades = Port::decode(root, exporter)?.upgrades;
+            let current = Port::decode(root, exporter)?;
+            state.fluid_edit = current.fluid_edit;
+            state.upgrades = current.upgrades;
             for item in desired {
                 pay(&item, &mut |stack| state.install_item(stack));
             }
             state.encode(root)?;
         }
-        Role::External => External::decode(config)?.encode(root)?,
-        Role::Drive | Role::Storage => Policy::decode(config)?.encode(root)?,
+        Role::External => {
+            let mut state = External::decode(config)?;
+            state.fluid_edit = External::decode(root)?.fluid_edit;
+            state.encode(root)?;
+        }
+        Role::Drive | Role::Storage => {
+            let mut state = Policy::decode(config)?;
+            state.fluid_edit = Policy::decode(root)?.fluid_edit;
+            state.encode(root)?;
+        }
         Role::Interface => {
             let mut state = crate::interface::Interface::decode(root)?;
             let copied = crate::interface::Interface::decode(config)?;
@@ -198,7 +223,11 @@ fn apply(
             state.fluid_filters = copied.fluid_filters;
             state.encode(root)?;
         }
-        Role::Detector => Detector::decode(config)?.encode(root)?,
+        Role::Detector => {
+            let mut state = Detector::decode(config)?;
+            state.fluid_edit = Detector::decode(root)?.fluid_edit;
+            state.encode(root)?;
+        }
         Role::Relay => crate::relay::Config::decode(config)?.encode(root)?,
         Role::StorageMonitor => {
             let mut state = crate::storage_monitor::Monitor::decode(config)?;
@@ -955,4 +984,305 @@ fn applying_a_wireless_card_copies_mode_without_creating_unpaid_upgrades() {
     let saved = Transmitter::decode(&root).unwrap();
     assert_eq!(saved.redstone, Redstone::Ignore);
     assert_eq!(saved.upgrades.len(), 2);
+}
+
+#[test]
+fn detector_card_copies_typed_settings_without_replacing_the_local_editor_mode() {
+    use crate::{detector::Mode, fluid_storage::Resource};
+
+    let blank = Stack::of(ID).unwrap();
+    for source_edit in [false, true] {
+        let source = Detector {
+            filter: source_edit.then(|| Stack::of("minecraft:gold_ingot").unwrap()),
+            fluid: (!source_edit).then(|| Resource {
+                id: "minecraft:water".into(),
+                components: Compound::new(),
+            }),
+            fluid_edit: source_edit,
+            amount: 17,
+            fraction: 125,
+            mode: Mode::Above,
+            fuzzy: true,
+        };
+        let mut root = Compound::new();
+        source.encode(&mut root).unwrap();
+        let before = root.clone();
+        let mut card = capture("refinedstorage:blue_detector", Role::Detector, &root).unwrap();
+        assert_eq!(root, before);
+        assert!(!Detector::decode(&card.config).unwrap().fluid_edit);
+
+        // An existing version-one card may still carry the old editor flag.
+        let Value::Compound(config) = card.config.get_mut("refinedstorage_detector").unwrap()
+        else {
+            panic!("missing detector configuration");
+        };
+        config.insert("fluid_edit".into(), Value::Byte(i8::from(source_edit)));
+        let raw = encode(&blank, card).unwrap();
+        let card = decode(&Stack::parse(&raw).unwrap()).unwrap().unwrap();
+
+        let target = Detector {
+            fluid_edit: !source_edit,
+            amount: 99,
+            mode: Mode::Under,
+            ..Default::default()
+        };
+        target.encode(&mut root).unwrap();
+        let sentinel = Value::String("retain target".into());
+        root.insert("synthetic_witness".into(), sentinel.clone());
+        apply(
+            &card,
+            "refinedstorage:red_detector",
+            Role::Detector,
+            &mut root,
+            |_, _| panic!("detector has no upgrade template"),
+        )
+        .unwrap();
+
+        let mut expected = source.clone();
+        expected.fluid_edit = target.fluid_edit;
+        let mut expected_root = Compound::new();
+        expected.encode(&mut expected_root).unwrap();
+        assert_eq!(
+            root.get("refinedstorage_detector"),
+            expected_root.get("refinedstorage_detector")
+        );
+        assert_eq!(root.get("synthetic_witness"), Some(&sentinel));
+    }
+}
+
+#[test]
+fn detector_card_refuses_malformed_source_or_target_editor_data() {
+    let source = Detector {
+        fluid_edit: true,
+        ..Default::default()
+    };
+    let mut root = Compound::new();
+    source.encode(&mut root).unwrap();
+    let mut card = capture("refinedstorage:detector", Role::Detector, &root).unwrap();
+    let Value::Compound(config) = card.config.get_mut("refinedstorage_detector").unwrap() else {
+        panic!("missing detector configuration");
+    };
+    config.insert("fluid_edit".into(), Value::Byte(2));
+    let before = root.clone();
+    assert!(
+        apply(
+            &card,
+            "refinedstorage:detector",
+            Role::Detector,
+            &mut root,
+            |_, _| panic!("invalid card must not offer upgrades"),
+        )
+        .is_none()
+    );
+    assert_eq!(root, before);
+
+    let card = capture("refinedstorage:detector", Role::Detector, &root).unwrap();
+    let Value::Compound(config) = root.get_mut("refinedstorage_detector").unwrap() else {
+        panic!("missing detector data");
+    };
+    config.insert("fluid_edit".into(), Value::Byte(2));
+    let before = root.clone();
+    assert!(
+        apply(
+            &card,
+            "refinedstorage:detector",
+            Role::Detector,
+            &mut root,
+            |_, _| panic!("invalid target must not offer upgrades"),
+        )
+        .is_none()
+    );
+    assert_eq!(root, before);
+}
+
+#[test]
+fn importer_and_exporter_cards_keep_editor_mode_local_and_paid_upgrades() {
+    use crate::{
+        constructor::Scheduling, fluid_storage::Resource, storage_policy::Redstone,
+        transfer::Upgrade,
+    };
+
+    let blank = Stack::of(ID).unwrap();
+    let speed = Stack::of(Upgrade::Speed.id()).unwrap();
+    let stack = Stack::of(Upgrade::Stack.id()).unwrap();
+    for (kind, role, exporter) in [
+        ("importer", Role::Importer, false),
+        ("exporter", Role::Exporter, true),
+    ] {
+        for source_edit in [false, true] {
+            let mut source = Port::defaults(exporter);
+            source.fluid_edit = source_edit;
+            source.allowlist = !exporter;
+            source.fuzzy = true;
+            source.redstone = Redstone::High;
+            assert!(
+                source
+                    .filters
+                    .set(2, Some(&Stack::of("minecraft:gold_ingot").unwrap()))
+            );
+            source.fluid_filters[4] = Some(Resource {
+                id: "minecraft:water".into(),
+                components: Compound::new(),
+            });
+            source.upgrades.push(speed.clone());
+            if exporter {
+                source.scheduling = Scheduling::RoundRobin;
+                source.index = 3;
+            }
+
+            let mut root = Compound::new();
+            source.encode(&mut root).unwrap();
+            let before = root.clone();
+            let mut card = capture(&format!("refinedstorage:blue_{kind}"), role, &root).unwrap();
+            assert_eq!(root, before);
+            assert!(!Port::decode(&card.config, exporter).unwrap().fluid_edit);
+            let Value::Compound(config) = card.config.get_mut("refinedstorage_port").unwrap()
+            else {
+                panic!("missing port configuration");
+            };
+            config.insert("fluid_edit".into(), Value::Byte(i8::from(source_edit)));
+            let raw = encode(&blank, card).unwrap();
+            let card = decode(&Stack::parse(&raw).unwrap()).unwrap().unwrap();
+
+            let mut target = Port::defaults(exporter);
+            target.fluid_edit = !source_edit;
+            target.upgrades.push(stack.clone());
+            target.encode(&mut root).unwrap();
+            let sentinel = Value::String("retain target".into());
+            root.insert("synthetic_witness".into(), sentinel.clone());
+            let mut offered = 0;
+            apply(
+                &card,
+                &format!("refinedstorage:red_{kind}"),
+                role,
+                &mut root,
+                |desired, install| {
+                    offered += 1;
+                    assert!(desired.same_item(&speed));
+                    if source_edit {
+                        assert!(install(desired));
+                    }
+                },
+            )
+            .unwrap();
+            assert_eq!(offered, 1);
+            source.fluid_edit = target.fluid_edit;
+            source.upgrades = target.upgrades;
+            if source_edit {
+                source.upgrades.push(speed.clone());
+            }
+            let mut expected = Compound::new();
+            source.encode(&mut expected).unwrap();
+            assert_eq!(
+                root.get("refinedstorage_port"),
+                expected.get("refinedstorage_port")
+            );
+            assert_eq!(root.get("synthetic_witness"), Some(&sentinel));
+        }
+    }
+}
+
+#[test]
+fn external_and_storage_cards_keep_editor_mode_local_and_typed_policy() {
+    use crate::{
+        fluid_storage::Resource,
+        storage_policy::{Access, Redstone},
+    };
+
+    let blank = Stack::of(ID).unwrap();
+    let item = Stack::of("minecraft:iron_ingot").unwrap();
+    let fluid = Resource {
+        id: "minecraft:lava".into(),
+        components: Compound::new(),
+    };
+    for (kind, role, key) in [
+        (
+            "refinedstorage:external_storage",
+            Role::External,
+            "refinedstorage_external",
+        ),
+        (
+            "refinedstorage:disk_drive",
+            Role::Drive,
+            "refinedstorage_storage_policy",
+        ),
+        (
+            "refinedstorage:1k_storage_block",
+            Role::Storage,
+            "refinedstorage_storage_policy",
+        ),
+    ] {
+        for source_edit in [false, true] {
+            let target_edit = !source_edit;
+            let mut root = Compound::new();
+            let mut target = Compound::new();
+            let mut expected = Compound::new();
+            if role == Role::External {
+                let mut source = External {
+                    insert_priority: -3,
+                    extract_priority: 7,
+                    allowlist: true,
+                    fuzzy: true,
+                    fluid_edit: source_edit,
+                    can_insert: false,
+                    can_extract: true,
+                    redstone: Redstone::High,
+                    ..Default::default()
+                };
+                assert!(source.filters.set(1, Some(&item)));
+                source.fluid_filters[3] = Some(fluid.clone());
+                source.encode(&mut root).unwrap();
+                External {
+                    fluid_edit: target_edit,
+                    ..Default::default()
+                }
+                .encode(&mut target)
+                .unwrap();
+                source.fluid_edit = target_edit;
+                source.encode(&mut expected).unwrap();
+            } else {
+                let mut source = Policy::decode(&Compound::new()).unwrap();
+                source.insert_priority = -3;
+                source.extract_priority = 7;
+                source.access = Access::Extract;
+                source.redstone = Redstone::High;
+                source.allowlist = true;
+                source.fuzzy = true;
+                source.void_excess = true;
+                source.fluid_edit = source_edit;
+                assert!(source.filters.set(1, Some(&item)));
+                source.fluid_filters[3] = Some(fluid.clone());
+                source.encode(&mut root).unwrap();
+                let mut prior = Policy::decode(&Compound::new()).unwrap();
+                prior.fluid_edit = target_edit;
+                prior.encode(&mut target).unwrap();
+                source.fluid_edit = target_edit;
+                source.encode(&mut expected).unwrap();
+            }
+            let before = root.clone();
+            let mut card = capture(kind, role, &root).unwrap();
+            assert_eq!(root, before);
+            let Value::Compound(config) = card.config.get_mut(key).unwrap() else {
+                panic!("missing storage configuration");
+            };
+            assert_eq!(config.get("fluid_edit"), Some(&Value::Byte(0)));
+            // Existing card data may have the old flag or omit it altogether.
+            if source_edit {
+                config.insert("fluid_edit".into(), Value::Byte(1));
+            } else {
+                assert!(config.remove("fluid_edit").is_some());
+            }
+            let raw = encode(&blank, card).unwrap();
+            let card = decode(&Stack::parse(&raw).unwrap()).unwrap().unwrap();
+
+            let sentinel = Value::String("retain target".into());
+            target.insert("synthetic_witness".into(), sentinel.clone());
+            apply(&card, kind, role, &mut target, |_, _| {
+                panic!("no upgrade template")
+            })
+            .unwrap();
+            assert_eq!(target.get(key), expected.get(key));
+            assert_eq!(target.get("synthetic_witness"), Some(&sentinel));
+        }
+    }
 }

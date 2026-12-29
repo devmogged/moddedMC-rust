@@ -1642,11 +1642,14 @@ fn radial_melee_targets(
         return Vec::new();
     };
     let mut targets = Vec::new();
-    for id in entities.entities_in(
+    for id in entities.entities_matching(
         world,
         sub(center, [radius; 3]),
         add(center, [radius; 3]),
         mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_NON_LIVING,
     ) {
         if let Some(Some(distance)) = entities.with_entity(world, id, |e| {
             if !abilities::enemy(world, mob, e) || e.is_attackable() != Some(true) {
@@ -2431,7 +2434,15 @@ fn tick_attack(
                     // The release visits targets nearest the attack origin first,
                     // measuring to the closest point of each target's bounding box.
                     let mut targets = Vec::new();
-                    for id in entities.entities_in(world, min, max, mob.id()) {
+                    for id in entities.entities_matching(
+                        world,
+                        min,
+                        max,
+                        mob.id(),
+                        moddedmc_api::entities::ENTITY_HANGING
+                            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                            | moddedmc_api::entities::ENTITY_NON_LIVING,
+                    ) {
                         if let Some(Some(distance)) = entities.with_entity(world, id, |e| {
                             if !abilities::enemy(world, mob, e) || e.is_attackable() != Some(true) {
                                 return None;
@@ -2479,7 +2490,15 @@ fn tick_attack(
                 1.1 + width * 0.15,
                 0.6,
             );
-            for id in entities.entities_in(world, min, max, mob.id()) {
+            for id in entities.entities_matching(
+                world,
+                min,
+                max,
+                mob.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::entities::ENTITY_NON_LIVING,
+            ) {
                 let direction = entities
                     .with_entity(world, id, |e| {
                         e.view().map(|v| {
@@ -3496,7 +3515,15 @@ fn bulldoze_damage(world: World<'_>, mob: Entity<'_>, s: &mut State, f: [f64; 3]
     let min = std::array::from_fn(|i| body.min[i].min(ahead[i]) - inflate[i]);
     let max = std::array::from_fn(|i| body.max[i].max(ahead[i]) + inflate[i]);
     s.bulldoze_hits.retain(|hit| hit.until > now());
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_NON_LIVING,
+    ) {
         if s.bulldoze_hits.iter().any(|hit| hit.id == id) {
             continue;
         }

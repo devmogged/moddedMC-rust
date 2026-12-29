@@ -2,6 +2,7 @@
 
 import io
 import json
+import unittest
 import zipfile
 from contextlib import redirect_stdout
 
@@ -11,6 +12,7 @@ import port_motion
 import port_motion_checks
 import port_native
 import port_plan
+from port_classfile import IndexedReleaseHashes
 from port_test_fixture import JavaFixture
 from test_port_eggs import SOURCES_WITH_EGGS as BASE
 from test_port_entities import ENTITY
@@ -65,6 +67,111 @@ SOURCES = {
     "demo/Release": BASE["demo/Release"].replace(
         "class Finch extends Mob {\n            Finch(EntityType type, Level level) {}", FINCH),
 }
+
+
+class ShadowedMotionTest(unittest.TestCase):
+    def test_exact_travel_and_controller_versioned_owners_require_review(self):
+        def methods(owner, helper):
+            motion = port_motion
+            entity, vector = motion.ENTITY, motion.VECTOR
+            load, input_ = motion.LOAD, motion.INPUT
+
+            def call(name, descriptor, target=owner):
+                return ("INVOKEVIRTUAL", target, name, descriptor)
+
+            movement = call("getDeltaMovement", "()" + vector)
+            update = call("setDeltaMovement", motion.TRAVEL)
+            fallback = ("IFEQ", "34")
+            body = [
+                ("INSTANCE",), load, call("isEffectiveAi", "()Z"), fallback,
+                load, call("isInWater", "()Z"), fallback,
+                load, load, call("getSpeed", "()F"), input_,
+                call("moveRelative", f"(F{vector})V"), load,
+                ("GETSTATIC", motion.MOVER, "SELF", f"L{motion.MOVER};"), load,
+                movement, call("move", f"(L{motion.MOVER};{vector})V"),
+                load, load, movement, ("DOUBLE", "0.9"),
+                call("scale", f"(D){vector}", motion.VEC), update,
+                load, call("getTarget", f"()L{entity}LivingEntity;"), ("IFNONNULL", "37"),
+                load, load, movement, motion.ZERO, ("DOUBLE", "-0.1"), motion.ZERO,
+                call("add", f"(DDD){vector}", motion.VEC), update, ("GOTO", "37"),
+                load, input_, ("INVOKESPECIAL", entity + "animal/WaterAnimal", "travel", motion.TRAVEL),
+                ("RETURN",),
+            ]
+            init = [
+                ("ALOAD_0",), ("NEW", helper), ("DUP",), ("ALOAD_0",), ("FLOAT", "1.25"),
+                ("INVOKESPECIAL", helper, "<init>", motion.MOVEMENT + "F)V"),
+                ("PUTFIELD", owner, "moveControl", motion.CONTROL), ("RETURN",),
+            ]
+            return {(owner, "travel", motion.TRAVEL): body, (owner, "<init>", "()V"): init}
+
+        owners = {"demo:finch": ("demo/Finch", "demo/Fins"), "demo:other": ("demo/Other", "demo/OtherFins")}
+        rows, species, hashes, controllers = {}, {}, {}, {}
+        for kind, (owner, helper) in owners.items():
+            rows.update(methods(owner, helper))
+            species[kind] = {"class": owner}
+            hashes["class", owner + ".class"] = "a" * 64
+            hashes["class", helper + ".class"] = "b" * 64
+            controllers[helper] = {"sha256": "b" * 64, "default_yaw": 12.0}
+        # The existing parser is direct-owner only; do not infer that a
+        # descendant without a local travel body has a supported binding.
+        species["demo:inherited"] = {"class": "demo/Child", "ancestors": ["demo/Finch"]}
+        hashes["class", "demo/Child.class"] = "d" * 64
+
+        def analyze(extra=()):
+            return port_motion.analyze(rows, IndexedReleaseHashes(hashes | dict(extra)), species)
+
+        def select(report, kinds, *, custom=False):
+            policy = {"controllers": {owners[kind][1]: controllers[owners[kind][1]] for kind in kinds},
+                      "species": {kind: dict(bind=owners[kind][0], sha256="a" * 64,
+                                            rust="crate::demo::swim") if custom else owners[kind][0]
+                                  for kind in kinds}}
+            return port_motion.select(report, policy)
+
+        def entry(path, kind="class"):
+            return ((kind, path), "c" * 64)
+
+        baseline = analyze()
+        self.assertEqual(baseline["candidates"], {kind: owner for kind, (owner, _) in owners.items()})
+        self.assertNotIn("demo:inherited", baseline["species"])
+        for kind, record in baseline["species"].items():
+            self.assertEqual(record["travel"]["drag"], [0.9, 0.9, 0.9])
+            self.assertEqual(record["control"]["speed"], 1.25)
+
+        normal = {custom: select(baseline, owners, custom=custom) for custom in (False, True)}
+        rust = {custom: port_motion.module(chosen) for custom, chosen in normal.items()}
+        self.assertIn(b"speed: 1.25, yaw: 12.0", rust[False])
+        self.assertIn(b"travel: crate::demo::swim", rust[True])
+
+        for path, kind in (
+            ("META-INF/versions/21/demo/Unrelated.class", "class"),
+            ("META-INF/versions/21/demo/Finch$Nested.class", "class"),
+            ("META-INF/versions/21x/demo/Finch.class", "class"),
+            ("META-INF/versions/21/demo/Fins.class.bak", "class"),
+            ("META-INF/versions/21/demo/Fins.class", "other"),
+        ):
+            with self.subTest(path=path, kind=kind):
+                report = analyze([entry(path, kind)])
+                self.assertEqual(report, baseline)
+                for custom in (False, True):
+                    self.assertEqual(port_motion.module(select(report, owners, custom=custom)), rust[custom])
+
+        for blocked in (["demo/Finch"], ["demo/Fins"], ["demo/Finch", "demo/Fins"]):
+            for version in ("9", "21", "01", "0"):
+                with self.subTest(blocked=blocked, version=version):
+                    report = analyze([entry(f"META-INF/versions/{version}/{owner}.class") for owner in blocked])
+                    changed = report["species"]["demo:finch"]
+                    self.assertEqual(changed["versioned_shadows"], sorted(blocked))
+                    self.assertEqual({k: v for k, v in changed.items() if k != "versioned_shadows"},
+                                     baseline["species"]["demo:finch"])
+                    self.assertEqual(report["species"]["demo:other"], baseline["species"]["demo:other"])
+                    self.assertEqual(report["candidates"], {"demo:other": "demo/Other"})
+                    for custom in (False, True):
+                        with self.assertRaisesRegex(ValueError, "demo:finch: review versioned travel/controller"):
+                            select(report, owners, custom=custom)
+                        chosen = select(report, ["demo:other"], custom=custom)
+                        self.assertEqual(chosen, {"demo:other": normal[custom]["demo:other"]})
+                        self.assertEqual(port_motion.module(chosen),
+                                         port_motion.module({"demo:other": normal[custom]["demo:other"]}))
 
 
 class MotionTest(JavaFixture):

@@ -1112,11 +1112,14 @@ fn dash_hit(world: World<'_>, mob: Entity<'_>, phase_two: bool) {
         return;
     };
     let center: [f64; 3] = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
-    for id in entities.entities_in(
+    for id in entities.entities_matching(
         world,
         center.map(|x| x - 8.0),
         center.map(|x| x + 8.0),
         mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_NON_LIVING,
     ) {
         entities.with_entity(world, id, |e| {
             if !enemy(world, mob, e) {
@@ -1218,11 +1221,14 @@ pub fn parry(world: World<'_>, mob: Entity<'_>) -> bool {
     });
     let ids = if rider.is_some() {
         let Some(body) = mob.body() else { return true };
-        entities.entities_in(
+        entities.entities_matching(
             world,
             [body.min[0] - 6.5, body.min[1] - 3.0, body.min[2] - 6.5],
             [body.max[0] + 6.5, body.max[1] + 3.0, body.max[2] + 6.5],
             mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
         )
     } else {
         vec![attacker]
@@ -1839,11 +1845,14 @@ fn nearest(
 ) -> Option<i32> {
     let entities = ENTITIES.get()?;
     entities
-        .entities_in(
+        .entities_matching(
             world,
             at.map(|x| x - range),
             at.map(|x| x + range),
             mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter_map(|id| {
@@ -2743,7 +2752,15 @@ fn forward_targets(
     let min = std::array::from_fn(|i| origin[i].min(end[i]) - inflate[i]);
     let max = std::array::from_fn(|i| origin[i].max(end[i]) + inflate[i]);
     let mut ids: Vec<_> = entities
-        .entities_in(world, min, max, mob.id())
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
+        )
         .into_iter()
         .filter_map(|id| {
             entities

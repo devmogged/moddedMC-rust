@@ -5,7 +5,8 @@ pub(crate) mod terrain;
 use moddedmc_api::{
     content::World,
     entities::{
-        ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityBody, EntityChange, EntityView, SET_MOTION,
+        ENTITY_ALIVE, ENTITY_HANGING, ENTITY_LIVING, ENTITY_NON_LIVING, ENTITY_PUSH_IGNORED,
+        Entity, EntityBody, EntityChange, EntityView, SET_MOTION,
     },
     tick_count,
 };
@@ -955,7 +956,13 @@ fn rider_bite(
     };
     crate::debug::ability_box(world, mob, min, max, 0xFF5533);
     let mut targets: Vec<_> = entities
-        .entities_in(world, min, max, mob.id())
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            ENTITY_HANGING | ENTITY_PUSH_IGNORED | ENTITY_NON_LIVING,
+        )
         .into_iter()
         .filter_map(|id| {
             entities
@@ -1008,11 +1015,12 @@ fn rider_grab_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let height =
         crate::dragon_config::extra("cindervane", "slash_grab_max_target_height", 4.3).max(0.1);
     entities
-        .entities_in(
+        .entities_matching(
             world,
             add(center, [-3.0; 3]),
             add(center, [3.0; 3]),
             mob.id(),
+            ENTITY_HANGING | ENTITY_PUSH_IGNORED | ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter_map(|id| {
@@ -1207,7 +1215,13 @@ fn fire_aura(world: World<'_>, mob: Entity<'_>) {
     };
     let center = add(view.position, [0.0, (body.max[1] - body.min[1]) * 0.5, 0.0]);
     let (min, max) = fire_aura_bounds(body.min, body.max, true);
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        ENTITY_HANGING | ENTITY_PUSH_IGNORED | ENTITY_NON_LIVING,
+    ) {
         entities.with_entity(world, id, |target| {
             if target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
                 && target.flags() & ENTITY_ALIVE != 0
@@ -1238,7 +1252,13 @@ fn fire_aura(world: World<'_>, mob: Entity<'_>) {
         });
     }
     let (min, max) = fire_aura_bounds(body.min, body.max, false);
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        ENTITY_HANGING | ENTITY_PUSH_IGNORED | ENTITY_NON_LIVING,
+    ) {
         entities.with_entity(world, id, |target| {
             if !enemy(world, mob, target)
                 || impact_ally(world, mob, target)
@@ -1342,9 +1362,13 @@ fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
                     );
                 });
             }
-            for id in
-                entities.entities_in(world, add(pos, [-19.0; 3]), add(pos, [19.0; 3]), mob.id())
-            {
+            for id in entities.entities_matching(
+                world,
+                add(pos, [-19.0; 3]),
+                add(pos, [19.0; 3]),
+                mob.id(),
+                ENTITY_HANGING | ENTITY_PUSH_IGNORED | ENTITY_NON_LIVING,
+            ) {
                 entities.with_entity(world, id, |target| {
                     if target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
                         && target.flags() & ENTITY_ALIVE != 0
@@ -1391,7 +1415,13 @@ fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
             crate::advancements::award_uuid(world, owner, "tactical_nuke", "tactical_nuke");
         }
         let passengers = mobs.passengers(mob);
-        for id in entities.entities_in(world, add(pos, [-17.5; 3]), add(pos, [17.5; 3]), mob.id()) {
+        for id in entities.entities_matching(
+            world,
+            add(pos, [-17.5; 3]),
+            add(pos, [17.5; 3]),
+            mob.id(),
+            ENTITY_HANGING | ENTITY_PUSH_IGNORED | ENTITY_NON_LIVING,
+        ) {
             entities.with_entity(world, id, |target| {
                 if target.id() != mob.id()
                     && target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
@@ -1465,11 +1495,12 @@ fn strike_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let (entities, view) = (ENTITIES.get()?, mob.view()?);
     let center = slash_point(view.position, view.yaw, view.pitch, 1.6, 5.25, 1.15);
     entities
-        .entities_in(
+        .entities_matching(
             world,
             add(center, [-3.0; 3]),
             add(center, [3.0; 3]),
             mob.id(),
+            ENTITY_HANGING | ENTITY_PUSH_IGNORED | ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter_map(|id| {
@@ -1490,11 +1521,12 @@ fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
         return;
     };
     let center = slash_point(view.position, view.yaw, view.pitch, 1.6, 5.25, 1.15);
-    for id in entities.entities_in(
+    for id in entities.entities_matching(
         world,
         add(center, [-3.0; 3]),
         add(center, [3.0; 3]),
         mob.id(),
+        ENTITY_HANGING | ENTITY_PUSH_IGNORED | ENTITY_NON_LIVING,
     ) {
         if id == primary {
             continue;

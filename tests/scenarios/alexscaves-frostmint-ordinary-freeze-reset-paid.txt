@@ -1,0 +1,240 @@
+# Current ordinary Frostmint freeze reset: two actual paid iron golems, marked Frostmint and ordinary stick, two real accepted spear strikes separated by exactly 24 dry living ticks, ordinary stick control and same cold actors. No synthetic TicksFrozen/Health, no wave damage/renderer claim.
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:freeze_damage false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1055 1039
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 35 \bMINTRESET_LOADED$ && execute if loaded 1032 149 1032 if loaded 1040 149 1032 if loaded 1048 149 1032 run say MINTRESET_LOADED
+cmd fill 1028 149 1027 1044 149 1037 minecraft:smooth_stone
+cmd fill 1028 150 1027 1044 154 1037 minecraft:air
+cmd fill 1028 155 1027 1044 155 1037 minecraft:smooth_stone
+botstart mint_keeper
+await 30 \[bot\] joined as mint_keeper
+bot physics manual
+cmd gamemode survival mint_keeper
+cmd tp mint_keeper 1032.5 150 1029.5 0 0
+await 25 \[bot\] teleported to .*1032\.5.*150.*1029\.5
+bot expect pos 1032.5 150 1029.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1029 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1029 smooth_stone$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+await-cmd 35 ^mint_keeper has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$ && data get entity @a[name=mint_keeper,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 9905201: [0-9]+ tick\(s\)$ && tick query completed 9905201
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^mint_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mint_keeper UUID
+await-cmd 35 ^mint_keeper has the following entity data: (?:\[\]|\[\{.*\}\])$ && data get entity mint_keeper Inventory
+cmd item replace entity mint_keeper hotbar.0 with minecraft:iron_golem_spawn_egg[minecraft:custom_name="Frostmint Reset Target",minecraft:custom_data={FrostmintResetPaid:9905211}]
+cmd item replace entity mint_keeper hotbar.1 with minecraft:iron_golem_spawn_egg[minecraft:custom_name="Frostmint Reset Control",minecraft:custom_data={FrostmintResetPaid:9905212}]
+cmd item replace entity mint_keeper hotbar.2 with alexscaves:frostmint_spear[minecraft:custom_data={FrostmintResetPaid:9905213}] 2
+cmd item replace entity mint_keeper hotbar.3 with minecraft:stick[minecraft:custom_data={FrostmintResetPaid:9905214}]
+await-cmd 35 \bMINTRESET_REAL_INPUTS_FUNDED$ && execute if data entity mint_keeper Inventory[{Slot:0b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}] if data entity mint_keeper Inventory[{Slot:1b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}] if data entity mint_keeper Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}] if data entity mint_keeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}] unless entity @e[type=minecraft:iron_golem,name="Frostmint Reset Target",x=1032.5,y=150,z=1032.5,distance=..0.25] unless entity @e[type=minecraft:iron_golem,name="Frostmint Reset Control",x=1040.5,y=150,z=1032.5,distance=..0.25] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}}] run say MINTRESET_REAL_INPUTS_FUNDED
+await-cmd 35 ^mint_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mint_keeper UUID
+await-cmd 35 ^mint_keeper has the following entity data: (?:\[\]|\[\{.*\}\])$ && data get entity mint_keeper Inventory
+cmd tp mint_keeper 1032.5 150 1029.5 0 0
+await 25 \[bot\] teleported to .*1032\.5.*150.*1029\.5
+bot expect pos 1032.5 150 1029.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1029 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1029 smooth_stone$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+await-cmd 35 ^mint_keeper has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$ && data get entity @a[name=mint_keeper,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 9905202: [0-9]+ tick\(s\)$ && tick query completed 9905202
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+bot look-at 1032.5 149.99 1032.5
+await 20 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 20 ^\[bot\] did: use 1032 149 1032 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905203: [0-9]+ tick\(s\)$ && tick query completed 9905203
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,name="Frostmint Reset Target",x=1032.5,y=150,z=1032.5,distance=..0.25]
+cmd tag @e[type=minecraft:iron_golem,name="Frostmint Reset Target",x=1032.5,y=150,z=1032.5,distance=..0.25] add mint_reset_target
+cmd data merge entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 35 \bMINTRESET_REAL_TARGET_PAID$ && execute if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] attributes[{id:"minecraft:max_health",base:100d}] unless data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] TicksFrozen unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}}] run say MINTRESET_REAL_TARGET_PAID
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] Pos
+cmd tp mint_keeper 1040.5 150 1029.5 0 0
+await 25 \[bot\] teleported to .*1040\.5.*150.*1029\.5
+bot expect pos 1040.5 150 1029.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1040 149 1029 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1040 149 1029 smooth_stone$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+await-cmd 35 ^mint_keeper has the following entity data: \[1040\.5d,\s*150d,\s*1029\.5d\]$ && data get entity @a[name=mint_keeper,x=1040.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 9905204: [0-9]+ tick\(s\)$ && tick query completed 9905204
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 1
+await 20 ^\[bot\] did: hotbar 1$
+bot look-at 1040.5 149.99 1032.5
+await 20 ^\[bot\] did: look-at 1040\.5 149\.99 1032\.5$
+bot use 1040 149 1032 up
+await 20 ^\[bot\] did: use 1040 149 1032 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905205: [0-9]+ tick\(s\)$ && tick query completed 9905205
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,name="Frostmint Reset Control",x=1040.5,y=150,z=1032.5,distance=..0.25]
+cmd tag @e[type=minecraft:iron_golem,name="Frostmint Reset Control",x=1040.5,y=150,z=1032.5,distance=..0.25] add mint_reset_control
+cmd data merge entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 35 \bMINTRESET_REAL_CONTROL_PAID$ && execute if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] attributes[{id:"minecraft:max_health",base:100d}] unless data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] TicksFrozen unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}}] run say MINTRESET_REAL_CONTROL_PAID
+await-cmd 35 ^Frostmint Reset Control has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Control has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] Pos
+cmd tp mint_keeper 1032.5 150 1029.5 0 0
+await 25 \[bot\] teleported to .*1032\.5.*150.*1029\.5
+bot expect pos 1032.5 150 1029.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1029 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1029 smooth_stone$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+await-cmd 35 ^mint_keeper has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$ && data get entity @a[name=mint_keeper,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+bot hotbar 2
+await 20 ^\[bot\] did: hotbar 2$
+cmd tick sprint 24t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905206: [0-9]+ tick\(s\)$ && tick query completed 9905206
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bMINTRESET_BOTH_FRESH_AND_ACTUAL_PAYMENT$ && execute if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] attributes[{id:"minecraft:max_health",base:100d}] unless data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] TicksFrozen if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] attributes[{id:"minecraft:max_health",base:100d}] unless data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] TicksFrozen if data entity mint_keeper Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}] if data entity mint_keeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}}] run say MINTRESET_BOTH_FRESH_AND_ACTUAL_PAYMENT
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] Pos
+await-cmd 35 ^Frostmint Reset Control has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Control has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] Pos
+await-cmd 35 ^mint_keeper has the following entity data: 1b$ && data get entity mint_keeper OnGround
+await-cmd 35 \bMINTRESET_FIRST_MARKED_SPEAR_SELECTED$ && execute if data entity mint_keeper {SelectedItemSlot:2} if data entity mint_keeper Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}] if data entity mint_keeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}}] run say MINTRESET_FIRST_MARKED_SPEAR_SELECTED
+bot expect entity-within 25 minecraft:iron_golem near 1032.5 150 1032.5 within 0.25 count 1
+await 30 ^\[bot\] expect entity ok minecraft:iron_golem near 1032\.5 150 1032\.5 within 0\.25 count 1 \(1 visible\)$
+bot look-at 1032.5 151.3 1032.5
+await 20 ^\[bot\] did: look-at 1032\.5 151\.3 1032\.5$
+bot attack minecraft:iron_golem 1032.5 150 1032.5
+await 20 ^\[bot\] did: attack minecraft:iron_golem 1032\.5 150 1032\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905207: [0-9]+ tick\(s\)$ && tick query completed 9905207
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bMINTRESET_FIRST_REAL_HIT$ && execute if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] {Health:94f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] attributes[{id:"minecraft:max_health",base:100d}] if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] last_hurt_by_player if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] attributes[{id:"minecraft:max_health",base:100d}] unless data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] TicksFrozen if data entity mint_keeper Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}] if data entity mint_keeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}}] run say MINTRESET_FIRST_REAL_HIT
+await-cmd 35 ^Frostmint Reset Target has the following entity data: 94f$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] Health
+await-cmd 35 ^Frostmint Reset Target has the following entity data: (?:338|340)$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] TicksFrozen
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] last_hurt_by_player
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] Pos
+cmd tick sprint 24t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905208: [0-9]+ tick\(s\)$ && tick query completed 9905208
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^mint_keeper has the following entity data: 1b$ && data get entity mint_keeper OnGround
+await-cmd 35 \bMINTRESET_DRY_THEN_SECOND_PREIMAGE$ && execute if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] {Health:94f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] attributes[{id:"minecraft:max_health",base:100d}] if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] attributes[{id:"minecraft:max_health",base:100d}] unless data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] TicksFrozen if data entity mint_keeper Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}] if data entity mint_keeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}}] run say MINTRESET_DRY_THEN_SECOND_PREIMAGE
+await-cmd 35 ^Frostmint Reset Target has the following entity data: (?:290|292)$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] TicksFrozen
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] Pos
+bot expect entity-within 25 minecraft:iron_golem near 1032.5 150 1032.5 within 0.25 count 1
+await 30 ^\[bot\] expect entity ok minecraft:iron_golem near 1032\.5 150 1032\.5 within 0\.25 count 1 \(1 visible\)$
+bot look-at 1032.5 151.3 1032.5
+await 20 ^\[bot\] did: look-at 1032\.5 151\.3 1032\.5$
+bot attack minecraft:iron_golem 1032.5 150 1032.5
+await 20 ^\[bot\] did: attack minecraft:iron_golem 1032\.5 150 1032\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905209: [0-9]+ tick\(s\)$ && tick query completed 9905209
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bMINTRESET_SECOND_REAL_HIT_SAME_ACTOR$ && execute if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] {Health:88f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] attributes[{id:"minecraft:max_health",base:100d}] if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] last_hurt_by_player if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] attributes[{id:"minecraft:max_health",base:100d}] unless data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] TicksFrozen if data entity mint_keeper Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}] if data entity mint_keeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}}] run say MINTRESET_SECOND_REAL_HIT_SAME_ACTOR
+await-cmd 35 ^Frostmint Reset Target has the following entity data: 88f$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] Health
+await-cmd 35 ^Frostmint Reset Target has the following entity data: (?:338|340)$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] TicksFrozen
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] last_hurt_by_player
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] Pos
+bot hotbar 3
+await 20 ^\[bot\] did: hotbar 3$
+cmd tick sprint 24t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905210: [0-9]+ tick\(s\)$ && tick query completed 9905210
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Frostmint Reset Target has the following entity data: (?:290|292)$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] TicksFrozen
+await-cmd 35 ^mint_keeper has the following entity data: 1b$ && data get entity mint_keeper OnGround
+await-cmd 35 \bMINTRESET_ORDINARY_MARKED_STICK_SELECTED$ && execute if data entity mint_keeper {SelectedItemSlot:3} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] {Health:88f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] attributes[{id:"minecraft:max_health",base:100d}] if data entity mint_keeper Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}] if data entity mint_keeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}}] run say MINTRESET_ORDINARY_MARKED_STICK_SELECTED
+bot expect entity-within 25 minecraft:iron_golem near 1032.5 150 1032.5 within 0.25 count 1
+await 30 ^\[bot\] expect entity ok minecraft:iron_golem near 1032\.5 150 1032\.5 within 0\.25 count 1 \(1 visible\)$
+bot look-at 1032.5 151.3 1032.5
+await 20 ^\[bot\] did: look-at 1032\.5 151\.3 1032\.5$
+bot attack minecraft:iron_golem 1032.5 150 1032.5
+await 20 ^\[bot\] did: attack minecraft:iron_golem 1032\.5 150 1032\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905211: [0-9]+ tick\(s\)$ && tick query completed 9905211
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bMINTRESET_ORDINARY_HIT_DOES_NOT_RESET$ && execute if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] {Health:87f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] attributes[{id:"minecraft:max_health",base:100d}] if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] last_hurt_by_player if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] attributes[{id:"minecraft:max_health",base:100d}] unless data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] TicksFrozen if data entity mint_keeper Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}] if data entity mint_keeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}}] run say MINTRESET_ORDINARY_HIT_DOES_NOT_RESET
+await-cmd 35 ^Frostmint Reset Target has the following entity data: 87f$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] Health
+await-cmd 35 ^Frostmint Reset Target has the following entity data: (?:288|290)$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] TicksFrozen
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] Pos
+await-cmd 35 ^Frostmint Reset Control has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Control has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] Pos
+await-cmd 35 ^mint_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mint_keeper UUID
+await-cmd 35 ^mint_keeper has the following entity data: (?:\[\]|\[\{.*\}\])$ && data get entity mint_keeper Inventory
+await-cmd 45 ^Completed overworld game time 9905212: [0-9]+ tick\(s\)$ && tick query completed 9905212
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+await 15 mint_keeper left the game
+stop
+start frozen
+cmd forceload add 1024 1024 1055 1039
+await-cmd 35 \bMINTRESET_COLD_LOADED$ && execute if loaded 1032 149 1032 if loaded 1040 149 1032 if loaded 1048 149 1032 run say MINTRESET_COLD_LOADED
+botstart mint_keeper
+await 30 \[bot\] joined as mint_keeper
+bot physics manual
+await-cmd 45 ^Completed overworld game time 9905213: [0-9]+ tick\(s\)$ && tick query completed 9905213
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bMINTRESET_COLD_SAME_REAL_ACTORS_AND_CUSTODY$ && execute if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] {Health:87f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] attributes[{id:"minecraft:max_health",base:100d}] if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] attributes[{id:"minecraft:max_health",base:100d}] unless data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] TicksFrozen if data entity mint_keeper Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}] if data entity mint_keeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}}] run say MINTRESET_COLD_SAME_REAL_ACTORS_AND_CUSTODY
+await-cmd 35 ^Frostmint Reset Target has the following entity data: (?:286|288|290)$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] TicksFrozen
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] Pos
+await-cmd 35 ^Frostmint Reset Control has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Control has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] Pos
+await-cmd 35 ^mint_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mint_keeper UUID
+await-cmd 35 ^mint_keeper has the following entity data: (?:\[\]|\[\{.*\}\])$ && data get entity mint_keeper Inventory
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905214: [0-9]+ tick\(s\)$ && tick query completed 9905214
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bMINTRESET_COLD_DRY_DECAY_AND_NO_COPY$ && execute if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] {Health:87f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] attributes[{id:"minecraft:max_health",base:100d}] if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] attributes[{id:"minecraft:max_health",base:100d}] unless data entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] TicksFrozen if data entity mint_keeper Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}] if data entity mint_keeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}] unless data entity mint_keeper Inventory[{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905212}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{FrostmintResetPaid:9905214}}}}] run say MINTRESET_COLD_DRY_DECAY_AND_NO_COPY
+await-cmd 35 ^Frostmint Reset Target has the following entity data: (?:276|278|280)$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] TicksFrozen
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Target has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_target,limit=1] Pos
+await-cmd 35 ^Frostmint Reset Control has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] UUID
+await-cmd 35 ^Frostmint Reset Control has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:iron_golem,tag=mint_reset_control,limit=1] Pos
+await-cmd 35 ^mint_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mint_keeper UUID
+await-cmd 35 ^mint_keeper has the following entity data: (?:\[\]|\[\{.*\}\])$ && data get entity mint_keeper Inventory
+bot quit
+await 15 mint_keeper left the game
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

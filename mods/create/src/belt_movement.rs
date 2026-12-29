@@ -362,11 +362,12 @@ fn transport_entity(
             (a.min(b), a.max(b))
         });
         let blocked = entities
-            .entities_in(
+            .entities_matching(
                 world,
                 corners.map(|c| c.0),
                 corners.map(|c| c.1),
                 entity.id(),
+                ENTITY_HANGING | ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .any(|other| {

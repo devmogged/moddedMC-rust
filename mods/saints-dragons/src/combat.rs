@@ -1038,7 +1038,15 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         let min = std::array::from_fn(|i| body.min[i] - if i == 1 { 4.0 } else { 6.5 });
         let max = std::array::from_fn(|i| body.max[i] + if i == 1 { 4.0 } else { 6.5 });
         entities
-            .entities_in(world, min, max, mob.id())
+            .entities_matching(
+                world,
+                min,
+                max,
+                mob.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::entities::ENTITY_NON_LIVING,
+            )
             .into_iter()
             .filter(|&id| {
                 entities

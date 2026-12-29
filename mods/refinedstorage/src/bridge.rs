@@ -42,6 +42,7 @@ pub(crate) use crate::release_models::State as Status;
 /// re-read from the authoritative world on every graph query, never cached.
 type ObservedDimensions = Vec<(String, HashSet<Pos>)>;
 static SITES: LazyLock<Mutex<ObservedDimensions>> = LazyLock::new(|| Mutex::new(Vec::new()));
+static HAS_TRANSMITTERS: AtomicBool = AtomicBool::new(false);
 
 /// An index into dimensions actually observed by the host, never a name
 /// supplied by a stack. Entries stay stable while wireless menus are live.
@@ -93,9 +94,16 @@ pub fn index(api: Runtime, dimension: &str, events: &[ContentEvent]) {
             sites.insert(event.position);
         }
     }
+    HAS_TRANSMITTERS.store(
+        all.iter().any(|(_, positions)| !positions.is_empty()),
+        Ordering::Release,
+    );
 }
 
 pub fn links(api: Runtime, world: World<'_>) -> Vec<(Pos, Pos)> {
+    if !HAS_TRANSMITTERS.load(Ordering::Acquire) {
+        return Vec::new();
+    }
     let Some(dimension) = world.dimension_id() else {
         return Vec::new();
     };
@@ -204,6 +212,9 @@ fn receiver_leaf(
 }
 
 fn find_sender(api: Runtime, target: &Location) -> Option<(WorldKey, Pos)> {
+    if !HAS_TRANSMITTERS.load(Ordering::Acquire) {
+        return None;
+    }
     let worlds = moddedmc_api::content::loaded_worlds::require().ok()?;
     let sources = SITES.lock().ok()?.clone();
     let mut found = None;
@@ -226,6 +237,9 @@ fn find_sender(api: Runtime, target: &Location) -> Option<(WorldKey, Pos)> {
 }
 
 fn only_sender(api: Runtime, source: &Location, target: &Location) -> bool {
+    if !HAS_TRANSMITTERS.load(Ordering::Acquire) {
+        return true;
+    }
     let Some(worlds) = moddedmc_api::content::loaded_worlds::require().ok() else {
         return false;
     };
@@ -559,7 +573,7 @@ impl WiredGrid {
         receiver_leaf(api, local, self.receiver, self.leaf_storage)
     }
 
-    /// One deliberately direct ordinary Grid, Receiver and Storage Block on
+    /// One deliberately direct ordinary Grid, Receiver and same-kind owned bank on
     /// this side, with one directly attached Controller, Transmitter and Bank
     /// at the source. No relays, extra cables, tasks or external providers can
     /// silently participate in this first item-pair settlement.
@@ -570,18 +584,20 @@ impl WiredGrid {
         source: World<'_>,
         net: &crate::Network,
         [grid, near, far]: [Pos; 3],
+        bank_role: Role,
     ) -> Option<bool> {
         let role = |nodes: &HashMap<Pos, crate::network::Node>, at, role| {
             nodes.get(&at).is_some_and(|node| node.role == role)
         };
         let adjacent = |a, b| (0..6).any(|side| crate::network::neighbor(a, side) == Some(b));
-        if self.device_role != Role::Grid
+        if !matches!(bank_role, Role::Storage | Role::Drive)
+            || self.device_role != Role::Grid
             || self.secured()
             || net.controller != self.controller
             || net.nodes.len() != 3
             || !role(&net.nodes, self.controller, Role::Controller)
             || !role(&net.nodes, self.sender, Role::NetworkTransmitter)
-            || !role(&net.nodes, far, Role::Storage)
+            || !role(&net.nodes, far, bank_role)
             || !adjacent(self.sender, self.controller)
             || !adjacent(self.controller, far)
             || !net.bridges.is_empty()
@@ -597,7 +613,7 @@ impl WiredGrid {
         if leaf.len() != 3
             || !role(&leaf, grid, Role::Grid)
             || !role(&leaf, self.receiver, Role::NetworkReceiver)
-            || !role(&leaf, near, Role::Storage)
+            || !role(&leaf, near, bank_role)
             || !adjacent(grid, self.receiver)
             || !adjacent(self.receiver, near)
         {

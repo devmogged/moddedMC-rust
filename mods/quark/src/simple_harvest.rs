@@ -72,6 +72,11 @@ impl Config {
                 "enabled" => result.enabled = value.as_bool()?,
                 "harvestingCostsDurability" => result.costs_durability = value.as_bool()?,
                 "doHarvestingSearch" => result.search = value.as_bool()?,
+                // This is a released config key for a still-deferred feature.
+                // Accept its boolean so it cannot reset unrelated player settings.
+                "villagersUseSimpleHarvest" => {
+                    value.as_bool()?;
+                }
                 "harvestableBlocks" => {
                     result.blocks = Some(serde_json::from_value(value.clone()).ok()?);
                 }
@@ -278,4 +283,39 @@ pub fn click(ray: &PreUseRay<'_>) -> bool {
 enum Action {
     Click(u32),
     Harvest(u32, u32),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn released_villager_flag_does_not_discard_player_harvest_settings() {
+        for villagers in [false, true] {
+            let raw = serde_json::json!({
+                "villagersUseSimpleHarvest": villagers,
+                "enabled": false,
+                "emptyHandHarvest": false,
+                "harvestingCostsDurability": true,
+                "doHarvestingSearch": false,
+                "regularHoeRadius": 4,
+                "highTierHoeRadius": 5
+            });
+            let config = Config::parse(&raw.to_string()).unwrap();
+            assert!(!config.enabled);
+            assert!(!config.empty_hand_harvest);
+            assert!(config.costs_durability);
+            assert!(!config.search);
+            assert_eq!(config.regular_hoe_radius, 4);
+            assert_eq!(config.high_tier_hoe_radius, 5);
+        }
+    }
+
+    #[test]
+    fn villager_flag_requires_a_boolean_and_other_unknown_keys_stay_invalid() {
+        assert!(Config::parse(r#"{"villagersUseSimpleHarvest":"false"}"#).is_none());
+        assert!(Config::parse(r#"{"villagersUseSimpleHarvest":1}"#).is_none());
+        assert!(Config::parse(r#"{"villagersUseSimpleHarvest":null}"#).is_none());
+        assert!(Config::parse(r#"{"villagersUseSimpleHarvest":true,"unknown":false}"#).is_none());
+    }
 }
