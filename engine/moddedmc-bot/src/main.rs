@@ -651,7 +651,9 @@ fn screen_upload_packets(
     }
     let (filename, hex) = args.split_once(' ').ok_or("expected named fixture bytes")?;
     if filename.len() > 100
-        || !filename.ends_with(".nbt")
+        || filename
+            .rsplit_once('.')
+            .is_none_or(|(_, extension)| extension != "nbt")
         || filename.starts_with('.')
         || !filename
             .bytes()
@@ -668,7 +670,7 @@ fn screen_upload_packets(
         _ => None,
     };
     let mut bytes = Vec::with_capacity(hex.len() / 2);
-    for pair in hex.as_bytes().chunks_exact(2) {
+    for pair in hex.as_bytes().as_chunks::<2>().0 {
         let (Some(high), Some(low)) = (digit(pair[0]), digit(pair[1])) else {
             return Err("invalid exact fixture hex".into());
         };
@@ -716,10 +718,10 @@ mod schematic_upload_tests {
     use serde_json::json;
 
     #[test]
-    fn upload_uses_live_token_and_exact_signed_chunk_bounds() {
+    fn upload_uses_live_token_and_exact_signed_chunk_bounds() -> Result<(), String> {
         let screen = json!({"id":"create:schematic_table_files","token":"42",
             "upload":{"action":"create:schematic_table/1/load","max_bytes":6,"part_bytes":2}});
-        let packets = screen_upload_packets(Some(&screen), "paid.nbt 1f8b010203").unwrap();
+        let packets = screen_upload_packets(Some(&screen), "paid.nbt 1f8b010203")?;
         assert_eq!(
             packets,
             vec![
@@ -736,6 +738,7 @@ mod schematic_upload_tests {
             "../paid.nbt 1f8b",
             ".paid.nbt 1f8b",
             "paid.txt 1f8b",
+            "paid.NBT 1f8b",
             "paid.nbt 1f8b0102030405",
             "paid.nbt 1f8",
             "paid.nbt 1fgg",
@@ -760,6 +763,7 @@ mod schematic_upload_tests {
             invalid[key] = value;
             assert!(screen_upload_packets(Some(&invalid), "paid.nbt 1f8b").is_err());
         }
+        Ok(())
     }
 }
 
