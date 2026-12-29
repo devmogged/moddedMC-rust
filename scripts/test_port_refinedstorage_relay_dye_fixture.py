@@ -1,5 +1,8 @@
 """Static controls for the opt-in Relay dye fixture; never start a server or bot."""
+import hashlib
 from pathlib import Path
+import re
+import struct
 import unittest
 
 import fast_scenario
@@ -11,9 +14,9 @@ SITE = "1026 100 1025"
 USE = "bot use " + SITE + " north"
 PROOF = "{rm:2,RelayDyeProof:{Token:731,Keep:1b}}"
 ACK = r"await 10 ^\[bot\] block ack "
-UUID = r"await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity alice UUID"
+UUID = r"await-cmd 8 \balice has the following entity data: \[I; 1089854291, -1535495186, -1309222130, 551476948\]$ && data get entity alice UUID"
 CLOSED = ["bot menu-mark closed", r"await 10 ^\[bot\] menu mark ok closed generation \d+$"]
-STOP_GUARD = "reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)"
+STOP_GUARD = "reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))"
 
 
 def marked(item, count, token, slot=0):
@@ -168,6 +171,39 @@ class RelayDyeFixtureTests(unittest.TestCase):
                 "cmd save-all flush", "await 15 Saved the game", "bot quit", "stop", STOP_GUARD,
             ])
         self.assertTrue(steps[-1].startswith("reject-log (?i)panicked"))
+        self.assertEqual(fast_scenario._trailing_reject_start(steps), len(steps) - 2)
+
+    def test_exact_native_shutdown_diagnostics_and_offline_actor(self):
+        storage = re.compile(STOP_GUARD.removeprefix("reject-log "))
+        for message in (
+            "Failed to save maps: denied",
+            "Failed flushing chunk data: denied",
+            "Failed flushing entity data: denied",
+            "Failed flushing due regions: denied",
+            "Failed syncing idle regions: denied",
+            "Failed writing Chunk to disk denied",
+            "Failed writing region file: denied",
+            "Failed to join map save task: denied",
+            "Failed to join map save task during shutdown: denied",
+        ):
+            self.assertIsNotNone(storage.search("WARN " + message))
+        for message in (
+            "Failed to flush packet for client 1: closed",
+            "Failed to flush packets for client 1: closed",
+            "failed writing Chunk to disk",
+            "Failed to join map save tasking",
+        ):
+            self.assertIsNone(storage.search("WARN " + message))
+        digest = bytearray(hashlib.md5(b"OfflinePlayer:alice").digest())
+        digest[6] = (digest[6] & 0x0f) | 0x30
+        digest[8] = (digest[8] & 0x3f) | 0x80
+        words = ", ".join(map(str, struct.unpack(">4i", digest)))
+        receipt = re.compile(UUID.removeprefix("await-cmd 8 ").split(" && ", 1)[0])
+        statement = f"alice has the following entity data: [I; {words}]"
+        self.assertIsNotNone(receipt.search(statement))
+        self.assertIsNone(receipt.search(statement.replace("alice", "bob")))
+        self.assertIsNone(receipt.search(statement.replace("alice", "malice")))
+        self.assertIsNone(receipt.search(statement.replace("1089854291", "1089854292")))
 
 
 if __name__ == "__main__":

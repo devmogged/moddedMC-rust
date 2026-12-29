@@ -61,8 +61,10 @@ hand/target changes.
   player. No new block placement, NBT merge, item seeding, player teleport
   or mode change in the cold half. Require active east red Relay,
   exact selected rm/preimage and one retained marked Survival red dye.
-  All three actual raw UUID int-array observations must match, including
-  cold. Native state and selected typed fields are not a proof of whole
+  All three actual raw UUID int-array observations must match the exact
+  deterministic offline `alice` UUID, including cold. The current pinned
+  engine derives it from the MD5 of `OfflinePlayer:alice` (v3); the
+  isolated runner explicitly disables online authentication. Native state and selected typed fields are not a proof of whole
   world or inventory equivalence.
 
 The independently authored conditional receipts distinguish actual selected slot0 on paid/no-op held actions and typed SelectedItemSlot Int8 before and after the clicked-empty offhand and ordinary empty-hand menu arms; raw selected-slot replies accompany those boundaries. No selected slot is inferred from only the authored hotbar command.
@@ -75,14 +77,14 @@ incoming packet batch. Actual cumulative menu generation receipts use
 actions c182f32d and inventory84250bbf (no fabricated old menu). Require the
 actual authored unique conditions, raw integer/byte block data and raw
 UUID results, unchanged package digests, both normal save/stop receipts
-and complete final console; the source-only test verifies authored
+and complete final console, including exact current native map/chunk/entity/region save failures in both boots but not ordinary network packet-close warnings; the source-only test verifies authored
 structure and does not create these observations.
 
 ## Future matched isolated execution only
 
 Use an already available matching exact 26.4.1 native server/bot and the
 exact held Refined Storage package from a source/pin-matched build:
-engine `d06740ebd2739f98afb125ea2f076abf1cb89037`, fresh owned RunDir,
+engine `8619917b0f2ba9c49119889b81b03e6a001c09d1`, fresh owned RunDir,
 actually unused loopback game/pack ports, packaged-only mode. No artifact,
 asset/media acquisition, real launch or access to a normal player profile
 is part of this fixture. A later authorized PowerShell runner execution

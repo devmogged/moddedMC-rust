@@ -23,7 +23,7 @@ cmd gamemode survival alice
 cmd tp alice 1026.5 100 1023.5
 await 10 \[bot\] teleported to .*1026\.5.*1023\.5
 cmd clear alice
-await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity alice UUID
+await-cmd 8 \balice has the following entity data: \[I; 1089854291, -1535495186, -1309222130, 551476948\]$ && data get entity alice UUID
 # Real Survival use of the default Relay with two marked red dyes. Only one pays.
 cmd item replace entity alice hotbar.0 with minecraft:red_dye[minecraft:custom_data={RelayDyeToken:11}] 2
 bot hotbar 0
@@ -138,13 +138,13 @@ await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[
 await-cmd 8 following block data: 2$ && data get block 1026 100 1025 rm
 await-cmd 8 following block data: 731$ && data get block 1026 100 1025 RelayDyeProof.Token
 await-cmd 8 following block data: 1b$ && data get block 1026 100 1025 RelayDyeProof.Keep
-await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity alice UUID
+await-cmd 8 \balice has the following entity data: \[I; 1089854291, -1535495186, -1309222130, 551476948\]$ && data get entity alice UUID
 bot input none
 cmd save-all flush
 await 15 Saved the game
 bot quit
 stop
-reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))
 
 # Cold boot the same untouched colored Relay, network and actual paid player inventory.
 start
@@ -152,7 +152,7 @@ await 30 moddedmc: loaded refinedstorage
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1026 100 1025 if loaded 1027 100 1025
 botstart alice
 await 20 \[bot\] joined as alice
-await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity alice UUID
+await-cmd 8 \balice has the following entity data: \[I; 1089854291, -1535495186, -1309222130, 551476948\]$ && data get entity alice UUID
 await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_COLD_RED$ && execute if block 1026 100 1025 refinedstorage:red_relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{RelayDyeToken:51}}}] unless data entity alice Inventory[1] if data entity alice {SelectedItemSlot:0} run say RELAY_DYE_COLD_RED
 await-cmd 8 following block data: 2$ && data get block 1026 100 1025 rm
 await-cmd 8 following block data: 731$ && data get block 1026 100 1025 RelayDyeProof.Token
@@ -161,5 +161,5 @@ cmd save-all flush
 await 15 Saved the game
 bot quit
 stop
-reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error|Unknown or incomplete command|moddedmc: (?:using local |cannot read local asset JAR)
