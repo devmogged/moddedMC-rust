@@ -157,3 +157,13 @@ pub(crate) fn recipe_input(
         moddedmc_processing_results::predicate_component,
     )
 }
+
+impl ResultStack {
+    pub(crate) fn into_nbt_with_components(self) -> Option<fastnbt::Value> {
+        if !(1..=99).contains(&self.count) || self.amount.is_some() {
+            return None;
+        }
+        let stack = result_template(&self.id, self.components.as_ref())?;
+        moddedmc_processing_results::counted_stack(stack, self.count).map(fastnbt::Value::Compound)
+    }
+}

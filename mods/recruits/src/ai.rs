@@ -13,7 +13,10 @@ pub(crate) use owner_hit::clear as clear_owner_hit;
 
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, PoisonError},
+    sync::{
+        LazyLock, Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -22,7 +25,7 @@ use moddedmc_api::{
     entities::{
         ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
-    mob_ai::{Goal, MobAi, goal_control, goal_phase},
+    mob_ai::{self, Goal, MobAi, StatefulGoal, goal_control, goal_phase},
     tick_count,
 };
 
@@ -48,6 +51,35 @@ const FLEE_FIRE: u64 = 13;
 const FLOAT: u64 = 14;
 const WATCH_PLAYER: u64 = 16;
 const LOOK_AROUND: u64 = 17;
+const PRESENCE: u64 = 18;
+
+static LIVE_RECRUITS: AtomicUsize = AtomicUsize::new(0);
+static PRESENCE_TRACKED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn has_live_recruits() -> bool {
+    !PRESENCE_TRACKED.load(Ordering::Acquire) || LIVE_RECRUITS.load(Ordering::Acquire) > 0
+}
+
+struct RecruitPresence;
+
+impl Default for RecruitPresence {
+    fn default() -> Self {
+        LIVE_RECRUITS.fetch_add(1, Ordering::Release);
+        Self
+    }
+}
+
+impl Drop for RecruitPresence {
+    fn drop(&mut self) {
+        LIVE_RECRUITS.fetch_sub(1, Ordering::Release);
+    }
+}
+
+impl StatefulGoal for RecruitPresence {
+    fn can_start(&mut self, _world: World<'_>, _mob: Entity<'_>) -> bool {
+        false
+    }
+}
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -395,6 +427,18 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
             },
         )?;
     }
+    if let Ok(stateful) = mob_ai::require_stateful_goals() {
+        stateful.add::<RecruitPresence>(
+            reg,
+            &Goal {
+                kind,
+                key: PRESENCE,
+                priority: 15,
+                controls: 0,
+            },
+        )?;
+        PRESENCE_TRACKED.store(true, Ordering::Release);
+    }
     Ok(())
 }
 
@@ -614,7 +658,7 @@ fn formation_position(owner: [f64; 3], uuid: [u8; 16], group: Option<[u8; 16]>) 
 }
 
 pub(crate) fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
-    owner_pose(world, owner).map(|(position, _)| position)
+    owner_pose(world, owner).map(|(position, _, _)| position)
 }
 
 pub(crate) fn mounted_destination(world: World<'_>, state: &Recruit) -> Option<[f64; 3]> {
@@ -635,14 +679,14 @@ pub(crate) fn mounted_destination(world: World<'_>, state: &Recruit) -> Option<[
         })
 }
 
-fn owner_pose(world: World<'_>, owner: [u8; 16]) -> Option<([f64; 3], f32)> {
+fn owner_pose(world: World<'_>, owner: [u8; 16]) -> Option<([f64; 3], f32, i32)> {
     let mobs = MOBS.get()?;
     let entities = ENTITIES.get()?;
     entities.with_entity(world, mobs.by_uuid(world, &owner)?, |e| {
         if e.flags() & ENTITY_ALIVE == 0 || mobs.game_mode(e) == Some(3) {
             return None;
         }
-        e.view().map(|view| (view.position, view.yaw))
+        e.view().map(|view| (view.position, view.yaw, e.id()))
     })?
 }
 
@@ -1201,7 +1245,15 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         .map_or((center, center), |body| (body.min, body.max));
     let (min, max) = target_search_bounds(body_min, body_max);
     let candidates = entities
-        .entities_in(world, min, max, mob.id())
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
+        )
         .into_iter()
         .filter(|id| target_allowed(state, world, mob, *id, false, &factions))
         .filter_map(|id| {
@@ -1667,7 +1719,7 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     } else {
         None
     };
-    let Some((owner_pos, yaw)) = owner_pose(world, follow_target) else {
+    let Some((owner_pos, yaw, observed_owner)) = owner_pose(world, follow_target) else {
         return false;
     };
     let patrol_slot = companion.as_ref().and_then(|leader| {
@@ -1777,7 +1829,27 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         }
         goal_phase::START | goal_phase::TICK => {
             if follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START) {
-                ai.look_at(mob, owner_pos);
+                // Preserve existing mounted and assigned-leader steering. This change
+                // is only for an on-foot recruit following its own living player.
+                if follow_target != owner || companion.is_some() || mob.vehicle().is_some() {
+                    ai.look_at(mob, owner_pos);
+                } else if let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get())
+                    && let Some(eyes) = entities
+                        .with_entity(world, observed_owner, |player| {
+                            if player.flags() & ENTITY_ALIVE == 0
+                                || mobs.game_mode(player).is_none_or(|mode| mode == 3)
+                                || mobs.uuid(player) != Some(owner)
+                            {
+                                return None;
+                            }
+                            let mut at = player.view()?.position;
+                            at[1] += player.eye_height()?;
+                            Some(at)
+                        })
+                        .flatten()
+                {
+                    ai.look_at(mob, eyes);
+                }
                 let _ = ai.walk_to(mob, target, 1.05);
             }
             false

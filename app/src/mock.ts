@@ -19,7 +19,7 @@ const state: Partial<Record<string, ServerInfo["state"]>> = {
 if (scenario === "starting") state.survival = "starting";
 if (scenario === "update") state.survival = "running";
 const log = [
-  "[00:00:01] INFO Pumpkin 0.1.0 for Minecraft 26.3",
+  "[00:00:01] INFO Pumpkin 0.1.0 for Minecraft 26.4.1",
   "[00:00:01] INFO Loading 64 drop-in mods",
   '[00:00:02] INFO Preparing level "world"',
   "[00:00:04] WARN Chunk 12,-4 took 61 ms to generate",
@@ -474,7 +474,7 @@ export async function mockInvoke(command: string, args: Record<string, any> = {}
               name: "Chunky",
               version: "1.0.0",
               kind: "drop-in",
-              minecraft: "26.3",
+              minecraft: "26.4.1",
               upstream: null,
             },
             {
@@ -482,7 +482,7 @@ export async function mockInvoke(command: string, args: Record<string, any> = {}
               name: "Wayshrine",
               version: "0.2.0",
               kind: "drop-in",
-              minecraft: "26.3",
+              minecraft: "26.4.1",
               upstream: null,
             },
             {
@@ -490,7 +490,7 @@ export async function mockInvoke(command: string, args: Record<string, any> = {}
               name: "Counter",
               version: "0.2.0",
               kind: "drop-in",
-              minecraft: "26.3",
+              minecraft: "26.4.1",
               upstream: null,
             },
           ];

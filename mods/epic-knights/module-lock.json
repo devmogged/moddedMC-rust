@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "magistuarmory"
+  ],
+  "modules": {
+    "tool": {
+      "path": "src/release_tool_properties.rs",
+      "rules": {
+        "tool-rules.json": "e338773f99a4c1dab988a20f495e621e58c8784775ea58c4317d9a8dbafdaa05"
+      },
+      "sha256": "50921c14f074b6ecd5cea7e930a41384431df1ff876858086ea71b9edd0c08a6"
+    }
+  },
+  "package": "epic-knights",
+  "sha256": "e27d53bf75bf0fe8f84d14c5792758727a1d8f8f01310cbe3badf38ecf55cbd0"
+}

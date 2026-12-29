@@ -128,6 +128,72 @@ function peerComparison(t, alter = steps => ({ steps })) {
   })), side));
 }
 
+test('owned Pulse stream predicate is tied to the selected sink and game JVM', () => {
+  const launcher = fileURLToPath(new URL('./client.ps1', import.meta.url));
+  const source = launcher.replaceAll("'", "''");
+  const command = "$source='" + source + "'\n" + String.raw`
+$ErrorActionPreference = 'Stop'
+$tokens = $null
+$parseErrors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($source, [ref]$tokens, [ref]$parseErrors)
+if ($parseErrors.Count) { throw 'Invalid launcher syntax.' }
+$function = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-StockPulseInput' }, $true)
+if ($null -eq $function) { throw 'Missing actual Pulse stream predicate.' }
+. ([scriptblock]::Create($function.Extent.Text))
+$stream = @{index=1; sink=0; driver='protocol-native.c'; mute=$false; corked=$false;
+    properties=@{'application.process.binary'='java'; 'application.process.id'='123'};
+    volume=@{'front-left'=@{value=65536}; 'front-right'=@{value=65536}}}
+if (-not (Test-StockPulseInput $stream 0 123)) { throw 'Actual-style stream was refused.' }
+if (Test-StockPulseInput $stream 1 123) { throw 'Wrong sink accepted.' }
+if (Test-StockPulseInput $stream 0 124) { throw 'Wrong JVM accepted.' }
+$stream.mute = $true
+if (Test-StockPulseInput $stream 0 123) { throw 'Muted stream accepted.' }
+$stream.mute = $false
+$stream.corked = $true
+if (Test-StockPulseInput $stream 0 123) { throw 'Corked stream accepted.' }
+$stream.corked = $false
+$stream.volume['front-left'].value = 0
+if (Test-StockPulseInput $stream 0 123) { throw 'Zero volume accepted.' }
+$stream.volume['front-left'].value = 65536
+$stream.driver = 'foreign'
+if (Test-StockPulseInput $stream 0 123) { throw 'Foreign driver accepted.' }
+# Execute only the exact existing Openbox resolver assignment, never a window.
+$assignments = @($ast.FindAll({ param($node)
+    $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+    $node.Left.Extent.Text -ceq '$openbox' -and $node.Right.Extent.Text.StartsWith('Get-Command openbox')
+}, $true))
+if ($assignments.Count -ne 1) { throw 'Expected one actual scalar Openbox resolver.' }
+$resolve = [scriptblock]::Create($assignments[0].Extent.Text)
+$dir = [IO.Directory]::CreateTempSubdirectory('mmc-resolver-test-').FullName
+$previousPath = $env:PATH
+try {
+    $one = [IO.Directory]::CreateDirectory((Join-Path $dir 'first')).FullName
+    $two = [IO.Directory]::CreateDirectory((Join-Path $dir 'second')).FullName
+    $file = if ($IsWindows) { 'openbox.exe' } else { 'openbox' }
+    $first = Join-Path $one $file
+    $second = Join-Path $two $file
+    foreach ($path in @($first, $second)) {
+        [IO.File]::WriteAllText($path, 'not executed')
+        if (-not $IsWindows) {
+            [IO.File]::SetUnixFileMode($path, [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserExecute)
+        }
+    }
+    $env:PATH = $one + [IO.Path]::PathSeparator + $two
+    . $resolve
+    if ($openbox -isnot [string] -or $openbox -cne $first) { throw 'Expected first scalar application.' }
+    $env:PATH = $two + [IO.Path]::PathSeparator + $one
+    . $resolve
+    if ($openbox -isnot [string] -or $openbox -cne $second) { throw 'Expected changed PATH precedence.' }
+} finally {
+    $env:PATH = $previousPath
+    [IO.Directory]::Delete($dir, $true)
+}
+`;
+  const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-EncodedCommand',
+    Buffer.from(command, 'utf16le').toString('base64')], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test('client comparison counts successful peer joins and actions as executable lines', t => {
   const report = peerComparison(t);
   assert.deepEqual(report.errors, ['No paired screenshots']);

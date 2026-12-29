@@ -28,6 +28,7 @@ struct State {
     tempt_cooldown: u8,
     item_target: Option<[u8; 16]>,
     item_walk_cooldown: u8,
+    pollination_hill: Option<Pos>,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -48,22 +49,34 @@ impl State {
                     .get(2..18)
                     .and_then(|b| b.try_into().ok())
                     .filter(|id| *id != [0; 16]),
+                pollination_hill: rest.get(18..).and_then(decode_pollination_hill),
             },
             _ => Self::default(),
         }
     }
+    fn encode(self) -> Vec<u8> {
+        let mut bytes = vec![
+            self.shake,
+            self.dance,
+            self.tempt_cooldown,
+            self.item_walk_cooldown,
+        ];
+        // The first four bytes and optional 16-byte item UUID are unchanged.
+        // A zero UUID reserves the old item slot when only the hill is present.
+        if self.item_target.is_some() || self.pollination_hill.is_some() {
+            bytes.extend_from_slice(&self.item_target.unwrap_or([0; 16]));
+        }
+        if let Some(pos) = self.pollination_hill {
+            bytes.extend_from_slice(b"POL\x01");
+            for axis in [pos.x, pos.y, pos.z] {
+                bytes.extend_from_slice(&axis.to_le_bytes());
+            }
+        }
+        bytes
+    }
     fn save(&self, mob: Entity<'_>) {
         if let Ok(m) = mobs::require() {
-            let mut bytes = vec![
-                self.shake,
-                self.dance,
-                self.tempt_cooldown,
-                self.item_walk_cooldown,
-            ];
-            if let Some(target) = self.item_target {
-                bytes.extend_from_slice(&target);
-            }
-            m.set_state(mob, &bytes);
+            m.set_state(mob, &self.encode());
         }
     }
     fn stop_temptation(&mut self) {
@@ -80,6 +93,7 @@ impl State {
             return false;
         }
         self.shake = 100 + roll % 30;
+        self.pollination_hill = None;
         true
     }
     fn tick_shake(&mut self) -> bool {
@@ -172,12 +186,24 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 fn dropped_search_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (at.map(|v| v + 0.5 - 9.), at.map(|v| v + 0.5 + 9.))
 }
+fn dropped_candidates(
+    at: [f64; 3],
+    wolf: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let (min, max) = dropped_search_bounds(at);
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    query(min, max, wolf, 0)
+}
+
 fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     let st = stacks::require().ok()?;
     let es = entities::require().ok()?;
     let at = mob.view()?.position;
-    let (min, max) = dropped_search_bounds(at);
-    es.entities_in(world, min, max, mob.id())
+    let query = |min, max, except, exclude| es.entities_matching(world, min, max, except, exclude);
+    dropped_candidates(at, mob.id(), query)
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {
@@ -307,7 +333,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let Some((_, at)) = s
         .temptation_ready()
-        .then(|| items::nearest(world, mob, 10., |player| LURE.attracts(player)))
+        .then(|| items::nearest_player(world, mob, 10., |player| LURE.attracts(player)))
         .flatten()
     else {
         return false;
@@ -328,6 +354,24 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+fn attraction_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    wolf: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    let extent = [16.0, 8.0, 16.0];
+    let min = std::array::from_fn(|i| min[i] - extent[i]);
+    let max = std::array::from_fn(|i| max[i] + extent[i]);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, wolf, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 fn attract(world: World<'_>, mob: Entity<'_>) {
     let (Ok(es), Ok(ai), Ok(m), Some(v)) = (
         entities::require(),
@@ -341,12 +385,8 @@ fn attract(world: World<'_>, mob: Entity<'_>) {
     let (min, max) = mob
         .body()
         .map_or((v.position, v.position), |b| (b.min, b.max));
-    for id in es.entities_in(
-        world,
-        [min[0] - 16., min[1] - 8., min[2] - 16.],
-        [max[0] + 16., max[1] + 8., max[2] + 16.],
-        mob.id(),
-    ) {
+    let query = |min, max, except, exclude| es.entities_matching(world, min, max, except, exclude);
+    for id in attraction_candidates(min, max, mob.id(), query) {
         es.with_entity(world, id, |e| {
             let kind = m.kind(e).unwrap_or(e.registry_id());
             if kind == KIND || e.flags() & entities::ENTITY_ALIVE == 0 {
@@ -381,6 +421,44 @@ fn attract(world: World<'_>, mob: Entity<'_>) {
         });
     }
 }
+fn decode_pollination_hill(bytes: &[u8]) -> Option<Pos> {
+    if bytes.len() != 16 || bytes.get(..4)? != b"POL\x01" {
+        return None;
+    }
+    let axis = |start| {
+        Some(i32::from_le_bytes(
+            bytes.get(start..start + 4)?.try_into().ok()?,
+        ))
+    };
+    Some(Pos {
+        x: axis(4)?,
+        y: axis(8)?,
+        z: axis(12)?,
+    })
+}
+
+fn pollination_due(remaining: u8, distance: impl FnOnce() -> f64) -> bool {
+    remaining.is_multiple_of(20) && distance() < 6.
+}
+
+fn pollinate(world: World<'_>, mob: Entity<'_>, origin: Pos, at: [f64; 3], state: &mut State) {
+    let hill = state
+        .pollination_hill
+        .filter(|&hill| super::anthill::loaded_hill(world, hill))
+        .or_else(|| super::anthill::wolf_pollination_hill(world, origin));
+    state.pollination_hill = hill;
+    let Some(hill) = hill else { return };
+    let center = hill.center();
+    if state.shake.is_multiple_of(5)
+        && let Ok(ai) = mob_ai::require()
+    {
+        ai.walk_to(mob, [center[0], center[1] + 0.5, center[2]], 1.);
+    }
+    if pollination_due(state.shake, || items::distance(at, center)) {
+        super::anthill::pollinate_fungus(world, hill);
+    }
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some(v) = mob.view() else {
         return;
@@ -409,8 +487,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     };
     // shortcut: the host exposes playback in a cube, not the exact record position.
     s.tick_dance(world.playing_jukebox_nearby(pos, 15).unwrap_or(false));
+    let was_shaking = s.shake > 0;
     if s.tick_shake() {
         attract(world, mob);
+    }
+    if was_shaking {
+        pollinate(world, mob, pos, v.position, &mut s);
+        if s.shake == 0 {
+            s.pollination_hill = None;
+        }
     }
     if s.dance > 0
         && let Ok(ai) = mob_ai::require()
@@ -541,4 +626,131 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod pollination_tests {
+    use super::*;
+
+    #[test]
+    fn pollination_suffix_preserves_existing_hold_and_item_target_bytes() {
+        let mut state = State::decode(&[103, 2, 8, 14]);
+        assert_eq!(state.encode(), [103, 2, 8, 14]);
+        state.pollination_hill = Some(Pos {
+            x: -31,
+            y: 80,
+            z: 119,
+        });
+        let encoded = state.encode();
+        assert_eq!(&encoded[4..20], &[0; 16]);
+        assert!(State::decode(&encoded) == state);
+        state.item_target = Some([73; 16]);
+        let encoded = state.encode();
+        assert_eq!(&encoded[4..20], &[73; 16]);
+        assert!(State::decode(&encoded) == state);
+        let legacy = State::decode(&encoded[..20]);
+        assert_eq!(legacy.item_target, Some([73; 16]));
+        assert_eq!(legacy.pollination_hill, None);
+        assert_eq!(legacy.encode().as_slice(), &encoded[..20]);
+        assert_eq!(State::decode(&encoded[..24]).pollination_hill, None);
+        let mut unknown = encoded;
+        unknown[23] = 2;
+        assert_eq!(State::decode(&unknown).pollination_hill, None);
+        assert_eq!(State::decode(&unknown).item_target, Some([73; 16]));
+    }
+
+    #[test]
+    fn pollination_uses_the_remaining_shake_clock_and_strict_growth_distance() {
+        assert!(pollination_due(20, || 5.999));
+        assert!(!pollination_due(19, || panic!("not a growth tick")));
+        assert!(!pollination_due(20, || 6.));
+        assert!(!pollination_due(20, || f64::NAN));
+        let mut state = State::decode(&[0, 0, 0, 0]);
+        state.pollination_hill = Some(Pos { x: 1, y: 2, z: 3 });
+        assert!(state.start_shake(6));
+        assert_eq!(state.shake, 106);
+        assert_eq!(state.pollination_hill, None);
+    }
+}
+
+#[cfg(test)]
+mod dropped_query_tests {
+    use super::dropped_candidates;
+
+    #[test]
+    fn dropped_query_keeps_point_center_and_late_item_order() {
+        let ids = dropped_candidates([-2.25, 10.0, 34.75], 701, |min, max, except, exclude| {
+            assert_eq!(min, [-10.75, 1.5, 26.25]);
+            assert_eq!(max, [7.25, 19.5, 44.25]);
+            assert_eq!(except, 701);
+            assert_eq!(exclude, 0);
+            (1..=300).collect()
+        });
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn nonfinite_dropped_query_never_runs() {
+        for at in [
+            [f64::NAN, 0.0, 0.0],
+            [0.0, f64::INFINITY, 0.0],
+            [0.0, 0.0, f64::NEG_INFINITY],
+        ] {
+            assert!(
+                dropped_candidates(at, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod attraction_query_tests {
+    use super::attraction_candidates;
+
+    #[test]
+    fn attraction_query_preserves_body_and_legacy_point_bounds() {
+        for (min, max, expected_min, expected_max) in [
+            (
+                [10.0, 20.0, 30.0],
+                [14.0, 24.0, 34.0],
+                [-6.0, 12.0, 14.0],
+                [30.0, 32.0, 50.0],
+            ),
+            (
+                [10.0, 20.0, 30.0],
+                [10.0, 20.0, 30.0],
+                [-6.0, 12.0, 14.0],
+                [26.0, 28.0, 46.0],
+            ),
+        ] {
+            let ids = attraction_candidates(min, max, 701, |min, max, except, exclude| {
+                assert_eq!(min, expected_min);
+                assert_eq!(max, expected_max);
+                assert_eq!(except, 701);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                (1..=300).collect()
+            });
+            assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn malformed_attraction_bounds_never_query() {
+        for (min, max) in [
+            ([f64::NAN, 0.0, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([0.0, 2.0, 0.0], [1.0; 3]),
+        ] {
+            assert!(
+                attraction_candidates(min, max, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
+    }
 }

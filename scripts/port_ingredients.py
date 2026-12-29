@@ -28,8 +28,9 @@ def tag_path(tag):
     return canonical(f"{ns}/tags/item/{key}.json")
 
 
-def members(tag, loader, local, additions, *, original=False, chain=(), seen=None, probe_optional=None):
-    """Resolve required leaves. Only a live probe can check optional item registrations."""
+def members(tag, loader, local, additions, *, original=False, chain=(), seen=None, probe_optional=None,
+            probe_required=None):
+    """Resolve leaves and, for live probes, retain intrinsic required and optional occurrences."""
     if tag in chain or len(chain) >= 32:
         raise ValueError(f"recursive or deep item tag {tag}")
     if seen is None:
@@ -64,9 +65,11 @@ def members(tag, loader, local, additions, *, original=False, chain=(), seen=Non
         leaves.add(name)
         if not required:
             probe_optional.add(name)
+        elif probe_required is not None:
+            probe_required.add(name)
     for child in sorted(children):
         leaves.update(members(child, loader, local, additions, original=original, chain=(*chain, tag),
-                              seen=seen, probe_optional=probe_optional))
+                              seen=seen, probe_optional=probe_optional, probe_required=probe_required))
         if len(leaves) > 100_000:
             raise ValueError(f"too many members in #{tag}")
     if not leaves:

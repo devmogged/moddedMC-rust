@@ -18,7 +18,7 @@ pub const WANDER: u64 = 63023;
 pub const LOOK: u64 = 63024;
 const BREED: &str = crate::release_diets::food::ALLIGATOR_SNAPPING_TURTLE;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct State {
     moss: u8,
     moss_time: u32,
@@ -57,10 +57,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn progress(&mut self) -> bool {
         self.attack = progress(self.attack, self.lunge);
@@ -204,7 +204,13 @@ fn acquire(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     let min = std::array::from_fn(|i| body.min[i] - inflate[i]);
     let max = std::array::from_fn(|i| body.max[i] + inflate[i]);
     let candidate = es
-        .entities_in(world, min, max, mob.id())
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
+        )
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {
@@ -424,7 +430,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => false,
         },
         LOOK => {
-            let player = items::nearest(world, mob, 6., |e| e.registry_id() == "minecraft:player");
+            let player = items::nearest_player(world, mob, 6., |_| true);
             match phase {
                 goal_phase::CAN_START | goal_phase::CONTINUE => player.is_some(),
                 goal_phase::TICK => {
@@ -514,8 +520,12 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
     UseResult::Success
 }
+// The 1.22.9 spawn ceiling is exclusive at four blocks above sea level.
+fn spawn_height(y: i32, sea_level: Option<i32>) -> bool {
+    sea_level.is_some_and(|sea| y < sea.saturating_add(4))
+}
+
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    // The SDK has no dimension sea-level accessor; overworld swamp sea level is 63.
     let floor = Pos {
         y: check.position.y - 1,
         ..check.position
@@ -524,7 +534,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         return false;
     };
     let mut state = [0];
-    check.position.y < 67
+    spawn_height(check.position.y, world.sea_level())
         && world.read(&[floor], &mut state)
         && c.describe_state(state[0]).is_some_and(|id| {
             t.contains(
@@ -568,6 +578,7 @@ pub(super) fn travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_extension(content::WorldExtension::MobWorldQueries)?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     mobs::require_presentation()?;
@@ -643,4 +654,22 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::spawn_height;
+
+    #[test]
+    fn turtle_spawn_ceiling_is_relative_and_exclusive() {
+        for sea in [-10, 63, 96] {
+            assert!(spawn_height(sea, Some(sea)));
+            assert!(spawn_height(sea + 3, Some(sea)));
+            assert!(!spawn_height(sea + 4, Some(sea)));
+            assert!(!spawn_height(sea + 5, Some(sea)));
+        }
+        assert!(!spawn_height(55, None));
+        assert!(!spawn_height(66, Some(-10)));
+        assert!(spawn_height(99, Some(96)));
+    }
 }

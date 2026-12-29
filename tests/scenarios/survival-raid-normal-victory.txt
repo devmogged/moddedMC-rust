@@ -1,0 +1,90 @@
+# Finish all five waves of a fresh Normal raid with Ominous Bottle I.
+# Reuse the controlled loaded arena from the actual Easy and Hard scenarios.
+datapack tests/fixtures/survival-raid-flat-world raid-flat-world
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set 10000
+# Keep the natural spawn area loaded beyond the bot's view distance. The flat
+# world provides a floor at the village's height without a large fill command.
+cmd forceload add -104 -104 119 119
+botstart survivor
+await 30 ^\[bot\] joined as survivor
+bot physics manual
+cmd op survivor
+await 15 Made survivor a server operator$
+bot cmd difficulty
+await 15 ^\[bot\] chat: (?:(?=.*\bcommands\.difficulty\.query\b)(?=.*\boptions\.difficulty\.normal\b).+|.*The difficulty is Normal\.?)$
+cmd tp survivor 5.5 -60 5.5 180 0
+await 20 ^\[bot\] teleported to .*5\.5.*-60\.0.*5\.5
+await-cmd 180 ^\[bot\] chat: .*Raid arena chunks loaded$ && execute if block -104 -61 -104 minecraft:grass_block if block 119 -61 -104 minecraft:grass_block if block -104 -61 119 minecraft:grass_block if block 119 -61 119 minecraft:grass_block if block 5 -60 4 minecraft:air run tellraw survivor {"text":"Raid arena chunks loaded"}
+cmd effect give survivor minecraft:resistance infinite 4 true
+cmd item replace entity survivor hotbar.0 with minecraft:red_bed
+wait 0.5
+bot expect slot 36 minecraft:red_bed 1
+bot place 5 -61 4 up
+await-cmd 15 ^\[bot\] chat: .*Raid village bed placed$ && execute if block 5 -60 4 minecraft:red_bed[part=foot] run tellraw survivor {"text":"Raid village bed placed"}
+await-cmd 15 No items were found && clear survivor minecraft:red_bed 0
+cmd summon minecraft:villager 5.5 -60 6.5 {Tags:["raid_villager"],PersistenceRequired:1b,Invulnerable:1b}
+await-cmd 30 ^\[bot\] chat: .*Raid village bed claimed$ && execute if entity @e[type=minecraft:villager,tag=raid_villager,nbt={Brain:{memories:{"minecraft:home":{}}}}] run tellraw survivor {"text":"Raid village bed claimed"}
+cmd tp survivor 5.5 -60 8.5 0 -70
+await 20 ^\[bot\] teleported to .*5\.5.*-60\.0.*8\.5
+cmd item replace entity survivor hotbar.0 with minecraft:ominous_bottle
+await-cmd 10 Found 1 matching item && clear survivor minecraft:ominous_bottle 0
+wait 0.5
+bot expect slot 36 minecraft:ominous_bottle 1
+bot use-item main
+await-cmd 60 ^\[bot\] chat: .*Raid Omen applied$ && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:raid_omen"}]}] run tellraw survivor {"text":"Raid Omen applied"}
+await-cmd 15 No items were found && clear survivor minecraft:ominous_bottle 0
+# Observe each actual group before clearing it; no seeded raid NBT.
+cmd tick freeze
+cmd tick sprint 900
+await 450 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 60 ^\[bot\] chat: .*Normal wave 1 spawned$ && execute if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1}] run tellraw survivor {"text":"Normal wave 1 spawned"}
+bot cmd raid check
+await 15 ^\[bot\] chat: .*Num groups spawned: 1 Raid omen level: 1 Num mobs: [1-9][0-9]* Raid health: .+$
+cmd execute as @e[nbt={RaidId:1,Wave:1}] run damage @s 1000 minecraft:player_attack by survivor
+cmd tick sprint 325
+await 90 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 60 ^\[bot\] chat: .*Normal wave 2 spawned$ && execute unless entity @e[nbt={RaidId:1,Wave:1}] if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:2}] run tellraw survivor {"text":"Normal wave 2 spawned"}
+bot cmd raid check
+await 15 ^\[bot\] chat: .*Num groups spawned: 2 Raid omen level: 1 Num mobs: [1-9][0-9]* Raid health: .+$
+cmd execute as @e[nbt={RaidId:1,Wave:2}] run damage @s 1000 minecraft:player_attack by survivor
+cmd tick sprint 325
+await 90 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 60 ^\[bot\] chat: .*Normal wave 3 spawned$ && execute unless entity @e[nbt={RaidId:1,Wave:2}] if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:3}] run tellraw survivor {"text":"Normal wave 3 spawned"}
+bot cmd raid check
+await 15 ^\[bot\] chat: .*Num groups spawned: 3 Raid omen level: 1 Num mobs: [1-9][0-9]* Raid health: .+$
+cmd execute as @e[nbt={RaidId:1,Wave:3}] run damage @s 1000 minecraft:player_attack by survivor
+cmd tick sprint 325
+await 90 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 60 ^\[bot\] chat: .*Normal wave 4 spawned$ && execute unless entity @e[nbt={RaidId:1,Wave:3}] if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:4}] run tellraw survivor {"text":"Normal wave 4 spawned"}
+bot cmd raid check
+await 15 ^\[bot\] chat: .*Num groups spawned: 4 Raid omen level: 1 Num mobs: [1-9][0-9]* Raid health: .+$
+cmd execute as @e[nbt={RaidId:1,Wave:4}] run damage @s 1000 minecraft:player_attack by survivor
+cmd tick sprint 325
+await 90 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 60 ^\[bot\] chat: .*Normal wave 5 spawned$ && execute unless entity @e[nbt={RaidId:1,Wave:4}] if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:5}] run tellraw survivor {"text":"Normal wave 5 spawned"}
+bot cmd raid check
+await 15 ^\[bot\] chat: .*Num groups spawned: 5 Raid omen level: 1 Num mobs: [1-9][0-9]* Raid health: .+$
+await-cmd 15 ^\[bot\] chat: .*Normal final mounted pillager$ && execute if entity @e[type=minecraft:ravager,nbt={RaidId:1,Wave:5,Passengers:[{id:"minecraft:pillager"}]}] run tellraw survivor {"text":"Normal final mounted pillager"}
+await-cmd 15 ^\[bot\] chat: .*Normal reward still pending$ && execute unless entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:hero_of_the_village"}]}] run tellraw survivor {"text":"Normal reward still pending"}
+cmd execute as @e[nbt={RaidId:1,Wave:5}] run damage @s 1000 minecraft:player_attack by survivor
+cmd tick sprint 80
+await 90 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 30 ^\[bot\] chat: .*Normal raid won$ && execute unless entity @e[nbt={RaidId:1}] if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:hero_of_the_village"}]}] run tellraw survivor {"text":"Normal raid won"}
+cmd save-all flush
+await 40 Saved the game$
+bot quit
+stop
+start
+botstart survivor
+await 40 ^\[bot\] joined as survivor
+bot cmd difficulty
+await 15 ^\[bot\] chat: (?:(?=.*\bcommands\.difficulty\.query\b)(?=.*\boptions\.difficulty\.normal\b).+|.*The difficulty is Normal\.?)$
+await-cmd 180 ^\[bot\] chat: .*Normal arena restored$ && execute if block -104 -61 -104 minecraft:grass_block if block 119 -61 119 minecraft:grass_block run tellraw survivor {"text":"Normal arena restored"}
+await-cmd 30 ^\[bot\] chat: .*Normal reward survived restart$ && execute unless entity @e[nbt={RaidId:1}] if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:hero_of_the_village"}]}] run tellraw survivor {"text":"Normal reward survived restart"}
+bot quit
+stop
+reject-log (?i)\bpanic(?:ked)?\b|\btrapped\b|\[bot\].*(?:error|disconnected unexpectedly)

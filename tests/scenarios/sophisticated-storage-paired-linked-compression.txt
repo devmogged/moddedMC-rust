@@ -121,8 +121,11 @@ await-cmd 10 ^Test passed$ && execute if block 1028 100 1033 sophisticatedstorag
 # Upgrade the paid, moved primary: one kit refuses, two change both physical blocks.
 cmd item replace entity smith hotbar.2 with sophisticatedstorage:iron_to_gold_tier_upgrade[minecraft:custom_data={DoubleCompression:105}]
 bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 10 ^Test passed$ && execute if data entity smith {SelectedItemSlot:2} if data entity smith Inventory[{Slot:2b,id:"sophisticatedstorage:iron_to_gold_tier_upgrade",count:1,components:{"minecraft:custom_data":{DoubleCompression:105}}}] if data block 1028 100 1033 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 1027 100 1033 {"sophisticatedstorage:paired_bank_side":{Group:1L,Member:1L}}
 bot use 1028 100 1033 north
-await 10 Use the matching tier upgrade on the linked primary
+await 10 ^\[bot\] did: use 1028 100 1033 north$
+await 10 Upgrading requires 2 Iron to Gold Tier Upgrades
 await-cmd 10 ^Test passed$ && execute if block 1028 100 1033 sophisticatedstorage:iron_chest[type=right] if block 1027 100 1033 sophisticatedstorage:iron_chest[type=left] if data entity smith Inventory[{Slot:2b,id:"sophisticatedstorage:iron_to_gold_tier_upgrade",count:1,components:{"minecraft:custom_data":{DoubleCompression:105}}}]
 cmd item replace entity smith hotbar.2 with sophisticatedstorage:iron_to_gold_tier_upgrade[minecraft:custom_data={DoubleCompression:105}] 2
 bot use 1027 100 1033 north

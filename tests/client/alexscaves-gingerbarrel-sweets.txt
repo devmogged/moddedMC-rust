@@ -44,9 +44,17 @@ client wait_chunks
 cmd item replace entity TestClient hotbar.0 with minecraft:cookie 2
 client hotbar_select {"slot":0}
 client look_at {"pos":[-2456.5,174,-1609.5]}
+# Confirm the selected two-cookie payer and no pre-existing loose cookie before the real drop.
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cookie",count:2}] unless entity @e[type=minecraft:item,x=-2456.5,y=173,z=-1611.5,distance=..3,nbt={Item:{id:"minecraft:cookie"}}]
+expect ^Test passed$
 client key_press {"mapping":"key.drop","ticks":1}
+# Let the client finish the ordinary packet exchange without advancing the frozen server clock.
+client wait_ticks {"ticks":6}
+client assert_result {"pointer":"/elapsed_ticks","equals":6}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cookie",count:1}]
 expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=-2456.5,y=173,z=-1611.5,distance=..3,nbt={Item:{id:"minecraft:cookie",count:1}}]
+expect ^Test passed\. Count: 1$
 tick 260
 cmd execute if block -2454 173 -1609 alexscaves:gingerbarrel[open=false] if data block -2454 173 -1609 Items[0].id unless data block -2454 173 -1609 Items[1] unless entity @e[type=minecraft:item,x=-2456,y=173,z=-1610,distance=..10,nbt={Item:{id:"minecraft:cookie"}}]
 expect ^Test passed$

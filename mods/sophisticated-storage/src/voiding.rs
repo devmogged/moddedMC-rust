@@ -208,6 +208,50 @@ pub(crate) fn slot_overflow_match_with(
     )
 }
 
+/// Ordinary number-key offers to empty projected rungs use Core's released
+/// distinction, whether the compression range has already formed or not.
+/// The same installed Void wrapper must pass the filter, GUI flag and tracker;
+/// another wrapper cannot lend its settings.
+pub(crate) fn empty_hotbar_slot_overflow(
+    inventory: &Inventory,
+    storage: &Storage,
+    stack: &Compound,
+    exact_full: impl Fn() -> bool,
+    additional: impl Fn(&Compound, &str) -> bool,
+) -> bool {
+    let Some(id) = filters::item_id(stack) else {
+        return false;
+    };
+    matches_where(
+        inventory,
+        storage,
+        stack,
+        VoidMode::SlotOverflow,
+        true,
+        |settings| {
+            empty_hotbar_tracker_match(settings, &exact_full, || {
+                additional(settings, id)
+                    || inventory.any_stack(|sample| {
+                        filters::item_id(sample) == Some(id)
+                            && filters::matches_sample(settings, stack, id, sample)
+                    })
+            })
+        },
+    )
+}
+
+fn empty_hotbar_tracker_match(
+    settings: &Compound,
+    exact_full: impl FnOnce() -> bool,
+    partial_or_full: impl FnOnce() -> bool,
+) -> bool {
+    if filters::flag(settings, "match_durability") && filters::flag(settings, "match_components") {
+        exact_full()
+    } else {
+        partial_or_full()
+    }
+}
+
 pub(crate) fn gui(inventory: &Inventory, storage: &Storage, bytes: &[u8]) -> bool {
     decode_stack(bytes)
         .is_some_and(|stack| matches(inventory, storage, &stack, VoidMode::Always, true))
@@ -278,19 +322,28 @@ pub(crate) fn offer(
     })
 }
 
+fn ordered_stash_callbacks(inventory: &Inventory, storage: &Storage, local_carried: bool) -> bool {
+    crate::compacting::active(inventory)
+        && (slot_overflow_enabled(inventory, storage)
+            || (local_carried
+                && !installed(inventory)
+                && !crate::locking::is_locked(inventory.entity_data())))
+}
+
 /// The ordinary stash offer and canonical carried stash pay the same trial.
-/// Slot Overflow must observe the contents left by each paid compactor callback,
-/// not the matching partial stack that existed at the beginning of the offer.
+/// Slot Overflow must observe the contents left by each paid compactor callback.
+/// For an unlocked local carrier with no Void wrapper, a paid callback can
+/// also free the ordinary slot needed for the rest of the very same offer.
 pub(crate) fn offer_stash(
     world: Option<World<'_>>,
     inventory: &mut Inventory,
     storage: &Storage,
     bytes: &[u8],
     limit: u32,
+    local_carried: bool,
 ) -> Option<(Option<usize>, i32)> {
     if let Some(world) = world
-        && slot_overflow_enabled(inventory, storage)
-        && crate::compacting::active(inventory)
+        && ordered_stash_callbacks(inventory, storage, local_carried)
     {
         return quote_offer(inventory, storage, bytes, limit, |inventory, _| {
             inventory.insert_ordered(
@@ -341,6 +394,106 @@ fn quote_offer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_hotbar_never_counts_partial_when_both_flags_are_strict() {
+        let mut settings = Compound::from([
+            ("match_durability".into(), Value::Byte(1)),
+            ("match_components".into(), Value::Byte(1)),
+        ]);
+        let partial_called = std::cell::Cell::new(false);
+        assert!(!empty_hotbar_tracker_match(
+            &settings,
+            || false,
+            || {
+                partial_called.set(true);
+                true
+            }
+        ));
+        assert!(empty_hotbar_tracker_match(
+            &settings,
+            || true,
+            || {
+                partial_called.set(true);
+                false
+            }
+        ));
+        assert!(!partial_called.get());
+        settings.insert("match_durability".into(), Value::Byte(0));
+        assert!(empty_hotbar_tracker_match(&settings, || false, || true));
+        assert!(!empty_hotbar_tracker_match(&settings, || true, || false));
+        settings.insert("match_durability".into(), Value::Byte(1));
+        settings.insert("match_components".into(), Value::Byte(0));
+        assert!(empty_hotbar_tracker_match(&settings, || false, || true));
+    }
+
+    #[test]
+    fn ordered_plain_carried_compactor_does_not_change_other_stash_guards() {
+        let storage = crate::blocks::STORAGE
+            .iter()
+            .find(|storage| storage.id == "sophisticatedstorage:iron_shulker_box")
+            .unwrap();
+        let compact = fastnbt::nbt!({
+            "id": "sophisticatedstorage:compacting_upgrade",
+            "count": 1i32
+        });
+        let make = |upgrades: Vec<Value>, locked| {
+            let data = Compound::from([
+                ("UpgradeItems".into(), Value::List(upgrades)),
+                ("locked".into(), Value::Byte(i8::from(locked))),
+            ]);
+            Inventory::read(&fastnbt::to_bytes(&data).unwrap(), 54).unwrap()
+        };
+        let plain = make(vec![compact.clone()], false);
+        assert!(ordered_stash_callbacks(&plain, storage, true));
+        assert!(!ordered_stash_callbacks(&plain, storage, false));
+        assert!(!ordered_stash_callbacks(
+            &make(vec![compact.clone()], true),
+            storage,
+            true
+        ));
+        assert!(!ordered_stash_callbacks(
+            &make(vec![], false),
+            storage,
+            true
+        ));
+        let disabled = fastnbt::nbt!({
+            "id": "sophisticatedstorage:compacting_upgrade",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {
+                "sophisticatedstorage:filter_settings": {"enabled": 0i8}
+            }}
+        });
+        assert!(!ordered_stash_callbacks(
+            &make(vec![disabled], false),
+            storage,
+            true
+        ));
+        let always = fastnbt::nbt!({
+            "id": "sophisticatedstorage:advanced_void_upgrade",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {
+                "sophisticatedstorage:filter_settings": {"void_type": "always"}
+            }}
+        });
+        assert!(!ordered_stash_callbacks(
+            &make(vec![compact.clone(), always], false),
+            storage,
+            true
+        ));
+        let overflow = fastnbt::nbt!({
+            "id": "sophisticatedstorage:advanced_void_upgrade",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {
+                "sophisticatedstorage:filter_settings": {"void_type": "slot_overflow"}
+            }}
+        });
+        assert!(ordered_stash_callbacks(
+            &make(vec![compact, overflow], true),
+            storage,
+            false
+        ));
+    }
 
     #[test]
     fn omitted_void_flags_follow_their_own_release_profile() {

@@ -1,10 +1,13 @@
 //! Refined Storage's item FE provider. Wireless batteries live in custom data;
 //! Portable Grids and ordinary Controllers carry the typed block-entity payload.
-use crate::release_scalar_components::{read_energy, write_energy};
+use crate::release_scalar_components::{
+    ENERGY, read_stack_energy, stack_custom_data_mut_energy as custom_mut, write_stack_energy,
+};
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     entities::Entity,
+    items::{self, ItemEnergyGauge},
     services::{
         self,
         item_energy::{self, Energy, Table},
@@ -129,6 +132,24 @@ impl Config {
             _ => None,
         }
     }
+
+    fn gauge_profiles(
+        self,
+        required: bool,
+    ) -> Option<[(&'static str, ItemEnergyGauge<'static>); 2]> {
+        required.then_some(
+            [(GRID, self.grid), (MONITOR, self.monitor)].map(|(id, capacity)| {
+                (
+                    id,
+                    ItemEnergyGauge {
+                        data_key: ENERGY,
+                        capacity,
+                        tooltip_key: "",
+                    },
+                )
+            }),
+        )
+    }
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
@@ -166,6 +187,26 @@ pub fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
 }
 
+/// Presentation only: these two already staged ordinary wireless items use
+/// the same typed long and capacities as the existing battery provider.
+pub fn register_gauges(
+    reg: &mut Registry<'_>,
+    host: items::Items,
+) -> Result<(), RegistrationError> {
+    let Some(profiles) = config().gauge_profiles(crate::energy::required()) else {
+        return Ok(());
+    };
+    // The presentation tail is optional on otherwise compatible older hosts.
+    // Keep ordinary item admission and every energy transaction unchanged.
+    if host.require_item_energy_gauge().is_err() {
+        return Ok(());
+    }
+    for (id, profile) in profiles {
+        host.item_energy_gauge(reg, id, &profile)?;
+    }
+    Ok(())
+}
+
 fn compound(value: Option<&Value>) -> Option<Option<&Compound>> {
     match value {
         None => Some(None),
@@ -189,33 +230,12 @@ fn decode_wireless(root: Compound, config: Config) -> Option<(Compound, i64, i64
         return None;
     };
     let capacity = config.capacity(id)?;
-    let components = compound(root.get("components"))?;
-    let custom = compound(components.and_then(|c| c.get("minecraft:custom_data")))?;
-    let stored = match custom {
-        None => 0,
-        Some(data) => read_energy(data)?.unwrap_or(0).clamp(0, capacity),
-    };
+    let stored = read_stack_energy(&root)?.unwrap_or(0).clamp(0, capacity);
     Some((root, stored, capacity))
 }
 
-fn custom_mut(root: &mut Compound) -> Option<&mut Compound> {
-    let Value::Compound(components) = root
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(Compound::new()))
-    else {
-        return None;
-    };
-    let Value::Compound(custom) = components
-        .entry("minecraft:custom_data".into())
-        .or_insert_with(|| Value::Compound(Compound::new()))
-    else {
-        return None;
-    };
-    Some(custom)
-}
-
 fn set_stored(root: &mut Compound, stored: i64) -> Option<()> {
-    write_energy(custom_mut(root)?, stored);
+    write_stack_energy(root, stored)?;
     Some(())
 }
 
@@ -547,6 +567,206 @@ unsafe extern "C" fn transfer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_native_wireless_energy_preserves_whole_stack_and_legacy_admission() {
+        fn legacy_decode(root: Compound, config: Config) -> Option<(Compound, i64, i64)> {
+            if root.get("count") != Some(&Value::Int(1)) {
+                return None;
+            }
+            let Value::String(id) = root.get("id")? else {
+                return None;
+            };
+            let capacity = config.capacity(id)?;
+            let components = compound(root.get("components"))?;
+            let custom = compound(components.and_then(|c| c.get("minecraft:custom_data")))?;
+            let stored = match custom.and_then(|data| data.get(ENERGY)) {
+                None => 0,
+                Some(Value::Long(value)) => (*value).clamp(0, capacity),
+                _ => return None,
+            };
+            Some((root, stored, capacity))
+        }
+
+        fn legacy_custom_mut(root: &mut Compound) -> Option<&mut Compound> {
+            let Value::Compound(parts) = root
+                .entry("components".into())
+                .or_insert_with(|| Value::Compound(Compound::new()))
+            else {
+                return None;
+            };
+            let Value::Compound(data) = parts
+                .entry("minecraft:custom_data".into())
+                .or_insert_with(|| Value::Compound(Compound::new()))
+            else {
+                return None;
+            };
+            Some(data)
+        }
+
+        let Value::Compound(base) = fastnbt::nbt!({
+            "id": "refinedstorage:wireless_grid", "count": 1i32, "future_root": 7i32,
+            "components": {
+                "minecraft:damage": 9i32, "!minecraft:custom_data": {},
+                "minecraft:custom_data": {"refinedstorage:energy": 97i64, "owner": 5i32}
+            }
+        }) else {
+            unreachable!()
+        };
+        let mut cases = vec![base.clone()];
+        for value in [
+            None,
+            Some(Value::Long(-7)),
+            Some(Value::Long(i64::MAX)),
+            Some(Value::Int(97)),
+        ] {
+            let mut root = base.clone();
+            let Some(Value::Compound(parts)) = root.get_mut("components") else {
+                unreachable!()
+            };
+            let Some(Value::Compound(data)) = parts.get_mut("minecraft:custom_data") else {
+                unreachable!()
+            };
+            if let Some(value) = value {
+                data.insert(ENERGY.into(), value);
+            } else {
+                data.remove(ENERGY);
+            }
+            cases.push(root);
+        }
+        for value in [None, Some(Value::Byte(1))] {
+            let mut root = base.clone();
+            let Some(Value::Compound(parts)) = root.get_mut("components") else {
+                unreachable!()
+            };
+            if let Some(value) = value {
+                parts.insert("minecraft:custom_data".into(), value);
+            } else {
+                parts.remove("minecraft:custom_data");
+            }
+            cases.push(root);
+        }
+        for value in [None, Some(Value::Int(0))] {
+            let mut root = base.clone();
+            if let Some(value) = value {
+                root.insert("components".into(), value);
+            } else {
+                root.remove("components");
+            }
+            cases.push(root);
+        }
+        for (key, value) in [
+            ("count", Value::Int(2)),
+            ("count", Value::Byte(1)),
+            ("id", Value::String(MONITOR.into())),
+            ("id", Value::String("minecraft:stick".into())),
+            ("id", Value::Int(1)),
+        ] {
+            let mut root = base.clone();
+            root.insert(key.into(), value);
+            cases.push(root);
+        }
+        let large = Config::parse(
+            "[wirelessGrid]\nenergyCapacity = 9223372036854775807\n\
+             [wirelessAutocraftingMonitor]\nenergyCapacity = 17\n",
+        )
+        .unwrap();
+        for root in cases {
+            for config in [DEFAULT, large] {
+                assert_eq!(
+                    decode_wireless(root.clone(), config),
+                    legacy_decode(root.clone(), config)
+                );
+            }
+            for stored in [0, 4_500_000_000, i64::MAX] {
+                let mut expected = root.clone();
+                let old = legacy_custom_mut(&mut expected).map(|data| {
+                    data.insert(ENERGY.into(), Value::Long(stored));
+                });
+                let mut actual = root.clone();
+                assert_eq!(set_stored(&mut actual, stored), old);
+                assert_eq!(actual, expected);
+                // Rebind/begin also use the same returned compound, without changing
+                // the retained removed-component marker or unrelated nested payload.
+                let old = legacy_custom_mut(&mut expected)
+                    .map(|data| data.insert(SESSION_KEY.into(), Value::Long(73)));
+                let new = custom_mut(&mut actual)
+                    .map(|data| data.insert(SESSION_KEY.into(), Value::Long(73)));
+                assert_eq!(new, old);
+                assert_eq!(actual, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn wireless_gauges_use_only_the_two_ordinary_items_and_exact_long_capacities() {
+        let config = Config::parse(
+            "[wirelessGrid]\nenergyCapacity = 9000000000\n\
+             [wirelessAutocraftingMonitor]\nenergyCapacity = 9223372036854775807\n",
+        )
+        .unwrap();
+        let rows = |config: Config| {
+            config
+                .gauge_profiles(true)
+                .unwrap()
+                .map(|(id, gauge)| (id, gauge.data_key, gauge.capacity, gauge.tooltip_key))
+        };
+        assert_eq!(
+            rows(DEFAULT),
+            [
+                (
+                    "refinedstorage:wireless_grid",
+                    "refinedstorage:energy",
+                    1000,
+                    ""
+                ),
+                (
+                    "refinedstorage:wireless_autocrafting_monitor",
+                    "refinedstorage:energy",
+                    1000,
+                    "",
+                ),
+            ]
+        );
+        assert_eq!(
+            rows(config),
+            [
+                (
+                    "refinedstorage:wireless_grid",
+                    "refinedstorage:energy",
+                    9_000_000_000,
+                    "",
+                ),
+                (
+                    "refinedstorage:wireless_autocrafting_monitor",
+                    "refinedstorage:energy",
+                    i64::MAX,
+                    "",
+                ),
+            ]
+        );
+        // The caller's existing requireEnergy policy disables every profile.
+        assert!(config.gauge_profiles(false).is_none());
+
+        for ((id, gauge), amount) in config
+            .gauge_profiles(true)
+            .unwrap()
+            .into_iter()
+            .zip([4_500_000_000, i64::MAX])
+        {
+            let mut root = Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(1)),
+            ]);
+            // Read precisely the existing authoritative custom data, not an
+            // i32/clamped service projection or a new presentation-only value.
+            set_stored(&mut root, amount).unwrap();
+            let (untouched, stored, capacity) = decode_wireless(root.clone(), config).unwrap();
+            assert_eq!(untouched, root);
+            assert_eq!(stored, amount);
+            assert_eq!(capacity, gauge.capacity);
+        }
+    }
 
     #[test]
     fn a_colored_controller_accepts_its_last_fe_without_offering_its_stored_balance() {

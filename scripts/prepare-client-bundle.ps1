@@ -1,4 +1,4 @@
-# Prepare a project-owned, stock 26.3 client bundle from an exact clean checkout.
+# Prepare a project-owned, version-pinned stock client bundle from an exact clean checkout.
 # Run in a separately trusted build checkout with a provisioned Java/Gradle cache.
 # No game launch, Minecraft distribution or resource-pack assets are bundled.
 param(
@@ -68,13 +68,18 @@ function Assert-PinnedSource {
     }
     [string]$head = & git --no-replace-objects -C $source rev-parse --verify HEAD
     if ($LASTEXITCODE -ne 0 -or $head -cne $Commit) { throw 'Bundle source commit changed or does not match.' }
-    $dirty = @(& git --no-replace-objects -C $source status --porcelain=v1 --untracked-files=all --ignore-submodules=all)
+    # Git status may compare clean/process-filter output instead of the actual
+    # build input bytes. Inspect effective names only, including config includes.
+    $filters = @(& git --no-replace-objects -c 'core.fsmonitor=' -C $source config --includes --name-only --get-regexp '^filter\..*\.(clean|process)$' 2>&1)
+    Assert-ClientBundleGitFilterClear $LASTEXITCODE $filters
+    # An explicit empty setting disables both legacy hook paths and newer monitors for these index reads.
+    $dirty = @(& git --no-replace-objects -c 'core.fsmonitor=' -C $source status --porcelain=v1 --untracked-files=all --ignore-submodules=all)
     if ($LASTEXITCODE -ne 0 -or $dirty.Count -ne 0) { throw 'Bundle source checkout must be clean.' }
-    $flags = @(& git --no-replace-objects -C $source ls-files -v -- companion client-testkit)
+    $flags = @(& git --no-replace-objects -c 'core.fsmonitor=' -C $source ls-files -v -- companion client-testkit)
     if ($LASTEXITCODE -ne 0 -or ($flags | Where-Object { $_ -cmatch '^[a-zS] ' })) {
         throw 'Bundle source has skipped or assume-unchanged project inputs.'
     }
-    $ignored = @(& git --no-replace-objects -C $source ls-files --others --ignored --exclude-standard -- companion client-testkit)
+    $ignored = @(& git --no-replace-objects -c 'core.fsmonitor=' -C $source ls-files --others --ignored --exclude-standard -- companion client-testkit)
     if ($LASTEXITCODE -ne 0 -or ($ignored | Where-Object { $_ -cnotmatch '^(companion|client-testkit)/(build|\.gradle|run|logs)/' })) {
         throw 'Bundle source has ignored project inputs outside generated directories.'
     }
@@ -133,7 +138,7 @@ try {
                 '--no-build-cache', '--no-configuration-cache', '--rerun-tasks', '-p', $project, 'jar')
             & $java @gradleArgs
             if ($LASTEXITCODE -ne 0) { throw "Bundle $kind Gradle jar build failed." }
-            $original = Get-ClientBundlePlainPath (Join-Path $project "build/libs/moddedmc-$kind-$version.jar") $false
+            $original = Get-ClientBundlePlainPath (Join-Path $project "build/libs/moddedmc-$kind-$version.jar") $false -ExclusiveArtifact
             $copy = Join-Path $scratch "$kind.jar"
             Get-ClientBundleJarMetadata $original $kind $initial
             $oldHash = Get-CompanionFileHash $original
@@ -158,7 +163,7 @@ try {
     $t = Join-Path $scratch 'testkit.jar'
     $manifest = [pscustomobject]@{
         schema = 1
-        runtime = 'stock-26.3-v1'
+        runtime = Get-ClientBundleRuntimeId $runtime.minecraft
         minecraft = $runtime.minecraft
         loader = $runtime.loader
         loom = $runtime.loom

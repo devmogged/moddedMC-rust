@@ -1,5 +1,5 @@
 # The release admits a real matching number-key offer to an empty remembered denomination.
-mods target/mods/sophisticated-storage.mmc
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
 config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
 start
 await 25 moddedmc: loaded sophisticated-storage

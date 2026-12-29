@@ -9,13 +9,13 @@ use moddedmc_api::{
     interaction::{BlockUseResult, RedstoneQuery, UseBlock},
     stacks::ItemDisplay,
 };
-use serde::{Deserialize, Serialize};
 
 use crate::{
     DIRECTIONS, EFFECTS, StateIds,
     belt_tunnel::{read, shift},
     display_model::ModelDisplay,
     kinetics::FACES,
+    release_saved_fields::analog_lever::SavedFields as LeverData,
     steam_engine::{compose, rotate_vector, spin},
 };
 
@@ -268,15 +268,6 @@ pub(crate) fn place(args: Placement<'_>) -> Option<u32> {
         .id(content)
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-struct LeverData {
-    #[serde(rename = "State")]
-    strength: i32,
-    #[serde(rename = "ChangeTimer")]
-    timer: i32,
-}
-
 impl LeverData {
     fn load(world: World<'_>, pos: Pos) -> Self {
         let mut data: Self = world
@@ -472,4 +463,62 @@ pub(crate) fn use_block(context: &UseBlock<'_>) -> BlockUseResult {
         );
     }
     BlockUseResult::Success
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::Value;
+    use std::collections::BTreeMap;
+
+    mod prior {
+        #[derive(serde::Serialize, serde::Deserialize, Default)]
+        #[serde(default)]
+        pub(super) struct LeverData {
+            #[serde(rename = "State")]
+            pub(super) strength: i32,
+            #[serde(rename = "ChangeTimer")]
+            pub(super) timer: i32,
+        }
+    }
+
+    #[test]
+    fn released_lever_record_preserves_default_and_malformed_semantics() {
+        let data = LeverData {
+            strength: 9,
+            timer: 4,
+        };
+        let raw = fastnbt::to_bytes(&data).unwrap();
+        assert_eq!(
+            raw,
+            fastnbt::to_bytes(&prior::LeverData {
+                strength: 9,
+                timer: 4,
+            })
+            .unwrap()
+        );
+        assert_eq!(
+            fastnbt::from_bytes::<BTreeMap<String, Value>>(&raw).unwrap(),
+            BTreeMap::from([
+                ("State".to_owned(), Value::Int(9)),
+                ("ChangeTimer".to_owned(), Value::Int(4)),
+            ])
+        );
+        let mut legacy = BTreeMap::from([("State".to_owned(), Value::Int(9))]);
+        let raw = fastnbt::to_bytes(&legacy).unwrap();
+        assert_eq!(
+            fastnbt::from_bytes::<LeverData>(&raw).unwrap(),
+            LeverData {
+                strength: 9,
+                timer: 0,
+            }
+        );
+        legacy.insert("ChangeTimer".into(), Value::String("wrong".into()));
+        let raw = fastnbt::to_bytes(&legacy).unwrap();
+        assert!(fastnbt::from_bytes::<LeverData>(&raw).is_err());
+        assert_eq!(
+            fastnbt::from_bytes::<LeverData>(&raw).unwrap_or_default(),
+            LeverData::default()
+        );
+    }
 }

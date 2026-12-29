@@ -1,5 +1,9 @@
 package dev.moddedmc.companion;
 
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -7,7 +11,12 @@ import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -18,6 +27,7 @@ import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 
 /** Optional, client-configurable text and effect rows declared by a content pack. */
@@ -35,16 +45,116 @@ public final class ConditionalItemTooltips {
         var model = stack.get(DataComponents.ITEM_MODEL);
         boolean isLinker = ENDER_LINKER.equals(model == null
                 ? BuiltInRegistries.ITEM.getKey(stack.getItem()) : model);
-        if (data == null) return isLinker ? linkerRows(new CompoundTag(), original) : null;
+        if (data == null) return isLinker ? linkerRows(new CompoundTag(), original)
+                : savedRemoteRows(stack, model, new CompoundTag(), original);
         var tag = data.copyTag();
         var linker = isLinker ? linkerRows(tag, original) : null;
+        var remote = savedRemoteRows(stack, model, tag, original);
         var ordered = tag.getBooleanOr("moddedmc:lore_before_dye", false)
                 ? loreBeforeDye(stack, original) : null;
         if (linker != null) ordered = linker;
+        if (remote != null) ordered = remote;
         var spec = tag.getCompound(KEY).orElse(null);
         if (spec == null || spec.getIntOr("version", 0) != 1) return ordered;
         var result = appendRows(context, ordered == null ? original : ordered, spec);
         return result == null ? ordered : result;
+    }
+
+    // Read-only fallback for historical SSN saved compass carriers, including stacks
+    // still inside a chest. A carried remote may already have native-generated lore.
+    private static List<Component> savedRemoteRows(ItemStack stack, Identifier model, CompoundTag tag,
+            List<Component> original) {
+        if (model == null || !model.getNamespace().equals("storagenetwork")
+                || stack.getItem() != Items.COMPASS || stack.getCount() != 1 || stack.getMaxStackSize() != 1) return null;
+        var generated = remoteDefinition(model.getPath(), tag);
+        if (generated == null) return null;
+        var lore = stack.get(DataComponents.LORE);
+        return mergeRemoteRows(original, lore == null ? List.of() : lore.lines(),
+                lore == null ? List.of() : lore.styledLines(), generated);
+    }
+
+    // Same six generated rows and typed fields as native storagenetwork::remote::tooltip_lines.
+    static List<Component> remoteDefinition(String path, CompoundTag tag) {
+        String hint = switch (path) {
+            case "inventory_remote", "crafting_remote" -> "Use on a Storage Network Root to link this remote.";
+            case "expanded_remote" -> "Large inventory view. Use a low GUI scale if it does not fit.";
+            case "builder_remote" -> "Use on a Root to link, then tap a block to select it.";
+            case "collector_remote" -> "Send picked-up items to the linked network.";
+            case "picker_remote" -> "Use on a block to request matching items.";
+            default -> null;
+        };
+        if (hint == null) return null;
+        var fields = tag.contains("moddedmc:data") ? readRemoteData(tag) : new CompoundTag();
+        // Do not infer a saved binding or mode from unsupported or malformed bytes.
+        if (fields == null) return null;
+        var generated = new ArrayList<Component>();
+        generated.add(remoteLine(hint, ChatFormatting.GRAY));
+        String dimension = fields.getStringOr("Dimension", "");
+        if (fields.get("Version") instanceof IntTag && fields.getIntOr("Version", 0) == 1
+                && fields.get("Dimension") instanceof StringTag && !dimension.isEmpty()
+                && dimension.getBytes(StandardCharsets.UTF_8).length <= 256
+                && fields.get("X") instanceof IntTag && fields.get("Y") instanceof IntTag
+                && fields.get("Z") instanceof IntTag) {
+            generated.add(remoteLine("[" + fields.getIntOr("X", 0) + ", " + fields.getIntOr("Y", 0)
+                    + ", " + fields.getIntOr("Z", 0) + ", " + dimension + "]", ChatFormatting.DARK_GRAY));
+        }
+        if (path.equals("collector_remote")) {
+            boolean disabled = fields.get("Enabled") instanceof ByteTag && !fields.getBooleanOr("Enabled", true);
+            generated.add(remoteLine(disabled ? "Collecting: Off" : "Collecting: On", ChatFormatting.DARK_GRAY));
+        } else if (path.equals("builder_remote")) {
+            var selected = tag.getCompound("blockstate").orElse(null);
+            String name = selected == null ? "" : selected.getStringOr("Name", "");
+            if (selected != null && selected.get("Name") instanceof StringTag && !name.isEmpty()
+                    && name.getBytes(StandardCharsets.UTF_8).length <= 256) {
+                generated.add(Component.literal("Selected block: ")
+                        .append(Component.translatable("block." + name.replace(':', '.')))
+                        .withStyle(style -> style.withColor(ChatFormatting.AQUA).withItalic(false)));
+            } else {
+                generated.add(remoteLine("No block selected", ChatFormatting.AQUA));
+            }
+        }
+        return generated;
+    }
+
+    private static Component remoteLine(String text, ChatFormatting color) {
+        return Component.literal(text).withStyle(style -> style.withColor(color).withItalic(false));
+    }
+
+    private static CompoundTag readRemoteData(CompoundTag tag) {
+        var bytes = tag.getByteArray("moddedmc:data").orElse(null);
+        if (bytes == null || bytes.length == 0 || bytes.length > 16_384) return null;
+        try (var input = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            var fields = NbtIo.read(input, NbtAccounter.create(16_384));
+            return input.read() == -1 ? fields : null;
+        } catch (IOException | RuntimeException invalid) {
+            return null;
+        }
+    }
+
+    static List<Component> mergeRemoteRows(List<Component> original, List<Component> stored, List<Component> styled,
+            List<Component> generated) {
+        if (stored.size() != styled.size() || stored.containsAll(generated)) return null;
+        int at = styled.isEmpty() ? 1 : Collections.indexOfSubList(original, styled);
+        if (at < 1 || at > original.size()) return null;
+        // Only insert missing exact generated rows. Keep every actual styled custom
+        // lore component in its original relative order and never write back to the stack.
+        var result = new ArrayList<>(original);
+        int[] positions = new int[stored.size()];
+        for (int i = 0; i < positions.length; i++) positions[i] = at + i;
+        int next = at;
+        for (var row : generated) {
+            int present = stored.indexOf(row);
+            if (present >= 0) {
+                next = Math.max(next, positions[present] + 1);
+            } else {
+                result.add(next, row);
+                for (int i = 0; i < positions.length; i++) {
+                    if (positions[i] >= next) positions[i]++;
+                }
+                next++;
+            }
+        }
+        return result;
     }
 
     private static List<Component> linkerRows(CompoundTag tag, List<Component> lines) {

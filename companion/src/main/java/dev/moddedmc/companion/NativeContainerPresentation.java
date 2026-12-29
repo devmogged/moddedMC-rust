@@ -230,7 +230,7 @@ public final class NativeContainerPresentation {
         var view = VIEWS.get(pos);
         if (view == null || view.source != level.getBlockState(pos)
                 || !(view.entity instanceof DecoratedPotBlockEntity pot)) return;
-        var sound = ownClaim ? SoundEvents.DECORATED_POT_BREAK : SoundEvents.DECORATED_POT_INSERT_FAIL;
+        var sound = ownClaim ? SoundEvents.DECORATED_POT.breakSound().orElseThrow().value() : SoundEvents.DECORATED_POT_INSERT_FAIL;
         double x = pos.getX() + 0.5, y = pos.getY(), z = pos.getZ() + 0.5;
         level.playLocalSound(x, y + 0.5, z, sound, SoundSource.BLOCKS, 1, 1, false);
         if (ownClaim) {

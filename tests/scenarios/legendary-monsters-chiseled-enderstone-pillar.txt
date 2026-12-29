@@ -1,0 +1,230 @@
+# Legendary Monsters 2.2.4: paid vertical Chiseled Enderstone Pillar recipe and cold custody.
+# The previously verified two-slab recipe supplies all three chiseled bricks; no pillar is given.
+# MODDEDMC_BOT_HARNESS=1 is required for actual block acknowledgements.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 120 1024
+cmd fill 1025 119 1024 1038 119 1038 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1025 120 1024 1038 125 1038 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd setblock 1027 120 1028 minecraft:crafting_table
+await-cmd 10 \bpillar_table_ready$ && execute if block 1027 120 1028 minecraft:crafting_table if block 1029 119 1026 minecraft:stone if block 1029 120 1026 minecraft:air run say pillar_table_ready
+botstart stonecarver
+await 30 \[bot\] joined as stonecarver
+cmd gamemode survival stonecarver
+cmd tp stonecarver 1027.5 120 1026.5 0 25
+await 15 \[bot\] teleported to .*1027\.5.*1026\.5
+cmd clear stonecarver
+cmd item replace entity stonecarver hotbar.0 with legendary_monsters:enderstone_brick_slab 6
+bot hotbar 8
+await-cmd 15 \bpillar_paid_inputs$ && execute if entity @a[name=stonecarver,gamemode=survival,nbt={SelectedItemSlot:8,Inventory:[{Slot:0b,id:"legendary_monsters:enderstone_brick_slab",count:6}]}] unless data entity stonecarver Inventory[{Slot:8b}] unless data entity stonecarver Inventory[{id:"legendary_monsters:chiseled_enderstone_bricks"}] unless data entity stonecarver Inventory[{id:"legendary_monsters:chiseled_enderstone_pillar"}] run say pillar_paid_inputs
+await-cmd 10 ^Found 6 matching item\(s\) on player stonecarver$ && clear stonecarver legendary_monsters:enderstone_brick_slab 0
+await-cmd 10 \bpillar_no_loose_start$ && execute positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..8] run say pillar_no_loose_start
+bot look 0 25
+await 15 \[bot\] did: look 0 25$
+bot use 1027 120 1028 north
+await 10 ^\[bot\] block ack 1$
+bot expect inventory-within 12 menu 46
+await 20 ^\[bot\] expect inventory ok menu 46$
+bot expect inventory-within 12 slot 37 legendary_monsters:enderstone_brick_slab 6
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:enderstone_brick_slab 6$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+# Six slabs, split into two vertical input stacks of three; take three paid single outputs.
+bot inventory-click 37 left
+await 20 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 cursor legendary_monsters:enderstone_brick_slab 6
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:enderstone_brick_slab 6$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 37 (?:minecraft:)?air 0$
+bot inventory-click 1 right
+await 20 ^\[bot\] did: inventory-click 1 right$
+bot expect inventory-within 12 slot 1 legendary_monsters:enderstone_brick_slab 1
+await 20 ^\[bot\] expect inventory ok slot 1 legendary_monsters:enderstone_brick_slab 1$
+bot inventory-click 1 right
+await 20 ^\[bot\] did: inventory-click 1 right$
+bot expect inventory-within 12 slot 1 legendary_monsters:enderstone_brick_slab 2
+await 20 ^\[bot\] expect inventory ok slot 1 legendary_monsters:enderstone_brick_slab 2$
+bot inventory-click 1 right
+await 20 ^\[bot\] did: inventory-click 1 right$
+bot expect inventory-within 12 slot 1 legendary_monsters:enderstone_brick_slab 3
+await 20 ^\[bot\] expect inventory ok slot 1 legendary_monsters:enderstone_brick_slab 3$
+bot inventory-click 4 right
+await 20 ^\[bot\] did: inventory-click 4 right$
+bot expect inventory-within 12 slot 4 legendary_monsters:enderstone_brick_slab 1
+await 20 ^\[bot\] expect inventory ok slot 4 legendary_monsters:enderstone_brick_slab 1$
+bot inventory-click 4 right
+await 20 ^\[bot\] did: inventory-click 4 right$
+bot expect inventory-within 12 slot 4 legendary_monsters:enderstone_brick_slab 2
+await 20 ^\[bot\] expect inventory ok slot 4 legendary_monsters:enderstone_brick_slab 2$
+bot inventory-click 4 right
+await 20 ^\[bot\] did: inventory-click 4 right$
+bot expect inventory-within 12 slot 4 legendary_monsters:enderstone_brick_slab 3
+await 20 ^\[bot\] expect inventory ok slot 4 legendary_monsters:enderstone_brick_slab 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 0 legendary_monsters:chiseled_enderstone_bricks 1$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:chiseled_enderstone_bricks 1$
+bot expect inventory-within 12 slot 1 legendary_monsters:enderstone_brick_slab 2
+await 20 ^\[bot\] expect inventory ok slot 1 legendary_monsters:enderstone_brick_slab 2$
+bot expect inventory-within 12 slot 4 legendary_monsters:enderstone_brick_slab 2
+await 20 ^\[bot\] expect inventory ok slot 4 legendary_monsters:enderstone_brick_slab 2$
+bot inventory-click 37 left
+await 20 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 slot 37 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:chiseled_enderstone_bricks 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 0 legendary_monsters:chiseled_enderstone_bricks 1$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:chiseled_enderstone_bricks 1$
+bot expect inventory-within 12 slot 1 legendary_monsters:enderstone_brick_slab 1
+await 20 ^\[bot\] expect inventory ok slot 1 legendary_monsters:enderstone_brick_slab 1$
+bot expect inventory-within 12 slot 4 legendary_monsters:enderstone_brick_slab 1
+await 20 ^\[bot\] expect inventory ok slot 4 legendary_monsters:enderstone_brick_slab 1$
+bot inventory-click 37 left
+await 20 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 slot 37 legendary_monsters:chiseled_enderstone_bricks 2
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:chiseled_enderstone_bricks 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 0 legendary_monsters:chiseled_enderstone_bricks 1$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:chiseled_enderstone_bricks 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 4 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot inventory-click 37 left
+await 20 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 slot 37 legendary_monsters:chiseled_enderstone_bricks 3
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:chiseled_enderstone_bricks 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 \bpillar_prepared_bricks$ && execute if entity @a[name=stonecarver,gamemode=survival,nbt={Inventory:[{Slot:0b,id:"legendary_monsters:chiseled_enderstone_bricks",count:3}]}] unless data entity stonecarver Inventory[{id:"legendary_monsters:enderstone_brick_slab"}] unless data entity stonecarver Inventory[{id:"legendary_monsters:chiseled_enderstone_pillar"}] run say pillar_prepared_bricks
+await-cmd 10 ^Found 3 matching item\(s\) on player stonecarver$ && clear stonecarver legendary_monsters:chiseled_enderstone_bricks 0
+# Two bricks horizontally are not the pillar recipe. Real result click must pay nothing.
+bot inventory-click 37 left
+await 20 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 cursor legendary_monsters:chiseled_enderstone_bricks 3
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:chiseled_enderstone_bricks 3$
+bot inventory-click 1 right
+await 20 ^\[bot\] did: inventory-click 1 right$
+bot expect inventory-within 12 slot 1 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 1 legendary_monsters:chiseled_enderstone_bricks 1$
+bot inventory-click 2 right
+await 20 ^\[bot\] did: inventory-click 2 right$
+bot expect inventory-within 12 slot 2 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 2 legendary_monsters:chiseled_enderstone_bricks 1$
+bot expect inventory-within 12 cursor legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:chiseled_enderstone_bricks 1$
+bot inventory-click 37 left
+await 20 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 slot 37 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:chiseled_enderstone_bricks 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 1 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 1 legendary_monsters:chiseled_enderstone_bricks 1$
+bot expect inventory-within 12 slot 2 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 2 legendary_monsters:chiseled_enderstone_bricks 1$
+bot expect inventory-within 12 slot 37 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:chiseled_enderstone_bricks 1$
+await-cmd 10 \bpillar_wrong_shape_refused$ && execute if data entity stonecarver Inventory[{Slot:0b,id:"legendary_monsters:chiseled_enderstone_bricks",count:1}] unless data entity stonecarver Inventory[{id:"legendary_monsters:chiseled_enderstone_pillar"}] run say pillar_wrong_shape_refused
+# Move exactly one brick into the vertical arrangement (slots 1 and 4). Take one result.
+bot inventory-click 2 left
+await 20 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:chiseled_enderstone_bricks 1$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?air 0$
+bot inventory-click 4 left
+await 20 ^\[bot\] did: inventory-click 4 left$
+bot expect inventory-within 12 slot 4 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 4 legendary_monsters:chiseled_enderstone_bricks 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 legendary_monsters:chiseled_enderstone_pillar 1
+await 20 ^\[bot\] expect inventory ok slot 0 legendary_monsters:chiseled_enderstone_pillar 1$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor legendary_monsters:chiseled_enderstone_pillar 1
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:chiseled_enderstone_pillar 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 4 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 37 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:chiseled_enderstone_bricks 1$
+bot inventory-click 38 left
+await 20 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 slot 38 legendary_monsters:chiseled_enderstone_pillar 1
+await 20 ^\[bot\] expect inventory ok slot 38 legendary_monsters:chiseled_enderstone_pillar 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 \bpillar_craft_committed$ && execute if entity @a[name=stonecarver,gamemode=survival,nbt={Inventory:[{Slot:0b,id:"legendary_monsters:chiseled_enderstone_bricks",count:1},{Slot:1b,id:"legendary_monsters:chiseled_enderstone_pillar",count:1}]}] unless data entity stonecarver Inventory[{id:"legendary_monsters:enderstone_brick_slab"}] run say pillar_craft_committed
+await-cmd 10 ^Found 1 matching item\(s\) on player stonecarver$ && clear stonecarver legendary_monsters:chiseled_enderstone_pillar 0
+await-cmd 10 ^Found 1 matching item\(s\) on player stonecarver$ && clear stonecarver legendary_monsters:chiseled_enderstone_bricks 0
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+bot expect inventory-within 12 slot 36 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 36 legendary_monsters:chiseled_enderstone_bricks 1$
+bot expect inventory-within 12 slot 37 legendary_monsters:chiseled_enderstone_pillar 1
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:chiseled_enderstone_pillar 1$
+# Ordinary placement spends the acquired pillar. The unused chiseled brick stays in inventory.
+bot hotbar 1
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=stonecarver,gamemode=survival,nbt={SelectedItemSlot:1}]
+bot look -90 39
+await 15 \[bot\] did: look -90 39$
+bot place 1029 119 1026 up
+await 10 ^\[bot\] block ack 2$
+await-cmd 15 \bpillar_placed$ && execute if block 1029 120 1026 legendary_monsters:chiseled_enderstone_pillar[axis=y] if entity @a[name=stonecarver,gamemode=survival,nbt={Inventory:[{Slot:0b,id:"legendary_monsters:chiseled_enderstone_bricks",count:1}]}] unless data entity stonecarver Inventory[{id:"legendary_monsters:chiseled_enderstone_pillar"}] unless data entity stonecarver Inventory[{id:"legendary_monsters:enderstone_brick_slab"}] run say pillar_placed
+await-cmd 10 ^Found 1 matching item\(s\) on player stonecarver$ && clear stonecarver legendary_monsters:chiseled_enderstone_bricks 0
+await-cmd 10 \bpillar_no_loose_final$ && execute positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..8] run say pillar_no_loose_final
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+botstart stonecarver
+await 30 \[bot\] joined as stonecarver
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1029 120 1026
+await-cmd 15 \bpillar_cold_custody$ && execute if block 1029 120 1026 legendary_monsters:chiseled_enderstone_pillar[axis=y] if entity @a[name=stonecarver,gamemode=survival,nbt={Inventory:[{Slot:0b,id:"legendary_monsters:chiseled_enderstone_bricks",count:1}]}] unless data entity stonecarver Inventory[{id:"legendary_monsters:chiseled_enderstone_pillar"}] unless data entity stonecarver Inventory[{id:"legendary_monsters:enderstone_brick_slab"}] run say pillar_cold_custody
+await-cmd 10 ^Found 1 matching item\(s\) on player stonecarver$ && clear stonecarver legendary_monsters:chiseled_enderstone_bricks 0
+bot expect inventory-within 12 slot 36 legendary_monsters:chiseled_enderstone_bricks 1
+await 20 ^\[bot\] expect inventory ok slot 36 legendary_monsters:chiseled_enderstone_bricks 1$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 37 (?:minecraft:)?air 0$
+await-cmd 10 \bpillar_no_loose_cold$ && execute positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..8] run say pillar_no_loose_cold
+bot quit
+stop
+reject-log (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error:|unknown item

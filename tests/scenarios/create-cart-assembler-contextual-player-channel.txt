@@ -1,0 +1,351 @@
+# -Seed 20261220
+# Paid Cart Assembler contextual shapes, opposite axes and real native movers. Client-only player boundary below.
+mods target/mods/create.mmc
+start
+cmd forceload add 0 0 31 15
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+await-cmd 20 \bCartContextArena1$ && execute if loaded 0 150 0 if loaded 20 156 15 if entity @a[name=tester,gamemode=survival] run say CartContextArena1
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill 0 149 0 20 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 20 156 15 minecraft:air
+cmd fill 4 151 1 4 151 8 minecraft:rail[shape=north_south,waterlogged=false]
+cmd fill 7 151 9 18 151 9 minecraft:rail[shape=east_west,waterlogged=false]
+cmd setblock 7 151 4 minecraft:stone
+cmd setblock 11 151 12 minecraft:stone
+await-cmd 20 \bCartContextInitialEmpty$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[0] unless entity @e[type=minecraft:minecart,x=0,y=149,z=0,dx=20,dy=8,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextInitialEmpty
+cmd item replace entity tester hotbar.0 with create:cart_assembler[minecraft:custom_data={CartCollision:1304}] 2
+cmd item replace entity tester hotbar.6 with minecraft:stick[minecraft:custom_data={CartCollision:1300}] 1
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 20 \bCartContextShellOffer$ && execute if data entity tester Inventory[{Slot:0b,id:"create:cart_assembler",count:2,components:{"minecraft:custom_data":{CartCollision:1304}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] if block 4 151 4 minecraft:rail[shape=north_south] if block 11 151 9 minecraft:rail[shape=east_west] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextShellOffer
+cmd tp tester 4.5 151 2.5 0 35
+await 8 \[bot\] teleported to .*
+bot look-at 4.5 151.05 4.5
+await 8 ^\[bot\] did: look-at
+bot use 4 151 4 up main 0.5 0.05 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 \bCartContextFirstShellPaid$ && execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"create:cart_assembler",count:1,components:{"minecraft:custom_data":{CartCollision:1304}}}] if block 11 151 9 minecraft:rail[shape=east_west] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextFirstShellPaid
+cmd tp tester 9.5 151 9.5 -90 35
+await 8 \[bot\] teleported to .*
+bot look-at 11.5 151.05 9.5
+await 8 ^\[bot\] did: look-at
+bot use 11 151 9 up main 0.5 0.05 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 \bCartContextBothShellsPaid$ && execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] run say CartContextBothShellsPaid
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+cmd tp tester 4.5 151 0.5 0 35
+await 8 \[bot\] teleported to .*
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 20 \bCartContextnsEmptyCartHand$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] unless entity @e[type=minecraft:minecart,x=3,y=150,z=1,dx=2,dy=3,dz=2] run say CartContextnsEmptyCartHand
+cmd item replace entity tester hotbar.0 with minecraft:minecart 1
+await-cmd 20 \bCartContextnsCartOffer$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:minecart",count:1}] if data entity tester {SelectedItemSlot:0} if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextnsCartOffer
+bot look-at 4.5 151.05 2.5
+await 8 ^\[bot\] did: look-at
+bot use 4 151 2 up main 0.5 0.05 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 \bCartContextnsCartPaid$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:minecart,x=3,y=150,z=1,dx=2,dy=3,dz=2] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextnsCartPaid
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,x=3,y=150,z=1,dx=2,dy=3,dz=2]
+cmd tag @e[type=minecraft:minecart,x=3,y=150,z=1,dx=2,dy=3,dz=2,limit=1] add cart_context_ns
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos
+await-cmd 15 following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[0]
+await-cmd 15 following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[1]
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 12 ^Completed overworld game time 1301001: \d+ tick\(s\)$ && tick query completed 1301001
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+cmd data merge entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] {Motion:[0.0d,0.0d,0.4d],NoGravity:1b}
+await-cmd 15 following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0\.4d\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion
+cmd tick sprint 24t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 12 ^Completed overworld game time 1301002: \d+ tick\(s\)$ && tick query completed 1301002
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bCartContextnsCartCrossed$ && execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ns,x=4,y=150,z=5.4,dx=1,dy=2,dz=13] run say CartContextnsCartCrossed
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos
+await-cmd 15 following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[0]
+await-cmd 15 following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[1]
+await-cmd 15 following entity data: (?:5\.[4-9]\d*|[6-9](?:\.\d+)?|1\d(?:\.\d+)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[2]
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion
+await-cmd 15 ^Test passed$ && execute unless data storage moddedmc:cart_context_stop_ns_cart motion
+cmd data modify storage moddedmc:cart_context_stop_ns_cart motion.x set from entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion[0]
+cmd data modify storage moddedmc:cart_context_stop_ns_cart motion.y set from entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion[1]
+cmd data modify storage moddedmc:cart_context_stop_ns_cart motion.z set from entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion[2]
+await-cmd 15 ^.*moddedmc:cart_context_stop_ns_cart.*\{x: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, y: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, z: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d\}$ && data get storage moddedmc:cart_context_stop_ns_cart motion
+cmd execute unless data storage moddedmc:cart_context_stop_ns_cart motion{x:0.0d,y:0.0d,z:0.0d} run data merge entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data remove storage moddedmc:cart_context_stop_ns_cart motion
+await-cmd 15 ^Test passed$ && execute unless data storage moddedmc:cart_context_stop_ns_cart motion
+await-cmd 15 following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion
+# The cart is real and paid. The controlled impulse above tests casing collision, not autonomous rail steering.
+# Lower only the now-unused approach cell. A real payer drop begins above that lower floor, inside the shell's collision height.
+cmd setblock 4 151 2 minecraft:air
+cmd setblock 4 150 2 minecraft:air
+cmd tp tester 4.5 150 2.5 0 90
+await 8 \[bot\] teleported to .*
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={CartCollision:1301}] 1
+await-cmd 20 \bCartContextnsLooseOffer$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}] if data entity tester {SelectedItemSlot:0} if block 4 150 2 minecraft:air if block 4 149 2 minecraft:smooth_stone if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextnsLooseOffer
+bot look 0 90
+await 8 ^\[bot\] did: look
+await-cmd 15 following entity data: \[4\.5d, 150(?:\.0)?d, 2\.5d\]$ && data get entity tester Pos
+await-cmd 15 following entity data: \[-?0(?:\.0)?f, 90(?:\.0)?f\]$ && data get entity tester Rotation
+await-cmd 12 ^Completed overworld game time 1301101: \d+ tick\(s\)$ && tick query completed 1301101
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+bot drop-item
+await 8 ^\[bot\] did: drop-item$
+await-cmd 20 \bCartContextnsLoosePaid$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:item,x=4,y=151,z=2,dx=0.9,dy=0.7,dz=0.9,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextnsLoosePaid
+await-cmd 12 ^Completed overworld game time 1301102: \d+ tick\(s\)$ && tick query completed 1301102
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}]
+cmd tag @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}},limit=1] add cart_context_ns_item
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] UUID
+await-cmd 15 following entity data: \{ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Item
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Thrower
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos
+await-cmd 15 following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[0]
+await-cmd 15 following entity data: 151\.[23-8]\d*d$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[1]
+cmd tp tester 1.5 151 1.5 0 0
+await 8 \[bot\] teleported to .*
+await-cmd 12 ^Completed overworld game time 1301003: \d+ tick\(s\)$ && tick query completed 1301003
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+cmd data merge entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] {Motion:[0.0d,0.0d,0.4d],NoGravity:1b,PickupDelay:32767s}
+await-cmd 15 following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0\.4d\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
+cmd tick sprint 24t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 12 ^Completed overworld game time 1301004: \d+ tick\(s\)$ && tick query completed 1301004
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bCartContextnsOtherSolid$ && execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ns,x=4,y=150,z=5.4,dx=1,dy=2,dz=13] if entity @e[type=minecraft:item,tag=cart_context_ns_item,x=4,y=151,z=3.3,dx=1,dy=0.7,dz=0.6,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}] unless entity @e[type=minecraft:item,tag=cart_context_ns_item,x=4,y=151,z=4,dx=1,dy=1,dz=15] run say CartContextnsOtherSolid
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos
+await-cmd 15 following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[0]
+await-cmd 15 following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[1]
+await-cmd 15 following entity data: (?:5\.[4-9]\d*|[6-9](?:\.\d+)?|1\d(?:\.\d+)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[2]
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos
+await-cmd 15 following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[0]
+await-cmd 15 following entity data: 151\.[2-8]\d*d$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[1]
+await-cmd 15 following entity data: 3\.[4-9]\d*d$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[2]
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
+await-cmd 15 following entity data: \{ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Item
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Thrower
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=cart_context_ns]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}]
+await-cmd 15 ^Test passed$ && execute unless data storage moddedmc:cart_context_stop_ns_item motion
+cmd data modify storage moddedmc:cart_context_stop_ns_item motion.x set from entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion[0]
+cmd data modify storage moddedmc:cart_context_stop_ns_item motion.y set from entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion[1]
+cmd data modify storage moddedmc:cart_context_stop_ns_item motion.z set from entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion[2]
+await-cmd 15 ^.*moddedmc:cart_context_stop_ns_item.*\{x: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, y: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, z: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d\}$ && data get storage moddedmc:cart_context_stop_ns_item motion
+cmd execute unless data storage moddedmc:cart_context_stop_ns_item motion{x:0.0d,y:0.0d,z:0.0d} run data merge entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data remove storage moddedmc:cart_context_stop_ns_item motion
+await-cmd 15 ^Test passed$ && execute unless data storage moddedmc:cart_context_stop_ns_item motion
+# Collision can leave a signed zero on the impact axis. The item must be fully stopped.
+await-cmd 15 following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, -?0(?:\.0)?d\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 12 ^Completed overworld game time 1301005: \d+ tick\(s\)$ && tick query completed 1301005
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 31 15
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+await-cmd 20 \bCartContextArena2$ && execute if loaded 0 150 0 if loaded 20 156 15 if entity @a[name=tester,gamemode=survival] run say CartContextArena2
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 12 ^Completed overworld game time 1301006: \d+ tick\(s\)$ && tick query completed 1301006
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bCartContextNorthSouthCold$ && execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ns,x=4,y=150,z=5.4,dx=1,dy=2,dz=13] if entity @e[type=minecraft:item,tag=cart_context_ns_item,x=4,y=151,z=3.3,dx=1,dy=0.7,dz=0.6,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}] unless entity @e[type=minecraft:item,tag=cart_context_ns_item,x=4,y=151,z=4,dx=1,dy=1,dz=15] run say CartContextNorthSouthCold
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos
+await-cmd 15 following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[0]
+await-cmd 15 following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[1]
+await-cmd 15 following entity data: (?:5\.[4-9]\d*|[6-9](?:\.\d+)?|1\d(?:\.\d+)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[2]
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos
+await-cmd 15 following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[0]
+await-cmd 15 following entity data: 151\.[2-8]\d*d$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[1]
+await-cmd 15 following entity data: 3\.[4-9]\d*d$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[2]
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
+await-cmd 15 following entity data: \{ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Item
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Thrower
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=cart_context_ns]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}]
+cmd tick unfreeze
+await 10 The game is running normally
+cmd tp tester 7.5 151 9.5 -90 35
+await 8 \[bot\] teleported to .*
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 20 \bCartContextewEmptyCartHand$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] unless entity @e[type=minecraft:minecart,x=8,y=150,z=8,dx=2,dy=3,dz=2] run say CartContextewEmptyCartHand
+cmd item replace entity tester hotbar.0 with minecraft:minecart 1
+await-cmd 20 \bCartContextewCartOffer$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:minecart",count:1}] if data entity tester {SelectedItemSlot:0} if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextewCartOffer
+bot look-at 9.5 151.05 9.5
+await 8 ^\[bot\] did: look-at
+bot use 9 151 9 up main 0.5 0.05 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 \bCartContextewCartPaid$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:minecart,x=8,y=150,z=8,dx=2,dy=3,dz=2] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextewCartPaid
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,x=8,y=150,z=8,dx=2,dy=3,dz=2]
+cmd tag @e[type=minecraft:minecart,x=8,y=150,z=8,dx=2,dy=3,dz=2,limit=1] add cart_context_ew
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos
+await-cmd 15 following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[2]
+await-cmd 15 following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[1]
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 12 ^Completed overworld game time 1301007: \d+ tick\(s\)$ && tick query completed 1301007
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+cmd data merge entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] {Motion:[0.4d,0.0d,0.0d],NoGravity:1b}
+await-cmd 15 following entity data: \[0\.4d, 0(?:\.0)?d, 0(?:\.0)?d\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion
+cmd tick sprint 24t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 12 ^Completed overworld game time 1301008: \d+ tick\(s\)$ && tick query completed 1301008
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bCartContextewCartCrossed$ && execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ew,x=12.4,y=150,z=9,dx=8,dy=2,dz=1] run say CartContextewCartCrossed
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos
+await-cmd 15 following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[2]
+await-cmd 15 following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[1]
+await-cmd 15 following entity data: (?:12\.[4-9]\d*|1[3-9](?:\.\d+)?|20(?:\.\d+)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[0]
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion
+await-cmd 15 ^Test passed$ && execute unless data storage moddedmc:cart_context_stop_ew_cart motion
+cmd data modify storage moddedmc:cart_context_stop_ew_cart motion.x set from entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion[0]
+cmd data modify storage moddedmc:cart_context_stop_ew_cart motion.y set from entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion[1]
+cmd data modify storage moddedmc:cart_context_stop_ew_cart motion.z set from entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion[2]
+await-cmd 15 ^.*moddedmc:cart_context_stop_ew_cart.*\{x: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, y: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, z: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d\}$ && data get storage moddedmc:cart_context_stop_ew_cart motion
+cmd execute unless data storage moddedmc:cart_context_stop_ew_cart motion{x:0.0d,y:0.0d,z:0.0d} run data merge entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data remove storage moddedmc:cart_context_stop_ew_cart motion
+await-cmd 15 ^Test passed$ && execute unless data storage moddedmc:cart_context_stop_ew_cart motion
+await-cmd 15 following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion
+# The cart is real and paid. The controlled impulse above tests casing collision, not autonomous rail steering.
+# Lower only the now-unused approach cell. A real payer drop begins above that lower floor, inside the shell's collision height.
+cmd setblock 9 151 9 minecraft:air
+cmd setblock 9 150 9 minecraft:air
+cmd tp tester 9.5 150 9.5 0 90
+await 8 \[bot\] teleported to .*
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+cmd item replace entity tester hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={CartCollision:1302}] 1
+await-cmd 20 \bCartContextewLooseOffer$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}] if data entity tester {SelectedItemSlot:0} if block 9 150 9 minecraft:air if block 9 149 9 minecraft:smooth_stone if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextewLooseOffer
+bot look 0 90
+await 8 ^\[bot\] did: look
+await-cmd 15 following entity data: \[9\.5d, 150(?:\.0)?d, 9\.5d\]$ && data get entity tester Pos
+await-cmd 15 following entity data: \[-?0(?:\.0)?f, 90(?:\.0)?f\]$ && data get entity tester Rotation
+await-cmd 12 ^Completed overworld game time 1301103: \d+ tick\(s\)$ && tick query completed 1301103
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+bot drop-item
+await 8 ^\[bot\] did: drop-item$
+await-cmd 20 \bCartContextewLoosePaid$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:item,x=9,y=151,z=9,dx=0.9,dy=0.7,dz=0.9,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextewLoosePaid
+await-cmd 12 ^Completed overworld game time 1301104: \d+ tick\(s\)$ && tick query completed 1301104
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}]
+cmd tag @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}},limit=1] add cart_context_ew_item
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] UUID
+await-cmd 15 following entity data: \{ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Item
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Thrower
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos
+await-cmd 15 following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[2]
+await-cmd 15 following entity data: 151\.[23-8]\d*d$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[1]
+cmd tp tester 1.5 151 1.5 0 0
+await 8 \[bot\] teleported to .*
+await-cmd 12 ^Completed overworld game time 1301009: \d+ tick\(s\)$ && tick query completed 1301009
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+cmd data merge entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] {Motion:[0.4d,0.0d,0.0d],NoGravity:1b,PickupDelay:32767s}
+await-cmd 15 following entity data: \[0\.4d, 0(?:\.0)?d, 0(?:\.0)?d\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion
+cmd tick sprint 24t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 12 ^Completed overworld game time 1301010: \d+ tick\(s\)$ && tick query completed 1301010
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bCartContextewOtherSolid$ && execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ew,x=12.4,y=150,z=9,dx=8,dy=2,dz=1] if entity @e[type=minecraft:item,tag=cart_context_ew_item,x=10.3,y=151,z=9,dx=0.6,dy=0.7,dz=1,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}] unless entity @e[type=minecraft:item,tag=cart_context_ew_item,x=11,y=151,z=9,dx=9,dy=1,dz=1] run say CartContextewOtherSolid
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos
+await-cmd 15 following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[2]
+await-cmd 15 following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[1]
+await-cmd 15 following entity data: (?:12\.[4-9]\d*|1[3-9](?:\.\d+)?|20(?:\.\d+)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[0]
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos
+await-cmd 15 following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[2]
+await-cmd 15 following entity data: 151\.[2-8]\d*d$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[1]
+await-cmd 15 following entity data: 10\.[4-9]\d*d$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[0]
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion
+await-cmd 15 following entity data: \{ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Item
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Thrower
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=cart_context_ew]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}]
+await-cmd 15 ^Test passed$ && execute unless data storage moddedmc:cart_context_stop_ew_item motion
+cmd data modify storage moddedmc:cart_context_stop_ew_item motion.x set from entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion[0]
+cmd data modify storage moddedmc:cart_context_stop_ew_item motion.y set from entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion[1]
+cmd data modify storage moddedmc:cart_context_stop_ew_item motion.z set from entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion[2]
+await-cmd 15 ^.*moddedmc:cart_context_stop_ew_item.*\{x: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, y: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, z: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d\}$ && data get storage moddedmc:cart_context_stop_ew_item motion
+cmd execute unless data storage moddedmc:cart_context_stop_ew_item motion{x:0.0d,y:0.0d,z:0.0d} run data merge entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data remove storage moddedmc:cart_context_stop_ew_item motion
+await-cmd 15 ^Test passed$ && execute unless data storage moddedmc:cart_context_stop_ew_item motion
+# Collision can leave a signed zero on the impact axis. The item must be fully stopped.
+await-cmd 15 following entity data: \[-?0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 12 ^Completed overworld game time 1301011: \d+ tick\(s\)$ && tick query completed 1301011
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 31 15
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+await-cmd 20 \bCartContextArena3$ && execute if loaded 0 150 0 if loaded 20 156 15 if entity @a[name=tester,gamemode=survival] run say CartContextArena3
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 12 ^Completed overworld game time 1301012: \d+ tick\(s\)$ && tick query completed 1301012
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bCartContextNorthSouthFinalCold$ && execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ns,x=4,y=150,z=5.4,dx=1,dy=2,dz=13] if entity @e[type=minecraft:item,tag=cart_context_ns_item,x=4,y=151,z=3.3,dx=1,dy=0.7,dz=0.6,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}] unless entity @e[type=minecraft:item,tag=cart_context_ns_item,x=4,y=151,z=4,dx=1,dy=1,dz=15] run say CartContextNorthSouthFinalCold
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos
+await-cmd 15 following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[0]
+await-cmd 15 following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[1]
+await-cmd 15 following entity data: (?:5\.[4-9]\d*|[6-9](?:\.\d+)?|1\d(?:\.\d+)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[2]
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos
+await-cmd 15 following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[0]
+await-cmd 15 following entity data: 151\.[2-8]\d*d$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[1]
+await-cmd 15 following entity data: 3\.[4-9]\d*d$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[2]
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
+await-cmd 15 following entity data: \{ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Item
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Thrower
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=cart_context_ns]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}]
+await-cmd 20 \bCartContextEastWestFinalCold$ && execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ew,x=12.4,y=150,z=9,dx=8,dy=2,dz=1] if entity @e[type=minecraft:item,tag=cart_context_ew_item,x=10.3,y=151,z=9,dx=0.6,dy=0.7,dz=1,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}] unless entity @e[type=minecraft:item,tag=cart_context_ew_item,x=11,y=151,z=9,dx=9,dy=1,dz=1] run say CartContextEastWestFinalCold
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos
+await-cmd 15 following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[2]
+await-cmd 15 following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[1]
+await-cmd 15 following entity data: (?:12\.[4-9]\d*|1[3-9](?:\.\d+)?|20(?:\.\d+)?)d$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[0]
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] UUID
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos
+await-cmd 15 following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[2]
+await-cmd 15 following entity data: 151\.[2-8]\d*d$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[1]
+await-cmd 15 following entity data: 10\.[4-9]\d*d$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[0]
+await-cmd 15 following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion
+await-cmd 15 following entity data: \{ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Item
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Thrower
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=cart_context_ew]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}]
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+bot quit
+stop

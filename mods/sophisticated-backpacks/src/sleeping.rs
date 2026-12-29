@@ -3,7 +3,7 @@ use super::*;
 use crate::release_factories::{BLOCK_SLEEPING_BAG, SLEEPING_UPGRADE};
 #[cfg(test)]
 use crate::release_scalar_components::SLEEPING_BAG_COLOR as COLOR;
-use crate::release_scalar_components::{read_sleeping_bag_color, write_sleeping_bag_color};
+use crate::release_scalar_components::{read_sleeping_bag_color, write_stack_sleeping_bag_color};
 
 pub(super) const RECIPES: [&str; 2] = [
     "sophisticated-backpacks:sleeping_upgrade",
@@ -114,20 +114,7 @@ fn matching_color(wool: &[&[u8]]) -> Option<u32> {
 fn colored(raw: &[u8], rgb: u32) -> Option<Vec<u8>> {
     let mut fields = stack_fields(raw)?;
     fields.insert("count".into(), Value::Int(1));
-    let Value::Compound(components) = fields
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()))
-    else {
-        return None;
-    };
-    components.remove("!minecraft:custom_data");
-    let Value::Compound(data) = components
-        .entry("minecraft:custom_data".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()))
-    else {
-        return None;
-    };
-    write_sleeping_bag_color(data, (rgb & 0xffffff) as i32);
+    write_stack_sleeping_bag_color(&mut fields, (rgb & 0xffffff) as i32)?;
     fastnbt::to_bytes(&fields).ok()
 }
 
@@ -490,7 +477,7 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
     if ctx.page != UPGRADES
         || ctx.parent.is_some()
         || !ctx.owner.matches(actor)
-        || !active(ctx)
+        || !controls_active(ctx)
         || !authorized_context(world, actor, ctx)
         || !actor.may_build()
         || ctx
@@ -504,7 +491,10 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
-    if !store.live_context(world, ctx) || !active(ctx) || store.canonical(ctx.bag) != ctx.bag {
+    if !store.live_context(world, ctx)
+        || !controls_active(ctx)
+        || store.canonical(ctx.bag) != ctx.bag
+    {
         return None;
     }
     if store.sleeping.contains_key(&ctx.bag) {
@@ -1265,6 +1255,91 @@ mod dye_component_tests {
         let data = custom_data(&result.result).unwrap();
         assert_eq!(data.get(COLOR), Some(&Value::Int(rgb as i32)));
         assert_eq!(data.get("kept_marker"), Some(&Value::Int(17)));
+    }
+
+    #[test]
+    fn generated_native_sleeping_color_preserves_whole_stack_and_revive_policy() {
+        fn legacy_write(fields: &mut HashMap<String, Value>, rgb: u32) -> Option<()> {
+            let Value::Compound(parts) = fields
+                .entry("components".into())
+                .or_insert_with(|| Value::Compound(HashMap::new()))
+            else {
+                return None;
+            };
+            parts.remove("!minecraft:custom_data");
+            let Value::Compound(data) = parts
+                .entry("minecraft:custom_data".into())
+                .or_insert_with(|| Value::Compound(HashMap::new()))
+            else {
+                return None;
+            };
+            data.insert(COLOR.into(), Value::Int((rgb & 0xffffff) as i32));
+            Some(())
+        }
+
+        let Value::Compound(base) = fastnbt::nbt!({
+            "id": "sophisticatedbackpacks:sleeping_upgrade", "count": 2i32, "future_root": 19i32,
+            "components": {
+                "minecraft:damage": 3i32, "!minecraft:custom_data": {},
+                "minecraft:custom_data": {
+                    "sophisticatedbackpacks:sleeping_bag_color": 5i32,
+                    "unrelated": {"marker": 83i32}
+                }
+            }
+        }) else {
+            unreachable!()
+        };
+        let mut cases = vec![base.clone()];
+        for value in [None, Some(Value::Byte(1))] {
+            let mut root = base.clone();
+            let Some(Value::Compound(parts)) = root.get_mut("components") else {
+                unreachable!()
+            };
+            if let Some(value) = value {
+                parts.insert("minecraft:custom_data".into(), value);
+            } else {
+                parts.remove("minecraft:custom_data");
+            }
+            cases.push(root);
+        }
+        for value in [None, Some(Value::Int(1))] {
+            let mut root = base.clone();
+            if let Some(value) = value {
+                root.insert("components".into(), value);
+            } else {
+                root.remove("components");
+            }
+            cases.push(root);
+        }
+        let mut malformed_color = base;
+        let Some(Value::Compound(parts)) = malformed_color.get_mut("components") else {
+            unreachable!()
+        };
+        let Some(Value::Compound(data)) = parts.get_mut("minecraft:custom_data") else {
+            unreachable!()
+        };
+        data.insert(COLOR.into(), Value::Long(5));
+        cases.push(malformed_color);
+        for fields in cases {
+            for rgb in [0, 0x0023_4567, 0xff12_3456] {
+                let bytes = fastnbt::to_bytes(&fields).unwrap();
+                let mut expected = fields.clone();
+                expected.insert("count".into(), Value::Int(1));
+                let mut raw_generated = expected.clone();
+                let old = legacy_write(&mut expected, rgb);
+                let new =
+                    write_stack_sleeping_bag_color(&mut raw_generated, (rgb & 0xffffff) as i32)
+                        .map(|_| ());
+                assert_eq!(new, old);
+                // Also compare transient rejection state: the old removed marker
+                // was cleared before inspecting a malformed existing inner compound.
+                assert_eq!(raw_generated, expected);
+                let actual = colored(&bytes, rgb).map(|raw| stack_fields(&raw).unwrap());
+                assert_eq!(actual, old.map(|_| expected));
+                assert_eq!(stack_fields(&bytes), Some(fields.clone()));
+            }
+        }
+        assert!(colored(b"not NBT", 7).is_none());
     }
 
     #[test]

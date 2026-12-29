@@ -385,11 +385,184 @@ def state_domain(pattern, keys, kind):
     return axis, (kind, members)
 
 
+
+_NATIVE_FACES = ("down", "up", "north", "south", "west", "east")
+
+
+def native_pose_rows(policy, poses):
+    """Bind the existing complete posed selectors to an explicitly reviewed native order."""
+    selections = policy.get("native_pose_rows", {})
+    if "native_pose_rows" not in policy:
+        return {}
+    if (not isinstance(selections, dict) or not 1 <= len(selections) <= 8
+            or any(not isinstance(name, str) for name in selections)
+            or not isinstance(poses, dict)):
+        raise ValueError("invalid native pose row selection")
+    result, used = {}, set()
+    for name, spec in sorted(selections.items()):
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name)
+                or not name.endswith("_NATIVE_POSE_ROWS")
+                or not isinstance(spec, dict) or not {"patterns", "order", "face"} <= spec.keys()
+                <= {"patterns", "order", "face", "flag"}):
+            raise ValueError("invalid native pose row binding")
+        patterns, order, face = (spec[key] for key in ("patterns", "order", "face"))
+        flag = spec.get("flag")
+        if (not isinstance(patterns, list) or not 1 <= len(patterns) <= 16
+                or any(not isinstance(pattern, str) for pattern in patterns)
+                or len(set(patterns)) != len(patterns)
+                or not isinstance(order, list) or not 1 <= len(order) <= 64
+                or any(not isinstance(selector, str) for selector in order)
+                or len(set(order)) != len(order)
+                or not isinstance(face, str) or face not in {"facing", "direction"}
+                or ("flag" in spec and (not isinstance(flag, str) or not _PROPERTIES.fullmatch(flag)
+                                       or flag == face))):
+            raise ValueError(f"{name}: invalid native pose row order or projection")
+        members = set()
+        for pattern in patterns:
+            rule = policy.get(pattern)
+            if (not isinstance(rule, dict) or "posed_axes" not in rule
+                    or rule.keys() - {"posed_axes", "exclude"}):
+                raise ValueError(f"{name}: native rows require an existing posed rule")
+            axes = dict(_axes(rule["posed_axes"]))
+            names = {face} if flag is None else {face, flag}
+            if set(axes) != names or (flag is not None and axes[flag] != ["false", "true"]):
+                raise ValueError(f"{name}: native projection must cover the complete selected pose axes")
+            expected = {",".join(f"{k}={v}" for k, v in zip(axes, parts, strict=True))
+                        for parts in itertools.product(*axes.values())}
+            excluded = rule.get("exclude", [])
+            if (not isinstance(excluded, list)
+                    or any(not isinstance(k, str) or not valid_id(k)
+                           or not fnmatchcase(k, pattern) for k in excluded)
+                    or len(set(excluded)) != len(excluded)):
+                raise ValueError(f"{name}: invalid existing posed exclusions")
+            ids = {key for key in poses if fnmatchcase(key, pattern) and key not in excluded}
+            if (not ids or ids & (used | members) or set(order) != expected
+                    or any(set(poses[key]) != expected for key in ids)):
+                raise ValueError(f"{name}: order must be the exact complete existing pose selection")
+            members.update(ids)
+        used.update(members)
+        rows = []
+        for selector in order:
+            fields = dict(part.split("=", 1) for part in selector.split(","))
+            direction = fields[face]
+            if face == "direction":
+                if direction in _NATIVE_FACES[2:]:
+                    pass
+                elif (direction.startswith(("up_", "down_"))
+                      and direction.split("_", 1)[1] in _NATIVE_FACES[2:]):
+                    direction = direction.split("_", 1)[0]
+                else:
+                    raise ValueError(f"{name}: unsupported native direction projection")
+            if direction not in _NATIVE_FACES:
+                raise ValueError(f"{name}: unsupported native face projection")
+            index = _NATIVE_FACES.index(direction)
+            rows.append((index, selector) if flag is None else (index, fields[flag], selector))
+        result[name] = rows
+    return result
+
+
+def native_pose_row_lines(bindings):
+    lines = []
+    for name, rows in bindings.items():
+        row_type = "u8, &str" if len(rows[0]) == 2 else "u8, bool, &str"
+        lines.extend(("", "#[rustfmt::skip]",
+                      f"pub(crate) const {name}: [({row_type}); {len(rows)}] = ["))
+        for row in rows:
+            fields = (str(row[0]), json.dumps(row[-1]))
+            if len(row) == 3:
+                fields = (fields[0], row[1], fields[1])
+            lines.append(f"    ({', '.join(fields)}),")
+        lines.append("];")
+    return lines
+
+
+def retained_poses(raw):
+    """Decode only our exact old generated palette/table grammar, then round-trip it."""
+    text = raw.decode("utf-8")
+    header = "// Generated by scripts/port_state_models.py from reviewed blockstates.\n"
+    prefix = ("\n#[rustfmt::skip]\npub(crate) fn pose(id: &str, properties: &str)"
+              " -> Option<(&'static str, i16, i16)> {\n"
+              "    let (table, palette): (u16, &[&'static str]) = match id {\n")
+    separator = ("        _ => return None,\n    };\n"
+                 "    let (index, x, y) = match (table, properties) {\n")
+    ending = ("        _ => return None,\n    };\n"
+              "    Some((*palette.get(index)?, x, y))\n}\n")
+    if (not text.startswith(header) or not text.endswith("\n") or "\r" in text
+            or text.count(prefix) != 1 or "_NATIVE_POSE_ROWS" in text):
+        raise ValueError("retained model output must contain one original unbound pose table")
+    source = text.split(prefix, 1)[1]
+    if source.count(ending) != 1:
+        raise ValueError("invalid retained pose table ending")
+    payload = source.split(ending, 1)[0]
+    if payload.count(separator) != 1:
+        raise ValueError("invalid retained pose table separator")
+    palettes, shapes = payload.split(separator, 1)
+    ids, pending = {}, []
+    for line in palettes.splitlines():
+        continued = re.fullmatch(r'        "([^"]+)" \|', line)
+        if continued:
+            pending.append(continued[1])
+            continue
+        row = re.fullmatch(r'        "([^"]+)" => \(([0-9]+), &\[(.+)\]\),', line)
+        if row is None:
+            raise ValueError("invalid retained pose palette row")
+        group = int(row[2])
+        palette = json.loads("[" + row[3] + "]")
+        keys = [*pending, row[1]]
+        if (not 0 <= group <= 255 or not 1 <= len(palette) <= 256
+                or any(not isinstance(model, str) or not valid_id(model)
+                       or model.startswith("moddedmc:") for model in palette)
+                or len(set(palette)) != len(palette)
+                or any(not valid_id(key) or key in ids for key in keys)
+                or len(set(keys)) != len(keys)):
+            raise ValueError("invalid retained pose palette")
+        ids.update((key, (group, palette)) for key in keys)
+        pending = []
+    if pending or not 1 <= len(ids) <= 256:
+        raise ValueError("incomplete retained pose palette")
+    tables = defaultdict(dict)
+    for line in shapes.splitlines():
+        row = re.fullmatch(r'        \(([0-9]+), "([a-z0-9_=,-]+)"\) => \(([0-9]+), (-?[0-9]+), (-?[0-9]+)\),', line)
+        if row is None:
+            raise ValueError("invalid retained pose selector row")
+        group, selector, index, x, y = row.groups()
+        group, index, x, y = map(int, (group, index, x, y))
+        if (not 0 <= group <= 255 or index > 255 or x not in (0, 90, 180, 270)
+                or y not in (0, 90, 180, 270) or selector in tables[group]):
+            raise ValueError("invalid retained pose operands")
+        tables[group][selector] = (index, x, y)
+    if set(tables) != {group for group, _ in ids.values()} or any(
+            not 1 <= len(table) <= 256 for table in tables.values()):
+        raise ValueError("incomplete retained pose shape tables")
+    poses = {}
+    for key, (group, palette) in ids.items():
+        if any(index >= len(palette) for index, _, _ in tables[group].values()):
+            raise ValueError("retained pose palette index out of range")
+        poses[key] = {selector: (palette[index], x, y)
+                      for selector, (index, x, y) in tables[group].items()}
+    if "\n".join(pose_module(poses)) + "\n" != prefix + payload + ending:
+        raise ValueError("retained pose table does not exactly reproduce the prior renderer")
+    return poses
+
+
+def render_locked_native_pose_rows(raw, before, after):
+    if (not isinstance(before, dict) or not isinstance(after, dict)
+            or "native_pose_rows" in before
+            or {key: value for key, value in after.items() if key != "native_pose_rows"} != before):
+        raise ValueError("retained pose render may only append a native row selection")
+    bindings = native_pose_rows(after, retained_poses(raw))
+    if not bindings:
+        raise ValueError("retained pose render needs a native pose row selection")
+    return raw + ("\n".join(native_pose_row_lines(bindings)) + "\n").encode()
+
+
 def select(jar, policy, *, expected=None):
     if not isinstance(policy, dict):
         raise ValueError("expected block patterns and reviewed state keys")
     patterns, ranges, domains, multipart, posed = {}, {}, {}, {}, {}
     for pattern, value in policy.items():
+        if pattern == "native_pose_rows":
+            continue
         if isinstance(value, dict) and "posed_axes" in value and value.keys() <= {"posed_axes", "exclude"}:
             exclusions = value.get("exclude", [])
             if (not isinstance(exclusions, list) or any(not isinstance(k, str) or not valid_id(k)
@@ -434,6 +607,11 @@ def select(jar, policy, *, expected=None):
                 raise ValueError(f"{pattern}: inconsistent {kind} domain for {axis}")
             if kind == "enum":
                 name = axis.title().replace("_", "")
+                # The ordinary model function always returns Option. The
+                # local multipart registration also returns Result when emitted.
+                # An enum with the same name shadows that prelude type in Rust.
+                if name == "Option" or (name == "Result" and projected is not None and projected[3]):
+                    raise ValueError(f"{pattern}: enum domain type {name} shadows a generated return type")
                 if enum_names.setdefault(name, axis) != axis:
                     raise ValueError(f"{pattern}: ambiguous Rust domain type {name}")
             bindings[axis] = binding
@@ -456,6 +634,8 @@ def select(jar, policy, *, expected=None):
         chosen["model_fallbacks"] = files
         chosen["local_multipart"] = local
         chosen["native_extensions"] = extensions
+    if "native_pose_rows" in policy:
+        chosen["native_pose_rows"] = native_pose_rows(policy, chosen.get("poses", {}))
     return chosen
 
 
@@ -598,6 +778,7 @@ def module(chosen):
             lines.extend(["", "    pub(crate) const fn property(self) -> &'static str {", "        match self {"])
             lines.extend(f'            Self::{variant} => "{key}",' for variant, key in members)
             lines.extend(["        }", "    }", "}"])
+    lines.extend(native_pose_row_lines(chosen.get("native_pose_rows", {})))
     return ("\n".join(lines) + "\n").encode()
 
 

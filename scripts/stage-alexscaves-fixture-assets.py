@@ -122,8 +122,8 @@ def stage(source, client, output, base_pack):
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(source) as jar, ZipFile(client) as java:
         version = json.loads(java.read("version.json"))
-        if version["id"] != "26.3":
-            raise ValueError("Expected a Minecraft 26.3 client JAR")
+        if version["id"] != "26.4.1":
+            raise ValueError("Expected a Minecraft 26.4.1 client JAR")
 
         @lru_cache
         def model(model_id):

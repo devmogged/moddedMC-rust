@@ -4,9 +4,11 @@
 use super::*;
 use crate::collider::Collider;
 use moddedmc_api::{
-    content::CollisionBox,
+    block_output::CellEdit,
+    content::{CollisionBox, EntitySnapshot},
     entities::{ENTITY_ALIVE, ENTITY_SNEAKING},
     interaction::{ItemUse, ItemUsePhase, ItemUseResult, PreUseRay},
+    multi_entity_cas,
 };
 
 #[derive(Clone, Copy)]
@@ -175,6 +177,156 @@ fn select_loop(world: World<'_>, player: i32, from: Pos, angle: f32) -> Option<(
     Some(())
 }
 
+pub(super) fn ordinary_loop_player(player: Entity<'_>) -> bool {
+    !player.is_simulated_player()
+        && player.player_selected_slot().is_some_and(|slot| slot < 9)
+        && player.player_inventory_item(40).is_none()
+        && moddedmc_api::mobs::require()
+            .ok()
+            .and_then(|api| api.game_mode(player))
+            == Some(0)
+}
+
+fn paid_loop_image(
+    before: &[u8],
+    live: &Data,
+    angle: f32,
+    item: &Value,
+) -> Option<(Data, Vec<u8>)> {
+    let saved = fastnbt::from_bytes::<Data>(before).ok()?;
+    // The complete stopped serial chain row must already agree; unlike
+    // moving pickup, there is no interpolation exception. Ignore only the
+    // explicit serde-skipped visual handles/flip scratch state.
+    if fastnbt::to_value(&saved).ok()? != fastnbt::to_value(live).ok()? || !angle.is_finite() {
+        return None;
+    }
+    let mut fields = fastnbt::from_bytes::<HashMap<String, Value>>(before).ok()?;
+    if fields.get("Speed") != Some(&Value::Float(0.0)) {
+        return None;
+    }
+    let saved_fields =
+        fastnbt::from_bytes::<HashMap<String, Value>>(&fastnbt::to_bytes(&saved).ok()?).ok()?;
+    // The three persisted chain fields must be complete and exactly
+    // round-trip. Do not materialize a missing old field or discard an
+    // unknown nested row member during the paid transaction.
+    if ["Connections", "TravellingPackages", "LoopingPackages"]
+        .into_iter()
+        .any(|key| fields.get(key) != saved_fields.get(key))
+    {
+        return None;
+    }
+    let mut after = live.clone();
+    after.looping_packages.push(ChainPackage {
+        position: angle,
+        item: item.clone(),
+        just_flipped: false,
+        visual_id: 0,
+    });
+    // Preserve the whole native host and kinetic root; alter only the
+    // same three flattened chain fields the existing save path writes.
+    fields.extend(
+        fastnbt::from_bytes::<HashMap<String, Value>>(&fastnbt::to_bytes(&after).ok()?).ok()?,
+    );
+    Some((after, fastnbt::to_bytes(&fields).ok()?))
+}
+
+fn canonical_package(bytes: &[u8], item: &Value) -> bool {
+    let Some(stacks) = STACKS.get() else {
+        return false;
+    };
+    if !package_valid(item) || !crate::manual_machine_pickup::stack_shape(item) {
+        return false;
+    }
+    stacks
+        .info(bytes)
+        .is_some_and(|info| info.count == 1 && info.count <= info.max_count)
+        && stacks
+            .damage(bytes, 0)
+            .is_some_and(|native| crate::manual_machine_pickup::same_saved_stack(item, &native))
+}
+
+/// A stopped, unconnected loop has exactly one loaded custody owner.
+/// None is an unsupported old route; Some(false) is an admitted refusal.
+pub(super) fn insert_paid_loop(
+    world: World<'_>,
+    from: Pos,
+    angle: f32,
+    bytes: &[u8],
+    item: &Value,
+    commit: impl FnOnce(&EntitySnapshot, &[u8]) -> bool,
+) -> Option<bool> {
+    crate::with_world(world, |kinetics| {
+        let be = kinetics.get_mut(from)?;
+        let stopped = be.kind == Kind::ChainConveyor
+            && be.speed.to_bits() == 0.0f32.to_bits()
+            && be.get_speed().to_bits() == 0.0f32.to_bits();
+        let dirty = be.dirty;
+        let conveyor = be.conveyor.as_mut()?;
+        if !stopped
+            || !conveyor.data.connections.is_empty()
+            || !conveyor.data.travelling_packages.is_empty()
+        {
+            return None;
+        }
+        if !package_valid(item) {
+            return None;
+        }
+        if dirty || !conveyor.can_accept() || !canonical_package(bytes, item) {
+            return Some(false);
+        }
+        let Some(before) = world.entity_snapshot(from) else {
+            return Some(false);
+        };
+        if crate::states()
+            .is_none_or(|states| states.kind(before.state) != Some(Kind::ChainConveyor))
+        {
+            return Some(false);
+        }
+        let Some((after, replacement)) = paid_loop_image(&before.nbt, &conveyor.data, angle, item)
+        else {
+            return Some(false);
+        };
+        if !commit(&before, &replacement) {
+            return Some(false);
+        }
+        conveyor.data = after;
+        Some(true)
+    })
+}
+
+fn settle_ray_loop(
+    ctx: &ItemUse<'_>,
+    player: Entity<'_>,
+    pos: Pos,
+    before: &EntitySnapshot,
+    replacement: &[u8],
+    bytes: &[u8],
+) -> bool {
+    let Some(slot) = player.player_selected_slot().filter(|slot| *slot < 9) else {
+        return false;
+    };
+    multi_entity_cas::require_player_cells().is_ok_and(|cells| {
+        cells.compare(
+            ctx.world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: bytes,
+                replacement: &[],
+            }],
+            &[CellEdit {
+                position: pos,
+                state: before.state,
+                incarnation: before.incarnation,
+                expected: Some(&before.nbt),
+                replacement_state: before.state,
+                replacement: Some(replacement),
+            }],
+            &[],
+        )
+    })
+}
+
 pub(super) fn insert_loop(world: World<'_>, from: Pos, angle: f32, item: Value) -> bool {
     if !package_valid(&item) {
         return false;
@@ -230,10 +382,21 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_>) -> Option<ItemUseResult> {
             select_loop(ctx.world, player.id(), from, angle)?;
             ctx.action_bar("Conveyor target selected; place Frogport nearby");
         } else {
-            let item = ctx
-                .stack
-                .read()
-                .and_then(|b| fastnbt::from_bytes::<Value>(&b).ok())?;
+            let bytes = ctx.stack.read()?;
+            let item = fastnbt::from_bytes::<Value>(&bytes).ok()?;
+            if ctx.main_hand
+                && !ctx.creative
+                && player.flags() & ENTITY_SNEAKING == 0
+                && ordinary_loop_player(player)
+                && insert_paid_loop(ctx.world, from, angle, &bytes, &item, |before, after| {
+                    settle_ray_loop(ctx, player, from, before, after, &bytes)
+                })
+                .is_some()
+            {
+                // Both a committed journal and an admitted refusal handle
+                // the original ray. The staged hand is never shrunk again.
+                return Some(ItemUseResult::Handled);
+            }
             if insert_loop(ctx.world, from, angle, item) && !ctx.creative {
                 ctx.stack.shrink(1);
             }
@@ -415,4 +578,122 @@ pub(super) fn pre_use_riding(ctx: &PreUseRay<'_>) -> bool {
         player.action_bar("Riding chain conveyor; sneak to dismount");
     }
     true
+}
+
+#[cfg(test)]
+mod stopped_paid_loop_tests {
+    use super::*;
+
+    fn package(mark: i32) -> Value {
+        fastnbt::nbt!({
+            "id": "create:cardboard_package_10x8", "count": 1i32,
+            "components": {"minecraft:custom_data": {
+                "ChainLoopPaid": mark,
+                "create:package": {
+                    "package_address": "PaidLoop",
+                    "package_contents": [{"slot": 0i32, "item": {
+                        "id": "minecraft:emerald", "count": 11i32,
+                    }}],
+                },
+            }},
+        })
+    }
+
+    #[test]
+    fn stopped_loop_image_preserves_other_saved_fields_and_exact_paid_item() {
+        let mut old = Data::default();
+        old.looping_packages.push(ChainPackage {
+            position: 45.0,
+            item: package(9901),
+            just_flipped: true,
+            visual_id: 71,
+        });
+        let mut fields =
+            fastnbt::from_bytes::<HashMap<String, Value>>(&fastnbt::to_bytes(&old).unwrap())
+                .unwrap();
+        fields.insert("Speed".to_owned(), Value::Float(0.0));
+        fields.insert("Other".to_owned(), Value::Int(9909));
+        let before = fastnbt::to_bytes(&fields).unwrap();
+        let second = package(9902);
+        let (after, replacement) = paid_loop_image(&before, &old, 90.0, &second).unwrap();
+        assert_eq!(after.looping_packages.len(), 2);
+        assert_eq!(after.looping_packages[0].visual_id, 71);
+        assert_eq!(after.looping_packages[1].item, second);
+        assert_eq!(old.looping_packages.len(), 1);
+        fields.extend(
+            fastnbt::from_bytes::<HashMap<String, Value>>(&fastnbt::to_bytes(&after).unwrap())
+                .unwrap(),
+        );
+        assert_eq!(
+            fastnbt::from_bytes::<HashMap<String, Value>>(&replacement).unwrap(),
+            fields
+        );
+    }
+
+    #[test]
+    fn default_capacity_refuses_after_twenty_and_accepts_after_removal() {
+        let mut conveyor = Conveyor::default();
+        for mark in 0..CAPACITY {
+            assert!(conveyor.can_accept());
+            conveyor.add_loop(ChainPackage {
+                position: 0.0,
+                item: package(mark as i32),
+                just_flipped: false,
+                visual_id: 0,
+            });
+        }
+        assert_eq!(CAPACITY, 20);
+        assert!(!conveyor.can_accept());
+        conveyor.data.looping_packages.remove(0);
+        assert!(conveyor.can_accept());
+    }
+
+    #[test]
+    fn stopped_loop_image_refuses_stale_item_position_or_saved_speed() {
+        let mut old = Data::default();
+        old.looping_packages.push(ChainPackage {
+            position: 45.0,
+            item: package(9901),
+            just_flipped: false,
+            visual_id: 0,
+        });
+        let mut fields =
+            fastnbt::from_bytes::<HashMap<String, Value>>(&fastnbt::to_bytes(&old).unwrap())
+                .unwrap();
+        fields.insert("Speed".to_owned(), Value::Float(0.0));
+        let before = fastnbt::to_bytes(&fields).unwrap();
+        let second = package(9902);
+        let mut changed = old.clone();
+        changed.looping_packages[0].position = 46.0;
+        assert!(paid_loop_image(&before, &changed, 90.0, &second).is_none());
+        changed = old.clone();
+        changed.looping_packages[0].item = package(9903);
+        assert!(paid_loop_image(&before, &changed, 90.0, &second).is_none());
+        fields.insert("Speed".to_owned(), Value::Float(1.0));
+        assert!(
+            paid_loop_image(&fastnbt::to_bytes(&fields).unwrap(), &old, 90.0, &second).is_none()
+        );
+        fields.insert("Speed".to_owned(), Value::Float(0.0));
+        let mut incomplete = fields.clone();
+        incomplete.remove("Connections");
+        assert!(
+            paid_loop_image(
+                &fastnbt::to_bytes(&incomplete).unwrap(),
+                &old,
+                90.0,
+                &second
+            )
+            .is_none()
+        );
+        let Some(Value::List(rows)) = fields.get_mut("LoopingPackages") else {
+            panic!("expected serialized chain list");
+        };
+        let Value::Compound(row) = &mut rows[0] else {
+            panic!("expected serialized chain row");
+        };
+        row.insert("UnknownSaved".to_owned(), Value::Int(1));
+        assert!(
+            paid_loop_image(&fastnbt::to_bytes(&fields).unwrap(), &old, 90.0, &second).is_none()
+        );
+    }
 }

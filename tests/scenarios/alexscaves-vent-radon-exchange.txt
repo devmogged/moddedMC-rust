@@ -54,29 +54,48 @@ await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,i
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{Marker:82}}}]
 await-cmd 10 No items were found on player tester && clear tester alexscaves:radon_bottle 0
 cmd item replace entity tester hotbar.0 with minecraft:glass_bottle[minecraft:custom_data={Marker:81}] 2
+# Adventure block interaction is an inventory exchange, not building.
 cmd gamemode adventure tester
+await-cmd 10 VENT_ADVENTURE_REAL_READY$ && execute if entity @a[name=tester,gamemode=adventure,limit=1] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{Marker:81}}}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{Marker:82}}}] if block 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] unless data entity tester Inventory[{id:"alexscaves:radon_bottle"}] run say VENT_ADVENTURE_REAL_READY
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
 bot use 1031 201 1026 south main 0.5 0.62 1.0
-bot cmd say EXCHANGE_DENIED
-await 10 executed command /say EXCHANGE_DENIED
-await-cmd 10 ^Found 4 matching item && clear tester minecraft:glass_bottle 0
-await-cmd 10 No items were found on player tester && clear tester alexscaves:radon_bottle 0
-await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
+await 12 ^\[bot\] did: use 1031 201 1026 south main 0.5 0.62 1.0$
+bot cmd say EXCHANGE_ADVENTURE_PAID
+await 10 executed command /say EXCHANGE_ADVENTURE_PAID
+await-cmd 10 VENT_ADVENTURE_REAL_PAID$ && execute if entity @a[name=tester,gamemode=adventure,limit=1] if data entity tester Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{Marker:81}}}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{Marker:82}}}] if block 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] unless entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6] run say VENT_ADVENTURE_REAL_PAID
+await-cmd 10 ^Found 3 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 ^Found 1 matching item && clear tester alexscaves:radon_bottle 0
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+bot quit
+await 15 tester left the game
+stop
+
+start
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1026
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 10 VENT_ADVENTURE_COLD_PAID$ && execute if entity @a[name=tester,gamemode=adventure,limit=1] if data entity tester Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{Marker:81}}}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{Marker:82}}}] if block 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] unless entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6] run say VENT_ADVENTURE_COLD_PAID
+await-cmd 10 ^Found 3 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 ^Found 1 matching item && clear tester alexscaves:radon_bottle 0
 cmd gamemode survival tester
 bot use 1031 201 1026 south main 0.5 0.62 1.0
 bot cmd say EXCHANGE_SURVIVAL
 await 10 executed command /say EXCHANGE_SURVIVAL
-await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{Marker:81}}}]
+await-cmd 10 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b,id:"minecraft:glass_bottle"}]
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{Marker:82}}}]
-await-cmd 10 ^Found 3 matching item && clear tester minecraft:glass_bottle 0
-await-cmd 10 ^Found 1 matching item && clear tester alexscaves:radon_bottle 0
+await-cmd 10 ^Found 2 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 ^Found 2 matching item && clear tester alexscaves:radon_bottle 0
 cmd gamemode creative tester
 bot use 1031 201 1026 south off 0.5 0.62 1.0
 bot cmd say EXCHANGE_CREATIVE
 await 10 executed command /say EXCHANGE_CREATIVE
-await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{Marker:81}}}]
+await-cmd 10 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b,id:"minecraft:glass_bottle"}]
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{Marker:82}}}]
-await-cmd 10 ^Found 3 matching item && clear tester minecraft:glass_bottle 0
-await-cmd 10 ^Found 2 matching item && clear tester alexscaves:radon_bottle 0
+await-cmd 10 ^Found 2 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 ^Found 3 matching item && clear tester alexscaves:radon_bottle 0
 await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false]
 await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
 cmd gamemode survival tester
@@ -96,5 +115,24 @@ await-cmd 10 ^Found 2304 matching item && clear tester minecraft:cobblestone 0
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6,nbt={Item:{id:"alexscaves:radon_bottle",count:1}}]
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
 await-cmd 10 ^Test passed$ && execute if block 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+bot quit
+await 15 tester left the game
+stop
+
+start
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1026
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6,nbt={Item:{id:"alexscaves:radon_bottle",count:1}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 10 VENT_OVERFLOW_COLD_PAID$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 1031 201 1026 alexscaves:geothermal_vent_thin[smoke_type=3,spawning_particles=true,waterlogged=false] if data entity tester Inventory[{Slot:-106b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{Marker:84}}}] unless data entity tester Inventory[{id:"alexscaves:radon_bottle"}] run say VENT_OVERFLOW_COLD_PAID
+await-cmd 10 ^Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 ^Found 2304 matching item && clear tester minecraft:cobblestone 0
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6,nbt={Item:{id:"alexscaves:radon_bottle",count:1}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1031,y=201,z=1026,distance=..6]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

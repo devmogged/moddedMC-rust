@@ -4,6 +4,13 @@
     "sophisticatedstorage"
   ],
   "modules": {
+    "block_defaults": {
+      "path": "src/release_block_defaults.rs",
+      "rules": {
+        "block_defaults-rules.json": "5fd428a81a7830ccfe0387e45d5dc5996c4eb0f49a1ac45cf13dc7267e0583c9"
+      },
+      "sha256": "4fdf1e2b167e6fcd6b51d7864a31ec2276050688cf620ce1f12d8808ba90825b"
+    },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
@@ -22,9 +29,9 @@
       "path": "src/release_settings.rs",
       "rules": {
         "settings-provider.json": "0bc27d7f596d2c1d0fd28e30fb1598dab6c6947d9641494ba195f1fed5688902",
-        "settings-rules.json": "ca5def809250c57a2f26d1560707572f5513c41d98b11d80610af3145abb4335"
+        "settings-rules.json": "7759d1358dd16e6ccafa3466df65eaef129541a6c12a0cb9476780b0963c012b"
       },
-      "sha256": "48a737d92bb4c6ea795201f72346bbab868d8b90bef863fada5715acf01558d0"
+      "sha256": "54fe375a2cfcce2d9e2c9dd3534d1c0aa01208e8b3d726f302bbb940e66290c9"
     },
     "startup_id_lists": {
       "path": "src/release_startup_id_lists.rs",

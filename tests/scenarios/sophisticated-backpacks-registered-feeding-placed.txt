@@ -1,0 +1,227 @@
+# -Seed 2093
+# Required exact Native kits. Physical payment, ordinary food admission and cold custody; no direct archive/edit.
+mods target/mods/sophisticated-backpacks.mmc target/mods/alexscaves.mmc
+start
+await 30 moddedmc: loaded alexscaves
+await 30 sophisticated_backpacks ready
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 \bRFPLACED_ARENA_LOADED$ && execute if loaded 1024 100 1024 if loaded 1055 100 1039 if loaded 1028 100 1028 run say RFPLACED_ARENA_LOADED
+cmd difficulty easy
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 99 1024 1055 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 105 1039 minecraft:air
+await-cmd 15 \bRFPLACED_ARENA_READY$ && execute if block 1028 99 1028 minecraft:smooth_stone if block 1028 100 1028 minecraft:air if block 1028 101 1028 minecraft:air run say RFPLACED_ARENA_READY
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 100 1030.5 180 35
+await 15 \[bot\] teleported to .*1028\.5
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={MealMark:6200}]
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:advanced_feeding_upgrade[minecraft:custom_data={MealMark:6201}]
+cmd item replace entity tester hotbar.2 with alexscaves:vesper_stew[minecraft:custom_data={MealMark:6202}]
+cmd item replace entity tester hotbar.3 with minecraft:bowl 2
+cmd item replace entity tester hotbar.4 with alexscaves:jelly_bean[minecraft:custom_data={MealMark:6204}]
+await-cmd 15 \bRFPLACED_REAL_FUNDING$ && execute if data entity tester {foodLevel:20} if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6200}}}] if data entity tester Inventory[{Slot:1b,id:"sophisticatedbackpacks:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{MealMark:6201}}}] if data entity tester Inventory[{Slot:2b,id:"alexscaves:vesper_stew",count:1,components:{"minecraft:custom_data":{MealMark:6202}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bowl",count:2}] if data entity tester Inventory[{Slot:4b,id:"alexscaves:jelly_bean",count:1,components:{"minecraft:custom_data":{MealMark:6204}}}] run say RFPLACED_REAL_FUNDING
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+bot expect inventory-within 8 menu 90
+await 12 ^\[bot\] did: expect inventory-within 8 menu 90$
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:smithing_table 1$
+bot inventory-click 49 left
+await 12 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:arrow 1$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 slot 82 sophisticatedbackpacks:advanced_feeding_upgrade 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 82 sophisticatedbackpacks:advanced_feeding_upgrade 1$
+bot inventory-click 82 shift-left
+await 12 ^\[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 8 slot 0 sophisticatedbackpacks:advanced_feeding_upgrade 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 sophisticatedbackpacks:advanced_feeding_upgrade 1$
+bot expect inventory-within 8 slot 82 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 82 minecraft:air 0$
+await-cmd 15 \bRFPLACED_WRAPPER_PAID$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6200}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"sophisticatedbackpacks:advanced_feeding_upgrade"}] run say RFPLACED_WRAPPER_PAID
+bot inventory-click 45 left
+await 12 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 8 slot 83 alexscaves:vesper_stew 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 83 alexscaves:vesper_stew 1$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 8 cursor alexscaves:vesper_stew 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor alexscaves:vesper_stew 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 0 alexscaves:vesper_stew 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 alexscaves:vesper_stew 1$
+bot expect inventory-within 8 slot 83 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 83 minecraft:air 0$
+bot expect inventory-within 8 slot 84 minecraft:bowl 2
+await 12 ^\[bot\] did: expect inventory-within 8 slot 84 minecraft:bowl 2$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 8 cursor minecraft:bowl 2
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:bowl 2$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 1 minecraft:bowl 2
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:bowl 2$
+bot expect inventory-within 8 slot 84 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 84 minecraft:air 0$
+bot expect inventory-within 8 slot 85 alexscaves:jelly_bean 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 85 alexscaves:jelly_bean 1$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 8 cursor alexscaves:jelly_bean 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor alexscaves:jelly_bean 1$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 2 alexscaves:jelly_bean 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 alexscaves:jelly_bean 1$
+bot expect inventory-within 8 slot 85 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 85 minecraft:air 0$
+await-cmd 15 \bRFPLACED_CAMP_MEALS_PAID$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6200}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{id:"sophisticatedbackpacks:advanced_feeding_upgrade"}] unless data entity tester Inventory[{id:"alexscaves:vesper_stew"}] unless data entity tester Inventory[{id:"minecraft:bowl"}] unless data entity tester Inventory[{id:"alexscaves:jelly_bean"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] run say RFPLACED_CAMP_MEALS_PAID
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 15 \bRFPLACED_CAMP_SHELL_PAYER$ && execute if data entity tester {SelectedItemSlot:0,foodLevel:20} if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6200}}}].components."minecraft:custom_data"."moddedmc:data" if block 1028 99 1028 minecraft:smooth_stone if block 1028 100 1028 minecraft:air run say RFPLACED_CAMP_SHELL_PAYER
+bot input sneak
+await 12 ^\[bot\] did: input sneak$
+bot place 1028 99 1028 up
+await 12 ^\[bot\] did: place 1028 99 1028 up$
+bot input none
+await 12 ^\[bot\] did: input none$
+await-cmd 15 \bRFPLACED_CAMP_PLACED_PAID$ && execute if block 1028 100 1028 sophisticatedbackpacks:netherite_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{id:"sophisticatedbackpacks:advanced_feeding_upgrade"}] unless data entity tester Inventory[{id:"alexscaves:vesper_stew"}] unless data entity tester Inventory[{id:"minecraft:bowl"}] run say RFPLACED_CAMP_PLACED_PAID
+cmd tp tester 1038.5 100 1038.5 0 0
+await 15 \[bot\] teleported to .*1038\.5
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 40 tester has the following entity data: 0$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
+wait 6
+await-cmd 15 \bRFPLACED_DISTANT_UNFED$ && execute if data entity tester {foodLevel:0} unless data entity tester active_effects[{id:"minecraft:night_vision"}] if block 1028 100 1028 sophisticatedbackpacks:netherite_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{id:"alexscaves:vesper_stew"}] unless data entity tester Inventory[{id:"minecraft:bowl"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] run say RFPLACED_DISTANT_UNFED
+cmd tp tester 1028.5 100 1030.5 180 35
+await 15 \[bot\] teleported to .*1028\.5
+await-cmd 25 \bRFPLACED_NEAR_REAL_STEW_EFFECT$ && execute if data entity tester {foodLevel:5} if data entity tester active_effects[{id:"minecraft:night_vision"}] if block 1028 100 1028 sophisticatedbackpacks:netherite_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{id:"alexscaves:vesper_stew"}] unless data entity tester Inventory[{id:"minecraft:bowl"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] run say RFPLACED_NEAR_REAL_STEW_EFFECT
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1028 100 1028 south
+await 12 ^\[bot\] did: use 1028 100 1028 south$
+bot expect inventory-within 8 menu 90
+await 12 ^\[bot\] did: expect inventory-within 8 menu 90$
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 slot 1 minecraft:bowl 3
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:bowl 3$
+bot expect inventory-within 8 slot 2 alexscaves:jelly_bean 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 alexscaves:jelly_bean 1$
+await-cmd 15 \bRFPLACED_WARM_BOWL_MERGED$ && execute if data entity tester {foodLevel:5} if block 1028 100 1028 sophisticatedbackpacks:netherite_backpack_block unless data entity tester Inventory[{id:"alexscaves:vesper_stew"}] unless data entity tester Inventory[{id:"minecraft:bowl"}] unless data entity tester Inventory[{id:"alexscaves:jelly_bean"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] run say RFPLACED_WARM_BOWL_MERGED
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot quit
+reject-log (?i)panicked|failed to register|failed.*recovery|\[bot\] error:|clicked invalid slot
+stop
+
+start
+await 30 moddedmc: loaded alexscaves
+await 30 sophisticated_backpacks ready
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 \bRFPLACED_COLD_LOADED$ && execute if loaded 1024 100 1024 if loaded 1055 100 1039 if loaded 1028 100 1028 run say RFPLACED_COLD_LOADED
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1028.5 100 1030.5 180 35
+await 15 \[bot\] teleported to .*1028\.5
+wait 6
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1028 100 1028 south
+await 12 ^\[bot\] did: use 1028 100 1028 south$
+bot expect inventory-within 8 menu 90
+await 12 ^\[bot\] did: expect inventory-within 8 menu 90$
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 slot 1 minecraft:bowl 3
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:bowl 3$
+bot expect inventory-within 8 slot 2 alexscaves:jelly_bean 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 alexscaves:jelly_bean 1$
+await-cmd 15 \bRFPLACED_COLD_NO_REPEAT$ && execute if data entity tester {foodLevel:5} if block 1028 100 1028 sophisticatedbackpacks:netherite_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{id:"sophisticatedbackpacks:advanced_feeding_upgrade"}] unless data entity tester Inventory[{id:"alexscaves:vesper_stew"}] unless data entity tester Inventory[{id:"minecraft:bowl"}] unless data entity tester Inventory[{id:"alexscaves:jelly_bean"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] run say RFPLACED_COLD_NO_REPEAT
+bot expect inventory-within 8 slot 1 minecraft:bowl 3
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:bowl 3$
+bot expect inventory-within 8 slot 84 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 84 minecraft:air 0$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 8 cursor minecraft:bowl 3
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:bowl 3$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 84 minecraft:bowl 3
+await 12 ^\[bot\] did: expect inventory-within 8 slot 84 minecraft:bowl 3$
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:air 0$
+bot expect inventory-within 8 slot 2 alexscaves:jelly_bean 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 alexscaves:jelly_bean 1$
+bot expect inventory-within 8 slot 85 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 85 minecraft:air 0$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 8 cursor alexscaves:jelly_bean 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor alexscaves:jelly_bean 1$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 85 alexscaves:jelly_bean 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 85 alexscaves:jelly_bean 1$
+bot expect inventory-within 8 slot 2 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:air 0$
+await-cmd 15 \bRFPLACED_COLD_BOWL_AND_DECOY_PAID$ && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:bowl",count:3}] if data entity tester Inventory[{Slot:4b,id:"alexscaves:jelly_bean",count:1,components:{"minecraft:custom_data":{MealMark:6204}}}] unless data entity tester Inventory[{id:"alexscaves:vesper_stew"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] run say RFPLACED_COLD_BOWL_AND_DECOY_PAID
+bot inventory-click 49 left
+await 12 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:arrow 1$
+bot expect inventory-within 8 slot 0 sophisticatedbackpacks:advanced_feeding_upgrade 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 sophisticatedbackpacks:advanced_feeding_upgrade 1$
+bot inventory-click 0 shift-left
+await 12 ^\[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+await-cmd 15 \bRFPLACED_COLD_WRAPPER_PAID$ && execute if data entity tester Inventory[{id:"sophisticatedbackpacks:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{MealMark:6201}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bowl",count:3}] if data entity tester Inventory[{Slot:4b,id:"alexscaves:jelly_bean",count:1,components:{"minecraft:custom_data":{MealMark:6204}}}] unless data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{id:"alexscaves:vesper_stew"}] run say RFPLACED_COLD_WRAPPER_PAID
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot hotbar 7
+await 12 ^\[bot\] did: hotbar 7$
+await-cmd 15 \bRFPLACED_COLD_PICKUP_EMPTY_HAND$ && execute if data entity tester {SelectedItemSlot:7} unless data entity tester Inventory[{Slot:7b}] if block 1028 100 1028 sophisticatedbackpacks:netherite_backpack_block if data entity tester Inventory[{id:"sophisticatedbackpacks:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{MealMark:6201}}}] run say RFPLACED_COLD_PICKUP_EMPTY_HAND
+bot input sneak
+await 12 ^\[bot\] did: input sneak$
+bot use 1028 100 1028 south
+await 12 ^\[bot\] did: use 1028 100 1028 south$
+bot input none
+await 12 ^\[bot\] did: input none$
+await-cmd 15 \bRFPLACED_COLD_SHELL_PAID$ && execute if block 1028 100 1028 minecraft:air if data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6200}}}] if data entity tester Inventory[{id:"sophisticatedbackpacks:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{MealMark:6201}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bowl",count:3}] if data entity tester Inventory[{Slot:4b,id:"alexscaves:jelly_bean",count:1,components:{"minecraft:custom_data":{MealMark:6204}}}] run say RFPLACED_COLD_SHELL_PAID
+await-cmd 15 \bRFPLACED_FINAL_NO_COPY$ && execute if data entity tester {foodLevel:5} if block 1028 99 1028 minecraft:smooth_stone if block 1028 100 1028 minecraft:air if data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6200}}}] if data entity tester Inventory[{id:"sophisticatedbackpacks:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{MealMark:6201}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bowl",count:3}] if data entity tester Inventory[{Slot:4b,id:"alexscaves:jelly_bean",count:1,components:{"minecraft:custom_data":{MealMark:6204}}}] unless data entity tester Inventory[{id:"alexscaves:vesper_stew"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:advanced_feeding_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] run say RFPLACED_FINAL_NO_COPY
+await-cmd 15 Found 1 matching item\(s\) on player tester\b && clear tester sophisticatedbackpacks:netherite_backpack 0
+await-cmd 15 Found 1 matching item\(s\) on player tester\b && clear tester sophisticatedbackpacks:advanced_feeding_upgrade 0
+await-cmd 15 Found 3 matching item\(s\) on player tester\b && clear tester minecraft:bowl 0
+await-cmd 15 Found 1 matching item\(s\) on player tester\b && clear tester alexscaves:jelly_bean 0
+bot quit
+reject-log (?i)panicked|failed to register|failed.*recovery|\[bot\] error:|clicked invalid slot
+stop

@@ -34,7 +34,10 @@ pub fn run(path: &Path, options: &Options) -> Report {
     let result = fs::read_to_string(path)
         .map_err(|error| error.to_string())
         .and_then(|source| scenario::parse(&source))
-        .and_then(|scenario| execute(&scenario, options, &mut report, false));
+        .and_then(|mut scenario| {
+            scenario.resolve_datapacks(path)?;
+            execute(&scenario, options, &mut report, false)
+        });
     report.error = result.err();
     let remove = !options.keep && report.error.is_none() && report.differences.is_empty();
     finalize(&mut report, remove);
@@ -131,6 +134,13 @@ fn execute(
     report: &mut Report,
     perturb: bool,
 ) -> Result<(), String> {
+    if scenario.has_datapacks()
+        && (matches!(options.reference, ServerProgram::Oracle(_))
+            || matches!(options.subject, ServerProgram::Oracle(_))
+            || options.subject_mods.is_some())
+    {
+        return Err("datapack-file requires a stock real-server pair without subject mods".into());
+    }
     if matches!(options.reference, ServerProgram::Oracle(_)) {
         for step in &scenario.steps {
             if matches!(
@@ -279,6 +289,11 @@ impl Pair {
             Action::Snapshot { packets, .. } => self.capture(check, last, perturb, *packets),
             Action::Client(_)
             | Action::ExpectStartup(_)
+            | Action::RejectLog(_)
+            | Action::QueuedGoals { .. }
+            | Action::AwaitConsole(_)
+            | Action::AwaitState { .. }
+            | Action::CompletedClock
             | Action::Live(_)
             | Action::Freeze
             | Action::Restart
@@ -552,10 +567,7 @@ impl Bot {
         if verb == "respawn" {
             return self.send_and_wait(input, None);
         }
-        if matches!(
-            verb,
-            "physics" | "physics-tick" | "expect" | "input" | "fly" | "particles-clear"
-        ) {
+        if fenced_local_bot_action(verb) {
             self.fence()?;
             self.send_and_wait(input, None)?;
             return if matches!(verb, "physics-tick" | "input" | "fly") {
@@ -625,6 +637,48 @@ impl Bot {
     }
 }
 
+// Menu markers read the Bot's received screen generation; they send no
+// block action. Use the same real fence and exact command acknowledgement
+// as the other local observations, without allocating a block sequence.
+fn fenced_local_bot_action(verb: &str) -> bool {
+    matches!(
+        verb,
+        "physics" | "physics-tick" | "expect" | "input" | "fly" | "particles-clear" | "menu-mark"
+    )
+}
+
 fn is_teleport(line: &str) -> bool {
     line.starts_with("[bot] teleported to ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fenced_local_bot_action;
+
+    #[test]
+    fn menu_mark_is_a_fenced_local_observation_not_a_block_action() {
+        for input in ["menu-mark", "menu-mark closed"] {
+            let verb = input.split_whitespace().next().unwrap_or_default();
+            assert!(fenced_local_bot_action(verb));
+        }
+        for verb in [
+            "physics",
+            "physics-tick",
+            "expect",
+            "input",
+            "fly",
+            "particles-clear",
+        ] {
+            assert!(fenced_local_bot_action(verb));
+        }
+        for verb in [
+            "use",
+            "break",
+            "inventory-click",
+            "inventory-close",
+            "not-a-command",
+        ] {
+            assert!(!fenced_local_bot_action(verb));
+        }
+    }
 }
