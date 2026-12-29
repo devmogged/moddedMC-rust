@@ -1,0 +1,541 @@
+# Ordinary scheduled flat westbound staffed train: real near red holds current dock before fuel, cold reclaims untouched marked stock; same ticket then resumes with far red outside predeparture threshold.
+# Scope: one ordinary fixed destination and two paid entry signals; no generic cross, manual, waypoint, portal or exact instantaneous client timing claim.
+# -Seed 20270164
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-motion/server.toml create/server.toml
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add -15 -8 15 10
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded -14 150 -7 if loaded -14 150 9 if loaded 14 150 -7 if loaded 14 150 9
+await-cmd 45 ^Completed overworld game time 8472001: 0 tick\(s\)$ && tick query completed 8472001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -15 151 -8 15 159 10 minecraft:air
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472002: 5 tick\(s\)$ && tick query completed 8472002
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+await-cmd 30 ^Create railway: Graphs=1 && railway 4 151 0
+await-cmd 30 \bTrainDepartureFresh$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainDepartureFresh
+cmd item replace entity tester hotbar.0 with create:track_station 2
+await-cmd 30 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:2}]
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+cmd tp tester -4.5 151 -0.5 90 36
+await 15 \[bot\] teleported to .*
+bot expect pos -4.5 151 -0.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[\-4\.5d,\s*151d,\s*\-0\.5d\]$ && data get entity @a[name=tester,x=-4.5,y=151,z=-0.5,distance=..0.02,limit=1] Pos
+bot look-at -6.5 151.1 0.5
+await 8 \[bot\] did: look-at
+bot use -7 151 0 up main 0.5 0.1 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472003: 6 tick\(s\)$ && tick query completed 8472003
+await-cmd 30 ^The game time is 6 tick\(s\)$ && time query gametime
+bot look-at -5.5 150.999 1.5
+await 8 \[bot\] did: look-at
+bot use -6 150 1 up main 0.5 0.999 0.5
+await 8 \[bot\] did: use
+await-cmd 30 \bTrainDepartureDestinationStationPaid$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block -6 151 1 create:track_station if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:1}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainDepartureDestinationStationPaid
+await-cmd 30 ^Track Station targets -7 151 0 Connected && station -6 151 1
+cmd tp tester 5.5 151 -0.5 90 36
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 151 -0.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[5\.5d,\s*151d,\s*\-0\.5d\]$ && data get entity @a[name=tester,x=5.5,y=151,z=-0.5,distance=..0.02,limit=1] Pos
+bot look-at 3.5 151.1 0.5
+await 8 \[bot\] did: look-at
+bot use 3 151 0 up main 0.5 0.1 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472004: 7 tick\(s\)$ && tick query completed 8472004
+await-cmd 30 ^The game time is 7 tick\(s\)$ && time query gametime
+bot look-at 5.5 150.999 1.5
+await 8 \[bot\] did: look-at
+bot use 5 150 1 up main 0.5 0.999 0.5
+await 8 \[bot\] did: use
+await-cmd 30 \bTrainDepartureSourceStationPaid$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 5 151 1 create:track_station unless data entity tester Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainDepartureSourceStationPaid
+await-cmd 30 ^Track Station targets 3 151 0 Connected && station 5 151 1
+bot look-at 5.5 151.5 1.001
+await 8 \[bot\] did: look-at
+bot use 5 151 1 north main 0.5 0.5 0.001
+await 8 \[bot\] did: use
+await-cmd 30 \bTrainDepartureAssemblyMode$ && execute if block 5 151 1 create:track_station[assembling=true] run say TrainDepartureAssemblyMode
+cmd item replace entity tester hotbar.1 with create:railway_casing 1
+await-cmd 30 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:railway_casing",count:1}]
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+bot look-at 4.5 151.1 0.5
+await 8 \[bot\] did: look-at
+bot use 4 151 0 up main 0.5 0.1 0.5
+await 8 \[bot\] did: use
+await-cmd 30 \bTrainDepartureBogeyPaid$ && execute if block 4 152 0 create:small_bogey[axis=x] unless data entity tester Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainDepartureBogeyPaid
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 5 152 0 minecraft:barrel[facing=north]
+cmd setblock 5 153 0 create:blaze_burner[blaze=smouldering,facing=east]
+cmd item replace block 5 152 0 container.0 with minecraft:charcoal[minecraft:custom_data={DeparturePrimary:7401}] 1
+cmd item replace block 5 152 0 container.1 with minecraft:charcoal[minecraft:custom_data={DepartureReserve:7402}] 1
+cmd item replace block 5 152 0 container.2 with minecraft:copper_ingot[minecraft:custom_data={DepartureCargo:7403}] 3
+cmd item replace entity tester hotbar.5 with minecraft:coal 1
+cmd item replace entity tester hotbar.8 with minecraft:stick[minecraft:custom_data={DepartureWitness:7499}] 1
+cmd tick sprint 3t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472005: 10 tick\(s\)$ && tick query completed 8472005
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+await-cmd 30 \bDepartureBarrelInputExact$ && execute if block 5 152 0 minecraft:barrel[facing=north] if data block 5 152 0 Items[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DeparturePrimary:7401}}}] if data block 5 152 0 Items[{Slot:1b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DepartureReserve:7402}}}] if data block 5 152 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{DepartureCargo:7403}}}] unless data block 5 152 0 Items[3] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureBarrelInputExact
+await-cmd 30 ^5, 152, 0 has the following block data: \[.*\]$ && data get block 5 152 0 Items
+bot hotbar 5
+await 8 ^\[bot\] did: hotbar 5$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:5}
+cmd tp tester 5.5 151 -1.5 0 -15
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 151 -1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[5\.5d,\s*151d,\s*\-1\.5d\]$ && data get entity @a[name=tester,x=5.5,y=151,z=-1.5,distance=..0.02,limit=1] Pos
+bot look-at 5.5 153.5 0.001
+await 8 \[bot\] did: look-at
+bot use 5 153 0 north main 0.5 0.5 0.001
+await 8 \[bot\] did: use
+await-cmd 30 \bDepartureConductorCoalPaid$ && execute if block 5 153 0 create:blaze_burner[blaze=kindled] if data block 5 153 0 {fuelLevel:1b} unless data entity tester Inventory[{Slot:5b}] if block 5 152 0 minecraft:barrel[facing=north] if data block 5 152 0 Items[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DeparturePrimary:7401}}}] if data block 5 152 0 Items[{Slot:1b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DepartureReserve:7402}}}] if data block 5 152 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{DepartureCargo:7403}}}] unless data block 5 152 0 Items[3] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureConductorCoalPaid
+cmd item replace entity tester hotbar.2 with create:super_glue 1
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+cmd tp tester 4.5 151 -1.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 151 -1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[4\.5d,\s*151d,\s*\-1\.5d\]$ && data get entity @a[name=tester,x=4.5,y=151,z=-1.5,distance=..0.02,limit=1] Pos
+bot look-at 4.5 152.5 0.001
+await 8 \[bot\] did: look-at
+bot use 4 152 0 north main 0.5 0.5 0.001
+await 8 \[bot\] did: use
+await-cmd 30 \bDepartureGlueSelected$ && execute if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:2b}].components."minecraft:damage" run say DepartureGlueSelected
+cmd tp tester 5.5 151 -1.5 0 -25
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 151 -1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[5\.5d,\s*151d,\s*\-1\.5d\]$ && data get entity @a[name=tester,x=5.5,y=151,z=-1.5,distance=..0.02,limit=1] Pos
+bot look-at 5.5 153.5 0.001
+await 8 \[bot\] did: look-at
+bot use 5 153 0 north main 0.5 0.5 0.001
+await 8 \[bot\] did: use
+await-cmd 30 \bDepartureGluePaid$ && execute if entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.25] if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] if block 5 152 0 minecraft:barrel[facing=north] if data block 5 152 0 Items[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DeparturePrimary:7401}}}] if data block 5 152 0 Items[{Slot:1b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DepartureReserve:7402}}}] if data block 5 152 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{DepartureCargo:7403}}}] unless data block 5 152 0 Items[3] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureGluePaid
+cmd item replace entity tester hotbar.4 with create:track_signal 2
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:4}
+cmd tp tester 3.5 151 -0.5 90 36
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 151 -0.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[3\.5d,\s*151d,\s*\-0\.5d\]$ && data get entity @a[name=tester,x=3.5,y=151,z=-0.5,distance=..0.02,limit=1] Pos
+bot look-at 1.5 151.1 0.5
+await 8 \[bot\] did: look-at
+bot use 1 151 0 up main 0.5 0.1 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472006: 11 tick\(s\)$ && tick query completed 8472006
+await-cmd 30 ^The game time is 11 tick\(s\)$ && time query gametime
+cmd tp tester 1.5 151 3.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos 1.5 151 3.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[1\.5d,\s*151d,\s*3\.5d\]$ && data get entity @a[name=tester,x=1.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+bot look-at 1.5 150.999 2.5
+await 8 \[bot\] did: look-at
+bot use 1 150 2 up main 0.5 0.999 0.5
+await 8 \[bot\] did: use
+await-cmd 30 \bDepartureNearSignalPaid$ && execute if block 1 151 2 create:track_signal if data entity tester Inventory[{Slot:4b,id:"create:track_signal",count:1}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureNearSignalPaid
+await-cmd 30 ^Train Signal targets 1 151 0 Entry Green Powered=false$ && trainsignal 1 151 2
+cmd tp tester 0.5 151 -0.5 90 36
+await 15 \[bot\] teleported to .*
+bot expect pos 0.5 151 -0.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[0\.5d,\s*151d,\s*\-0\.5d\]$ && data get entity @a[name=tester,x=0.5,y=151,z=-0.5,distance=..0.02,limit=1] Pos
+bot look-at -1.5 151.1 0.5
+await 8 \[bot\] did: look-at
+bot use -2 151 0 up main 0.5 0.1 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472007: 12 tick\(s\)$ && tick query completed 8472007
+await-cmd 30 ^The game time is 12 tick\(s\)$ && time query gametime
+cmd tp tester -1.5 151 3.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos -1.5 151 3.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[\-1\.5d,\s*151d,\s*3\.5d\]$ && data get entity @a[name=tester,x=-1.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+bot look-at -1.5 150.999 2.5
+await 8 \[bot\] did: look-at
+bot use -2 150 2 up main 0.5 0.999 0.5
+await 8 \[bot\] did: use
+await-cmd 30 \bDepartureFarSignalPaid$ && execute if block -2 151 2 create:track_signal unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureFarSignalPaid
+await-cmd 30 ^Train Signal targets -2 151 0 Entry Green Powered=false$ && trainsignal -2 151 2
+cmd setblock 1 151 3 minecraft:redstone_block
+cmd setblock -2 151 3 minecraft:redstone_block
+cmd tick sprint 3t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472008: 15 tick\(s\)$ && tick query completed 8472008
+await-cmd 30 ^The game time is 15 tick\(s\)$ && time query gametime
+await-cmd 30 ^Train Signal targets 1 151 0 Entry Red Powered=true$ && trainsignal 1 151 2
+await-cmd 30 ^Train Signal targets -2 151 0 Entry Red Powered=true$ && trainsignal -2 151 2
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} unless data entity tester Inventory[{Slot:0b}]
+cmd tp tester 5.5 151 -0.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 151 -0.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[5\.5d,\s*151d,\s*\-0\.5d\]$ && data get entity @a[name=tester,x=5.5,y=151,z=-0.5,distance=..0.02,limit=1] Pos
+bot look-at 5.5 151.5 1.001
+await 8 \[bot\] did: look-at
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+bot use 5 151 1 north main 0.5 0.5 0.001
+await 8 \[bot\] did: use
+bot input none
+await 8 ^\[bot\] did: input none$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472009: 16 tick\(s\)$ && tick query completed 8472009
+await-cmd 30 ^The game time is 16 tick\(s\)$ && time query gametime
+await-cmd 30 ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2$ && station 5 151 1
+await-cmd 30 \bDepartureBodyAssembled$ && execute if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air if block 5 153 0 minecraft:air if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureBodyAssembled
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472010: 24 tick\(s\)$ && tick query completed 8472010
+await-cmd 30 ^The game time is 24 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 30 ^.* has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] Pos
+cmd execute at @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["mmc_departure_dock"]}
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,tag=mmc_departure_dock]
+cmd item replace entity tester hotbar.3 with create:schedule 1
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:3}
+cmd tp tester -5.5 151 3.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos -5.5 151 3.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[\-5\.5d,\s*151d,\s*3\.5d\]$ && data get entity @a[name=tester,x=-5.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+bot look-at -5.5 151.5 1.999
+await 8 \[bot\] did: look-at
+bot use -6 151 1 south main 0.5 0.5 0.999
+await 8 \[bot\] did: use
+await-cmd 30 \bDepartureTemplateSelected$ && execute if data entity tester Inventory[{Slot:3b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureTemplateSelected
+await-cmd 30 ^tester has the following entity data: \{.*\}$ && data get entity tester Inventory[{Slot:3b}]
+cmd tp tester 5.5 151 3.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 151 3.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[5\.5d,\s*151d,\s*3\.5d\]$ && data get entity @a[name=tester,x=5.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+bot look-at 5.5 151.5 1.999
+await 8 \[bot\] did: look-at
+bot use 5 151 1 south main 0.5 0.5 0.999
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472011: 25 tick\(s\)$ && tick query completed 8472011
+await-cmd 30 ^The game time is 25 tick\(s\)$ && time query gametime
+await-cmd 30 ^No items were found.* && clear tester create:schedule 0
+await-cmd 30 ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 One-way schedule$ && station 5 151 1
+cmd tick sprint 64t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472012: 89 tick\(s\)$ && tick query completed 8472012
+await-cmd 30 ^The game time is 89 tick\(s\)$ && time query gametime
+await-cmd 30 ^Train Signal targets 1 151 0 Entry Red Powered=true$ && trainsignal 1 151 2
+await-cmd 30 ^Train Signal targets -2 151 0 Entry Red Powered=true$ && trainsignal -2 151 2
+await-cmd 30 ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 One-way schedule$ && station 5 151 1
+await-cmd 30 ^Track Station targets -7 151 0 Connected(?: at [0-9.]+/[0-9.]+)?$ && station -6 151 1
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 30 ^.* has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] Pos
+await-cmd 30 \bDepartureNearRedWarmNoMotion$ && execute at @e[type=minecraft:marker,tag=mmc_departure_dock,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.01] if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air if block 5 153 0 minecraft:air if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureNearRedWarmNoMotion
+await-cmd 30 ^No items were found.* && clear tester create:schedule 0
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded -14 150 -7 if loaded -14 150 9 if loaded 14 150 -7 if loaded 14 150 9
+await-cmd 45 ^Completed overworld game time 8472013: 89 tick\(s\)$ && tick query completed 8472013
+await-cmd 30 ^The game time is 89 tick\(s\)$ && time query gametime
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^Train Signal targets 1 151 0 Entry Red Powered=true$ && trainsignal 1 151 2
+await-cmd 30 ^Train Signal targets -2 151 0 Entry Red Powered=true$ && trainsignal -2 151 2
+await-cmd 30 ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 One-way schedule$ && station 5 151 1
+await-cmd 30 ^Track Station targets -7 151 0 Connected(?: at [0-9.]+/[0-9.]+)?$ && station -6 151 1
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472091: 90 tick\(s\)$ && tick query completed 8472091
+await-cmd 30 ^The game time is 90 tick\(s\)$ && time query gametime
+await-cmd 30 ^Train Signal targets 1 151 0 Entry Red Powered=true$ && trainsignal 1 151 2
+await-cmd 30 ^Train Signal targets -2 151 0 Entry Red Powered=true$ && trainsignal -2 151 2
+await-cmd 30 ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 One-way schedule$ && station 5 151 1
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 30 ^.* has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] Pos
+await-cmd 30 \bDepartureNearRedColdSameDock$ && execute at @e[type=minecraft:marker,tag=mmc_departure_dock,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.01] if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air if block 5 153 0 minecraft:air if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureNearRedColdSameDock
+await-cmd 30 ^No items were found.* && clear tester create:schedule 0
+cmd tick sprint 63t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472014: 153 tick\(s\)$ && tick query completed 8472014
+await-cmd 30 ^The game time is 153 tick\(s\)$ && time query gametime
+await-cmd 30 ^Train Signal targets 1 151 0 Entry Red Powered=true$ && trainsignal 1 151 2
+await-cmd 30 ^Train Signal targets -2 151 0 Entry Red Powered=true$ && trainsignal -2 151 2
+await-cmd 30 ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 One-way schedule$ && station 5 151 1
+await-cmd 30 ^Track Station targets -7 151 0 Connected(?: at [0-9.]+/[0-9.]+)?$ && station -6 151 1
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 30 ^.* has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] Pos
+await-cmd 30 \bDepartureNearRedStillHeldNoFuelProofSetup$ && execute at @e[type=minecraft:marker,tag=mmc_departure_dock,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.01] if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air if block 5 153 0 minecraft:air if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureNearRedStillHeldNoFuelProofSetup
+await-cmd 30 ^No items were found.* && clear tester create:schedule 0
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} unless data entity tester Inventory[{Slot:0b}]
+cmd tp tester 5.5 151 3.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 151 3.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[5\.5d,\s*151d,\s*3\.5d\]$ && data get entity @a[name=tester,x=5.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+bot look-at 5.5 151.5 1.999
+await 8 \[bot\] did: look-at
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+bot use 5 151 1 south main 0.5 0.5 0.999
+await 8 \[bot\] did: use
+bot input none
+await 8 ^\[bot\] did: input none$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472015: 154 tick\(s\)$ && tick query completed 8472015
+await-cmd 30 ^The game time is 154 tick\(s\)$ && time query gametime
+await-cmd 30 ^Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+await-cmd 30 \bDepartureHeldTicketReclaimed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureHeldTicketReclaimed
+await-cmd 30 ^tester has the following entity data: \{.*\}$ && data get entity tester Inventory[{Slot:0b}]
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1} unless data entity tester Inventory[{Slot:1b}]
+bot look-at 5.5 151.5 1.999
+await 8 \[bot\] did: look-at
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+bot use 5 151 1 south main 0.5 0.5 0.999
+await 8 \[bot\] did: use
+bot input none
+await 8 ^\[bot\] did: input none$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472016: 155 tick\(s\)$ && tick query completed 8472016
+await-cmd 30 ^The game time is 155 tick\(s\)$ && time query gametime
+await-cmd 30 ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)?$ && station 5 151 1
+await-cmd 30 \bDepartureHeldActualRefundedBodyNoEarlyFuel$ && execute if block 4 152 0 create:small_bogey[axis=x] if block 4 153 0 create:controls[facing=east,open=false,waterlogged=false] if block 5 153 0 create:blaze_burner[blaze=kindled] if block 5 152 0 minecraft:barrel[facing=north] if data block 5 152 0 Items[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DeparturePrimary:7401}}}] if data block 5 152 0 Items[{Slot:1b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DepartureReserve:7402}}}] if data block 5 152 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{DepartureCargo:7403}}}] unless data block 5 152 0 Items[3] if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureHeldActualRefundedBodyNoEarlyFuel
+await-cmd 30 ^5, 152, 0 has the following block data: \[.*\]$ && data get block 5 152 0 Items
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^Train Signal targets 1 151 0 Entry Red Powered=true$ && trainsignal 1 151 2
+await-cmd 30 ^Train Signal targets -2 151 0 Entry Red Powered=true$ && trainsignal -2 151 2
+bot look-at 5.5 151.5 1.999
+await 8 \[bot\] did: look-at
+bot use 5 151 1 south main 0.5 0.5 0.999
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472017: 156 tick\(s\)$ && tick query completed 8472017
+await-cmd 30 ^The game time is 156 tick\(s\)$ && time query gametime
+await-cmd 30 \bDepartureSecondAssemblyMode$ && execute if block 5 151 1 create:track_station[assembling=true] if block 5 152 0 minecraft:barrel[facing=north] if data block 5 152 0 Items[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DeparturePrimary:7401}}}] if data block 5 152 0 Items[{Slot:1b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DepartureReserve:7402}}}] if data block 5 152 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{DepartureCargo:7403}}}] unless data block 5 152 0 Items[3] if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] run say DepartureSecondAssemblyMode
+bot look-at 5.5 151.5 1.999
+await 8 \[bot\] did: look-at
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+bot use 5 151 1 south main 0.5 0.5 0.999
+await 8 \[bot\] did: use
+bot input none
+await 8 ^\[bot\] did: input none$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472018: 157 tick\(s\)$ && tick query completed 8472018
+await-cmd 30 ^The game time is 157 tick\(s\)$ && time query gametime
+await-cmd 30 ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2$ && station 5 151 1
+await-cmd 30 \bDepartureReassembledNoExtraWear$ && execute if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air if block 5 153 0 minecraft:air if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureReassembledNoExtraWear
+cmd tick sprint 4t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472019: 161 tick\(s\)$ && tick query completed 8472019
+await-cmd 30 ^The game time is 161 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 30 ^.* has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] Pos
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+bot look-at 5.5 151.5 1.999
+await 8 \[bot\] did: look-at
+bot use 5 151 1 south main 0.5 0.5 0.999
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472020: 162 tick\(s\)$ && tick query completed 8472020
+await-cmd 30 ^The game time is 162 tick\(s\)$ && time query gametime
+await-cmd 30 ^No items were found.* && clear tester create:schedule 0
+await-cmd 30 ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 One-way schedule$ && station 5 151 1
+cmd setblock 1 151 3 minecraft:air
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472021: 163 tick\(s\)$ && tick query completed 8472021
+await-cmd 30 ^The game time is 163 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if block 1 151 3 minecraft:air
+await-cmd 30 ^Train Signal targets 1 151 0 Entry Red Powered=true$ && trainsignal 1 151 2
+await-cmd 30 ^Train Signal targets -2 151 0 Entry Red Powered=true$ && trainsignal -2 151 2
+cmd tick sprint 4t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472093: 167 tick\(s\)$ && tick query completed 8472093
+await-cmd 30 ^The game time is 167 tick\(s\)$ && time query gametime
+await-cmd 30 ^Train Signal targets 1 151 0 Entry Green Powered=false$ && trainsignal 1 151 2
+await-cmd 30 ^Train Signal targets -2 151 0 Entry Red Powered=true$ && trainsignal -2 151 2
+cmd tick sprint 86t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472022: 253 tick\(s\)$ && tick query completed 8472022
+await-cmd 30 ^The game time is 253 tick\(s\)$ && time query gametime
+await-cmd 30 ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)?$ && station 5 151 1
+await-cmd 30 ^Track Station targets -7 151 0 Connected(?: at [0-9.]+/[0-9.]+)?$ && station -6 151 1
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 30 ^.* has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] Pos
+await-cmd 30 \bDepartureOutsideLookaheadDepartedAndStopped$ && execute at @e[type=minecraft:marker,tag=mmc_departure_dock,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=4.6..5.2] positioned ~-4.875 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.35] if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air if block 5 153 0 minecraft:air if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureOutsideLookaheadDepartedAndStopped
+cmd execute at @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["mmc_departure_far"]}
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,tag=mmc_departure_far]
+cmd tick sprint 24t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472023: 277 tick\(s\)$ && tick query completed 8472023
+await-cmd 30 ^The game time is 277 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 30 ^.* has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] Pos
+await-cmd 30 \bDepartureFarStillRedNoMotion$ && execute at @e[type=minecraft:marker,tag=mmc_departure_far,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.01] if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureFarStillRedNoMotion
+await-cmd 30 ^Train Signal targets -2 151 0 Entry Red Powered=true$ && trainsignal -2 151 2
+cmd setblock -2 151 3 minecraft:air
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472024: 278 tick\(s\)$ && tick query completed 8472024
+await-cmd 30 ^The game time is 278 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if block -2 151 3 minecraft:air
+await-cmd 30 ^Train Signal targets -2 151 0 Entry Red Powered=true$ && trainsignal -2 151 2
+cmd tick sprint 4t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472094: 282 tick\(s\)$ && tick query completed 8472094
+await-cmd 30 ^The game time is 282 tick\(s\)$ && time query gametime
+await-cmd 30 ^Train Signal targets -2 151 0 Entry Green Powered=false$ && trainsignal -2 151 2
+cmd tick sprint 276t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472025: 558 tick\(s\)$ && tick query completed 8472025
+await-cmd 30 ^The game time is 558 tick\(s\)$ && time query gametime
+await-cmd 30 ^Track Station targets -7 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 Schedule complete$ && station -6 151 1
+await-cmd 30 ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)?$ && station 5 151 1
+await-cmd 30 ^No items were found.* && clear tester create:schedule 0
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 30 ^.* has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] Pos
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded -14 150 -7 if loaded -14 150 9 if loaded 14 150 -7 if loaded 14 150 9
+await-cmd 45 ^Completed overworld game time 8472026: 558 tick\(s\)$ && tick query completed 8472026
+await-cmd 30 ^The game time is 558 tick\(s\)$ && time query gametime
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^Track Station targets -7 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 Schedule complete$ && station -6 151 1
+await-cmd 30 ^No items were found.* && clear tester create:schedule 0
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472092: 559 tick\(s\)$ && tick query completed 8472092
+await-cmd 30 ^The game time is 559 tick\(s\)$ && time query gametime
+await-cmd 30 ^Track Station targets -7 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 Schedule complete$ && station -6 151 1
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 30 ^.* has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] Pos
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} unless data entity tester Inventory[{Slot:0b}]
+cmd tp tester -5.5 151 3.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos -5.5 151 3.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[\-5\.5d,\s*151d,\s*3\.5d\]$ && data get entity @a[name=tester,x=-5.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+bot look-at -5.5 151.5 1.999
+await 8 \[bot\] did: look-at
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+bot use -6 151 1 south main 0.5 0.5 0.999
+await 8 \[bot\] did: use
+bot input none
+await 8 ^\[bot\] did: input none$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472027: 560 tick\(s\)$ && tick query completed 8472027
+await-cmd 30 ^The game time is 560 tick\(s\)$ && time query gametime
+await-cmd 30 ^Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+await-cmd 30 \bDepartureFinalTicketReclaimedExactlyOnce$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureFinalTicketReclaimedExactlyOnce
+await-cmd 30 ^tester has the following entity data: \{.*\}$ && data get entity tester Inventory[{Slot:0b}]
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1} unless data entity tester Inventory[{Slot:1b}]
+bot look-at -5.5 151.5 1.999
+await 8 \[bot\] did: look-at
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+bot use -6 151 1 south main 0.5 0.5 0.999
+await 8 \[bot\] did: use
+bot input none
+await 8 ^\[bot\] did: input none$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8472028: 561 tick\(s\)$ && tick query completed 8472028
+await-cmd 30 ^The game time is 561 tick\(s\)$ && time query gametime
+await-cmd 30 ^Track Station targets -7 151 0 Connected(?: at [0-9.]+/[0-9.]+)?$ && station -6 151 1
+await-cmd 30 \bDepartureFinalPaidFuelAndCargoReturned$ && execute if block -6 152 0 create:small_bogey[axis=x] if block -6 153 0 create:controls[facing=east,open=false,waterlogged=false] if block -5 153 0 create:blaze_burner[blaze=kindled] if block -5 152 0 minecraft:barrel[facing=north] unless data block -5 152 0 Items[{Slot:0b}] if data block -5 152 0 Items[{Slot:1b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DepartureReserve:7402}}}] if data block -5 152 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{DepartureCargo:7403}}}] unless data block -5 152 0 Items[2] if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air if block 5 153 0 minecraft:air if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureFinalPaidFuelAndCargoReturned
+await-cmd 30 ^-5, 152, 0 has the following block data: \[.*\]$ && data get block -5 152 0 Items
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd kill @e[type=minecraft:marker,tag=mmc_departure_dock]
+cmd kill @e[type=minecraft:marker,tag=mmc_departure_far]
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded -14 150 -7 if loaded -14 150 9 if loaded 14 150 -7 if loaded 14 150 9
+await-cmd 45 ^Completed overworld game time 8472029: 561 tick\(s\)$ && tick query completed 8472029
+await-cmd 30 ^The game time is 561 tick\(s\)$ && time query gametime
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+await-cmd 30 \bDepartureFinalColdOriginalCustody$ && execute if block -6 152 0 create:small_bogey[axis=x] if block -5 152 0 minecraft:barrel[facing=north] unless data block -5 152 0 Items[{Slot:0b}] if data block -5 152 0 Items[{Slot:1b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DepartureReserve:7402}}}] if data block -5 152 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{DepartureCargo:7403}}}] unless data block -5 152 0 Items[2] if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air if block 5 153 0 minecraft:air if data entity tester Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureFinalColdOriginalCustody
+await-cmd 30 ^-5, 152, 0 has the following block data: \[.*\]$ && data get block -5 152 0 Items
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop
