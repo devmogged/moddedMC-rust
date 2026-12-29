@@ -12,6 +12,8 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+mod operator;
+
 pub(super) const KIND: &str = "railways:conductor";
 const CASING: &str = "create:andesite_casing";
 const BLUE: i8 = 11;
@@ -76,18 +78,25 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::CollisionShape)?;
     entities::require()?.require_extension(EntitiesExtension::MobGeometry)?;
     entities::require()?.require_extension(EntitiesExtension::RidingQueries)?;
+    entities::require()?.require_extension(EntitiesExtension::Movement)?;
+    entities::require()?.require_extension(EntitiesExtension::Player)?;
+    entities::require()?.require_extension(EntitiesExtension::IncomingDamage)?;
     equipment::require()?.require_living_actions()?;
     interaction::require()?.require_extension(InteractionExtension::MobUse)?;
     interaction::require()?.require_extension(InteractionExtension::HandEntityTransaction)?;
     moddedmc_api::stacks::require()?;
     mobs::require()?.require_extension(MobsExtension::ConversionSpawn)?;
+    mobs::require()?.require_extension(MobsExtension::Taming)?;
     mobs::require_health()?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
     client_presentation::require()?;
     mob_ai::require()?.require_extension(mob_ai::MobAiExtension::RuntimeNavigator)?;
+    mob_ai::require()?.require_extension(mob_ai::MobAiExtension::Combat)?;
+    mob_ai::require()?.require_extension(mob_ai::MobAiExtension::DamageSource)?;
     create_wireless_inputs::require()?;
     effects::require()?.require_mob_sounds()?;
+    operator::start()?;
     Ok(())
 }
 
@@ -120,6 +129,10 @@ pub(super) fn register(
     mob_ai::require()
         .map_err(missing)?
         .replace_goals(registry, KIND)?;
+    operator::register(registry)?;
+    mob_ai::require()
+        .map_err(missing)?
+        .on_hurt(registry, KIND, hurt)?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         registry,
         KIND,
@@ -242,6 +255,45 @@ fn load(mob: Entity<'_>) -> State {
         .and_then(|mobs| mobs.state(mob))
         .and_then(|bytes| fastnbt::from_bytes::<State>(&bytes).ok())
         .unwrap_or_default()
+}
+
+fn direct_player_attack(damage_type: &str, source: Option<(i32, i32)>) -> Option<i32> {
+    let (causing, direct) = source?;
+    (damage_type == "minecraft:player_attack" && causing >= 0 && causing == direct)
+        .then_some(causing)
+}
+
+/// The released Conductor substitutes ten incoming damage for a Wrench hit,
+/// before ordinary armour and hurt cooldown. Only the ordinary unmounted
+/// direct Survival player path is admitted here; leave other roles, mounted
+/// carriers and indirect sources to their existing behaviour.
+fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, _amount: f32) -> bool {
+    if mob.vehicle().is_some() || load(mob).job != Job::RedstoneOperator {
+        return true;
+    }
+    let (Ok(ai), Ok(entities), Ok(equipment), Ok(mobs)) = (
+        mob_ai::require(),
+        entities::require(),
+        equipment::require(),
+        mobs::require(),
+    ) else {
+        return true;
+    };
+    let Some(id) = direct_player_attack(damage_type, ai.damage_source()) else {
+        return true;
+    };
+    if entities
+        .with_entity(world, id, |attacker| {
+            attacker.as_player().is_some()
+                && attacker.vehicle().is_none()
+                && mobs.game_mode(attacker) == Some(0)
+                && equipment.living_held_item(attacker, true).as_deref() == Some("create:wrench")
+        })
+        .unwrap_or(false)
+    {
+        let _ = mob.set_incoming_damage(10.0);
+    }
+    true
 }
 
 fn tick(world: World<'_>, mob: Entity<'_>) {
@@ -587,5 +639,28 @@ fn drop_schedules(world: World<'_>, conductor: Entity<'_>) {
         job_stack(load(conductor).job),
     ) {
         stacks.spawn(world, view.position, [0.0, 0.1, 0.0], &stack);
+    }
+}
+
+#[cfg(test)]
+mod damage_tests {
+    use super::direct_player_attack;
+
+    #[test]
+    fn wrench_override_requires_a_real_direct_player_attack_source() {
+        assert_eq!(
+            direct_player_attack("minecraft:player_attack", Some((7, 7))),
+            Some(7)
+        );
+        assert_eq!(
+            direct_player_attack("minecraft:player_attack", Some((7, 8))),
+            None
+        );
+        assert_eq!(
+            direct_player_attack("minecraft:player_attack", Some((-1, -1))),
+            None
+        );
+        assert_eq!(direct_player_attack("minecraft:arrow", Some((7, 7))), None);
+        assert_eq!(direct_player_attack("minecraft:player_attack", None), None);
     }
 }

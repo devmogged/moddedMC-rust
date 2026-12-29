@@ -60,6 +60,49 @@ pub(super) fn repaint_material(
     }
     applied
 }
+/// Plan the ordinary paid Brush path from one exact owned Copycat cell.
+/// The material and paid returned item change together; the block state stays
+/// untouched. Do not borrow the projectile's independently committed edit.
+pub(super) fn plan_brush_repaint(
+    world: World<'_>,
+    content: Content,
+    position: Pos,
+    state: u32,
+    repaint: impl FnOnce(u32) -> Option<u32>,
+) -> Option<(content::EntitySnapshot, Vec<u8>)> {
+    let kind = copycat_kind(content, state)?;
+    let saved = world.entity_snapshot(position)?;
+    if saved.state != state || saved.incarnation == 0 {
+        return None;
+    }
+    let mut data = fastnbt::from_bytes::<Compound>(&saved.nbt).ok()?;
+    if !matches!(data.get("id"), Some(Value::String(id)) if id == kind) {
+        return None;
+    }
+    let material = Material::read(data.get(MATERIAL)?)?;
+    let before = material.state(content)?;
+    let next = repaint(before).filter(|&next| next != before)?;
+    let old_item = content.block_item(before)?;
+    let new_item = content.block_item(next)?;
+    repaint_paid_item(&mut data, &old_item, &new_item)?;
+    data.insert(MATERIAL.into(), Material::from_state(content, next)?.save());
+    Some((saved, fastnbt::to_bytes(&data).ok()?))
+}
+
+fn repaint_paid_item(data: &mut Compound, old_item: &str, new_item: &str) -> Option<()> {
+    let Some(Value::Compound(stack)) = data.get_mut(CONSUMED) else {
+        return None;
+    };
+    if !matches!(stack.get("id"), Some(Value::String(id)) if id == old_item)
+        || stack.get("count") != Some(&Value::Int(1))
+        || old_item == new_item
+    {
+        return None;
+    }
+    stack.insert("id".into(), Value::String(new_item.to_owned()));
+    Some(())
+}
+
 const COLOR: &str = "Color";
 type Compound = HashMap<String, Value>;
 type Displays = HashMap<(usize, Pos), (Option<i32>, Option<i32>)>;
@@ -304,7 +347,7 @@ fn rotate(context: &UseBlock<'_>, content: Content) -> Option<BlockUseResult> {
     Some(BlockUseResult::Success)
 }
 
-fn copycat_kind(content: Content, state: u32) -> Option<&'static str> {
+pub(super) fn copycat_kind(content: Content, state: u32) -> Option<&'static str> {
     let selector = content.describe_state(state)?;
     match selector.split('[').next()? {
         ID => Some(ID),
@@ -380,7 +423,7 @@ fn remove(world: World<'_>, pos: Pos) {
     }
 }
 
-fn refresh(world: World<'_>, content: Content, pos: Pos) {
+pub(super) fn refresh(world: World<'_>, content: Content, pos: Pos) {
     remove(world, pos);
     let spawn = || {
         let api = block_displays::require().ok()?;
@@ -453,5 +496,80 @@ fn refresh(world: World<'_>, content: Content, pos: Pos) {
         && let Ok(mut displays) = DISPLAYS.lock()
     {
         displays.insert((world.id(), pos), (material, dye));
+    }
+}
+
+#[cfg(test)]
+mod brush_tests {
+    use super::*;
+
+    #[test]
+    fn repainting_one_paid_material_retains_every_component_and_other_field() {
+        let mut data = Compound::from([
+            (COLOR.into(), Value::Int(14)),
+            (
+                CONSUMED.into(),
+                fastnbt::nbt!({
+                    "id": "railways:locometal_pillar", "count": 1_i32,
+                    "components": {"minecraft:custom_data": {"Paid": 71_i32},
+                        "minecraft:custom_name": {"text": "Owned"}}
+                }),
+            ),
+        ]);
+        let mut expected = data.clone();
+        let Some(Value::Compound(stack)) = expected.get_mut(CONSUMED) else {
+            panic!("fixture consumed item");
+        };
+        stack.insert(
+            "id".into(),
+            Value::String("railways:red_locometal_pillar".into()),
+        );
+        assert_eq!(
+            repaint_paid_item(
+                &mut data,
+                "railways:locometal_pillar",
+                "railways:red_locometal_pillar"
+            ),
+            Some(())
+        );
+        assert_eq!(data, expected);
+        assert_eq!(
+            repaint_paid_item(
+                &mut data,
+                "railways:locometal_pillar",
+                "railways:red_locometal_pillar"
+            ),
+            None
+        );
+        assert_eq!(data, expected);
+    }
+
+    #[test]
+    fn repainting_refuses_missing_or_non_singleton_paid_material() {
+        let mut data = Compound::new();
+        assert_eq!(
+            repaint_paid_item(
+                &mut data,
+                "railways:locometal_pillar",
+                "railways:red_locometal_pillar"
+            ),
+            None
+        );
+        data.insert(
+            CONSUMED.into(),
+            fastnbt::nbt!({
+                "id": "railways:locometal_pillar", "count": 2_i32
+            }),
+        );
+        let before = data.clone();
+        assert_eq!(
+            repaint_paid_item(
+                &mut data,
+                "railways:locometal_pillar",
+                "railways:red_locometal_pillar"
+            ),
+            None
+        );
+        assert_eq!(data, before);
     }
 }
