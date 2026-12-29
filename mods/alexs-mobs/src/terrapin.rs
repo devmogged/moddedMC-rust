@@ -431,16 +431,25 @@ fn nearest(
 ) -> Option<(i32, [f64; 3])> {
     let es = entities::require().ok()?;
     let at = e.view()?.position;
-    es.entities_in(world, at.map(|x| x - r), at.map(|x| x + r), e.id())
-        .into_iter()
-        .filter_map(|id| {
-            es.with_entity(world, id, |other| {
-                let p = other.view()?.position;
-                (dist(at, p) <= r * r && pred(other)).then_some((id, p))
-            })
-            .flatten()
+    es.entities_matching(
+        world,
+        at.map(|x| x - r),
+        at.map(|x| x + r),
+        e.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
+    )
+    .into_iter()
+    .filter_map(|id| {
+        es.with_entity(world, id, |other| {
+            let p = other.view()?.position;
+            (dist(at, p) <= r * r && pred(other)).then_some((id, p))
         })
-        .min_by(|a, b| dist(at, a.1).total_cmp(&dist(at, b.1)))
+        .flatten()
+    })
+    .min_by(|a, b| dist(at, a.1).total_cmp(&dist(at, b.1)))
 }
 fn sound(world: World<'_>, at: [f64; 3], id: &str, volume: f32, pitch: f32) {
     if let Ok(fx) = effects::require() {
@@ -525,11 +534,14 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                 ..Default::default()
             });
             if s.roll > 5 && !baby {
-                for id in es.entities_in(
+                for id in es.entities_matching(
                     world,
                     body.min.map(|x| x - 0.3),
                     body.max.map(|x| x + 0.3),
                     e.id(),
+                    entities::ENTITY_HANGING
+                        | entities::ENTITY_PUSH_IGNORED
+                        | entities::ENTITY_NON_LIVING,
                 ) {
                     es.with_entity(world, id, |other| {
                         if m.kind(other) != Some(KIND)
@@ -564,14 +576,25 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         max[1] += 0.15;
         let mut min = body.min;
         min[1] -= 0.15;
-        for id in es.entities_in(world, min, max, e.id()) {
+        for id in es.players(world) {
+            if id == e.id() {
+                continue;
+            }
             if let Some(yaw) = es
                 .with_entity(world, id, |other| {
+                    let b = other.body()?;
+                    if b.max[0] < min[0]
+                        || b.min[0] > max[0]
+                        || b.max[1] < min[1]
+                        || b.min[1] > max[1]
+                        || b.max[2] < min[2]
+                        || b.min[2] > max[2]
+                    {
+                        return None;
+                    }
                     let o = other.view()?;
-                    (other.registry_id() == "minecraft:player"
-                        && !o.on_ground
-                        && o.position[1] > v.position[1] + e.eye_height().unwrap_or(0.38))
-                    .then_some(o.head_yaw)
+                    (!o.on_ground && o.position[1] > v.position[1] + e.eye_height().unwrap_or(0.38))
+                        .then_some(o.head_yaw)
                 })
                 .flatten()
             {
@@ -676,7 +699,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     }
     if key == TEMPT || key == MATE {
         let target = if key == TEMPT {
-            nearest(world, e, 10., |o| LURE.attracts(o))
+            super::pack2_items::nearest_player(world, e, 10., |o| LURE.attracts(o))
         } else if !s.egg && m.age(e) == Some(0) && m.is_in_love(e) == Some(true) {
             nearest(world, e, 8., |o| {
                 m.kind(o) == Some(KIND)

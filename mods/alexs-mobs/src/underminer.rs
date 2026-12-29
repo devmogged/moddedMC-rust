@@ -21,7 +21,7 @@ const ORES: &str = "alexsmobs:underminer_ores";
 const UNDERMINE: &str = "alexsmobs:undermine_underminer";
 const BIOMES: &str = "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mushroom&!minecraft:deep_dark|terralith:cave/andesite_caves|terralith:cave/desert_caves|terralith:cave/diorite_caves|terralith:cave/granite_caves|terralith:cave/ice_caves|terralith:cave/infested_caves|terralith:cave/thermal_caves|terralith:cave/crystal_caves|terralith:cave/frostfire_caves|terralith:cave/mantle_caves|terralith:cave/deep_caves|terralith:cave/tuff_caves";
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 struct State {
     initialized: bool,
@@ -65,14 +65,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b)
-        } else {
-            false
-        }
+        crate::save_mob_state_cached(mob, self)
     }
     fn advance(&mut self) {
         self.hide_ticks = if self.hiding {
@@ -404,11 +400,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     {
         s.last_alert = Some((id, stamp));
         let [x, y, z] = v.position;
-        for other in es.entities_in(
+        for other in es.entities_matching(
             world,
             [x - 64., y - 10., z - 64.],
             [x + 64., y + 10., z + 64.],
             mob.id(),
+            entities::ENTITY_HANGING
+                | entities::ENTITY_PUSH_IGNORED
+                | entities::ENTITY_NON_LIVING
+                | entities::ENTITY_IS_PLAYER,
         ) {
             es.with_entity(world, other, |ally| {
                 if m.kind(ally) == Some(KIND)

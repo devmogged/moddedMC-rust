@@ -196,11 +196,12 @@ fn prey(world: World<'_>, mob: Entity<'_>, ai: MobAi) -> Option<i32> {
         .clamp(1., 64.);
     let entities = entities::require().ok()?;
     entities
-        .entities_in(
+        .entities_matching(
             world,
             view.position.map(|v| v - range),
             view.position.map(|v| v + range),
             mob.id(),
+            moddedmc_api::abi::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter(|&id| valid_target(mob, id))

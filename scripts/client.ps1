@@ -27,6 +27,10 @@ if ($null -ne [Environment]::GetEnvironmentVariable('MODDEDMC_TESTKIT_PREBUILT_J
     throw 'The prebuilt testkit jar is set only by the owning launcher.'
 }
 if ($prebuiltBundle) {
+    if ($null -ne [Environment]::GetEnvironmentVariable('MMC_CLIENT_PF_EMI_REPO') -or
+            $null -ne [Environment]::GetEnvironmentVariable('MMC_CLIENT_PF_EMI_SHA256')) {
+        throw 'The PF-EMI compile mirror requires the ordinary local Companion build.'
+    }
     foreach ($name in $bundleVariables) {
         if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Prebuilt client requires $name." }
     }
@@ -481,6 +485,12 @@ function Get-StockCompanionJar {
             cacheable_context = $artifact.Cacheable
         })
         Write-Host "Verified Companion $($record.version) ($($artifact.Origin), SHA-256 $($record.jar_sha256))."
+        if ($null -ne $finalContext.PfEmiMirror) {
+            Write-Host "[stock-runtime] pf-emi-mirror-sha256=$($finalContext.PfEmiMirror.sha256) files=2"
+        }
+        if ($null -ne $finalContext.OriginalMinecraftMetadata) {
+            Write-Host "[stock-runtime] original-minecraft-metadata-context-sha256=$($finalContext.OriginalMinecraftMetadata.sha256)"
+        }
         return $runJar
     } finally { $lock.Dispose() }
 }
@@ -495,6 +505,9 @@ try {
         # Gradle wrapper/JDK. Reject ambient Gradle/JVM overrides as well.
         $context = Get-CompanionBuildContext $companion $jdk $version $true
         if (-not $context.Cacheable) { throw 'Prebuilt client requires the stock offline Gradle/JDK context without overrides.' }
+        if ($null -ne $context.OriginalMinecraftMetadata) {
+            throw 'Original pinned Minecraft metadata requires the ordinary source-based Stock launcher.'
+        }
         $runtime = Get-ClientBundleRuntime $companion $launchProject
         $bundle = Import-ClientBundle $env:MMC_CLIENT_BUNDLE $env:MMC_CLIENT_BUNDLE_SHA256 $env:MMC_CLIENT_COMPANION_COMMIT $env:MMC_CLIENT_TESTKIT_COMMIT $RunDir $runtime
         $launchProject = New-ClientBundleLaunchProject $root $RunDir
