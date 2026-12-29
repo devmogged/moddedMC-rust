@@ -166,7 +166,13 @@ impl<const KIND: u8> StatefulGoal for Acquire<KIND> {
         self.target = 0;
         let min = body.min.map(|v| v - range);
         let max = body.max.map(|v| v + range);
-        for candidate in entities.entities_in(world, min, max, mob.id()) {
+        for candidate in entities.entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            abi::ENTITY_NON_LIVING | abi::ENTITY_IS_PLAYER,
+        ) {
             entities.with_entity(world, candidate, |victim| {
                 let Some(target) = victim.view() else { return };
                 let distance = dist2(view.position, target.position);
@@ -307,12 +313,7 @@ pub(crate) fn scare(world: World<'_>, mob: Entity<'_>, ai: MobAi, reset: bool, r
     };
     let min = std::array::from_fn(|i| body.min[i] - expand[i]);
     let max = std::array::from_fn(|i| body.max[i] + expand[i]);
-    let candidates = match roar {
-        Roar::Tremorsaurus => entities.entities_in(world, min, max, mob.id()),
-        Roar::LargeKaiju => {
-            entities.entities_matching(world, min, max, mob.id(), abi::ENTITY_NON_LIVING)
-        }
-    };
+    let candidates = entities.entities_matching(world, min, max, mob.id(), abi::ENTITY_NON_LIVING);
     for id in candidates {
         entities.with_entity(world, id, |victim| {
             let Some(target) = victim.view() else { return };
