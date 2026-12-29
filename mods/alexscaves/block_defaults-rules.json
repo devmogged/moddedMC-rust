@@ -43,5 +43,8 @@
     "abyssal_altar": "rows_and_selector",
     "gobthumper": "rows_and_selector",
     "nuclear_siren": "rows_and_selector"
-  }
+  },
+  "native_domain_fragments": [
+    "confection_oven_cookstate"
+  ]
 }
