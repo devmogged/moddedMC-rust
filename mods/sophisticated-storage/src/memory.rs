@@ -354,6 +354,9 @@ impl PersonalPreset {
 
     pub(crate) fn into_value(self) -> Value {
         let mut data = Compound::new();
+        // The personal archive retains the complete saved settings metadata,
+        // even though applying its slot categories leaves live main settings alone.
+        set_search_settings(&mut data, self.search.clone());
         self.apply(&mut data, 360);
         Value::Compound(data)
     }
@@ -438,6 +441,7 @@ impl PersonalPreset {
         }
     }
 
+    /// Replace slot categories without restoring the preset's main settings.
     pub(crate) fn apply(self, data: &mut Compound, capacity: usize) {
         let memory = self
             .memory
@@ -448,7 +452,6 @@ impl PersonalPreset {
         data.insert(STRICT.into(), Value::Byte(i8::from(self.exact)));
         set_no_sort(data, self.no_sort.into_iter().filter(|&i| i < capacity));
         set_no_sort_color(data, self.no_sort_color);
-        set_search_settings(data, self.search);
     }
 }
 fn applicable_template_memory(
@@ -534,6 +537,7 @@ fn sample_click(event: GhostClick<'_>) {
         let presentation = Presentation {
             limited,
             compressed: view.compression,
+            sweep: ordinary_settings_sweep(&container, view, limited),
             filters: &filters,
         };
         let before = settings_stacks(page, &inventory, protect, presentation)?;
@@ -636,6 +640,7 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
     let presentation = Presentation {
         limited,
         compressed: view.compression,
+        sweep: ordinary_settings_sweep(&container, view, limited),
         filters: &filters,
     };
     let stacks = settings_stacks(page, &inv, protect, presentation)?;
@@ -699,21 +704,30 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
             || Some(stacks),
         )
         .then_some(())?;
-    if protect && can_sort {
+    let page_samples = (1_u64 << page.range().len()) - 1;
+    let samples = if protect && can_sort {
+        page_samples | (1 << MODE)
+    } else {
+        page_samples
+    };
+    let physical_samples = inventory_menu::require_managed_catalogue().is_ok_and(|gestures| {
+        gestures.allow(player, menu, editor_id(view, protect), samples, 0, false)
+    });
+    if (protect && can_sort) || (presentation.sweep && physical_samples) {
+        // The color swatch and management controls keep their old click routes.
+        // Only ordinary read-only physical sample rows can opt into a sweep.
+        let sweep_rows = if presentation.sweep && physical_samples {
+            page_samples
+        } else {
+            0
+        };
         moddedmc_api::native_screen::projected_slot_style(
             player,
             menu,
             editor_id(view, protect),
-            ((1_u64 << page.range().len()) - 1) | (1 << MODE),
-            0,
+            samples,
+            sweep_rows,
         );
-    }
-    if let Ok(gestures) = inventory_menu::require_managed_catalogue() {
-        let mut samples = (1_u64 << page.range().len()) - 1;
-        if protect && can_sort {
-            samples |= 1 << MODE;
-        }
-        gestures.allow(player, menu, editor_id(view, protect), samples, 0, false);
     }
     Some(())
 }
@@ -728,10 +742,61 @@ fn partition_samples(world: World<'_>, view: View, inv: &Inventory) -> Option<Pa
     }
 }
 
+fn ordinary_settings_sweep(container: &Container, view: View, limited: bool) -> bool {
+    if limited || view.compression || container.shared_bank().is_some() {
+        return false;
+    }
+    let Some((_, other)) = &container.other else {
+        return true;
+    };
+    // The loaded ordinary Chest pair already uses two physical compare-and-set
+    // participants. Only opt into its real same-page settings samples when that
+    // exact partner is still part of this view and the atomic pair API exists.
+    container.storage.family == crate::blocks::Family::Chest
+        && view.partner != 0
+        && view.partner == other.incarnation
+        && view.secondary_slots != 0
+        && usize::from(view.primary_slots) + usize::from(view.secondary_slots) == container.slots()
+        && moddedmc_api::multi_entity_cas::require().is_ok()
+}
+
+// This marker belongs only to the ephemeral projected settings sample. Use
+// the managed style compound that other storage screens clear or replace,
+// never a marker from a real cargo item or a new generic click capability.
+fn sweep_sample(raw: &[u8], selected: bool, empty_after_clear: bool) -> Option<Vec<u8>> {
+    let mut sample = decode_stack(raw)?;
+    let Value::Compound(components) = sample
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(custom) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(style) = custom
+        .entry("moddedmc:managed_slot_style".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let state = match (selected, empty_after_clear) {
+        (false, _) => 1,
+        (true, false) => 2,
+        (true, true) => 3,
+    };
+    style.insert("settings_sweep".into(), Value::Int(state));
+    fastnbt::to_bytes(&sample).ok()
+}
+
 #[derive(Clone, Copy)]
 struct Presentation<'a> {
     limited: bool,
     compressed: bool,
+    sweep: bool,
     filters: &'a PartitionSamples,
 }
 
@@ -786,6 +851,11 @@ fn settings_stacks(
                     "Click to keep this empty slot in place",
                 )?)
             };
+            if presentation.sweep
+                && let Some(sample) = stacks[menu_slot].take()
+            {
+                stacks[menu_slot] = Some(sweep_sample(&sample, selected.contains(&slot), false)?);
+            }
             continue;
         }
         stacks[menu_slot] =
@@ -809,6 +879,17 @@ fn settings_stacks(
             } else {
                 None
             };
+        if presentation.sweep
+            && let Some(sample) = stacks[menu_slot].take()
+        {
+            let empty_after_clear =
+                inv.empty_slot(slot) && !presentation.filters.contains_key(&slot);
+            stacks[menu_slot] = Some(sweep_sample(
+                &sample,
+                reserved(inv.entity_data(), slot),
+                empty_after_clear,
+            )?);
+        }
     }
     stacks[REMEMBER_ALL] = Some(control_stack(
         "minecraft:book",
@@ -993,6 +1074,7 @@ pub(crate) fn action(
     let presentation = Presentation {
         limited,
         compressed: view.compression,
+        sweep: ordinary_settings_sweep(&container, view, limited),
         filters: &filters,
     };
     let match_components = limited || exact(&inv);
@@ -1175,6 +1257,93 @@ mod tests {
     }
 
     #[test]
+    fn sweep_tag_is_ephemeral_and_other_no_sort_samples_drop_it() {
+        use sophisticated_template_data::{SlotImage, no_sort_sample};
+        let source = stack("minecraft:diamond", "paid", 3);
+        let raw = fastnbt::to_bytes(&source).unwrap();
+        let styled = no_sort_sample(&raw, Some(Default::default()), SlotImage::Item).unwrap();
+        let tagged = sweep_sample(&styled, true, false).unwrap();
+        let other = sweep_sample(&raw, false, false).unwrap();
+        let empty = sweep_sample(&raw, true, true).unwrap();
+        let style = |raw: &[u8]| {
+            let sample = decode_stack(raw).unwrap();
+            let fields = crate::filters::compound(&sample, "components").unwrap();
+            let custom = crate::filters::compound(fields, "minecraft:custom_data").unwrap();
+            crate::filters::compound(custom, "moddedmc:managed_slot_style").cloned()
+        };
+        assert_eq!(
+            style(&tagged).unwrap().get("settings_sweep"),
+            Some(&Value::Int(2))
+        );
+        assert_eq!(
+            style(&other).unwrap().get("settings_sweep"),
+            Some(&Value::Int(1))
+        );
+        assert_eq!(
+            style(&empty).unwrap().get("settings_sweep"),
+            Some(&Value::Int(3))
+        );
+        let mut tagged_style = style(&tagged).unwrap();
+        tagged_style.remove("settings_sweep");
+        assert_eq!(Some(tagged_style), style(&styled));
+        assert_eq!(decode_stack(&raw).unwrap(), source);
+        assert!(style(&no_sort_sample(&tagged, None, SlotImage::Item).unwrap()).is_none());
+        assert!(
+            !style(&no_sort_sample(&tagged, Some(Default::default()), SlotImage::Item).unwrap())
+                .unwrap()
+                .contains_key("settings_sweep")
+        );
+    }
+
+    #[test]
+    fn paired_settings_sweep_samples_and_local_settings_follow_logical_slots() {
+        let empty = fastnbt::to_bytes(&Compound::new()).unwrap();
+        let mut right = Inventory::read(&empty, 27).unwrap();
+        let mut left = Inventory::read(&empty, 27).unwrap();
+        let diamond = fastnbt::to_bytes(&stack("minecraft:diamond", "right", 3)).unwrap();
+        let emerald = fastnbt::to_bytes(&stack("minecraft:emerald", "left", 4)).unwrap();
+        assert_eq!(right.insert_slot(20, &diamond, 64, false), Some(0));
+        assert_eq!(left.insert_slot(2, &emerald, 64, false), Some(0));
+        right.append(left.clone());
+        let page = Page::new(54, 1, true, 0).unwrap();
+        assert_eq!(page.range(), 0..45);
+        let filters = BTreeMap::new();
+        let presentation = Presentation {
+            limited: false,
+            compressed: false,
+            sweep: true,
+            filters: &filters,
+        };
+        let state = |sample: &[u8]| {
+            let sample = decode_stack(sample).unwrap();
+            let fields = crate::filters::compound(&sample, "components").unwrap();
+            let custom = crate::filters::compound(fields, "minecraft:custom_data").unwrap();
+            let style = crate::filters::compound(custom, "moddedmc:managed_slot_style").unwrap();
+            style.get("settings_sweep").cloned()
+        };
+        for slot in [20, 29] {
+            let before = settings_stacks(page, &right, false, presentation).unwrap();
+            assert_eq!(state(before[slot].as_deref().unwrap()), Some(Value::Int(1)));
+            assert_eq!(
+                set_selection(&mut right, &filters, slot, true, false),
+                Some(true)
+            );
+            assert_eq!(click_no_sort(&mut right, page, slot, Some(true)), Some(true));
+            let memory = settings_stacks(page, &right, false, presentation).unwrap();
+            let keep = settings_stacks(page, &right, true, presentation).unwrap();
+            assert_eq!(state(memory[slot].as_deref().unwrap()), Some(Value::Int(2)));
+            assert_eq!(state(keep[slot].as_deref().unwrap()), Some(Value::Int(2)));
+        }
+        left.take_tail(&mut right, 27);
+        assert!(reserved(right.entity_data(), 20));
+        assert!(reserved(left.entity_data(), 2));
+        assert_eq!(no_sort_slots(right.entity_data()).collect::<Vec<_>>(), [20]);
+        assert_eq!(no_sort_slots(left.entity_data()).collect::<Vec<_>>(), [2]);
+        assert_eq!(right.preview(20).unwrap().0, 3);
+        assert_eq!(left.preview(2).unwrap().0, 4);
+    }
+
+    #[test]
     fn storage_contents_admits_exact_and_item_memory_without_stock() {
         let red = stack("minecraft:diamond", "red", 1);
         let red_many = stack("minecraft:diamond", "red", 7);
@@ -1314,6 +1483,66 @@ mod personal_preset_tests {
         assert_eq!(destination.get(STRICT), original.get(STRICT));
         assert_eq!(destination.get("Items"), original.get("Items"));
         assert_eq!(no_sort_slots(&destination).collect::<Vec<_>>(), [2]);
+    }
+
+    #[test]
+    fn personal_archive_keeps_search_but_apply_preserves_live_main_settings() {
+        use sophisticated_template_data::{MainSettingsContext, NoSortColor, SearchSettings};
+
+        let mut source = Compound::from([
+            (
+                KEY.into(),
+                Value::Compound(Compound::from([(
+                    "0".into(),
+                    Value::String("minecraft:diamond".into()),
+                )])),
+            ),
+            (STRICT.into(), Value::Byte(1)),
+        ]);
+        set_no_sort(&mut source, [1]);
+        set_no_sort_color(&mut source, NoSortColor::Blue);
+        let saved_search = SearchSettings {
+            phrase: "Diamond".into(),
+            context: MainSettingsContext::Container,
+            forget_in_container: true,
+        };
+        set_search_settings(&mut source, saved_search.clone());
+        let preset = PersonalPreset::capture(&source, 27);
+        let archived = preset.clone().into_value();
+        let Value::Compound(ref archived_data) = archived else {
+            panic!("personal settings archive is not a compound");
+        };
+        assert_eq!(search_settings(archived_data), saved_search);
+        let loaded = PersonalPreset::from_value(archived).unwrap();
+        assert_eq!(loaded, preset);
+        let exported = loaded.export_settings().unwrap();
+        assert_eq!(Some(exported.clone()), preset.export_settings());
+        assert!(exported.contains(r#""searchPhrase":"Diamond""#));
+        assert!(exported.contains(r#""mainSettingsContext":"container""#));
+
+        let mut destination = Compound::from([
+            ("Items".into(), Value::Int(12)),
+            (SEARCH_PHRASE.into(), Value::String("Gold".into())),
+            (MAIN_CONTEXT.into(), Value::String("player".into())),
+            (FORGET_SEARCH.into(), Value::Byte(0)),
+        ]);
+        let original = destination.clone();
+        loaded.clone().apply(&mut destination, 27);
+        for key in [SEARCH_PHRASE, MAIN_CONTEXT, FORGET_SEARCH, "Items"] {
+            assert_eq!(destination.get(key), original.get(key));
+        }
+        assert_eq!(slots(&destination), slots(&source));
+        assert_eq!(destination.get(STRICT), Some(&Value::Byte(1)));
+        assert_eq!(no_sort_slots(&destination).collect::<Vec<_>>(), [1]);
+        assert_eq!(no_sort_color(&destination), NoSortColor::Blue);
+
+        // Applying slot settings must neither add absent search fields nor
+        // normalize unrelated existing data.
+        let mut untouched = Compound::from([(FORGET_SEARCH.into(), Value::Int(7))]);
+        loaded.apply(&mut untouched, 27);
+        assert!(!untouched.contains_key(SEARCH_PHRASE));
+        assert!(!untouched.contains_key(MAIN_CONTEXT));
+        assert_eq!(untouched.get(FORGET_SEARCH), Some(&Value::Int(7)));
     }
 
     #[test]
