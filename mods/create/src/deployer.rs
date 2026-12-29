@@ -1363,15 +1363,23 @@ mod target_tests {
             "minecraft:area_effect_cloud",
             "minecraft:ominous_item_spawner",
         ] {
-            assert!(deployer_target_allowed(ENTITY_ALIVE | ENTITY_PUSH_IGNORED, || id));
+            assert!(deployer_target_allowed(
+                ENTITY_ALIVE | ENTITY_PUSH_IGNORED,
+                || id
+            ));
         }
-        assert!(deployer_target_allowed(ENTITY_ALIVE | ENTITY_HANGING, || {
-            "minecraft:item_frame"
-        }));
-        assert!(deployer_target_allowed(ENTITY_ALIVE | ENTITY_IS_PLAYER, || {
-            "minecraft:player"
-        }));
-        assert!(deployer_target_allowed(ENTITY_ALIVE, || "minecraft:armor_stand"));
+        assert!(deployer_target_allowed(
+            ENTITY_ALIVE | ENTITY_HANGING,
+            || { "minecraft:item_frame" }
+        ));
+        assert!(deployer_target_allowed(
+            ENTITY_ALIVE | ENTITY_IS_PLAYER,
+            || { "minecraft:player" }
+        ));
+        assert!(deployer_target_allowed(
+            ENTITY_ALIVE,
+            || "minecraft:armor_stand"
+        ));
     }
 
     #[test]
@@ -1386,7 +1394,10 @@ mod target_tests {
             "minecraft:interaction",
             "minecraft:marker",
         ] {
-            assert!(!deployer_target_allowed(ENTITY_ALIVE | ENTITY_PUSH_IGNORED, || id));
+            assert!(!deployer_target_allowed(
+                ENTITY_ALIVE | ENTITY_PUSH_IGNORED,
+                || id
+            ));
         }
         let registry_read = std::cell::Cell::new(false);
         assert!(!deployer_target_allowed(0, || {
