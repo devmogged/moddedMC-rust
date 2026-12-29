@@ -67,19 +67,42 @@ if ($Build -and (Test-Path -LiteralPath (Join-Path $repo '.wt\BUILD-HOLD'))) {
     Block 'a disk hold is active' 'continue source work until the coordinator lifts .wt\BUILD-HOLD'
 }
 
-$jdk = Join-Path $repo 'cache\jdk-25.0.5+8'
-if (-not (Test-Path -LiteralPath (Join-Path $jdk 'bin\java.exe'))) { $jdk = $env:JAVA_HOME }
+function Get-WorkerPreflightJava([string]$Repo, $JavaHome, [bool]$Linux) {
+    $javaPath = if ($Linux) { 'bin/java' } else { 'bin\java.exe' }
+    $jdk = Join-Path $Repo 'cache\jdk-25.0.5+8'
+    if (-not (Test-Path -LiteralPath (Join-Path $jdk $javaPath))) { $jdk = $JavaHome }
+    $executable = $null
+    if ($jdk -and (Test-Path -LiteralPath (Join-Path $jdk $javaPath))) {
+        $executable = Join-Path $jdk $javaPath
+    }
+    return [pscustomobject]@{ Home = $jdk; Executable = $executable }
+}
+
+function Get-WorkerPreflightSlotBusy([bool]$Linux, $PublicRoot) {
+    # Linux harness slots are authoritative kernel locks, not a Windows
+    # FileShare probe. Do not open or infer availability of shared Linux paths.
+    if ($Linux) { return $null }
+    $slotBusy = $false
+    $slotPath = Join-Path $PublicRoot 'moddedmc-harness-client-slot.lock'
+    if (Test-Path -LiteralPath $slotPath) {
+        try { ([IO.File]::Open($slotPath, 'Open', 'ReadWrite', 'None')).Dispose() } catch { $slotBusy = $true }
+    }
+    return $slotBusy
+}
+
+$linux = [bool]$IsLinux
+$javaSelection = Get-WorkerPreflightJava $repo $env:JAVA_HOME $linux
+$jdk = $javaSelection.Home
 $java25 = $false
-if ($jdk -and (Test-Path -LiteralPath (Join-Path $jdk 'bin\java.exe'))) {
-    $version = (& (Join-Path $jdk 'bin\java.exe') -version 2>&1 | Out-String)
+if ($javaSelection.Executable) {
+    $version = (& ($javaSelection.Executable) -version 2>&1 | Out-String)
     $java25 = $version -match 'version "25(?:\.|")'
 }
-$slotBusy = $false
-$slotPath = Join-Path $env:PUBLIC 'moddedmc-harness-client-slot.lock'
-if (Test-Path -LiteralPath $slotPath) {
-    try { ([IO.File]::Open($slotPath, 'Open', 'ReadWrite', 'None')).Dispose() } catch { $slotBusy = $true }
-}
+$slotBusy = Get-WorkerPreflightSlotBusy $linux $env:PUBLIC
 if ($Client -and -not $java25) { Block 'no Java 25 JDK' "put one at $jdk or set JAVA_HOME" }
+if ($Client -and $linux) {
+    Block 'Linux graphical readiness is not checked by this report' 'use the owning harness to qualify its slot, authenticated display and pinned offline runtime'
+}
 if ($Client -and $slotBusy) { $notes.Add('the graphical slot is in use: the harness will queue for it') }
 
 $result = [ordered]@{
@@ -109,7 +132,7 @@ if ($Json) {
     "  tools      $(($tools.GetEnumerator() | ForEach-Object { "$($_.Key)=$(if ($_.Value) { 'ok' } else { 'missing' })" }) -join ' ')"
     "  server     main $(& $short $server.commit) key $($server.key) $(if ($server.built) { "built at $($server.path)" } else { 'not built yet' })"
     "  disk       $freeGb GB free on $($drive.Name):"
-    "  client     java25=$java25 slot=$(if ($slotBusy) { 'busy' } else { 'free' })"
+    "  client     java25=$java25 slot=$(if ($null -eq $slotBusy) { 'not checked' } elseif ($slotBusy) { 'busy' } else { 'free' })"
     foreach ($b in $blockers) { "  BLOCKED    $b" }
     foreach ($n in $notes) { "  note       $n" }
 }

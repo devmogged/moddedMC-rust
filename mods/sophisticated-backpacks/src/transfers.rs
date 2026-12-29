@@ -1351,8 +1351,8 @@ enum WatchedRefill {
 }
 
 // A public, finite, ordinary placed cargo menu may observe a payment to a
-// different player. Keep all other active roots excluded (including linked,
-// nested, processing and the recipient's own view).
+// different player. A single same-tier placed linked secondary cargo view
+// is handled separately; all other active roots remain excluded.
 fn watched_placed_refill(
     store: &Store,
     root: u64,
@@ -1380,6 +1380,58 @@ fn watched_placed_refill(
     {
         return None;
     }
+    watched_refill_image(bag, ctx, view)
+}
+
+// A linked secondary is only an observer. The primary cell and recipient's
+// inventory remain the actual payment journal; the group/range/loaded lease
+// must be valid before excluding this one active root from the ordinary gate.
+fn watched_linked_secondary_refill(
+    store: &Store,
+    root: u64,
+    tier: u8,
+    secondary: u64,
+    recipient: Owner,
+    view: &ActiveView,
+) -> Option<WatchedRefill> {
+    let ctx = view.context;
+    let link = ctx.link?;
+    let primary = store.group_view(root, tier)?;
+    let bag = store.bags.get(&root)?;
+    if secondary == root
+        || ctx.bag != secondary
+        || ctx.root() != (secondary, tier)
+        || primary.canonical != root
+        || link.canonical != root
+        || link.group != primary.group
+        || link.generation != primary.generation
+        || ctx.tier != tier
+        || ctx.placed.is_none()
+        || ctx.page >= UPGRADES
+        || ctx.infinity != 0
+        || ctx.admin
+        || ctx.inception
+        || ctx.parent.is_some()
+        || ctx.guest_holder.is_some()
+        || ctx.owner.entity == recipient.entity
+        || ctx.owner.uuid == recipient.uuid
+        || view.pending_upgrade_redraw
+        || view.selector.is_some()
+        || view.processing_slots.is_some()
+        || view.choices.is_some()
+        || view.anvil_preview.is_some()
+        || view.templates.is_some()
+        || bag.infinity() != 0
+        || bag.has_inception()
+        || bag.has_children()
+        || !store.valid_context(ctx)
+    {
+        return None;
+    }
+    watched_refill_image(bag, ctx, view)
+}
+
+fn watched_refill_image(bag: &Bag, ctx: Context, view: &ActiveView) -> Option<WatchedRefill> {
     let current = bag.page(ctx.storage_page())?;
     let shown = view.bag.as_ref()?.page(ctx.storage_page())?;
     if current.len() != ctx.slots || shown.len() != current.len() {
@@ -1392,6 +1444,20 @@ fn watched_placed_refill(
             WatchedRefill::Stale
         },
     )
+}
+
+fn single_refill_view<'a>(
+    store: &Store,
+    root: u64,
+    views: impl IntoIterator<Item = (&'a u64, &'a ActiveView)>,
+) -> Option<(u64, &'a ActiveView)> {
+    // A linked child may use this bank even when its physical parent is
+    // keyed under another root. It must veto the single-secondary exception.
+    let mut related = views.into_iter().filter(|(id, view)| {
+        store.canonical(**id) == root || store.view_uses_bank(view.context, root)
+    });
+    let (&id, view) = related.next()?;
+    related.next().is_none().then_some((id, view))
 }
 
 fn placed_refill_candidates(
@@ -1434,7 +1500,7 @@ fn refill(
     player: Entity<'_>,
     placed: Option<u64>,
     before: &[u8],
-    mut store: Store,
+    store: &Store,
     refreshes: &mut BTreeMap<u64, Store>,
 ) -> Option<bool> {
     let host = HOST.get()?;
@@ -1447,42 +1513,57 @@ fn refill(
             return Some(false);
         }
         let cell =
-            placed_transfer::live_carrier_snapshot(world, &store, id, tier, placement.position)?;
+            placed_transfer::live_carrier_snapshot(world, store, id, tier, placement.position)?;
         let session = placed_transfer::Session {
             position: placement.position,
             state: cell.state,
             incarnation: cell.incarnation,
         };
         let views = ACTIVE.try_lock().ok()?;
-        let state = views.get(&id).and_then(|view| {
-            Owner::capture(player).and_then(|recipient| {
-                watched_placed_refill(&store, id, tier, session, recipient, view)
-            })
+        let watch = single_refill_view(store, id, views.iter()).and_then(|(root, view)| {
+            let recipient = Owner::capture(player)?;
+            let state = if root == id {
+                watched_placed_refill(store, id, tier, session, recipient, view)
+            } else {
+                watched_linked_secondary_refill(store, id, tier, root, recipient, view)
+            }?;
+            Some((root, view.context, state))
         });
-        let watched = state == Some(WatchedRefill::Current);
+        let watched_root =
+            watch.and_then(|(root, _, state)| (state == WatchedRefill::Current).then_some(root));
         let active: Vec<_> = views
             .keys()
             .copied()
-            .filter(|&root| !watched || root != id)
+            .filter(|&root| Some(root) != watched_root)
             .collect();
         drop(views);
-        if state == Some(WatchedRefill::Stale) {
-            // A prior refresh may have lost a native menu or archive race.
-            // Retry its current saved cargo image without paying again.
-            refreshes.insert(id, store);
+        if let Some((root, context, _)) = watch
+            && root != id
+            && (!store.live_context(world, context) || !no_foreign_carrier(world, None, root))
+        {
             return Some(false);
         }
-        let ids = placed_refill_candidates(&store, id, &snapshot, &active, |id| {
+        if watch.is_some_and(|(_, _, state)| state == WatchedRefill::Stale) {
+            // A prior refresh may have lost a native menu or archive race.
+            // Retry its current saved cargo image without paying again.
+            refreshes.insert(id, store.clone());
+            return Some(false);
+        }
+        let ids = placed_refill_candidates(store, id, &snapshot, &active, |id| {
             no_foreign_carrier(world, None, id)
         })?;
         let [x, y, z] = placement.position;
-        (ids, Some((Pos { x, y, z }, cell)), watched.then_some(id))
+        (
+            ids,
+            Some((Pos { x, y, z }, cell)),
+            watched_root.is_some().then_some(id),
+        )
     } else {
         (
             candidates(
                 world,
                 player,
-                &store,
+                store,
                 &snapshot,
                 CandidateMode::ActivePrimary,
             )?,
@@ -1490,6 +1571,17 @@ fn refill(
             None,
         )
     };
+    let has_active_refill = ids.iter().any(|&id| {
+        (inception::upgrades_enabled() || !store.nested(id))
+            && store
+                .bags
+                .get(&id)
+                .is_some_and(|bag| refill_filters(bag).next().is_some())
+    });
+    if !has_active_refill {
+        return Some(false);
+    }
+    let mut store = store.clone();
     let mut slots = snapshot.slots.clone();
     let mut changed = false;
     for &id in &ids {
@@ -1576,9 +1668,11 @@ pub(super) fn tick(world: World<'_>, host: &Host) {
         host.entities.with_entity(world, player, |entity| {
             let _lock = STORE_LOCK.try_lock().ok()?;
             let before = host.transfers.read(world, key)??;
-            let store = Store::decode(&before)?;
+            let store = super::store_cache::decode_cached(world, &before)?;
             let mut nearby = Vec::new();
-            if let Some(body) = entity.body() {
+            if !store.placed.is_empty()
+                && let Some(body) = entity.body()
+            {
                 for (&id, placement) in &store.placed {
                     if placement.dimension == dimension
                         && placed_refill_in_range(&body, placement.position)
@@ -1594,15 +1688,15 @@ pub(super) fn tick(world: World<'_>, host: &Host) {
                     }
                 }
             }
-            refill(world, entity, None, &before, store, &mut refreshes);
+            refill(world, entity, None, &before, &store, &mut refreshes);
             for id in nearby {
                 let Some(Some(before)) = host.transfers.read(world, key) else {
                     break;
                 };
-                let Some(store) = Store::decode(&before) else {
+                let Some(store) = super::store_cache::decode_cached(world, &before) else {
                     break;
                 };
-                refill(world, entity, Some(id), &before, store, &mut refreshes);
+                refill(world, entity, Some(id), &before, &store, &mut refreshes);
             }
             Some(())
         });
@@ -2218,5 +2312,251 @@ pub(super) fn tick_placed_pickups(world: World<'_>, host: &Host, now: u64) {
         if changed {
             refresh_magnet_view(world, host, None, Some(root), now);
         }
+    }
+}
+
+#[cfg(test)]
+mod linked_refill_view_tests {
+    use super::*;
+
+    fn linked_view() -> (Store, u64, u64, Owner, ActiveView) {
+        let mut store = Store::default();
+        let primary = store.reserve(0).unwrap();
+        let secondary = store.reserve(0).unwrap();
+        let recipient = Owner {
+            entity: 1,
+            uuid: [1; 16],
+        };
+        let visitor = Owner {
+            entity: 2,
+            uuid: [2; 16],
+        };
+        let blank = marker(linked::LINKER).unwrap();
+        let bound = store
+            .enroll(primary, visitor.uuid, &blank, None)
+            .unwrap()
+            .unwrap();
+        assert!(
+            store
+                .enroll(secondary, visitor.uuid, &bound, None)
+                .unwrap()
+                .is_none()
+        );
+        let position = [12, 100, 4];
+        for (id, position) in [(primary, [4, 100, 4]), (secondary, position)] {
+            store.placed.insert(
+                id,
+                PlacedCarrier {
+                    dimension: "minecraft:overworld".into(),
+                    position,
+                    facing: HorizontalFacing::North,
+                    waterlogged: false,
+                    stack: with_new_identity(
+                        &marker("sophisticatedbackpacks:backpack").unwrap(),
+                        id,
+                    )
+                    .unwrap(),
+                    pickup_return: None,
+                },
+            );
+        }
+        let bag = store.bags.get_mut(&primary).unwrap();
+        bag.items[0] = marker("minecraft:stone");
+        let bag = bag.clone();
+        let context = Context {
+            bag: secondary,
+            owner: visitor,
+            tier: 0,
+            page: 0,
+            menu: 42,
+            slots: bag.page(0).unwrap().len(),
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: None,
+            link: store.group_view(secondary, 0),
+            placed: Some(placed_transfer::Session {
+                position,
+                state: 1,
+                incarnation: 3,
+            }),
+            guest_holder: None,
+        };
+        let view = ActiveView {
+            context,
+            pending_upgrade_redraw: false,
+            screen: None,
+            selector: None,
+            bag: Some(bag),
+            processing_slots: None,
+            choices: None,
+            anvil_preview: None,
+            projection: Vec::new(),
+            templates: None,
+        };
+        (store, primary, secondary, recipient, view)
+    }
+
+    #[test]
+    fn only_live_same_group_secondary_cargo_of_another_owner_is_watchable() {
+        let (store, root, secondary, recipient, mut view) = linked_view();
+        let original = view.context;
+        let watch = |view: &ActiveView| {
+            watched_linked_secondary_refill(&store, root, 0, secondary, recipient, view)
+        };
+        assert!(watch(&view) == Some(WatchedRefill::Current));
+        view.bag.as_mut().unwrap().items[0] = None;
+        assert!(watch(&view) == Some(WatchedRefill::Stale));
+        view.bag = store.bags.get(&root).cloned();
+
+        for rejected in [
+            Context {
+                owner: recipient,
+                ..original
+            },
+            Context {
+                owner: Owner {
+                    entity: recipient.entity,
+                    uuid: original.owner.uuid,
+                },
+                ..original
+            },
+            Context {
+                owner: Owner {
+                    entity: original.owner.entity,
+                    uuid: recipient.uuid,
+                },
+                ..original
+            },
+            Context {
+                page: UPGRADES,
+                ..original
+            },
+            Context {
+                placed: None,
+                ..original
+            },
+            Context {
+                admin: true,
+                ..original
+            },
+            Context {
+                inception: true,
+                ..original
+            },
+            Context {
+                link: None,
+                ..original
+            },
+        ] {
+            view.context = rejected;
+            assert!(watch(&view).is_none());
+        }
+        view.context = original;
+        view.context.link.as_mut().unwrap().generation += 1;
+        assert!(watch(&view).is_none());
+        view.context = original;
+        view.context.link.as_mut().unwrap().group += 1;
+        assert!(watch(&view).is_none());
+        view.context = original;
+        view.context.placed.as_mut().unwrap().position[0] += 1;
+        assert!(watch(&view).is_none());
+        view.context = original;
+        view.context.guest_holder = Some(recipient);
+        assert!(watch(&view).is_none());
+        view.context = original;
+        view.pending_upgrade_redraw = true;
+        assert!(watch(&view).is_none());
+        view.pending_upgrade_redraw = false;
+        assert!(watched_linked_secondary_refill(&store, root, 0, root, recipient, &view).is_none());
+        assert!(
+            watched_linked_secondary_refill(&store, root, 1, secondary, recipient, &view).is_none()
+        );
+        assert_eq!(
+            single_refill_view(&store, root, [(&secondary, &view)]).map(|(id, _)| id),
+            Some(secondary)
+        );
+        assert!(single_refill_view(&store, root, [(&root, &view), (&secondary, &view)]).is_none());
+    }
+
+    #[test]
+    fn related_nested_child_vetoes_secondary_even_under_another_physical_key() {
+        let (mut store, root, secondary, recipient, mut direct) = linked_view();
+        let parent = store.reserve(0).unwrap();
+        let child = store.reserve(0).unwrap();
+        let blank = marker(linked::LINKER).unwrap();
+        let bound = store
+            .enroll(root, direct.context.owner.uuid, &blank, None)
+            .unwrap()
+            .unwrap();
+        assert!(
+            store
+                .enroll(child, direct.context.owner.uuid, &bound, None)
+                .unwrap()
+                .is_none()
+        );
+        let parent_bag = store.bags.get_mut(&parent).unwrap();
+        parent_bag.upgrades[0] = marker(INCEPTION);
+        parent_bag.items[0] = Some(
+            with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), child).unwrap(),
+        );
+        direct.context.link = store.group_view(secondary, 0);
+        assert!(
+            watched_linked_secondary_refill(&store, root, 0, secondary, recipient, &direct)
+                == Some(WatchedRefill::Current)
+        );
+
+        let context = Context {
+            bag: child,
+            owner: Owner {
+                entity: 3,
+                uuid: [3; 16],
+            },
+            menu: 43,
+            link: store.group_view(child, 0),
+            placed: None,
+            parent: Some(Parent {
+                bag: parent,
+                tier: 0,
+                slot: 0,
+                link: None,
+            }),
+            ..direct.context
+        };
+        let mut other = ActiveView {
+            context,
+            pending_upgrade_redraw: false,
+            screen: None,
+            selector: None,
+            bag: store.bags.get(&root).cloned(),
+            processing_slots: None,
+            choices: None,
+            anvil_preview: None,
+            projection: Vec::new(),
+            templates: None,
+        };
+        assert!(store.valid_context(other.context));
+        assert_eq!(other.context.root().0, parent);
+        assert_ne!(store.canonical(parent), root);
+        assert!(store.view_uses_bank(other.context, root));
+        assert!(
+            single_refill_view(&store, root, [(&secondary, &direct), (&parent, &other)]).is_none()
+        );
+
+        other.context = Context {
+            bag: parent,
+            inception: true,
+            link: None,
+            parent: None,
+            ..other.context
+        };
+        other.bag = store.bags.get(&parent).cloned();
+        assert!(store.valid_context(other.context));
+        assert!(!store.view_uses_bank(other.context, root));
+        assert_eq!(
+            single_refill_view(&store, root, [(&secondary, &direct), (&parent, &other)])
+                .map(|(id, _)| id),
+            Some(secondary)
+        );
     }
 }

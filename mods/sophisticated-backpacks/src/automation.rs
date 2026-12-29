@@ -66,11 +66,42 @@ impl Default for Connections {
 
 static CONNECTIONS: OnceLock<Connections> = OnceLock::new();
 
+// A missing optional file uses released defaults. Invalid or unreadable
+// restrictions must not silently enable automation connections.
+fn resolve_connections(read: std::io::Result<Vec<u8>>) -> (Connections, bool) {
+    let config = match read {
+        Ok(data) => serde_json::from_slice::<Connections>(&data)
+            .ok()
+            .filter(|config| {
+                config
+                    .no_connection_blocks
+                    .iter()
+                    .all(|id| storage_config::valid_id(id))
+            }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(Connections::default()),
+        Err(_) => None,
+    };
+    match config {
+        Some(config) => (config, false),
+        None => (
+            Connections {
+                all_block_connections_disallowed: true,
+                no_connection_blocks: Vec::new(),
+            },
+            true,
+        ),
+    }
+}
+
 pub(super) fn configure() {
-    let config = std::fs::read(moddedmc_api::data_dir().join("block-connections.json"))
-        .ok()
-        .and_then(|data| serde_json::from_slice(&data).ok())
-        .unwrap_or_default();
+    let (config, invalid) = resolve_connections(std::fs::read(
+        moddedmc_api::data_dir().join("block-connections.json"),
+    ));
+    if invalid {
+        moddedmc_api::warn(
+            "Backpacks: invalid or unreadable block-connections.json; connections disabled",
+        );
+    }
     let _ = CONNECTIONS.set(config);
 }
 
@@ -87,7 +118,7 @@ pub(super) fn connects(world: World<'_>, pos: Pos, face: u8) -> bool {
         return false;
     };
     let Some(config) = CONNECTIONS.get() else {
-        return true;
+        return false;
     };
     if config.all_block_connections_disallowed {
         return false;
@@ -512,4 +543,57 @@ unsafe extern "C" fn transfer_fluid(
         .ok()
         .flatten()
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_and_valid_connection_settings_keep_released_controls() {
+        let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
+        let (config, invalid) = resolve_connections(Err(missing));
+        assert!(!invalid);
+        assert_eq!(
+            config.all_block_connections_disallowed,
+            release_settings::ALL_BLOCK_CONNECTIONS_DISALLOWED
+        );
+        assert_eq!(
+            config.no_connection_blocks,
+            Connections::default().no_connection_blocks
+        );
+
+        for all in [false, true] {
+            let data = serde_json::json!({
+                "allBlockConnectionsDisallowed": all,
+                "noConnectionBlocks": ["minecraft:chest", "custom:valid/path"]
+            });
+            let (config, invalid) = resolve_connections(Ok(data.to_string().into_bytes()));
+            assert!(!invalid);
+            assert_eq!(config.all_block_connections_disallowed, all);
+            assert_eq!(
+                config.no_connection_blocks,
+                ["minecraft:chest", "custom:valid/path"]
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_or_unreadable_connection_settings_disable_all_connections() {
+        for data in [
+            r#"{"allBlockConnectionsDisallowed":false,"noConnectionBlocks":["chest"]}"#,
+            r#"{"allBlockConnectionsDisallowed":false,"noConnectionBlocks":["minecraft:Bad"]}"#,
+            r#"{"allBlockConnectionsDisallowed":true,"noConnectionBlocks":"minecraft:chest"}"#,
+            r#"{"allBlockConnectionsDisallowed":"false"}"#,
+            r#"{"allBlockConnectionsDisallowed":true,"noConnectionBlocks":[}"#,
+        ] {
+            let (config, invalid) = resolve_connections(Ok(data.as_bytes().to_vec()));
+            assert!(invalid, "accepted {data}");
+            assert!(config.all_block_connections_disallowed);
+        }
+        let unreadable = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let (config, invalid) = resolve_connections(Err(unreadable));
+        assert!(invalid);
+        assert!(config.all_block_connections_disallowed);
+    }
 }
