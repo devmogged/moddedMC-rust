@@ -95,20 +95,21 @@ pub(super) fn guest_linked_child(ctx: Context) -> bool {
         && ctx.link.is_some()
 }
 
-// The existing Tank/Battery paths still admit only the wearer's root or
-// one ordinary child. Their mutable wrapper projection needs separate proof
-// before a linked-child resource view is allowed.
+// The existing ordinary Tank/Battery paths admit only the wearer's root
+// or one ordinary child. A linked-child Tank receives a separate exact
+// visible-wrapper and consent check for every mutation.
 pub(super) fn guest_resources(ctx: Context) -> bool {
     ctx.guest_holder.is_some()
         && ctx.placed.is_none()
         && (ctx.parent.is_none() || ctx.link.is_none())
 }
 
-// Manual XP already compares the exact displayed wrapper and the current
-// canonical Archive/physical payer. Do not authorize Tank or Battery pages.
+// Manual XP and an ordinary native-container Tank can settle in the one
+// canonical linked child. Linked-child Battery remains outside this route.
 pub(super) fn guest_resource_page(ctx: Context, page: u8) -> bool {
     (guest_resources(ctx) && resource_page(page))
-        || (guest_linked_child(ctx) && xp::index(page).is_some())
+        || (guest_linked_child(ctx)
+            && (xp::index(page).is_some() || tank::index(page).is_some()))
 }
 
 // Compare physical identities only: carrying a different real Ender member
@@ -150,7 +151,9 @@ pub(super) fn resource_view_live(world: World<'_>, host: &Host, ctx: Context) ->
                 return false;
             }
             if let Some(holder) = ctx.guest_holder {
-                return guest_resources(ctx) && guest_write_allowed(world, viewer, ctx, holder);
+                return (guest_resources(ctx)
+                    || guest_linked_child(ctx) && tank::index(ctx.page).is_some())
+                    && guest_write_allowed(world, viewer, ctx, holder);
             }
             let (id, tier) = ctx.root();
             ctx.placed.is_some() || nerfs::active_carrier(world, viewer, id, tier)
@@ -159,7 +162,7 @@ pub(super) fn resource_view_live(world: World<'_>, host: &Host, ctx: Context) ->
 }
 
 pub(super) fn guest_tank_exchange(ctx: Context, tag: u64) -> bool {
-    guest_resources(ctx) && tank::index(ctx.page).is_some() && tag == tank::EXCHANGE
+    guest_resource_page(ctx, ctx.page) && tank::index(ctx.page).is_some() && tag == tank::EXCHANGE
 }
 
 pub(super) fn guest_medicine(ctx: Context) -> bool {
