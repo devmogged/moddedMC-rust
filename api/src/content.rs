@@ -126,22 +126,38 @@ pub enum CloneItemResult {
 
 pub type CloneItem = fn(World<'_>, Pos, u32, bool) -> CloneItemResult;
 
-// Expand the caller's four two-valued literal properties in one native
-// horizontal direction order. The row macro defines the exact property names
-// and carrier selectors; each consumer keeps its own registered ordinal order.
+// Expand literal selector axes in native registration order. The row macro
+// defines exact property names and carriers; each consumer keeps its original
+// ordinal order (including the two different vanilla wall permutations).
 macro_rules! horizontal_selector_rows {
-    ($row:ident; $a:tt; $b:tt; $c:tt; $d:tt) => {
+    ($row:ident; $($axis:tt);+) => {
         [
-            horizontal_selector_rows!(@pick $row ["north"]; $a; $b; $c; $d),
-            horizontal_selector_rows!(@pick $row ["east"]; $a; $b; $c; $d),
-            horizontal_selector_rows!(@pick $row ["south"]; $a; $b; $c; $d),
-            horizontal_selector_rows!(@pick $row ["west"]; $a; $b; $c; $d),
+            horizontal_selector_rows!(@pick $row ["north"]; $($axis);+),
+            horizontal_selector_rows!(@pick $row ["east"]; $($axis);+),
+            horizontal_selector_rows!(@pick $row ["south"]; $($axis);+),
+            horizontal_selector_rows!(@pick $row ["west"]; $($axis);+),
         ]
     };
     (@pick $row:ident [$($value:literal),+]; [$left:literal, $right:literal] $(; $rest:tt)*) => {
         [
             horizontal_selector_rows!(@pick $row [$($value),+, $left] $(; $rest)*),
             horizontal_selector_rows!(@pick $row [$($value),+, $right] $(; $rest)*),
+        ]
+    };
+    (@pick $row:ident [$($value:literal),+]; [$first:literal, $second:literal, $third:literal] $(; $rest:tt)*) => {
+        [
+            horizontal_selector_rows!(@pick $row [$($value),+, $first] $(; $rest)*),
+            horizontal_selector_rows!(@pick $row [$($value),+, $second] $(; $rest)*),
+            horizontal_selector_rows!(@pick $row [$($value),+, $third] $(; $rest)*),
+        ]
+    };
+    (@pick $row:ident [$($value:literal),+]; [$first:literal, $second:literal, $third:literal, $fourth:literal, $fifth:literal] $(; $rest:tt)*) => {
+        [
+            horizontal_selector_rows!(@pick $row [$($value),+, $first] $(; $rest)*),
+            horizontal_selector_rows!(@pick $row [$($value),+, $second] $(; $rest)*),
+            horizontal_selector_rows!(@pick $row [$($value),+, $third] $(; $rest)*),
+            horizontal_selector_rows!(@pick $row [$($value),+, $fourth] $(; $rest)*),
+            horizontal_selector_rows!(@pick $row [$($value),+, $fifth] $(; $rest)*),
         ]
     };
     (@pick $row:ident [$($value:literal),+]) => {
@@ -348,6 +364,197 @@ mod door_selector_tests {
                     format!("minecraft:cherry_door[{previous}]")
                 );
             }
+        }
+    }
+}
+
+/// Static vanilla stair selectors and the common native model orientation.
+/// The ordinal is north/east/south/west, bottom/top, straight/inner-left/
+/// inner-right/outer-left/outer-right, then dry/wet. Materials, models and
+/// registrations remain owned by the consumer.
+#[derive(Clone, Copy)]
+pub struct VanillaStairSelectors {
+    pub properties: &'static str,
+    pub stone_physical: &'static str,
+    pub oak_physical: &'static str,
+    pub model_index: usize,
+    pub model_suffix: &'static str,
+    pub x: i16,
+    pub y: i16,
+}
+
+impl VanillaStairSelectors {
+    pub const COUNT: usize = 80;
+
+    pub const fn for_ordinal(ordinal: usize) -> Self {
+        macro_rules! props {
+            ($facing:literal, $half:literal, $shape:literal, $wet:literal) => {
+                concat!(
+                    "facing=", $facing, ",half=", $half, ",shape=", $shape, ",waterlogged=", $wet
+                )
+            };
+        }
+        macro_rules! row {
+            ($facing:literal, $half:literal, $shape:literal, $wet:literal) => {
+                (
+                    props!($facing, $half, $shape, $wet),
+                    concat!("minecraft:stone_stairs[", props!($facing, $half, $shape, $wet), "]"),
+                    concat!("minecraft:oak_stairs[", props!($facing, $half, $shape, $wet), "]"),
+                )
+            };
+        }
+        const ROWS: [[[[(&str, &str, &str); 2]; 5]; 2]; 4] = horizontal_selector_rows!(
+            row;
+            ["bottom", "top"];
+            ["straight", "inner_left", "inner_right", "outer_left", "outer_right"];
+            [false, true]
+        );
+        let facing = ordinal / 20;
+        let top = ordinal / 10 % 2;
+        let shape = ordinal / 2 % 5;
+        let (properties, stone_physical, oak_physical) = ROWS[facing][top][shape][ordinal % 2];
+        let model_index = [0, 1, 1, 2, 2][shape];
+        let model_suffix = ["", "_inner", "_outer"][model_index];
+        let x = [0, 180][top];
+        let y = ([270i16, 0, 90, 180][facing]
+            - if shape == 1 || shape == 3 { 90 } else { 0 }
+            + if x == 180 && model_index != 0 { 90 } else { 0 })
+        .rem_euclid(360);
+        Self {
+            properties,
+            stone_physical,
+            oak_physical,
+            model_index,
+            model_suffix,
+            x,
+            y,
+        }
+    }
+}
+
+/// Preserve the established ordinal permutation of each native wall consumer.
+#[derive(Clone, Copy)]
+pub enum VanillaWallOrder {
+    NorthThenEast,
+    EastThenNorth,
+}
+
+/// Static vanilla cobblestone wall selector domain, without changing the
+/// consumer's model, material, callbacks, or registered order.
+#[derive(Clone, Copy)]
+pub struct VanillaWallSelectors {
+    pub properties: &'static str,
+    pub physical: &'static str,
+}
+
+impl VanillaWallSelectors {
+    pub const COUNT: usize = 324;
+
+    pub const fn for_ordinal(ordinal: usize, order: VanillaWallOrder) -> Self {
+        macro_rules! props {
+            ($up:literal, $wet:literal, $north:literal, $east:literal, $south:literal, $west:literal) => {
+                concat!(
+                    "east=", $east, ",north=", $north, ",south=", $south,
+                    ",up=", $up, ",waterlogged=", $wet, ",west=", $west
+                )
+            };
+        }
+        macro_rules! row {
+            ($up:literal, $wet:literal, $north:literal, $east:literal, $south:literal, $west:literal) => {
+                VanillaWallSelectors {
+                    properties: props!($up, $wet, $north, $east, $south, $west),
+                    physical: concat!(
+                        "minecraft:cobblestone_wall[",
+                        props!($up, $wet, $north, $east, $south, $west),
+                        "]"
+                    ),
+                }
+            };
+        }
+        const ROWS: [[[[[[VanillaWallSelectors; 3]; 3]; 3]; 3]; 2]; 2] = [
+            horizontal_selector_rows!(@pick row [true];
+                [false, true]; ["none", "low", "tall"]; ["none", "low", "tall"];
+                ["none", "low", "tall"]; ["none", "low", "tall"]),
+            horizontal_selector_rows!(@pick row [false];
+                [false, true]; ["none", "low", "tall"]; ["none", "low", "tall"];
+                ["none", "low", "tall"]; ["none", "low", "tall"]),
+        ];
+        let first = ordinal / 27 % 3;
+        let second = ordinal / 9 % 3;
+        let (north, east) = match order {
+            VanillaWallOrder::NorthThenEast => (first, second),
+            VanillaWallOrder::EastThenNorth => (second, first),
+        };
+        ROWS[ordinal / 162][ordinal / 81 % 2][north][east][ordinal / 3 % 3][ordinal % 3]
+    }
+}
+
+#[cfg(test)]
+mod vanilla_stair_wall_selector_tests {
+    use super::{VanillaStairSelectors, VanillaWallOrder, VanillaWallSelectors};
+
+    #[test]
+    fn every_native_stair_selector_and_model_pose_matches_original() {
+        let mut ordinal = 0;
+        for (facing, yaw) in [("north", 270i16), ("east", 0), ("south", 90), ("west", 180)] {
+            for (half, x) in [("bottom", 0), ("top", 180)] {
+                for (shape, suffix, model_index, left) in [
+                    ("straight", "", 0, false),
+                    ("inner_left", "_inner", 1, true),
+                    ("inner_right", "_inner", 1, false),
+                    ("outer_left", "_outer", 2, true),
+                    ("outer_right", "_outer", 2, false),
+                ] {
+                    let y = (yaw - if left { 90 } else { 0 }
+                        + if x == 180 && !suffix.is_empty() { 90 } else { 0 })
+                    .rem_euclid(360);
+                    for wet in [false, true] {
+                        let previous = format!(
+                            "facing={facing},half={half},shape={shape},waterlogged={wet}"
+                        );
+                        let row = VanillaStairSelectors::for_ordinal(ordinal);
+                        assert_eq!(row.properties, previous);
+                        assert_eq!(row.stone_physical, format!("minecraft:stone_stairs[{previous}]"));
+                        assert_eq!(row.oak_physical, format!("minecraft:oak_stairs[{previous}]"));
+                        assert_eq!((row.model_index, row.model_suffix, row.x, row.y),
+                                   (model_index, suffix, x, y));
+                        ordinal += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(ordinal, VanillaStairSelectors::COUNT);
+    }
+
+    #[test]
+    fn both_native_wall_registration_orders_keep_every_exact_selector() {
+        const SIDES: [&str; 3] = ["none", "low", "tall"];
+        for order in [VanillaWallOrder::NorthThenEast, VanillaWallOrder::EastThenNorth] {
+            let mut ordinal = 0;
+            for up in [true, false] {
+                for wet in [false, true] {
+                    for first in SIDES {
+                        for second in SIDES {
+                            let (north, east) = match order {
+                                VanillaWallOrder::NorthThenEast => (first, second),
+                                VanillaWallOrder::EastThenNorth => (second, first),
+                            };
+                            for south in SIDES {
+                                for west in SIDES {
+                                    let previous = format!(
+                                        "east={east},north={north},south={south},up={up},waterlogged={wet},west={west}"
+                                    );
+                                    let row = VanillaWallSelectors::for_ordinal(ordinal, order);
+                                    assert_eq!(row.properties, previous);
+                                    assert_eq!(row.physical, format!("minecraft:cobblestone_wall[{previous}]"));
+                                    ordinal += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            assert_eq!(ordinal, VanillaWallSelectors::COUNT);
         }
     }
 }
