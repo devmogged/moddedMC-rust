@@ -418,7 +418,9 @@ impl VanillaStairSelectors {
                 )
             };
         }
-        const ROWS: [[[[(&str, &str, &str); 2]; 5]; 2]; 4] = horizontal_selector_rows!(
+        type StairRow = (&'static str, &'static str, &'static str);
+        type StairFacingRows = [[[StairRow; 2]; 5]; 2];
+        const ROWS: [StairFacingRows; 4] = horizontal_selector_rows!(
             row;
             ["bottom", "top"];
             ["straight", "inner_left", "inner_right", "outer_left", "outer_right"];
@@ -495,7 +497,9 @@ impl VanillaWallSelectors {
                 }
             };
         }
-        const ROWS: [[[[[[VanillaWallSelectors; 3]; 3]; 3]; 3]; 2]; 2] = [
+        type WallSideRows = [[VanillaWallSelectors; 3]; 3];
+        type WallHorizontalRows = [[WallSideRows; 3]; 3];
+        const ROWS: [[WallHorizontalRows; 2]; 2] = [
             horizontal_selector_rows!(@pick row [true];
                 [false, true]; ["none", "low", "tall"]; ["none", "low", "tall"];
                 ["none", "low", "tall"]; ["none", "low", "tall"]),
