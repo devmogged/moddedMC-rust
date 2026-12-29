@@ -1,3 +1,4 @@
+# packages: sophisticated-backpacks.mmc sophisticated-storage.mmc
 # The real inventory-interaction binding honors configured targets and sets up and packs a Survival campsite.
 seed 2091
 area 1 148 0 14 156 14
@@ -32,6 +33,13 @@ client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
 client-step 10 slot_click {"slot":83,"button":0,"mode":"quick_move"}
 client read_screen
 client assert_result {"pointer":"/slots/11/item","equals":"minecraft:red_bed"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client-step 10 slot_click {"slot":31,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
 client-step 8 close_screen
 cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:deposit_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}]
 expect ^Test passed$
