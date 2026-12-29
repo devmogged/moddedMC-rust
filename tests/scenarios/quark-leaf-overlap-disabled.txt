@@ -1,0 +1,32 @@
+# Explicit module disable must win even when ignoreAntiOverlap=true. No presence sentinel in this arm.
+# Fresh isolated world + one checked package only. This does not test an installed overlap or GUI tint.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-leaf-overlap/disabled-with-override.json quark/leaf-carpets.json
+config-file ../fixtures/quark-leaf-overlap/enabled.json quark/grate.json
+start
+reject registered content block quark:(?:acacia|azalea|birch|cherry|dark_oak|flowering_azalea|jungle|mangrove|oak|spruce)_leaf_carpet \(
+botstart tester
+await 45 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+steps quark-leaf-disabled-resources
+cmd give tester minecraft:stick 1
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LEAF_DISABLED_FIRST_END$ && execute if data entity tester Inventory[{id:"minecraft:stick",count:1}] run say LEAF_DISABLED_FIRST_END
+cmd save-all flush
+await 45 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Saved the game$
+bot quit
+stop
+
+start
+reject registered content block quark:(?:acacia|azalea|birch|cherry|dark_oak|flowering_azalea|jungle|mangrove|oak|spruce)_leaf_carpet \(
+botstart tester
+await 45 \[bot\] joined as tester
+steps quark-leaf-disabled-resources
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LEAF_DISABLED_COLD_END$ && execute if data entity tester Inventory[{id:"minecraft:stick",count:1}] run say LEAF_DISABLED_COLD_END
+cmd save-all flush
+await 45 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Saved the game$
+bot quit
+stop
+reject-log (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error|Failed to save|Failed to flush|Failed to write chunk|Failed to write region|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task

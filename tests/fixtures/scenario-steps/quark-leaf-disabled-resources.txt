@@ -1,0 +1,76 @@
+# Reused after each boot, with the leaf module disabled and its override explicitly true.
+# Use exact full IDs: a parser error with a similar name is not an acceptable refusal.
+
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/leafcarpet/acacia_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/building_blocks/building/crafting/leafcarpet/acacia_leaf_carpet'$
+cmd recipe give tester quark:building/crafting/leafcarpet/acacia_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:building/crafting/leafcarpet/acacia_leaf_carpet'$
+cmd give tester quark:acacia_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown item 'quark:acacia_leaf_carpet'$
+
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/leafcarpet/azalea_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/building_blocks/building/crafting/leafcarpet/azalea_leaf_carpet'$
+cmd recipe give tester quark:building/crafting/leafcarpet/azalea_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:building/crafting/leafcarpet/azalea_leaf_carpet'$
+cmd give tester quark:azalea_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown item 'quark:azalea_leaf_carpet'$
+
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/leafcarpet/birch_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/building_blocks/building/crafting/leafcarpet/birch_leaf_carpet'$
+cmd recipe give tester quark:building/crafting/leafcarpet/birch_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:building/crafting/leafcarpet/birch_leaf_carpet'$
+cmd give tester quark:birch_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown item 'quark:birch_leaf_carpet'$
+
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/leafcarpet/cherry_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/building_blocks/building/crafting/leafcarpet/cherry_leaf_carpet'$
+cmd recipe give tester quark:building/crafting/leafcarpet/cherry_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:building/crafting/leafcarpet/cherry_leaf_carpet'$
+cmd give tester quark:cherry_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown item 'quark:cherry_leaf_carpet'$
+
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/leafcarpet/dark_oak_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/building_blocks/building/crafting/leafcarpet/dark_oak_leaf_carpet'$
+cmd recipe give tester quark:building/crafting/leafcarpet/dark_oak_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:building/crafting/leafcarpet/dark_oak_leaf_carpet'$
+cmd give tester quark:dark_oak_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown item 'quark:dark_oak_leaf_carpet'$
+
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/leafcarpet/flowering_azalea_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/building_blocks/building/crafting/leafcarpet/flowering_azalea_leaf_carpet'$
+cmd recipe give tester quark:building/crafting/leafcarpet/flowering_azalea_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:building/crafting/leafcarpet/flowering_azalea_leaf_carpet'$
+cmd give tester quark:flowering_azalea_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown item 'quark:flowering_azalea_leaf_carpet'$
+
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/leafcarpet/jungle_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/building_blocks/building/crafting/leafcarpet/jungle_leaf_carpet'$
+cmd recipe give tester quark:building/crafting/leafcarpet/jungle_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:building/crafting/leafcarpet/jungle_leaf_carpet'$
+cmd give tester quark:jungle_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown item 'quark:jungle_leaf_carpet'$
+
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/leafcarpet/mangrove_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/building_blocks/building/crafting/leafcarpet/mangrove_leaf_carpet'$
+cmd recipe give tester quark:building/crafting/leafcarpet/mangrove_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:building/crafting/leafcarpet/mangrove_leaf_carpet'$
+cmd give tester quark:mangrove_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown item 'quark:mangrove_leaf_carpet'$
+
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/leafcarpet/oak_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/building_blocks/building/crafting/leafcarpet/oak_leaf_carpet'$
+cmd recipe give tester quark:building/crafting/leafcarpet/oak_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:building/crafting/leafcarpet/oak_leaf_carpet'$
+cmd give tester quark:oak_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown item 'quark:oak_leaf_carpet'$
+
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/leafcarpet/spruce_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/building_blocks/building/crafting/leafcarpet/spruce_leaf_carpet'$
+cmd recipe give tester quark:building/crafting/leafcarpet/spruce_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:building/crafting/leafcarpet/spruce_leaf_carpet'$
+cmd give tester quark:spruce_leaf_carpet
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown item 'quark:spruce_leaf_carpet'$
+
+# Independent continued availability: controls are not configured as part of leaf carpets.
+cmd recipe give tester quark:building/crafting/grate
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$

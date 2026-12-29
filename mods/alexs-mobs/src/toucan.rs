@@ -22,7 +22,7 @@ const GOLD: &str = "alexsmobs:toucan_golden_foods";
 const ENCHANTED: &str = "alexsmobs:toucan_enchanted_golden_foods";
 const BIOMES: &str = "minecraft:jungle|minecraft:sparse_jungle|terralith:amethyst_canyon|terralith:amethyst_rainforest|terralith:jungle_mountains|terralith:rocky_jungle|terralith:tropical_jungle|terralith:skylands_summer";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     initialized: bool,
@@ -46,10 +46,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn fly(&mut self, m: mobs::Mobs, mob: Entity<'_>, enabled: bool) {
         self.flying = enabled && m.age(mob).unwrap_or(0) >= 0;
