@@ -2,7 +2,9 @@
 use moddedmc_api::{
     RegistrationError, Registry, block_fire,
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, Content, State, VanillaDoorSelectors, VanillaTrapdoorSelectors},
+    content::{
+        Block, BlockMaterial, Content, State, VanillaDoorSelectors, VanillaTrapdoorSelectors,
+    },
 };
 
 use crate::{IDENTITY, module_enabled, vertical_planks};
