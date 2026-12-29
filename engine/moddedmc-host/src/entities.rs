@@ -2511,7 +2511,7 @@ mod tests {
         assert!(!same_blocking_item_image(&before, &paid));
         assert!(surviving_blocking_wear(&before, &paid));
         assert!(!surviving_blocking_wear(&before, &before));
-        assert!(!surviving_blocking_wear(&before, &ItemStack::EMPTY));
+        assert!(!surviving_blocking_wear(&before, ItemStack::EMPTY));
 
         let mut replacement = ItemStack::new(1, &Item::SHIELD);
         replacement.set_damage(9);
