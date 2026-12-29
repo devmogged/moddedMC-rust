@@ -4,9 +4,9 @@ use moddedmc_api::{
     InterfaceUnavailable,
     content::World,
     effects::{self, CloudParticle, CloudTimedEffect, RegisteredCloudGroup, SOUND_HOSTILE},
-    entities::{self, EntitiesExtension, Entity},
+    entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
     mob_ai::MobAi,
-    mobs::{self, ProjectileImpact},
+    mobs::{self, MobsExtension, ProjectileImpact},
 };
 
 use crate::{abyssal_water_bolt, deep_one_mage, deep_one_reputation, mob_catalog};
@@ -29,7 +29,10 @@ const INK_EFFECTS: [CloudTimedEffect<'_>; 2] = [
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::Movement)?;
     entities.require_extension(EntitiesExtension::Projectiles)?;
+    entities.require_extension(EntitiesExtension::ProjectileIdentity)?;
+    mobs::require()?.require_extension(MobsExtension::ControlledProjectiles)?;
     entities.require_opaque_data()?;
     crate::ink_bombs::require()
 }
@@ -149,10 +152,34 @@ pub(crate) fn ink_impact(event: &ProjectileImpact<'_>) -> bool {
     } else {
         return false;
     };
+    let owner = event.target.and_then(|_| {
+        event
+            .projectile
+            .projectile_owner()
+            .zip(event.projectile.projectile_owner_uuid())
+    });
     // Resolve an actual contact and remove the marked carrier once; never
     // let the native Snowball path add unrelated damage or a second impact.
     if !event.projectile.discard() || event.world_border {
         return true;
+    }
+    // The synchronous impact still lends the actual direct projectile after
+    // its one-shot removal. Use only the same resolved live owner, never a
+    // substituted attacker. Like the release, ink follows even rejected harm.
+    if let (Some(target), Some((owner_id, owner_uuid)), Ok(api), Ok(mobs)) =
+        (event.target, owner, entities::require(), mobs::require())
+    {
+        let _ = api.with_entity(event.world, owner_id, |owner| {
+            if owner.flags() & ENTITY_ALIVE != 0
+                && mobs.uuid(owner) == Some(owner_uuid)
+                && (owner.as_player().is_some()
+                    || owner
+                        .view()
+                        .is_some_and(|at| at.kind & entities::ENTITY_LIVING != 0))
+            {
+                let _ = mobs.hurt_from(target, event.projectile, owner, "minecraft:thrown", 0.);
+            }
+        });
     }
     if let Some(rider) = event.target.and_then(crate::submarine::ink_blackout)
         && let Ok(api) = entities::require()
