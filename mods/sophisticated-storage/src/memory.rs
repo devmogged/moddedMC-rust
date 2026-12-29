@@ -707,8 +707,9 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
     } else {
         page_samples
     };
-    let physical_samples = inventory_menu::require_managed_catalogue()
-        .is_ok_and(|gestures| gestures.allow(player, menu, editor_id(view, protect), samples, 0, false));
+    let physical_samples = inventory_menu::require_managed_catalogue().is_ok_and(|gestures| {
+        gestures.allow(player, menu, editor_id(view, protect), samples, 0, false)
+    });
     if (protect && can_sort) || (presentation.sweep && physical_samples) {
         // The color swatch and management controls keep their old click routes.
         // Only ordinary read-only physical sample rows can opt into a sweep.
@@ -833,7 +834,9 @@ fn settings_stacks(
                     "Click to keep this empty slot in place",
                 )?)
             };
-            if presentation.sweep && let Some(sample) = stacks[menu_slot].take() {
+            if presentation.sweep
+                && let Some(sample) = stacks[menu_slot].take()
+            {
                 stacks[menu_slot] = Some(sweep_sample(&sample, selected.contains(&slot), false)?);
             }
             continue;
@@ -859,8 +862,11 @@ fn settings_stacks(
             } else {
                 None
             };
-        if presentation.sweep && let Some(sample) = stacks[menu_slot].take() {
-            let empty_after_clear = inv.empty_slot(slot) && !presentation.filters.contains_key(&slot);
+        if presentation.sweep
+            && let Some(sample) = stacks[menu_slot].take()
+        {
+            let empty_after_clear =
+                inv.empty_slot(slot) && !presentation.filters.contains_key(&slot);
             stacks[menu_slot] = Some(sweep_sample(
                 &sample,
                 reserved(inv.entity_data(), slot),
@@ -1248,16 +1254,28 @@ mod tests {
             let custom = crate::filters::compound(fields, "minecraft:custom_data").unwrap();
             crate::filters::compound(custom, "moddedmc:managed_slot_style").cloned()
         };
-        assert_eq!(style(&tagged).unwrap().get("settings_sweep"), Some(&Value::Int(2)));
-        assert_eq!(style(&other).unwrap().get("settings_sweep"), Some(&Value::Int(1)));
-        assert_eq!(style(&empty).unwrap().get("settings_sweep"), Some(&Value::Int(3)));
+        assert_eq!(
+            style(&tagged).unwrap().get("settings_sweep"),
+            Some(&Value::Int(2))
+        );
+        assert_eq!(
+            style(&other).unwrap().get("settings_sweep"),
+            Some(&Value::Int(1))
+        );
+        assert_eq!(
+            style(&empty).unwrap().get("settings_sweep"),
+            Some(&Value::Int(3))
+        );
         let mut tagged_style = style(&tagged).unwrap();
         tagged_style.remove("settings_sweep");
         assert_eq!(Some(tagged_style), style(&styled));
         assert_eq!(decode_stack(&raw).unwrap(), source);
         assert!(style(&no_sort_sample(&tagged, None, SlotImage::Item).unwrap()).is_none());
-        assert!(!style(&no_sort_sample(&tagged, Some(Default::default()), SlotImage::Item).unwrap())
-            .unwrap().contains_key("settings_sweep"));
+        assert!(
+            !style(&no_sort_sample(&tagged, Some(Default::default()), SlotImage::Item).unwrap())
+                .unwrap()
+                .contains_key("settings_sweep")
+        );
     }
 
     #[test]
