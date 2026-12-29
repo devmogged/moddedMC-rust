@@ -418,6 +418,15 @@ def write_public_source_draft(candidate_path: Path, candidate_sha256: str, outpu
             raise ValueError("cofit scope requires one pinned regular JSON object")
         root = safe_path(scope_root.absolute(), directory=True)
         scope, scope_digest = cohort.read_pinned_json(scope_path, scope_sha256)
+        if isinstance(scope, dict) and "selected_product_ledger" in scope:
+            ledger = scope["selected_product_ledger"]
+            # The optional selected ledger must also be the explicitly
+            # reviewed same-donor candidate row, not a mutable C exception.
+            if (not isinstance(ledger, dict) or scope.get("head") != candidate["head"]
+                    or scope.get("rootTree") != candidate["rootTree"]
+                    or dict(path=ledger.get("path"), mode=ledger.get("mode"), git_blob=ledger.get("oid"),
+                            bytes=ledger.get("bytes"), sha256=ledger.get("sha256")) not in candidate["rows"]):
+                raise ValueError("cofit selected product ledger must match the explicit candidate donor row")
         report["expected_cofit_scope"] = dict(input_raw_sha256=scope_digest,
                                               **delta.cofit_scope_receipt(root, scope, inventory=inventory))
     # All validation precedes publication. Existing atomic missing-only

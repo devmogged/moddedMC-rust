@@ -269,6 +269,22 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
         resource = "mods/demo/resources/data/demo/test.json"
         inventory = [dict(path=resource, mode=by_path[resource]["mode"],
                           git_blob=by_path[resource]["oid"], bytes=len(product[resource]))]
+        # Like independently selected current products on an older common
+        # control revision, the donor may add a separately reviewed ledger row.
+        ledger_path = "docs/MECHANICS.md"
+        ledger_body = control[ledger_path] + b"- [ ] new selected product evidence\n"
+        write({ledger_path: ledger_body})
+        git("add", ledger_path)
+        git("commit", "-m", "separate product ledger revision")
+        ledger_head, ledger_tree = oid("HEAD"), oid("HEAD^{tree}")
+        ledger = dict(path=ledger_path, mode="100644", oid=oid(f"{ledger_head}:{ledger_path}"),
+                      bytes=len(ledger_body), sha256=hashlib.sha256(ledger_body).hexdigest())
+        ledger_scope = copy.deepcopy(scope)
+        ledger_scope.update(head=ledger_head, rootTree=ledger_tree, selected_product_ledger=ledger)
+        ledger_scope["selected_rows"] = [
+            dict(path=ledger_path, mode=ledger["mode"], oid=ledger["oid"])
+            if r["path"] == ledger_path else r for r in ledger_scope["selected_rows"]
+        ]
         # A cold partial store can lack excluded tracked bodies even when
         # the complete tree metadata and independently selected objects exist.
         def loose_object(path):
@@ -307,8 +323,28 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
                              ["shared/demo-module.rs", "shared/nested-helper.rs"])
             self.assertEqual(domains["mod_inventory"], port_delta.cofit_git_row_digests(inventory))
 
-            def reject(revise, error, other_inventory=inventory):
-                altered = copy.deepcopy(scope)
+            ledger_report = port_delta.cofit_scope_receipt(root, ledger_scope, inventory=inventory)
+            ledger_domains = ledger_report["domains"]
+            for name in ("control_full", "control_scripts", "control_non_scripts",
+                         "mod_inventory", "product_standalone_shared"):
+                self.assertEqual(ledger_domains[name], domains[name])
+            self.assertFalse(any(ledger_report[key] for key in
+                                 ("admission", "git_membership_verified", "content_verified", "provisioned")))
+            selected_ledger = dict(mode="100644", oid=ledger["oid"], bytes=len(ledger_body),
+                                   sha256=hashlib.sha256(ledger_body).hexdigest())
+            old_ledger = dict(mode="100644", oid=by_path[ledger_path]["oid"], bytes=len(control[ledger_path]),
+                              sha256=hashlib.sha256(control[ledger_path]).hexdigest())
+            self.assertEqual(ledger_domains["selected_product_ledger"],
+                             dict(path=ledger_path, control=old_ledger, selected=selected_ledger))
+            new_union = json.dumps(sorted(ledger_scope["selected_rows"], key=lambda r: r["path"]),
+                                   separators=(",", ":")).encode("ascii")
+            self.assertEqual(ledger_domains["selected_union"]["path_mode_oid_json"],
+                             dict(bytes=len(new_union), sha256=hashlib.sha256(new_union).hexdigest()))
+            self.assertNotEqual(ledger_domains["selected_union"], domains["selected_union"])
+            self.assertNotIn("selected_product_ledger", domains)
+
+            def reject(revise, error, other_inventory=inventory, *, source_scope=scope):
+                altered = copy.deepcopy(source_scope)
                 revise(altered)
                 with self.assertRaisesRegex(ValueError, error):
                     port_delta.cofit_scope_receipt(root, altered, inventory=other_inventory)
@@ -335,6 +371,34 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
                    .__setitem__("mode", "100644"), "metadata does not match")
             reject(lambda s: None, "inventory disagrees",
                    [dict(inventory[0], path="mods/other/resources/test.json")])
+
+            def change_ledger(s, **values):
+                s["selected_product_ledger"].update(values)
+
+            reject(lambda s: s.pop("selected_product_ledger"), "unsafe or changed selected cofit control",
+                   source_scope=ledger_scope)
+            reject(lambda s: change_ledger(s, path="docs/PORT-IMPORT.md"), "exact reviewed regular mechanics path",
+                   source_scope=ledger_scope)
+            reject(lambda s: change_ledger(s, mode="100755"), "exact reviewed regular mechanics path",
+                   source_scope=ledger_scope)
+            reject(remove(ledger_path), "disagrees with selected union", source_scope=ledger_scope)
+            reject(lambda s: change_ledger(s, bytes=999), "exact donor Git metadata",
+                   source_scope=ledger_scope)
+            reject(lambda s: change_ledger(s, sha256="0" * 64), "exact body SHA-256",
+                   source_scope=ledger_scope)
+
+            def change_ledger_oid(s):
+                change_ledger(s, oid="0" * 40)
+                next(r for r in s["selected_rows"] if r["path"] == ledger_path)["oid"] = "0" * 40
+
+            reject(change_ledger_oid, "exact donor Git metadata", source_scope=ledger_scope)
+            reject(lambda s: s.update(head=head, rootTree=tree), "exact donor Git metadata",
+                   source_scope=ledger_scope)
+            reject(lambda s: next(r for r in s["selected_rows"] if r["path"] == "scripts/a.py")
+                   .__setitem__("oid", "0" * 40), "unsafe or changed selected cofit control",
+                   source_scope=ledger_scope)
+            reject(lambda s: s.update(selected_product_ledger=dict(path=ledger_path, **old_ledger)),
+                   "must differ from old control custody")
 
             # Same existing draft entrypoint, exact separate scope pin,
             # optional inventory, and no output if bound scope is wrong.
@@ -376,8 +440,8 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
                 self.assertEqual(json.loads(isolated.stdout), report)
                 self.assertFalse(isolated.stderr)
 
-                def invoke(output, pin=scope_pin):
-                    args = ["preflight", str(inp), "--draft-input-sha256", inp_pin,
+                def invoke(output, pin=scope_pin, candidate_digest=inp_pin):
+                    args = ["preflight", str(inp), "--draft-input-sha256", candidate_digest,
                             "--draft-public-source-plan", str(output), "--cofit-inventory", str(inv_file),
                             "--cofit-inventory-sha256", inv_pin, "--cofit-scope", str(scope_file),
                             "--cofit-scope-sha256", pin, "--cofit-scope-root", str(root)]
@@ -397,6 +461,29 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
                 altered["selected_rows"].append(row("shared/unrelated-bp.rs"))
                 self.assertEqual(invoke(wrong, save(scope_file, altered))[0], 1)
                 self.assertFalse(wrong.exists())
+
+                ledger_pin = save(scope_file, ledger_scope)
+                ledger_candidate_row = dict(path=ledger_path, mode=ledger["mode"], git_blob=ledger["oid"],
+                                            bytes=ledger["bytes"], sha256=ledger["sha256"])
+                ledger_candidate = dict(candidate, head=ledger_head, rootTree=ledger_tree,
+                                        rows=[*candidate["rows"], ledger_candidate_row])
+                ledger_output = directory / "ledger-draft.json"
+                rc, draft = invoke(ledger_output, ledger_pin, save(inp, ledger_candidate))
+                self.assertEqual(rc, 0)
+                self.assertEqual(draft["expected_cofit_scope"],
+                                 dict(input_raw_sha256=ledger_pin, **ledger_report))
+                self.assertEqual(ledger_output.read_bytes(), port_preflight.canonical_public_source_draft(ledger_candidate))
+                isolated_ledger = subprocess.run(isolated.args, cwd=directory, check=True, capture_output=True)
+                self.assertEqual(json.loads(isolated_ledger.stdout), ledger_report)
+                self.assertFalse(isolated_ledger.stderr)
+                for invalid in (dict(ledger_candidate, rows=candidate["rows"]),
+                                dict(ledger_candidate, rows=[*candidate["rows"],
+                                     dict(ledger_candidate_row, sha256="0" * 64)]),
+                                dict(ledger_candidate, head=head, rootTree=tree)):
+                    rc, bad = invoke(wrong, ledger_pin, save(inp, invalid))
+                    self.assertEqual(rc, 1)
+                    self.assertIn("explicit candidate donor row", bad["error"])
+                    self.assertFalse(wrong.exists())
             # Excluded blobs may be absent, but selected production control
             # and Rust objects must still be present with exact local sizes.
             for path in ("scripts/b.sh", "mods/demo/src/local.rs"):
