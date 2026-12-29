@@ -1193,7 +1193,7 @@ def scoped_controller_authoring_binding(
                    or len(p) > 512 or not p.endswith(".json") or posixpath.normpath(p) != p
                    or any(not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", part)
                           for part in p[len(prefix):].split("/")) for p in paths)
-            or len({posixpath.basename(p) for p in paths}) != len(paths)):
+            or len({posixpath.basename(p).casefold() for p in paths}) != len(paths)):
         raise ValueError("unsafe or duplicate scoped authoring receipt paths")
     commands = expected["commands"]
     if type(commands) is not dict or set(commands) not in (set(), {"next", "slice"}):

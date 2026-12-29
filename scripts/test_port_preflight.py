@@ -432,6 +432,7 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             draft(raw=donor + b" ")
         for paths in [["/content/mmc-public-pilot/cache/../one.json"],
                       ["/content/mmc-public-pilot/cache/one.json", "/content/mmc-public-pilot/cache/a/one.json"],
+                      ["/content/mmc-public-pilot/cache/one.json", "/content/mmc-public-pilot/cache/a/ONE.json"],
                       ["/tmp/one.json"]]:
             bad = copy.deepcopy(expected)
             bad["source_receipts"] = paths
