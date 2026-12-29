@@ -296,6 +296,11 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
     } else {
         None
     };
+    if let Some(image) = shot.diode_image {
+        can_place &= shot.assembler_mode.is_none()
+            && other.is_none()
+            && image.valid_for(shot.after.split('[').next()?);
+    }
     saved.set(feed);
     let bytes = saved.bytes()?;
     let committed = if can_place {
@@ -304,6 +309,9 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
         let edit = saved.edit(&bytes);
         if let Some(mode) = shot.assembler_mode {
             let fields = fastnbt::to_bytes(&fastnbt::nbt!({"ScrollValue": mode})).ok()?;
+            multi_entity_cas::compare_archived_owned_cell(world, carrier, cell, &fields, edit)
+        } else if let Some(image) = shot.diode_image {
+            let fields = image.placement_fields()?;
             multi_entity_cas::compare_archived_owned_cell(world, carrier, cell, &fields, edit)
         } else if let Some(other) = other {
             multi_entity_cas::compare_archived_cells(world, carrier, &[cell, other], edit)
@@ -350,7 +358,9 @@ pub(super) fn target(world: World<'_>, pos: Pos, shot: &plan::Shot, mode: plan::
     if before == shot.state || plan::within(pos, shot.at, 2) || !may_displace_cell(world, shot.at) {
         return Choice::Skip;
     }
-    if shot.assembler_mode.is_some() && !multi_entity_cas::supports_archived_owned_cell() {
+    if (shot.assembler_mode.is_some() || shot.diode_image.is_some())
+        && !multi_entity_cas::supports_archived_owned_cell()
+    {
         return Choice::Wait;
     }
     let other_before = if let Some((other, _)) = shot.other {

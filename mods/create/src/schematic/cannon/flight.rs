@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::steam_engine::{compose, rotate_vector, spin};
 
-use super::plan::Shot;
+use super::{super::template::DiodeImage, plan::Shot};
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct Flight {
@@ -25,6 +25,8 @@ pub(super) struct Flight {
     pub other: Option<FlightCell>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assembler_mode: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diode_image: Option<DiodeImage>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -72,6 +74,7 @@ impl Flight {
             materials,
             other,
             assembler_mode: shot.assembler_mode,
+            diode_image: shot.diode_image,
         })
     }
 
@@ -183,6 +186,40 @@ pub(super) fn draw(world: World<'_>, cannon: Pos, time: i64, shots: &[Flight]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_paid_flights_and_typed_diode_images_use_the_same_saved_archive() {
+        let old = fastnbt::nbt!({
+            "target": [1_i32, 2_i32, 3_i32],
+            "before": "minecraft:air",
+            "after": "create:pulse_repeater[facing=north]",
+            "launched": 10_i64,
+            "arrives": 21_i64,
+            "materials": [],
+        });
+        let bytes = fastnbt::to_bytes(&old).unwrap();
+        let mut flight: Flight = fastnbt::from_bytes(&bytes).unwrap();
+        assert!(flight.diode_image.is_none());
+        assert_eq!(
+            fastnbt::from_bytes::<fastnbt::Value>(&fastnbt::to_bytes(&flight).unwrap()).unwrap(),
+            old
+        );
+        flight.diode_image = Some(
+            fastnbt::from_bytes(
+                &fastnbt::to_bytes(&fastnbt::nbt!({"State": 14, "ScrollValue": 12})).unwrap(),
+            )
+            .unwrap(),
+        );
+        let cold: Flight = fastnbt::from_bytes(&fastnbt::to_bytes(&flight).unwrap()).unwrap();
+        assert_eq!(cold.diode_image, flight.diode_image);
+        assert_eq!(
+            fastnbt::from_bytes::<fastnbt::Value>(
+                &cold.diode_image.unwrap().placement_fields().unwrap()
+            )
+            .unwrap(),
+            fastnbt::nbt!({"State": 14, "ScrollValue": 12})
+        );
+    }
 
     #[test]
     fn uses_the_original_minimum_and_distance_curve() {

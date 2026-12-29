@@ -1,0 +1,383 @@
+# -Seed 20270191
+# Released SAFE_NBT Brass Diodes: live Survival interval controls, real Quill capture and paid same-orientation Cannon print. Only exact State/ScrollValue, three ordinary types; no arbitrary payload or client presentation claim.
+mods target/mods/create.mmc
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 157 15
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7946201: 0 tick\(s\)$ && tick query completed 7946201
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 30 \bDiodePrintEmptyArena$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say DiodePrintEmptyArena
+cmd fill 0 150 0 15 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 15 157 15 minecraft:air
+cmd setblock 2 151 4 minecraft:oak_planks
+cmd setblock 10 151 4 minecraft:oak_planks
+cmd setblock 3 151 10 minecraft:oak_planks
+cmd setblock 11 151 10 minecraft:oak_planks
+cmd setblock 12 151 13 create:schematicannon
+cmd setblock 13 151 13 minecraft:barrel[facing=north,open=false]
+cmd setblock 4 151 4 create:pulse_repeater[facing=north,inverted=false,powered=false,powering=false]
+cmd setblock 6 151 4 create:pulse_extender[facing=north,inverted=false,powered=false,powering=false]
+cmd setblock 8 151 4 create:pulse_timer[facing=north,inverted=false,powered=false,powering=false]
+cmd item replace block 13 151 13 container.0 with minecraft:gunpowder[minecraft:custom_data={DiodePrint:1}] 3
+cmd item replace block 13 151 13 container.1 with create:pulse_repeater[minecraft:custom_data={DiodePrint:2}] 2
+cmd item replace block 13 151 13 container.2 with create:pulse_extender[minecraft:custom_data={DiodePrint:3}] 2
+cmd item replace entity tester hotbar.1 with create:pulse_timer[minecraft:custom_data={DiodePrint:4}] 2
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tick sprint 6t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946202: 6 tick\(s\)$ && tick query completed 7946202
+await-cmd 30 ^The game time is 6 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintFunds$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data block 13 151 13 Items[{Slot:0b,id:"minecraft:gunpowder",count:3,components:{"minecraft:custom_data":{DiodePrint:1}}}] if data block 13 151 13 Items[{Slot:1b,id:"create:pulse_repeater",count:2,components:{"minecraft:custom_data":{DiodePrint:2}}}] if data block 13 151 13 Items[{Slot:2b,id:"create:pulse_extender",count:2,components:{"minecraft:custom_data":{DiodePrint:3}}}] unless data block 13 151 13 Items[{Slot:3b}] if data entity tester Inventory[{Slot:1b,id:"create:pulse_timer",count:2,components:{"minecraft:custom_data":{DiodePrint:4}}}] unless data entity tester Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data block 13 151 13 Items[3] run say DiodePrintFunds
+await-cmd 30 ^13, 151, 13 has the following block data: \[ && data get block 13 151 13 Items
+cmd tp tester 4.5 151 6.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 151 6.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[4.5d,151d,6.5d]}
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+bot look-at 4.5 151.0625 4.5
+await 8 \[bot\] did: look-at
+bot use 4 151 4 up main 0.5 0.125 0.5
+await 8 \[bot\] did: use
+await 8 \[bot\] dialog button: Ticks
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946203: 14 tick\(s\)$ && tick query completed 7946203
+await-cmd 30 ^The game time is 14 tick\(s\)$ && time query gametime
+bot input none
+await 8 ^\[bot\] did: input none$
+bot click-label Ticks
+await 8 \[bot\] dialog button: 3 ->
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946204: 18 tick\(s\)$ && tick query completed 7946204
+await-cmd 30 ^The game time is 18 tick\(s\)$ && time query gametime
+bot click-label 3
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946205: 22 tick\(s\)$ && tick query completed 7946205
+await-cmd 30 ^The game time is 22 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946206: 26 tick\(s\)$ && tick query completed 7946206
+await-cmd 30 ^The game time is 26 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintConfiguredRepeater$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data block 4 151 4 {ScrollValue:3} if block 4 151 4 create:pulse_repeater[facing=north,inverted=false] unless data entity tester Inventory[{Slot:0b}] run say DiodePrintConfiguredRepeater
+cmd tp tester 6.5 151 6.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 6.5 151 6.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[6.5d,151d,6.5d]}
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+bot look-at 6.5 151.0625 4.5
+await 8 \[bot\] did: look-at
+bot use 6 151 4 up main 0.5 0.125 0.5
+await 8 \[bot\] did: use
+await 8 \[bot\] dialog button: Ticks
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946207: 34 tick\(s\)$ && tick query completed 7946207
+await-cmd 30 ^The game time is 34 tick\(s\)$ && time query gametime
+bot input none
+await 8 ^\[bot\] did: input none$
+bot click-label Ticks
+await 8 \[bot\] dialog button: 6 ->
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946208: 38 tick\(s\)$ && tick query completed 7946208
+await-cmd 30 ^The game time is 38 tick\(s\)$ && time query gametime
+bot click-label 6
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946209: 42 tick\(s\)$ && tick query completed 7946209
+await-cmd 30 ^The game time is 42 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946210: 46 tick\(s\)$ && tick query completed 7946210
+await-cmd 30 ^The game time is 46 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintConfiguredExtender$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data block 6 151 4 {ScrollValue:6} if block 6 151 4 create:pulse_extender[facing=north,inverted=false] unless data entity tester Inventory[{Slot:0b}] run say DiodePrintConfiguredExtender
+cmd tp tester 8.5 151 6.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 8.5 151 6.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[8.5d,151d,6.5d]}
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+bot look-at 8.5 151.0625 4.5
+await 8 \[bot\] did: look-at
+bot use 8 151 4 up main 0.5 0.125 0.5
+await 8 \[bot\] did: use
+await 8 \[bot\] dialog button: Ticks
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946211: 54 tick\(s\)$ && tick query completed 7946211
+await-cmd 30 ^The game time is 54 tick\(s\)$ && time query gametime
+bot input none
+await 8 ^\[bot\] did: input none$
+bot click-label Ticks
+await 8 \[bot\] dialog button: 4 ->
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946212: 58 tick\(s\)$ && tick query completed 7946212
+await-cmd 30 ^The game time is 58 tick\(s\)$ && time query gametime
+bot click-label 4
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946213: 62 tick\(s\)$ && tick query completed 7946213
+await-cmd 30 ^The game time is 62 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946214: 66 tick\(s\)$ && tick query completed 7946214
+await-cmd 30 ^The game time is 66 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintConfiguredTimer$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data block 8 151 4 {ScrollValue:4} if block 8 151 4 create:pulse_timer[facing=north,inverted=false] unless data entity tester Inventory[{Slot:0b}] run say DiodePrintConfiguredTimer
+cmd setblock 4 151 3 minecraft:redstone_block
+cmd setblock 6 151 3 minecraft:redstone_block
+cmd setblock 8 151 3 minecraft:redstone_block
+cmd setblock 5 151 9 minecraft:redstone_block
+cmd setblock 7 151 9 minecraft:redstone_block
+cmd setblock 9 151 9 minecraft:redstone_block
+cmd tick sprint 30t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946215: 96 tick\(s\)$ && tick query completed 7946215
+await-cmd 30 ^The game time is 96 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintSourceHeldPhases$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 151 4 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 4 151 4 {id:"create:pulse_repeater",x:4,y:151,z:4,State:5,ScrollValue:3} if block 6 151 4 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 6 151 4 {id:"create:pulse_extender",x:6,y:151,z:4,State:6,ScrollValue:6} if block 8 151 4 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 8 151 4 {id:"create:pulse_timer",x:8,y:151,z:4,State:0,ScrollValue:4} if block 5 151 10 minecraft:air if block 7 151 10 minecraft:air if block 9 151 10 minecraft:air if data block 13 151 13 Items[{Slot:1b,id:"create:pulse_repeater",count:2,components:{"minecraft:custom_data":{DiodePrint:2}}}] if data block 13 151 13 Items[{Slot:2b,id:"create:pulse_extender",count:2,components:{"minecraft:custom_data":{DiodePrint:3}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say DiodePrintSourceHeldPhases
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 2.5 151 1.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 2.5 151 1.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[2.5d,151d,1.5d]}
+bot look-at 2.5 151.5 4.01
+await 8 \[bot\] did: look-at
+bot use 2 151 4 north main 0.5 0.5 0.01
+await 8 \[bot\] did: use
+await 8 First position set\.
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946216: 104 tick\(s\)$ && tick query completed 7946216
+await-cmd 30 ^The game time is 104 tick\(s\)$ && time query gametime
+cmd tp tester 10.5 151 1.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 10.5 151 1.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[10.5d,151d,1.5d]}
+bot look-at 10.5 151.5 4.01
+await 8 \[bot\] did: look-at
+bot use 10 151 4 north main 0.5 0.5 0.01
+await 8 \[bot\] did: use
+await 8 Second position set\.
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946217: 112 tick\(s\)$ && tick query completed 7946217
+await-cmd 30 ^The game time is 112 tick\(s\)$ && time query gametime
+bot use 10 151 4 north main 0.5 0.5 0.01
+await 8 \[bot\] did: use
+await 8 Save and Upload Immediately
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946218: 120 tick\(s\)$ && tick query completed 7946218
+await-cmd 30 ^The game time is 120 tick\(s\)$ && time query gametime
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946219: 130 tick\(s\)$ && tick query completed 7946219
+await-cmd 30 ^The game time is 130 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintCapturedOriginal$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 151 4 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 4 151 4 {id:"create:pulse_repeater",x:4,y:151,z:4,State:5,ScrollValue:3} if block 6 151 4 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 6 151 4 {id:"create:pulse_extender",x:6,y:151,z:4,State:6,ScrollValue:6} if block 8 151 4 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 8 151 4 {id:"create:pulse_timer",x:8,y:151,z:4,State:0,ScrollValue:4} if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic"}}}}] unless data entity tester Inventory[{id:"create:schematic_and_quill"}] if block 5 151 10 minecraft:air if block 7 151 10 minecraft:air if block 9 151 10 minecraft:air if data block 13 151 13 Items[{Slot:1b,id:"create:pulse_repeater",count:2,components:{"minecraft:custom_data":{DiodePrint:2}}}] if data block 13 151 13 Items[{Slot:2b,id:"create:pulse_extender",count:2,components:{"minecraft:custom_data":{DiodePrint:3}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say DiodePrintCapturedOriginal
+await-cmd 30 ^tester has the following entity data: \[ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:schematic".Template
+cmd tp tester 7.5 151 12.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 7.5 151 12.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[7.5d,151d,12.5d]}
+bot look-at 7.5 150.999 10.5
+await 8 \[bot\] did: look-at
+bot use 7 150 10 up main 0.5 0.999 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946220: 138 tick\(s\)$ && tick query completed 7946220
+await-cmd 30 ^The game time is 138 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintDeployedAnchor$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic",Deployed:1b,Anchor:[3,151,10]}}}}] if block 3 151 10 minecraft:oak_planks if block 11 151 10 minecraft:oak_planks if block 5 151 10 minecraft:air if block 7 151 10 minecraft:air if block 9 151 10 minecraft:air run say DiodePrintDeployedAnchor
+await-cmd 30 ^tester has the following entity data: \[ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:schematic".Template
+cmd tp tester 12.5 151 10.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 12.5 151 10.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[12.5d,151d,10.5d]}
+bot look-at 12.5 151.5 13.12
+await 8 \[bot\] did: look-at
+bot use 12 151 13 north main 0.5 0.5 0.12
+await 8 \[bot\] did: use
+await 8 Load Held Schematic
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946221: 146 tick\(s\)$ && tick query completed 7946221
+await-cmd 30 ^The game time is 146 tick\(s\)$ && time query gametime
+bot click-label Load Held Schematic
+await 8 \[bot\] dialog button: Play ->
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946222: 154 tick\(s\)$ && tick query completed 7946222
+await-cmd 30 ^The game time is 154 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintLoadedPaidPlan$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[{id:"create:schematic"}] if data block 12 151 13 Schematicannon.Schematic.components."minecraft:custom_data"."create:schematic"{Name:"My Schematic",Anchor:[3,151,10],Deployed:1b} if block 5 151 10 minecraft:air if block 7 151 10 minecraft:air if block 9 151 10 minecraft:air if data block 13 151 13 Items[{Slot:0b,id:"minecraft:gunpowder",count:3,components:{"minecraft:custom_data":{DiodePrint:1}}}] if data block 13 151 13 Items[{Slot:1b,id:"create:pulse_repeater",count:2,components:{"minecraft:custom_data":{DiodePrint:2}}}] if data block 13 151 13 Items[{Slot:2b,id:"create:pulse_extender",count:2,components:{"minecraft:custom_data":{DiodePrint:3}}}] unless data block 13 151 13 Items[3] run say DiodePrintLoadedPaidPlan
+await-cmd 30 ^13, 151, 13 has the following block data: \[ && data get block 13 151 13 Items
+bot click-label Play
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946223: 162 tick\(s\)$ && tick query completed 7946223
+await-cmd 30 ^The game time is 162 tick\(s\)$ && time query gametime
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946224: 170 tick\(s\)$ && tick query completed 7946224
+await-cmd 30 ^The game time is 170 tick\(s\)$ && time query gametime
+cmd tick sprint 100t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946225: 270 tick\(s\)$ && tick query completed 7946225
+await-cmd 30 ^The game time is 270 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintMissingTimer$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 151 4 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 4 151 4 {id:"create:pulse_repeater",x:4,y:151,z:4,State:5,ScrollValue:3} if block 6 151 4 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 6 151 4 {id:"create:pulse_extender",x:6,y:151,z:4,State:6,ScrollValue:6} if block 8 151 4 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 8 151 4 {id:"create:pulse_timer",x:8,y:151,z:4,State:0,ScrollValue:4} if block 5 151 10 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 5 151 10 {id:"create:pulse_repeater",x:5,y:151,z:10,State:5,ScrollValue:3} if block 7 151 10 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 7 151 10 {id:"create:pulse_extender",x:7,y:151,z:10,State:6,ScrollValue:6} if block 9 151 10 minecraft:air if data block 13 151 13 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{DiodePrint:1}}}] if data block 13 151 13 Items[{Slot:1b,id:"create:pulse_repeater",count:1,components:{"minecraft:custom_data":{DiodePrint:2}}}] if data block 13 151 13 Items[{Slot:2b,id:"create:pulse_extender",count:1,components:{"minecraft:custom_data":{DiodePrint:3}}}] unless data block 13 151 13 Items[{Slot:3b}] if data block 12 151 13 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0} if data entity tester Inventory[{Slot:1b,id:"create:pulse_timer",count:2,components:{"minecraft:custom_data":{DiodePrint:4}}}] unless data entity tester Inventory[{id:"create:schematic"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data block 13 151 13 Items[3] run say DiodePrintMissingTimer
+await-cmd 30 ^13, 151, 13 has the following block data: \[ && data get block 13 151 13 Items
+await-cmd 30 ^tester has the following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot quit
+await 8 tester left the game$
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 157 15
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7946226: 270 tick\(s\)$ && tick query completed 7946226
+await-cmd 30 ^The game time is 270 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintMissingTimerCold$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 151 4 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 4 151 4 {id:"create:pulse_repeater",x:4,y:151,z:4,State:5,ScrollValue:3} if block 6 151 4 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 6 151 4 {id:"create:pulse_extender",x:6,y:151,z:4,State:6,ScrollValue:6} if block 8 151 4 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 8 151 4 {id:"create:pulse_timer",x:8,y:151,z:4,State:0,ScrollValue:4} if block 5 151 10 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 5 151 10 {id:"create:pulse_repeater",x:5,y:151,z:10,State:5,ScrollValue:3} if block 7 151 10 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 7 151 10 {id:"create:pulse_extender",x:7,y:151,z:10,State:6,ScrollValue:6} if block 9 151 10 minecraft:air if data block 13 151 13 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{DiodePrint:1}}}] if data block 13 151 13 Items[{Slot:1b,id:"create:pulse_repeater",count:1,components:{"minecraft:custom_data":{DiodePrint:2}}}] if data block 13 151 13 Items[{Slot:2b,id:"create:pulse_extender",count:1,components:{"minecraft:custom_data":{DiodePrint:3}}}] unless data block 13 151 13 Items[{Slot:3b}] if data block 12 151 13 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0} if data entity tester Inventory[{Slot:1b,id:"create:pulse_timer",count:2,components:{"minecraft:custom_data":{DiodePrint:4}}}] unless data entity tester Inventory[{id:"create:schematic"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data block 13 151 13 Items[3] run say DiodePrintMissingTimerCold
+await-cmd 30 ^13, 151, 13 has the following block data: \[ && data get block 13 151 13 Items
+await-cmd 30 ^tester has the following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+cmd tp tester 13.5 151 10.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 13.5 151 10.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[13.5d,151d,10.5d]}
+bot look-at 13.5 151.5 13.02
+await 8 \[bot\] did: look-at
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+bot use 13 151 13 north main 0.5 0.5 0.02
+await 8 \[bot\] did: use
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946227: 278 tick\(s\)$ && tick query completed 7946227
+await-cmd 30 ^The game time is 278 tick\(s\)$ && time query gametime
+bot expect inventory-within 6 menu 63
+bot inventory-click 55 left
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946228: 282 tick\(s\)$ && tick query completed 7946228
+await-cmd 30 ^The game time is 282 tick\(s\)$ && time query gametime
+bot inventory-click 3 left
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946229: 286 tick\(s\)$ && tick query completed 7946229
+await-cmd 30 ^The game time is 286 tick\(s\)$ && time query gametime
+bot inventory-close
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946230: 294 tick\(s\)$ && tick query completed 7946230
+await-cmd 30 ^The game time is 294 tick\(s\)$ && time query gametime
+cmd tick sprint 100t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946231: 394 tick\(s\)$ && tick query completed 7946231
+await-cmd 30 ^The game time is 394 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintThreePaidActors$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 151 4 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 4 151 4 {id:"create:pulse_repeater",x:4,y:151,z:4,State:5,ScrollValue:3} if block 6 151 4 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 6 151 4 {id:"create:pulse_extender",x:6,y:151,z:4,State:6,ScrollValue:6} if block 8 151 4 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 8 151 4 {id:"create:pulse_timer",x:8,y:151,z:4,State:0,ScrollValue:4} if block 5 151 10 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 5 151 10 {id:"create:pulse_repeater",x:5,y:151,z:10,State:5,ScrollValue:3} if block 7 151 10 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 7 151 10 {id:"create:pulse_extender",x:7,y:151,z:10,State:6,ScrollValue:6} if block 9 151 10 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 9 151 10 {id:"create:pulse_timer",x:9,y:151,z:10,State:0,ScrollValue:4} if data block 13 151 13 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{DiodePrint:1}}}] if data block 13 151 13 Items[{Slot:1b,id:"create:pulse_repeater",count:1,components:{"minecraft:custom_data":{DiodePrint:2}}}] if data block 13 151 13 Items[{Slot:2b,id:"create:pulse_extender",count:1,components:{"minecraft:custom_data":{DiodePrint:3}}}] if data block 13 151 13 Items[{Slot:3b,id:"create:pulse_timer",count:1,components:{"minecraft:custom_data":{DiodePrint:4}}}] unless data entity tester Inventory[{id:"create:pulse_timer"}] unless data entity tester Inventory[{id:"create:schematic"}] if data block 12 151 13 Schematicannon{Running:0b,Finished:1b,EmptySchematics:1} if block 3 151 10 minecraft:oak_planks if block 11 151 10 minecraft:oak_planks unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data block 13 151 13 Items[4] run say DiodePrintThreePaidActors
+await-cmd 30 ^13, 151, 13 has the following block data: \[ && data get block 13 151 13 Items
+bot quit
+await 8 tester left the game$
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 157 15
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7946232: 394 tick\(s\)$ && tick query completed 7946232
+await-cmd 30 ^The game time is 394 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintThreePaidActorsCold$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 151 4 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 4 151 4 {id:"create:pulse_repeater",x:4,y:151,z:4,State:5,ScrollValue:3} if block 6 151 4 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 6 151 4 {id:"create:pulse_extender",x:6,y:151,z:4,State:6,ScrollValue:6} if block 8 151 4 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 8 151 4 {id:"create:pulse_timer",x:8,y:151,z:4,State:0,ScrollValue:4} if block 5 151 10 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 5 151 10 {id:"create:pulse_repeater",x:5,y:151,z:10,State:5,ScrollValue:3} if block 7 151 10 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 7 151 10 {id:"create:pulse_extender",x:7,y:151,z:10,State:6,ScrollValue:6} if block 9 151 10 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 9 151 10 {id:"create:pulse_timer",x:9,y:151,z:10,State:0,ScrollValue:4} if data block 13 151 13 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{DiodePrint:1}}}] if data block 13 151 13 Items[{Slot:1b,id:"create:pulse_repeater",count:1,components:{"minecraft:custom_data":{DiodePrint:2}}}] if data block 13 151 13 Items[{Slot:2b,id:"create:pulse_extender",count:1,components:{"minecraft:custom_data":{DiodePrint:3}}}] if data block 13 151 13 Items[{Slot:3b,id:"create:pulse_timer",count:1,components:{"minecraft:custom_data":{DiodePrint:4}}}] unless data entity tester Inventory[{id:"create:pulse_timer"}] unless data entity tester Inventory[{id:"create:schematic"}] if data block 12 151 13 Schematicannon{Running:0b,Finished:1b,EmptySchematics:1} if block 3 151 10 minecraft:oak_planks if block 11 151 10 minecraft:oak_planks unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data block 13 151 13 Items[4] run say DiodePrintThreePaidActorsCold
+await-cmd 30 ^13, 151, 13 has the following block data: \[ && data get block 13 151 13 Items
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 12.5 151 10.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 12.5 151 10.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[12.5d,151d,10.5d]}
+bot look-at 12.5 151.5 13.12
+await 8 \[bot\] did: look-at
+bot use 12 151 13 north main 0.5 0.5 0.12
+await 8 \[bot\] did: use
+await 8 Take Empty Schematic
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946233: 402 tick\(s\)$ && tick query completed 7946233
+await-cmd 30 ^The game time is 402 tick\(s\)$ && time query gametime
+bot click-label Take Empty Schematic
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946234: 410 tick\(s\)$ && tick query completed 7946234
+await-cmd 30 ^The game time is 410 tick\(s\)$ && time query gametime
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946235: 418 tick\(s\)$ && tick query completed 7946235
+await-cmd 30 ^The game time is 418 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintReturnedOneBlank$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 151 4 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 4 151 4 {id:"create:pulse_repeater",x:4,y:151,z:4,State:5,ScrollValue:3} if block 6 151 4 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 6 151 4 {id:"create:pulse_extender",x:6,y:151,z:4,State:6,ScrollValue:6} if block 8 151 4 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 8 151 4 {id:"create:pulse_timer",x:8,y:151,z:4,State:0,ScrollValue:4} if block 5 151 10 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 5 151 10 {id:"create:pulse_repeater",x:5,y:151,z:10,State:5,ScrollValue:3} if block 9 151 10 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 9 151 10 {id:"create:pulse_timer",x:9,y:151,z:10,State:0,ScrollValue:4} if data block 13 151 13 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{DiodePrint:1}}}] if data block 13 151 13 Items[{Slot:1b,id:"create:pulse_repeater",count:1,components:{"minecraft:custom_data":{DiodePrint:2}}}] if data block 13 151 13 Items[{Slot:2b,id:"create:pulse_extender",count:1,components:{"minecraft:custom_data":{DiodePrint:3}}}] if data block 13 151 13 Items[{Slot:3b,id:"create:pulse_timer",count:1,components:{"minecraft:custom_data":{DiodePrint:4}}}] if data entity tester Inventory[{id:"create:empty_schematic",count:1}] unless data entity tester Inventory[1] unless data entity tester Inventory[{id:"create:schematic"}] if data block 12 151 13 Schematicannon{Running:0b,Finished:1b,EmptySchematics:0} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if block 7 151 10 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 7 151 10 {id:"create:pulse_extender",x:7,y:151,z:10,State:6,ScrollValue:6} unless data block 13 151 13 Items[4] run say DiodePrintReturnedOneBlank
+await-cmd 30 ^13, 151, 13 has the following block data: \[ && data get block 13 151 13 Items
+await-cmd 30 ^tester has the following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+cmd setblock 7 151 9 minecraft:air
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946236: 423 tick\(s\)$ && tick query completed 7946236
+await-cmd 30 ^The game time is 423 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintConfiguredExtenderHolds$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 151 4 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 4 151 4 {id:"create:pulse_repeater",x:4,y:151,z:4,State:5,ScrollValue:3} if block 6 151 4 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 6 151 4 {id:"create:pulse_extender",x:6,y:151,z:4,State:6,ScrollValue:6} if block 8 151 4 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 8 151 4 {id:"create:pulse_timer",x:8,y:151,z:4,State:0,ScrollValue:4} if block 5 151 10 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 5 151 10 {id:"create:pulse_repeater",x:5,y:151,z:10,State:5,ScrollValue:3} if block 9 151 10 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 9 151 10 {id:"create:pulse_timer",x:9,y:151,z:10,State:0,ScrollValue:4} if data block 13 151 13 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{DiodePrint:1}}}] if data block 13 151 13 Items[{Slot:1b,id:"create:pulse_repeater",count:1,components:{"minecraft:custom_data":{DiodePrint:2}}}] if data block 13 151 13 Items[{Slot:2b,id:"create:pulse_extender",count:1,components:{"minecraft:custom_data":{DiodePrint:3}}}] if data block 13 151 13 Items[{Slot:3b,id:"create:pulse_timer",count:1,components:{"minecraft:custom_data":{DiodePrint:4}}}] if data entity tester Inventory[{id:"create:empty_schematic",count:1}] unless data entity tester Inventory[1] unless data entity tester Inventory[{id:"create:schematic"}] if data block 12 151 13 Schematicannon{Running:0b,Finished:1b,EmptySchematics:0} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if block 7 151 10 create:pulse_extender[facing=north,inverted=false,powered=false,powering=true] if data block 7 151 10 {ScrollValue:6} run say DiodePrintConfiguredExtenderHolds
+cmd tick sprint 25t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7946237: 448 tick\(s\)$ && tick query completed 7946237
+await-cmd 30 ^The game time is 448 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintConfiguredExtenderFalls$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 151 4 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 4 151 4 {id:"create:pulse_repeater",x:4,y:151,z:4,State:5,ScrollValue:3} if block 6 151 4 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 6 151 4 {id:"create:pulse_extender",x:6,y:151,z:4,State:6,ScrollValue:6} if block 8 151 4 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 8 151 4 {id:"create:pulse_timer",x:8,y:151,z:4,State:0,ScrollValue:4} if block 5 151 10 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 5 151 10 {id:"create:pulse_repeater",x:5,y:151,z:10,State:5,ScrollValue:3} if block 9 151 10 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 9 151 10 {id:"create:pulse_timer",x:9,y:151,z:10,State:0,ScrollValue:4} if data block 13 151 13 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{DiodePrint:1}}}] if data block 13 151 13 Items[{Slot:1b,id:"create:pulse_repeater",count:1,components:{"minecraft:custom_data":{DiodePrint:2}}}] if data block 13 151 13 Items[{Slot:2b,id:"create:pulse_extender",count:1,components:{"minecraft:custom_data":{DiodePrint:3}}}] if data block 13 151 13 Items[{Slot:3b,id:"create:pulse_timer",count:1,components:{"minecraft:custom_data":{DiodePrint:4}}}] if data entity tester Inventory[{id:"create:empty_schematic",count:1}] unless data entity tester Inventory[1] unless data entity tester Inventory[{id:"create:schematic"}] if data block 12 151 13 Schematicannon{Running:0b,Finished:1b,EmptySchematics:0} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if block 7 151 10 create:pulse_extender[facing=north,inverted=false,powered=false,powering=false] if data block 7 151 10 {id:"create:pulse_extender",x:7,y:151,z:10,State:0,ScrollValue:6} run say DiodePrintConfiguredExtenderFalls
+await-cmd 30 ^tester has the following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot quit
+await 8 tester left the game$
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 157 15
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7946238: 448 tick\(s\)$ && tick query completed 7946238
+await-cmd 30 ^The game time is 448 tick\(s\)$ && time query gametime
+await-cmd 30 \bDiodePrintFinalColdExact$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 151 4 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 4 151 4 {id:"create:pulse_repeater",x:4,y:151,z:4,State:5,ScrollValue:3} if block 6 151 4 create:pulse_extender[facing=north,inverted=false,powered=true,powering=true] if data block 6 151 4 {id:"create:pulse_extender",x:6,y:151,z:4,State:6,ScrollValue:6} if block 8 151 4 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 8 151 4 {id:"create:pulse_timer",x:8,y:151,z:4,State:0,ScrollValue:4} if block 5 151 10 create:pulse_repeater[facing=north,inverted=false,powered=true,powering=false] if data block 5 151 10 {id:"create:pulse_repeater",x:5,y:151,z:10,State:5,ScrollValue:3} if block 9 151 10 create:pulse_timer[facing=north,inverted=false,powered=true,powering=false] if data block 9 151 10 {id:"create:pulse_timer",x:9,y:151,z:10,State:0,ScrollValue:4} if data block 13 151 13 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{DiodePrint:1}}}] if data block 13 151 13 Items[{Slot:1b,id:"create:pulse_repeater",count:1,components:{"minecraft:custom_data":{DiodePrint:2}}}] if data block 13 151 13 Items[{Slot:2b,id:"create:pulse_extender",count:1,components:{"minecraft:custom_data":{DiodePrint:3}}}] if data block 13 151 13 Items[{Slot:3b,id:"create:pulse_timer",count:1,components:{"minecraft:custom_data":{DiodePrint:4}}}] if data entity tester Inventory[{id:"create:empty_schematic",count:1}] unless data entity tester Inventory[1] unless data entity tester Inventory[{id:"create:schematic"}] if data block 12 151 13 Schematicannon{Running:0b,Finished:1b,EmptySchematics:0} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if block 7 151 10 create:pulse_extender[facing=north,inverted=false,powered=false,powering=false] if data block 7 151 10 {id:"create:pulse_extender",x:7,y:151,z:10,State:0,ScrollValue:6} unless data block 13 151 13 Items[4] run say DiodePrintFinalColdExact
+await-cmd 30 ^13, 151, 13 has the following block data: \[ && data get block 13 151 13 Items
+await-cmd 30 ^tester has the following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+await 8 tester left the game$
+stop

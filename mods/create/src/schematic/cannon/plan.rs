@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::super::{
     KEY, SCHEMATIC,
-    template::{Cell, PaletteBlock, Template},
+    template::{Cell, DiodeImage, PaletteBlock, Template},
     transform::{Placement, Transform},
 };
 
@@ -44,6 +44,7 @@ pub(super) struct Shot {
     pub air: bool,
     pub items: Vec<(String, u32)>,
     pub assembler_mode: Option<i32>,
+    pub diode_image: Option<DiodeImage>,
     pub other: Option<(Pos, u32)>,
 }
 
@@ -241,8 +242,8 @@ impl Plan {
         block: Option<&PaletteBlock>,
     ) -> Option<Shot> {
         let air = block.is_none_or(|b| b.id == "minecraft:air");
-        let (state, items, other, assembler_mode) = if air {
-            (content.state("minecraft:air")?, Vec::new(), None, None)
+        let (state, items, other, assembler_mode, diode_image) = if air {
+            (content.state("minecraft:air")?, Vec::new(), None, None, None)
         } else {
             let block = block?;
             let state = self.state_for(content, block)?;
@@ -276,7 +277,9 @@ impl Plan {
             } else {
                 None
             };
-            (state, items, other, assembler_mode)
+            let (_, local) = self.placement.cell(index)?;
+            let diode_image = self.captured_cell(local)?.diode_image;
+            (state, items, other, assembler_mode, diode_image)
         };
         Some(Shot {
             at,
@@ -284,6 +287,7 @@ impl Plan {
             air,
             items,
             assembler_mode,
+            diode_image,
             other,
         })
     }
@@ -470,6 +474,7 @@ mod tests {
                     at: [0, 0, 1],
                     state: 0,
                     assembler_mode: None,
+                    diode_image: None,
                 }],
             },
         };

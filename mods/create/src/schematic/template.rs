@@ -22,6 +22,68 @@ pub(super) struct Cell {
     pub at: [i32; 3],
     pub state: usize,
     pub assembler_mode: Option<i32>,
+    pub diode_image: Option<DiodeImage>,
+}
+
+/// A released SAFE_NBT Brass Diode's two durable behavior fields. Never
+/// carry native scheduling, identity, inventory or arbitrary actor data.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DiodeImage {
+    #[serde(rename = "State")]
+    phase: i32,
+    #[serde(rename = "ScrollValue")]
+    interval: i32,
+}
+
+impl DiodeImage {
+    fn is_diode(id: &str) -> bool {
+        matches!(
+            id,
+            "create:pulse_repeater" | "create:pulse_extender" | "create:pulse_timer"
+        )
+    }
+
+    pub(super) fn valid_for(self, id: &str) -> bool {
+        let extra = if id == "create:pulse_repeater" { 2 } else { 0 };
+        Self::is_diode(id)
+            && (2..=72_000).contains(&self.interval)
+            && (0..=self.interval + extra).contains(&self.phase)
+    }
+
+    fn from_fields(id: &str, phase: Option<Value>, interval: Option<Value>) -> Option<Self> {
+        let (Some(Value::Int(phase)), Some(Value::Int(interval))) = (phase, interval) else {
+            return None;
+        };
+        let image = Self { phase, interval };
+        image.valid_for(id).then_some(image)
+    }
+
+    fn captured(id: &str, pos: Pos, mut fields: BTreeMap<String, Value>) -> Option<Self> {
+        if !matches!(fields.remove("id"), Some(Value::String(actual)) if actual == id)
+            || [("x", pos.x), ("y", pos.y), ("z", pos.z)]
+                .into_iter()
+                .any(|(key, value)| fields.remove(key) != Some(Value::Int(value)))
+            || !matches!(
+                fields.remove("moddedmc:PendingInputTicks"),
+                None | Some(Value::Int(0..=2))
+            )
+        {
+            return None;
+        }
+        let image = Self::from_fields(id, fields.remove("State"), fields.remove("ScrollValue"))?;
+        fields.is_empty().then_some(image)
+    }
+
+    fn source_nbt(self, id: &str) -> Value {
+        fastnbt::nbt!({"id": id, "State": self.phase, "ScrollValue": self.interval})
+    }
+
+    pub(super) fn placement_fields(self) -> Option<Vec<u8>> {
+        // The owner transition installs destination identity/coordinates, and
+        // the new cell's own loaded behavior schedules any live input.
+        fastnbt::to_bytes(&self).ok()
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -150,28 +212,50 @@ impl Template {
         let mut additions = BTreeMap::new();
         for cell in &template.cells {
             let pos = crate::offset(min, cell.at);
+            let block = template.palette.get(cell.state)?;
             let Some(native) = world.block_entity(pos) else {
+                if DiodeImage::is_diode(&block.id) {
+                    return None;
+                }
                 continue;
             };
-            let block = template.palette.get(cell.state)?;
             if block.is_bed() && plain_bed_actor(&native, pos) {
                 continue;
             }
             let id = &block.id;
-            if id != crate::cart_assembler_rail::ID {
+            if id != crate::cart_assembler_rail::ID && !DiodeImage::is_diode(id) {
                 return None;
             }
             let snapshot = world.entity_snapshot(pos)?;
             let fields: BTreeMap<String, Value> = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-            let mode = match fields.get("ScrollValue") {
-                None => 0,
-                Some(Value::Int(value @ 0..=2)) => *value,
-                _ => return None,
+            let nbt = if id == crate::cart_assembler_rail::ID {
+                let mode = match fields.get("ScrollValue") {
+                    None => 0,
+                    Some(Value::Int(value @ 0..=2)) => *value,
+                    _ => return None,
+                };
+                fastnbt::nbt!({"id": id.as_str(), "ScrollValue": mode})
+            } else {
+                let content = crate::CONTENT.get()?;
+                let captured_state = if block.properties.is_empty() {
+                    content.state(id)?
+                } else {
+                    let properties = block
+                        .properties
+                        .iter()
+                        .map(|(key, value)| format!("{key}={value}"))
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    content.state(&format!("{id}[{properties}]"))?
+                };
+                if world.block_state(pos) != Some(snapshot.state)
+                    || snapshot.state != captured_state
+                {
+                    return None;
+                }
+                DiodeImage::captured(id, pos, fields)?.source_nbt(id)
             };
-            additions.insert(
-                cell.at,
-                fastnbt::nbt!({"id": id.as_str(), "ScrollValue": mode}),
-            );
+            additions.insert(cell.at, nbt);
         }
         let explicit_air = template
             .palette
@@ -232,33 +316,43 @@ impl Template {
             {
                 return None;
             }
-            let assembler_mode = if let Some(nbt) = cell.nbt {
-                if src.palette[state].id != crate::cart_assembler_rail::ID {
-                    return None;
-                }
+            let (assembler_mode, diode_image) = if let Some(nbt) = cell.nbt {
+                let block_id = &src.palette[state].id;
                 let Value::Compound(mut fields) = nbt else {
                     return None;
                 };
-                if !matches!(fields.remove("id"), Some(Value::String(id)) if id == crate::cart_assembler_rail::ID)
-                {
+                if !matches!(fields.remove("id"), Some(Value::String(id)) if &id == block_id) {
                     return None;
                 }
-                let mode = match fields.remove("ScrollValue") {
-                    None => 0,
-                    Some(Value::Int(value @ 0..=2)) => value,
-                    _ => return None,
+                let data = if block_id == crate::cart_assembler_rail::ID {
+                    let mode = match fields.remove("ScrollValue") {
+                        None => 0,
+                        Some(Value::Int(value @ 0..=2)) => value,
+                        _ => return None,
+                    };
+                    (Some(mode), None)
+                } else if DiodeImage::is_diode(block_id) {
+                    let image = DiodeImage::from_fields(
+                        block_id,
+                        fields.remove("State"),
+                        fields.remove("ScrollValue"),
+                    )?;
+                    (None, Some(image))
+                } else {
+                    return None;
                 };
                 if !fields.is_empty() {
                     return None;
                 }
-                Some(mode)
+                data
             } else {
-                None
+                (None, None)
             };
             cells.push(Cell {
                 at: cell.pos,
                 state,
                 assembler_mode,
+                diode_image,
             });
         }
         cells.sort_unstable_by_key(|cell| [cell.at[1], cell.at[2], cell.at[0]]);
@@ -338,11 +432,13 @@ mod tests {
                     at: [0, 0, 0],
                     state: 0,
                     assembler_mode: None,
+                    diode_image: None,
                 },
                 Cell {
                     at: [1, 1, 0],
                     state: 1,
                     assembler_mode: None,
+                    diode_image: None,
                 },
             ],
         };
@@ -368,6 +464,62 @@ mod tests {
              "nbt": {"id": "minecraft:chest", "ScrollValue": 2}}
         ]);
         assert!(Template::read(&pack(palette, foreign, nbt!([]))).is_none());
+    }
+
+    #[test]
+    fn brass_diodes_keep_only_the_two_typed_release_fields() {
+        for (id, phase, interval) in [
+            ("create:pulse_repeater", 9, 7),
+            ("create:pulse_extender", 11, 11),
+            ("create:pulse_timer", 8, 37),
+        ] {
+            let palette = nbt!([{"Name": id}]);
+            let source = nbt!([
+                {"state": 0, "pos": [0_i32, 0_i32, 0_i32],
+                 "nbt": {"id": id, "State": phase, "ScrollValue": interval}}
+            ]);
+            let template = Template::read(&pack(palette.clone(), source, nbt!([]))).unwrap();
+            let cell = &template.cells[0];
+            assert_eq!(cell.assembler_mode, None);
+            let image = cell.diode_image.unwrap();
+            assert_eq!(image, DiodeImage { phase, interval });
+            assert_eq!(
+                fastnbt::from_bytes::<Value>(&image.placement_fields().unwrap()).unwrap(),
+                nbt!({"State": phase, "ScrollValue": interval})
+            );
+            let pos = Pos { x: 2, y: 5, z: -3 };
+            let fields = BTreeMap::from([
+                ("id".into(), Value::String(id.into())),
+                ("x".into(), Value::Int(2)),
+                ("y".into(), Value::Int(5)),
+                ("z".into(), Value::Int(-3)),
+                ("State".into(), Value::Int(phase)),
+                ("ScrollValue".into(), Value::Int(interval)),
+                ("moddedmc:PendingInputTicks".into(), Value::Int(2)),
+            ]);
+            assert_eq!(DiodeImage::captured(id, pos, fields.clone()), Some(image));
+            assert_eq!(
+                image.source_nbt(id),
+                nbt!({"id": id, "State": phase, "ScrollValue": interval})
+            );
+            let mut foreign = fields;
+            foreign.insert("Items".into(), nbt!([]));
+            assert!(DiodeImage::captured(id, pos, foreign).is_none());
+
+            for nbt in [
+                nbt!({"id": "minecraft:chest", "State": phase, "ScrollValue": interval}),
+                nbt!({"id": id, "State": 0, "ScrollValue": 1}),
+                nbt!({"id": id, "State": interval + 3, "ScrollValue": interval}),
+                nbt!({"id": id, "State": 0, "ScrollValue": 72_001}),
+                nbt!({"id": id, "State": 0_i16, "ScrollValue": interval}),
+                nbt!({"id": id, "ScrollValue": interval}),
+                nbt!({"id": id, "State": phase, "ScrollValue": interval, "Items": []}),
+                nbt!({"id": id, "State": phase, "ScrollValue": interval, "moddedmc:PendingInputTicks": 1}),
+            ] {
+                let cells = nbt!([{"state": 0, "pos": [0_i32, 0_i32, 0_i32], "nbt": nbt}]);
+                assert!(Template::read(&pack(palette.clone(), cells, nbt!([]))).is_none());
+            }
+        }
     }
 
     #[test]
