@@ -176,13 +176,9 @@ impl<const KIND: u8> StatefulGoal for Acquire<KIND> {
         self.target = 0;
         let min = body.min.map(|v| v - range);
         let max = body.max.map(|v| v + range);
-        for candidate in entities.entities_matching(
-            world,
-            min,
-            max,
-            mob.id(),
-            hunt_query_exclusions(KIND),
-        ) {
+        for candidate in
+            entities.entities_matching(world, min, max, mob.id(), hunt_query_exclusions(KIND))
+        {
             entities.with_entity(world, candidate, |victim| {
                 let Some(target) = victim.view() else { return };
                 let distance = dist2(view.position, target.position);
