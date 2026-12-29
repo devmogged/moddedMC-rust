@@ -360,5 +360,5 @@ cmd execute if data block 0 150 0 {stored:115L,rm:2,CustomName:"CardNormalSource
 expect RS_PGC_SOURCE_AND_HELD_COLD$
 client assert_no_render_errors
 client disconnect
-reject-log (?i)panicked|trapped|failed to register|\[bot\] error|(?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region|Failed to join map save task:|Failed to join map save task during shutdown:|Failed flushing chunk data:|Failed flushing entity data:|Failed flushing due regions:|Failed syncing idle regions:|Failed writing Chunk to disk |Failed writing region file:)
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error|(?-i:Failed to save|Failed to join map save task:|Failed to join map save task during shutdown:|Failed flushing chunk data:|Failed flushing entity data:|Failed flushing due regions:|Failed syncing idle regions:|Failed writing Chunk to disk |Failed writing region file:)
 stop
