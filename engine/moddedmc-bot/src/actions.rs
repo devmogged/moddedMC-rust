@@ -21,6 +21,19 @@ use crate::{
     Writer, bot::send_framed_packet, inventory::Inventory, movement::Player, send, worn_cargo,
 };
 
+struct CatalogueInsert {
+    menu: i32,
+    generation: u64,
+    search_token: u64,
+    input: Option<CatalogueInput>,
+}
+
+struct CatalogueInput {
+    token: u64,
+    rows: u64,
+    sequence: u32,
+}
+
 struct PhysicalSearch {
     menu: i32,
     generation: u64,
@@ -62,6 +75,9 @@ pub struct State {
     recipe_inputs: Vec<u8>,
     physical_search: Option<PhysicalSearch>,
     last_physical_search_token: u64,
+    catalogue_insert_enabled: bool,
+    catalogue_insert: Option<CatalogueInsert>,
+    last_catalogue_token: u64,
     worn: worn_cargo::Session,
 }
 
@@ -85,6 +101,7 @@ impl State {
             worn_cargo::Event::Accept(window) => {
                 self.window = window;
                 self.physical_search = None;
+                self.catalogue_insert = None;
                 self.open_generation = None;
                 self.complete_generation = None;
                 self.stonecutter = false;
@@ -105,6 +122,151 @@ impl State {
             }
             worn_cargo::Event::Ignore => Ok(None),
         }
+    }
+
+    pub fn enable_catalogue_insert(&mut self) -> Result<(), String> {
+        if self.window != 0 {
+            return Err("enable catalogue insertion before opening a menu".into());
+        }
+        self.catalogue_insert_enabled = true;
+        Ok(())
+    }
+
+    /// Bind the existing ordinary catalogue search and its insertion grant to
+    /// the current observed chest generation. A panel or unrelated payload
+    /// does not create an ordinary insertion grant.
+    pub fn observe_catalogue_insert(&mut self, data: &[u8]) -> Result<bool, String> {
+        if !self.catalogue_insert_enabled {
+            return Ok(false);
+        }
+        let (Some(generation), Some(slots)) = (self.open_generation, self.chest_slots) else {
+            return Ok(false);
+        };
+        if let Some(body) = data.strip_prefix(&[1, 5]) {
+            if body.len() > 4096 {
+                return Err("oversized catalogue search open".into());
+            }
+            let value: serde_json::Value =
+                serde_json::from_slice(body).map_err(|_| "invalid catalogue search open")?;
+            let fields = value.as_object().ok_or("invalid catalogue search open")?;
+            let (Some(menu), Some(token), Some(text), Some(limit)) = (
+                fields.get("menu").and_then(serde_json::Value::as_u64),
+                fields.get("token").and_then(serde_json::Value::as_u64),
+                fields.get("input").and_then(serde_json::Value::as_str),
+                fields.get("limit").and_then(serde_json::Value::as_u64),
+            ) else {
+                return Err("invalid catalogue search fields".into());
+            };
+            let menu = u8::try_from(menu).map_err(|_| "invalid catalogue search menu")?;
+            let limit = u16::try_from(limit).map_err(|_| "invalid catalogue search limit")?;
+            if self.window != i32::from(menu) || token <= self.last_catalogue_token {
+                return Ok(false);
+            }
+            if fields.len() != 4 || menu == 0 || !valid_physical_search_text(text, limit) {
+                return Err("invalid catalogue search binding".into());
+            }
+            // The owner serializes exactly this four-field struct in this
+            // order. A Value alone would silently accept duplicate keys.
+            let input = serde_json::to_string(text).map_err(|_| "invalid catalogue search text")?;
+            let canonical =
+                format!(r#"{{"menu":{menu},"token":{token},"input":{input},"limit":{limit}}}"#);
+            if body != canonical.as_bytes() {
+                return Err("noncanonical catalogue search open".into());
+            }
+            if self.catalogue_insert.is_some() {
+                return Err("catalogue search already bound to this generation".into());
+            }
+            self.last_catalogue_token = token;
+            self.catalogue_insert = Some(CatalogueInsert {
+                menu: self.window,
+                generation,
+                search_token: token,
+                input: None,
+            });
+            return Ok(false);
+        }
+        let Some(body) = data.strip_prefix(&[1, 15]) else {
+            return Ok(false);
+        };
+        if body.len() != 25 {
+            return Err("invalid catalogue insertion open".into());
+        }
+        let menu = i32::from(body[0]);
+        let search_token = u64::from_be_bytes(body[1..9].try_into().map_err(|_| "search token")?);
+        let token = u64::from_be_bytes(body[9..17].try_into().map_err(|_| "input token")?);
+        let rows = u64::from_be_bytes(body[17..25].try_into().map_err(|_| "row mask")?);
+        let window = self.window;
+        let Some(search) = self.catalogue_insert.as_mut().filter(|search| {
+            search.menu == menu
+                && menu == window
+                && search.generation == generation
+                && search.search_token == search_token
+        }) else {
+            return Ok(false);
+        };
+        if token <= self.last_catalogue_token {
+            return Ok(false);
+        }
+        if search.input.is_some() || rows == 0 || rows >> slots != 0 {
+            return Err("invalid catalogue insertion binding".into());
+        }
+        self.last_catalogue_token = token;
+        search.input = Some(CatalogueInput {
+            token,
+            rows,
+            sequence: 0,
+        });
+        Ok(true)
+    }
+
+    /// Submit only the existing managed catalogue insertion opcode. This is
+    /// not a vanilla inventory click, and never predicts a paid cursor change.
+    pub fn catalogue_insert_input(&mut self, args: &str) -> Result<Vec<u8>, String> {
+        let parts: Vec<_> = args.split_whitespace().collect();
+        let [slot, mode] = parts.as_slice() else {
+            return Err("catalogue-insert requires slot and entire or single".into());
+        };
+        let slot = slot.parse::<u8>().map_err(|_| "invalid catalogue slot")?;
+        let mode = match *mode {
+            "entire" => 6,
+            "single" => 7,
+            _ => return Err("invalid catalogue insertion mode".into()),
+        };
+        let generation = self
+            .complete_menu_generation()
+            .ok_or("no complete ordinary menu for catalogue insertion")?;
+        let slots = self.chest_slots.ok_or("no ordinary chest-like menu")?;
+        if !self.inventory.catalogue_cursor_ready(slots + 36) {
+            return Err("no current authoritative occupied catalogue cursor".into());
+        }
+        let revision = self
+            .revisions
+            .get(&self.window)
+            .ok_or("no catalogue revision")?
+            .0;
+        let revision = u32::try_from(revision).map_err(|_| "invalid catalogue revision")?;
+        let window = self.window;
+        let input = self
+            .catalogue_insert
+            .as_mut()
+            .filter(|search| search.menu == window && search.generation == generation)
+            .and_then(|search| search.input.as_mut())
+            .ok_or("no current catalogue insertion grant")?;
+        if slot >= 64 || input.rows & (1u64 << slot) == 0 {
+            return Err("slot is not an admitted catalogue result".into());
+        }
+        let sequence = input
+            .sequence
+            .checked_add(1)
+            .ok_or("catalogue sequence exhausted")?;
+        input.sequence = sequence;
+        let mut data = vec![1, 16];
+        data.extend_from_slice(&input.token.to_be_bytes());
+        data.extend_from_slice(&sequence.to_be_bytes());
+        data.extend_from_slice(&revision.to_be_bytes());
+        data.extend_from_slice(&[slot, mode]);
+        self.inventory.require_new_cursor_observation();
+        Ok(data)
     }
 
     /// Only the existing physical-search open message may bind a search
@@ -206,6 +368,7 @@ impl State {
             p::OPEN_SCREEN | p::MOUNT_SCREEN_OPEN => {
                 self.worn.replaced();
                 self.physical_search = None;
+                self.catalogue_insert = None;
                 self.window = read_id(&mut payload)?.0;
                 let menu_type = if PacketId(kind) == p::OPEN_SCREEN {
                     Some(read_id(&mut payload)?.0)
@@ -248,6 +411,7 @@ impl State {
                 if self.window == id {
                     self.worn.closed(id);
                     self.physical_search = None;
+                    self.catalogue_insert = None;
                     self.window = 0;
                     self.chest_slots = None;
                     self.open_generation = None;
@@ -274,6 +438,7 @@ impl State {
             p::RESPAWN => {
                 self.worn = worn_cargo::Session::default();
                 self.physical_search = None;
+                self.catalogue_insert = None;
                 self.window = 0;
                 self.chest_slots = None;
                 self.recipe_menu = false;
@@ -592,6 +757,7 @@ impl State {
             return Err("no container is open".into());
         }
         self.physical_search = None;
+        self.catalogue_insert = None;
         self.window = 0;
         self.chest_slots = None;
         self.recipe_menu = false;
@@ -1136,6 +1302,101 @@ mod menu_observation_tests {
         assert!(state.observe_physical_search(&binding(7, 17, 8, 1))?);
         state.observe(p::CONTAINER_CLOSE.0, &[7])?;
         assert!(state.physical_search_input("Gem B").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn catalogue_insert_requires_exact_search_grant_and_actual_occupied_cursor()
+    -> Result<(), String> {
+        use pumpkin_data::{item::Item, item_stack::ItemStack};
+        use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
+        use std::borrow::Cow;
+
+        let search = |menu: u8, token: u64| {
+            let mut data = vec![1, 5];
+            data.extend_from_slice(
+                format!(r#"{{"menu":{menu},"token":{token},"input":"","limit":16}}"#).as_bytes(),
+            );
+            data
+        };
+        let grant = |menu: u8, search: u64, token: u64, rows: u64| {
+            let mut data = vec![1, 15, menu];
+            data.extend_from_slice(&search.to_be_bytes());
+            data.extend_from_slice(&token.to_be_bytes());
+            data.extend_from_slice(&rows.to_be_bytes());
+            data
+        };
+        let mut state = State::default();
+        assert!(!state.observe_catalogue_insert(&search(7, 10))?);
+        state.enable_catalogue_insert()?;
+        open(&mut state, 7)?;
+        assert!(state.enable_catalogue_insert().is_err());
+        assert!(!state.observe_catalogue_insert(&grant(7, 10, 11, 1))?);
+        assert!(!state.observe_catalogue_insert(&search(8, 10))?);
+        let mut duplicate = vec![1, 5];
+        duplicate.extend_from_slice(br#"{"menu":7,"token":9,"token":10,"input":"","limit":16}"#);
+        assert!(state.observe_catalogue_insert(&duplicate).is_err());
+        assert!(!state.observe_catalogue_insert(&search(7, 10))?);
+        assert!(!state.observe_catalogue_insert(&grant(7, 9, 11, 1))?);
+        assert!(
+            state
+                .observe_catalogue_insert(&grant(7, 10, 11, 0))
+                .is_err()
+        );
+        assert!(
+            state
+                .observe_catalogue_insert(&grant(7, 10, 11, 1 << 54))
+                .is_err()
+        );
+        assert!(state.observe_catalogue_insert(&grant(7, 10, 11, 1 << 3))?);
+        assert!(state.catalogue_insert_input("3 entire").is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 63))?;
+        assert!(state.catalogue_insert_input("3 entire").is_err());
+        let mut cursor = Vec::new();
+        ItemStackSerializer(Cow::Owned(ItemStack::new(1, &Item::WATER_BUCKET)))
+            .write_with_version(&mut cursor, &CURRENT_MC_VERSION)
+            .map_err(|e| e.to_string())?;
+        state.observe(p::SET_CURSOR_ITEM.0, &cursor)?;
+        assert!(state.catalogue_insert_input("3 entire").is_err());
+        let mut frame = contents(7, 90);
+        frame[1] = 9;
+        state.observe(p::CONTAINER_SET_CONTENT.0, &frame)?;
+        assert!(state.catalogue_insert_input("3 entire").is_err());
+        let mut malformed = cursor.clone();
+        malformed.push(0);
+        state.observe(p::SET_CURSOR_ITEM.0, &malformed)?;
+        assert!(state.catalogue_insert_input("3 entire").is_err());
+        state.observe(p::SET_CURSOR_ITEM.0, &cursor)?;
+        assert!(state.catalogue_insert_input("4 entire").is_err());
+        assert!(state.catalogue_insert_input("3 wrong").is_err());
+        let mut expected = vec![1, 16];
+        expected.extend_from_slice(&11u64.to_be_bytes());
+        expected.extend_from_slice(&1u32.to_be_bytes());
+        expected.extend_from_slice(&9u32.to_be_bytes());
+        expected.extend_from_slice(&[3, 6]);
+        assert_eq!(state.catalogue_insert_input("3 entire")?, expected);
+        assert!(state.catalogue_insert_input("3 single").is_err());
+        // The current slot packet carries a revision, but a trailing byte
+        // must not authorize a new insertion even after a separate cursor ACK.
+        state.observe(p::CONTAINER_SET_SLOT.0, &[7, 99, 0, 3, 0, 0])?;
+        state.observe(p::SET_CURSOR_ITEM.0, &cursor)?;
+        assert!(state.catalogue_insert_input("3 single").is_err());
+        frame[1] = 10;
+        state.observe(p::CONTAINER_SET_CONTENT.0, &frame)?;
+        state.observe(p::SET_CURSOR_ITEM.0, &cursor)?;
+        let mut expected = vec![1, 16];
+        expected.extend_from_slice(&11u64.to_be_bytes());
+        expected.extend_from_slice(&2u32.to_be_bytes());
+        expected.extend_from_slice(&10u32.to_be_bytes());
+        expected.extend_from_slice(&[3, 7]);
+        assert_eq!(state.catalogue_insert_input("3 single")?, expected);
+        state.observe(p::CONTAINER_CLOSE.0, &[7])?;
+        open(&mut state, 7)?;
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 90))?;
+        assert!(!state.observe_catalogue_insert(&search(7, 10))?);
+        assert!(!state.observe_catalogue_insert(&grant(7, 10, 11, 1 << 3))?);
+        state.observe(p::SET_CURSOR_ITEM.0, &cursor)?;
+        assert!(state.catalogue_insert_input("3 single").is_err());
         Ok(())
     }
 

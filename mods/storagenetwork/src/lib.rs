@@ -44,6 +44,7 @@ mod topology;
 use inventory::{Live, RequestAmount};
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
+    block_physics::{self, BlockPhysics},
     containers::{self, Containers, MixedItemTransfer, Transfers},
     content::{self, Content, ContentEvent, World, WorldExtension},
     crafting::{self, Crafting},
@@ -178,6 +179,7 @@ impl Mod for StorageNetwork {
         content.require_extension(WorldExtension::FluidId)?;
         content.require_neighbor_shape()?;
         content.require_block_material()?;
+        let physics = block_physics::require()?;
         content.require_dynamic_comparator_output()?;
         content.require_sneak_use()?;
         let interaction = interaction::require()?;
@@ -199,6 +201,7 @@ impl Mod for StorageNetwork {
         // The rest of the runtime is installed after the host freezes the registered menu kind.
         let _ = EARLY.set(Early {
             content,
+            physics,
             interaction,
             containers: containers::require()?,
             transfers: containers::require_transfers()?,
@@ -224,7 +227,7 @@ impl Mod for StorageNetwork {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
-        blocks::register(early.content, registry)?;
+        blocks::register(early.content, early.physics, registry)?;
         early.content.allow_sneak_use(registry, drawer::ID)?;
         cable::register_breaks(registry)?;
         early.content.on_comparator_output(
@@ -400,6 +403,7 @@ impl Mod for StorageNetwork {
 #[derive(Clone, Copy)]
 struct Early {
     content: Content,
+    physics: BlockPhysics,
     interaction: Interaction,
     containers: Containers,
     transfers: Transfers,

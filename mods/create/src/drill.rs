@@ -5,14 +5,14 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_break_progress::{BlockBreakProgress, BreakerId},
-    content::{self, Block, Content, ShapeBox, State, World},
+    content::{self, Block, Content, ShapeBox, State, VanillaFacingWetSelectors, World},
     effects::{SOUND_BLOCKS, SOUND_NEUTRAL},
     entities::{ENTITY_ITEM, Entity},
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CONTENT, DIRECTIONS, EFFECTS, STACKS, STONE, StateIds, TAGS,
+    CONTENT, EFFECTS, STACKS, STONE, StateIds, TAGS,
     belt_tunnel::{read, shift},
     collider::Frame,
     kinetics::{Be, FACES, Kind, Kinetics, face_axis, positive},
@@ -24,10 +24,6 @@ const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 2
 const ACTIVE_AREA_OFFSET: f64 = 0.65_f32 as f64;
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let properties: Vec<_> = DIRECTIONS
-        .into_iter()
-        .flat_map(|face| [false, true].map(move |wet| format!("facing={face},waterlogged={wet}")))
-        .collect();
     let shapes: [[ShapeBox; 1]; 6] = std::array::from_fn(|face| {
         let axis = usize::from(face_axis(face as u8));
         let mut shape = ShapeBox {
@@ -41,24 +37,20 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         }
         [shape]
     });
-    let states: Vec<_> = properties
-        .iter()
-        .enumerate()
-        .map(|(i, properties)| {
-            let face = i / 2;
-            let (x, y) = ROTATIONS[face];
-            State {
-                properties,
-                physical: STONE,
-                model: "create:block/mechanical_drill/block",
-                rotating_model: "create:block/mechanical_drill/head",
-                x,
-                y,
-                orientation: crate::relay_orientation(face_axis(face as u8)),
-                shape: &shapes[face],
-            }
-        })
-        .collect();
+    let states = VanillaFacingWetSelectors::ROWS.map(|row| {
+        let face = row.face_index;
+        let (x, y) = ROTATIONS[face];
+        State {
+            properties: row.properties,
+            physical: STONE,
+            model: "create:block/mechanical_drill/block",
+            rotating_model: "create:block/mechanical_drill/head",
+            x,
+            y,
+            orientation: crate::relay_orientation(face_axis(face as u8)),
+            shape: &shapes[face],
+        }
+    });
     content.add_block(
         registry,
         &Block {
@@ -73,15 +65,13 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
 }
 
 pub fn add_states(content: Content, states: &mut StateIds) {
-    for (face, direction) in DIRECTIONS.into_iter().enumerate() {
-        for wet in [false, true] {
-            states.add(
-                content,
-                ID,
-                &format!("facing={direction},waterlogged={wet}"),
-                Some(Kind::Drill(face as u8)),
-            );
-        }
+    for row in VanillaFacingWetSelectors::ROWS {
+        states.add(
+            content,
+            ID,
+            row.properties,
+            Some(Kind::Drill(row.face_index as u8)),
+        );
     }
 }
 

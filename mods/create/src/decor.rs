@@ -21,7 +21,10 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     block_fire::{self, BlockFire},
     block_physics::{self, BlockPhysics, SoundProfile},
-    content::{Block, BlockMaterial, Content, Placement, ShapeBox, State},
+    content::{
+        Block, BlockMaterial, Content, Placement, ShapeBox, State, VanillaConnectionSelectors,
+        VanillaSlabSelectors, VanillaStairSelectors, VanillaWallOrder, VanillaWallSelectors,
+    },
     effects::SOUND_BLOCKS,
     interaction::{UseOnBlock, UseResult},
     items::{self, Item, Items},
@@ -657,21 +660,12 @@ fn register_connected_block(
     let id = format!("create:{path}");
     let model = path.strip_suffix("_bars").unwrap_or(path);
     let post = format!("create:block/{model}_post");
-    let variants: [(String, String); 32] = std::array::from_fn(|index| {
-        let flag = |bit: usize| index & (1usize << bit) != 0;
-        let properties = format!(
-            "east={},north={},south={},waterlogged={},west={}",
-            flag(1),
-            flag(0),
-            flag(2),
-            flag(4),
-            flag(3)
-        );
-        let physical = format!("{template}[{properties}]");
-        (properties, physical)
+    let variants = std::array::from_fn::<_, 32, _>(|index| {
+        let row = VanillaConnectionSelectors::for_mask(index);
+        (row.canonical_properties, row.canonical_physical(template))
     });
     let states = variants.each_ref().map(|(properties, physical)| {
-        let mut variant = state(properties, physical, &post, 0, 0);
+        let mut variant = state(properties, physical.as_ref(), &post, 0, 0);
         // Use three spare cutout carriers for the framed and tiled families.
         if is_display_pane(path) || uses_bar_display(path) {
             variant.model = "";
@@ -780,18 +774,12 @@ fn register_slab(
     let model = path.strip_prefix("waxed_").unwrap_or(path);
     let bottom = format!("create:block/{model}");
     let top = format!("create:block/{model}_top");
-    let variants = [
-        ("type=bottom,waterlogged=false", bottom.as_str()),
-        ("type=bottom,waterlogged=true", bottom.as_str()),
-        ("type=top,waterlogged=false", top.as_str()),
-        ("type=top,waterlogged=true", top.as_str()),
-        ("type=double,waterlogged=false", double),
-        ("type=double,waterlogged=true", double),
-    ];
-    let templates = variants.map(|(properties, _)| format!("{physical}[{properties}]"));
+    let models = [bottom.as_str(), top.as_str(), double];
+    let rows = VanillaSlabSelectors::ROWS;
+    let templates = rows.map(|row| format!("{physical}[{}]", row.properties));
     let states = std::array::from_fn::<_, 6, _>(|i| {
-        let (properties, model) = variants[i];
-        state(properties, &templates[i], model, 0, 0)
+        let row = rows[i];
+        state(row.properties, &templates[i], models[row.model_index], 0, 0)
     });
     content.add_block(
         registry,
@@ -818,36 +806,19 @@ fn register_stairs(
     let path = format!("{base}_stairs");
     let id = format!("create:{path}");
     let model_path = path.strip_prefix("waxed_").unwrap_or(&path);
-    let mut variants = Vec::with_capacity(80);
-    for (facing, y) in [("north", 270i16), ("east", 0), ("south", 90), ("west", 180)] {
-        for (half, x) in [("bottom", 0), ("top", 180)] {
-            for (shape, suffix, left) in [
-                ("straight", "", false),
-                ("inner_left", "_inner", true),
-                ("inner_right", "_inner", false),
-                ("outer_left", "_outer", true),
-                ("outer_right", "_outer", false),
-            ] {
-                let y = (y - if left { 90 } else { 0 }
-                    + if x == 180 && !suffix.is_empty() {
-                        90
-                    } else {
-                        0
-                    })
-                .rem_euclid(360);
-                for wet in [false, true] {
-                    let properties =
-                        format!("facing={facing},half={half},shape={shape},waterlogged={wet}");
-                    let physical = format!("minecraft:stone_stairs[{properties}]");
-                    let model = format!("create:block/{model_path}{suffix}");
-                    variants.push((properties, physical, model, x, y));
-                }
-            }
-        }
-    }
-    let states: Vec<_> = variants
-        .iter()
-        .map(|(properties, physical, model, x, y)| state(properties, physical, model, *x, *y))
+    let models =
+        ["", "_inner", "_outer"].map(|suffix| format!("create:block/{model_path}{suffix}"));
+    let states: Vec<_> = (0..VanillaStairSelectors::COUNT)
+        .map(|ordinal| {
+            let row = VanillaStairSelectors::for_ordinal(ordinal);
+            state(
+                row.properties,
+                row.stone_physical,
+                &models[row.model_index],
+                row.x,
+                row.y,
+            )
+        })
         .collect();
     content.add_block(
         registry,
@@ -871,7 +842,6 @@ fn register_wall(
     name: &str,
     material: &BlockMaterial<'_>,
 ) -> Result<(), RegistrationError> {
-    const SIDES: [&str; 3] = ["none", "low", "tall"];
     let path = format!("{base}_wall");
     let id = format!("create:{path}");
     // The registry singularizes brick names, while models use the full palette pattern.
@@ -880,27 +850,11 @@ fn register_wall(
     } else {
         format!("create:block/{path}_post")
     };
-    let mut variants = Vec::with_capacity(324);
-    for up in [true, false] {
-        for wet in [false, true] {
-            for north in SIDES {
-                for east in SIDES {
-                    for south in SIDES {
-                        for west in SIDES {
-                            let props = format!(
-                                "east={east},north={north},south={south},up={up},waterlogged={wet},west={west}"
-                            );
-                            let physical = format!("minecraft:cobblestone_wall[{props}]");
-                            variants.push((props, physical));
-                        }
-                    }
-                }
-            }
-        }
-    }
-    let states: Vec<_> = variants
-        .iter()
-        .map(|(props, physical)| state(props, physical, &model, 0, 0))
+    let states: Vec<_> = (0..VanillaWallSelectors::COUNT)
+        .map(|ordinal| {
+            let row = VanillaWallSelectors::for_ordinal(ordinal, VanillaWallOrder::NorthThenEast);
+            state(row.properties, row.physical, &model, 0, 0)
+        })
         .collect();
     content.add_block(
         registry,

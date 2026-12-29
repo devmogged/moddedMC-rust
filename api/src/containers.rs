@@ -1873,23 +1873,39 @@ impl PlayerRegisteredBucketProvider {
     ///
     /// No eligible carried bucket may exist. Exactly one plain network bucket
     /// and one complete measure are spent, with a native overflow drop if needed.
+    /// A complete componentless physical water withdrawal may have no changed
+    /// owned fluid cells.
     pub fn fill(
         self,
         world: World<'_>,
         actor: crate::entities::Entity<'_>,
         pay: PlayerRegisteredBucketProviderPayment<'_>,
     ) -> bool {
+        let whole_provider = pay.cells.is_empty()
+            && pay.owned_amount == 0
+            && pay.provider.amount == 1_000
+            && !pay.provider.insert
+            && pay.provider.fluid.id == "minecraft:water"
+            && pay.provider.fluid.components.is_empty();
         if pay.payer.world.raw() != world.raw()
             || pay.slot >= abi::MAX_CONTAINER_PAGE_SLOTS
-            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - 6).contains(&pay.cells.len())
+            || (!whole_provider
+                && !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - 6).contains(&pay.cells.len()))
         {
             return false;
         }
-        let (Some(guards), Some(cells)) = (
-            crate::multi_entity_cas::encode_participants(pay.guards),
-            crate::multi_entity_cas::encode_participants(pay.cells),
-        ) else {
+        let Some(guards) = crate::multi_entity_cas::encode_participants(pay.guards) else {
             return false;
+        };
+        let cells = if whole_provider {
+            // The four real contact guards remain; the changed-owned span is
+            // empty (and Vec::as_ptr is a non-null aligned zero-length pointer).
+            Vec::new()
+        } else {
+            let Some(cells) = crate::multi_entity_cas::encode_participants(pay.cells) else {
+                return false;
+            };
+            cells
         };
         let Ok(guards) = guards.try_into() else {
             return false;
