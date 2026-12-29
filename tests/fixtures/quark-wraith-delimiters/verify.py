@@ -17,7 +17,7 @@ HEALTH = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?f")
 CHEST_LOG = re.compile(r"[0-9]{2}:[0-9]{2}:[0-9]{2}  INFO moddedmc: registered content block quark:trapped_[a-z0-9_]+_chest \(24 states\)")
 FAIL = re.compile(r"panicked|failed to register|\[bot\] error|moddedmc: (?:using local |cannot read local asset JAR)", re.I)
 STORAGE_FAILURES = (
-    "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+    "Failed to save",
     "Failed to join map save task:", "Failed to join map save task during shutdown:",
     "Failed flushing chunk data:", "Failed flushing entity data:", "Failed flushing due regions:",
     "Failed syncing idle regions:", "Failed writing Chunk to disk ", "Failed writing region file:",

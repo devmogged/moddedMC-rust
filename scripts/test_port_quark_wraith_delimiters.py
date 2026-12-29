@@ -98,6 +98,13 @@ class WraithDelimiterReceipt(unittest.TestCase):
             raw + "\n[scenario] packaged-assets-only=0 boot=3",
             raw + "\n[mods] SHA256 bogus quark.mmc",
         ]
+        self.assertEqual(CHECK["STORAGE_FAILURES"], (
+            "Failed to save", "Failed to join map save task:", "Failed to join map save task during shutdown:",
+            "Failed flushing chunk data:", "Failed flushing entity data:", "Failed flushing due regions:",
+            "Failed syncing idle regions:", "Failed writing Chunk to disk ", "Failed writing region file:",
+        ))
+        for msg in ("Failed to flush packet for client 1: closed", "Failed to flush packets for client 1: closed"):
+            self.assertEqual(CHECK["verify"](raw + "\n" + msg), SHA)
         for msg in CHECK["STORAGE_FAILURES"]:
             mutations.extend([raw.replace("[scenario] normal-stop", msg + "\n[scenario] normal-stop", 1),
                               raw + "\n" + msg])
