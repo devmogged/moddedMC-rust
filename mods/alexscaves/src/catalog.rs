@@ -2,7 +2,7 @@ use moddedmc_api::{
     RegistrationError, Registry,
     block_light::BlockLight,
     block_physics::{BlockPhysics, StatePredicates},
-    content::{Content, Placement, VanillaWallOrder, VanillaWallSelectors},
+    content::{Content, Placement, VanillaPillarSelectors, VanillaWallOrder, VanillaWallSelectors},
     items::{self, Item, Items},
 };
 
@@ -769,19 +769,14 @@ pub(crate) fn register(
 }
 
 pub(crate) fn axis_variants(path: &str, horizontal: &str) -> [Variant; 3] {
-    [
-        ("y", 0, 0, path),
-        ("x", 90, 90, horizontal),
-        ("z", 90, 0, horizontal),
-    ]
-    .map(|(axis, x, y, model)| {
-        let properties = format!("axis={axis}");
+    VanillaPillarSelectors::Y_X_Z.map(|row| {
+        let model = if row.axis == "y" { path } else { horizontal };
         Variant {
-            x,
-            y,
-            ..whole_block(model, &format!("minecraft:quartz_pillar[{properties}]"))
+            x: row.x,
+            y: row.y,
+            ..whole_block(model, row.quartz_physical)
         }
-        .with_properties(properties)
+        .with_properties(row.properties.to_owned())
     })
 }
 

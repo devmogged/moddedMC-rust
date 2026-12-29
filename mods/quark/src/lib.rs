@@ -117,7 +117,10 @@ mod world_vegetation;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     block_physics::{self, BlockPhysics},
-    content::{self, Block, BlockMaterial, Content, Placement, State, VanillaConnectionSelectors},
+    content::{
+        self, Block, BlockMaterial, Content, Placement, State, VanillaConnectionSelectors,
+        VanillaPillarSelectors,
+    },
     items::{self, Item, Items},
 };
 
@@ -1059,42 +1062,22 @@ fn register_pillar(
     let id = format!("quark:{}", spec.path);
     let model = format!("quark:block/{}", spec.path);
     let item_model = format!("quark:item/{}", spec.path);
-    let physical_y = format!("{}[axis=y]", spec.physical);
-    let physical_z = format!("{}[axis=z]", spec.physical);
-    let physical_x = format!("{}[axis=x]", spec.physical);
     // The first state is the vertical default, matching RotatedPillarBlock and Quark's JSON.
-    let states = [
+    let rows = VanillaPillarSelectors::Y_Z_X;
+    let physical = rows.map(|row| format!("{}[{}]", spec.physical, row.properties));
+    let states = std::array::from_fn::<_, 3, _>(|i| {
+        let row = rows[i];
         State {
-            properties: "axis=y",
-            physical: &physical_y,
+            properties: row.properties,
+            physical: &physical[i],
             model: &model,
             rotating_model: "",
-            x: 0,
-            y: 0,
+            x: row.x,
+            y: row.y,
             orientation: IDENTITY,
             shape: &[],
-        },
-        State {
-            properties: "axis=z",
-            physical: &physical_z,
-            model: &model,
-            rotating_model: "",
-            x: 90,
-            y: 0,
-            orientation: IDENTITY,
-            shape: &[],
-        },
-        State {
-            properties: "axis=x",
-            physical: &physical_x,
-            model: &model,
-            rotating_model: "",
-            x: 90,
-            y: 90,
-            orientation: IDENTITY,
-            shape: &[],
-        },
-    ];
+        }
+    });
     let block = Block {
         id: &id,
         display_name: spec.display_name,

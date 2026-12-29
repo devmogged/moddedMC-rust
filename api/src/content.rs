@@ -845,6 +845,134 @@ mod vanilla_connection_gate_selector_tests {
     }
 }
 
+/// Ordinary vanilla horizontal slabs in bottom/top/double, dry/wet order.
+#[derive(Clone, Copy)]
+pub struct VanillaSlabSelectors {
+    pub properties: &'static str,
+    pub stone_physical: &'static str,
+    pub model_index: usize,
+}
+
+impl VanillaSlabSelectors {
+    pub const ROWS: [Self; 6] = {
+        macro_rules! row {
+            ($kind:literal, $wet:literal, $model:literal) => {
+                Self {
+                    properties: concat!("type=", $kind, ",waterlogged=", $wet),
+                    stone_physical: concat!(
+                        "minecraft:stone_slab[type=",
+                        $kind,
+                        ",waterlogged=",
+                        $wet,
+                        "]"
+                    ),
+                    model_index: $model,
+                }
+            };
+        }
+        [
+            row!("bottom", false, 0),
+            row!("bottom", true, 0),
+            row!("top", false, 1),
+            row!("top", true, 1),
+            row!("double", false, 2),
+            row!("double", true, 2),
+        ]
+    };
+}
+
+/// The ordinary rotated-pillar model pose, not a rotary or directional
+/// machine orientation. The consumer chooses its established ordinal order.
+#[derive(Clone, Copy)]
+pub struct VanillaPillarSelectors {
+    pub axis: &'static str,
+    pub axis_index: usize,
+    pub properties: &'static str,
+    pub quartz_physical: &'static str,
+    pub x: i16,
+    pub y: i16,
+}
+
+impl VanillaPillarSelectors {
+    const X: Self = Self {
+        axis: "x",
+        axis_index: 0,
+        properties: "axis=x",
+        quartz_physical: "minecraft:quartz_pillar[axis=x]",
+        x: 90,
+        y: 90,
+    };
+    const Y: Self = Self {
+        axis: "y",
+        axis_index: 1,
+        properties: "axis=y",
+        quartz_physical: "minecraft:quartz_pillar[axis=y]",
+        x: 0,
+        y: 0,
+    };
+    const Z: Self = Self {
+        axis: "z",
+        axis_index: 2,
+        properties: "axis=z",
+        quartz_physical: "minecraft:quartz_pillar[axis=z]",
+        x: 90,
+        y: 0,
+    };
+
+    pub const Y_X_Z: [Self; 3] = [Self::Y, Self::X, Self::Z];
+    pub const Y_Z_X: [Self; 3] = [Self::Y, Self::Z, Self::X];
+}
+
+#[cfg(test)]
+mod vanilla_slab_pillar_selector_tests {
+    use super::{VanillaPillarSelectors, VanillaSlabSelectors};
+
+    #[test]
+    fn native_horizontal_slab_selectors_match_original_models_and_order() {
+        let mut ordinal = 0;
+        for (model_index, kind) in ["bottom", "top", "double"].into_iter().enumerate() {
+            for wet in [false, true] {
+                let previous = format!("type={kind},waterlogged={wet}");
+                let row = VanillaSlabSelectors::ROWS[ordinal];
+                assert_eq!(row.properties, previous);
+                assert_eq!(
+                    row.stone_physical,
+                    format!("minecraft:stone_slab[{previous}]")
+                );
+                assert_eq!(row.model_index, model_index);
+                ordinal += 1;
+            }
+        }
+        assert_eq!(ordinal, VanillaSlabSelectors::ROWS.len());
+    }
+
+    #[test]
+    fn both_native_rotated_pillar_orders_keep_every_original_pose() {
+        for (rows, previous) in [
+            (
+                VanillaPillarSelectors::Y_X_Z,
+                [("y", 1, 0, 0), ("x", 0, 90, 90), ("z", 2, 90, 0)],
+            ),
+            (
+                VanillaPillarSelectors::Y_Z_X,
+                [("y", 1, 0, 0), ("z", 2, 90, 0), ("x", 0, 90, 90)],
+            ),
+        ] {
+            for (row, (axis, index, x, y)) in rows.into_iter().zip(previous) {
+                assert_eq!(
+                    (row.axis, row.axis_index, row.x, row.y),
+                    (axis, index, x, y)
+                );
+                assert_eq!(row.properties, format!("axis={axis}"));
+                assert_eq!(
+                    row.quartz_physical,
+                    format!("minecraft:quartz_pillar[axis={axis}]")
+                );
+            }
+        }
+    }
+}
+
 pub struct State<'a> {
     pub properties: &'a str,
     pub physical: &'a str,

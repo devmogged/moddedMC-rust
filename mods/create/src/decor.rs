@@ -23,7 +23,7 @@ use moddedmc_api::{
     block_physics::{self, BlockPhysics, SoundProfile},
     content::{
         Block, BlockMaterial, Content, Placement, ShapeBox, State, VanillaConnectionSelectors,
-        VanillaStairSelectors, VanillaWallOrder, VanillaWallSelectors,
+        VanillaSlabSelectors, VanillaStairSelectors, VanillaWallOrder, VanillaWallSelectors,
     },
     effects::SOUND_BLOCKS,
     interaction::{UseOnBlock, UseResult},
@@ -774,18 +774,12 @@ fn register_slab(
     let model = path.strip_prefix("waxed_").unwrap_or(path);
     let bottom = format!("create:block/{model}");
     let top = format!("create:block/{model}_top");
-    let variants = [
-        ("type=bottom,waterlogged=false", bottom.as_str()),
-        ("type=bottom,waterlogged=true", bottom.as_str()),
-        ("type=top,waterlogged=false", top.as_str()),
-        ("type=top,waterlogged=true", top.as_str()),
-        ("type=double,waterlogged=false", double),
-        ("type=double,waterlogged=true", double),
-    ];
-    let templates = variants.map(|(properties, _)| format!("{physical}[{properties}]"));
+    let models = [bottom.as_str(), top.as_str(), double];
+    let rows = VanillaSlabSelectors::ROWS;
+    let templates = rows.map(|row| format!("{physical}[{}]", row.properties));
     let states = std::array::from_fn::<_, 6, _>(|i| {
-        let (properties, model) = variants[i];
-        state(properties, &templates[i], model, 0, 0)
+        let row = rows[i];
+        state(row.properties, &templates[i], models[row.model_index], 0, 0)
     });
     content.add_block(
         registry,

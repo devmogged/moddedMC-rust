@@ -9,7 +9,8 @@ use moddedmc_api::{
     block_fire,
     block_physics::BlockPhysics,
     content::{
-        Block, Content, State, VanillaStairSelectors, VanillaWallOrder, VanillaWallSelectors,
+        Block, Content, State, VanillaSlabSelectors, VanillaStairSelectors, VanillaWallOrder,
+        VanillaWallSelectors,
     },
     items, resources, villager_trades,
 };
@@ -1300,18 +1301,12 @@ fn register_horizontal_slab(
     let base = shape.material.path;
     let bottom = format!("quark:block/{base}_slab");
     let top = format!("quark:block/{base}_slab_top");
-    let variants = [
-        ("type=bottom,waterlogged=false", bottom.as_str()),
-        ("type=bottom,waterlogged=true", bottom.as_str()),
-        ("type=top,waterlogged=false", top.as_str()),
-        ("type=top,waterlogged=true", top.as_str()),
-        ("type=double,waterlogged=false", shape.double_model),
-        ("type=double,waterlogged=true", shape.double_model),
-    ];
-    let physical = variants.map(|(props, _)| format!("{template}[{props}]"));
+    let models = [bottom.as_str(), top.as_str(), shape.double_model];
+    let rows = VanillaSlabSelectors::ROWS;
+    let physical = rows.map(|row| format!("{template}[{}]", row.properties));
     let states = std::array::from_fn::<_, 6, _>(|i| {
-        let (props, model) = variants[i];
-        state(props, &physical[i], model, 0, 0)
+        let row = rows[i];
+        state(row.properties, &physical[i], models[row.model_index], 0, 0)
     });
     register_shape(content, physics, registry, shape, "slab", "Slab", &states)
 }
