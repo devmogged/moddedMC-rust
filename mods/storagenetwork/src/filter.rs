@@ -730,7 +730,7 @@ impl Filter {
                 let limit = saved_fields::read_limit(fields)?;
                 let Some(Value::String(cmp)) = fields.get("compare") else {
                     return None;
-                };;
+                };
                 // Never mistake a damaged legacy restriction for an intentional clear.
                 let item = match (fields.get("item"), fields.get("empty")) {
                     (Some(Value::Compound(raw)), None) => {
