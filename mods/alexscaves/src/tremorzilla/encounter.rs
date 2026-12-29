@@ -7,7 +7,7 @@ use moddedmc_api::{
     mobs,
 };
 
-use super::{beam, combat};
+use super::{beam, combat, dance};
 
 #[derive(Default)]
 pub(crate) struct Attack {
@@ -16,7 +16,8 @@ pub(crate) struct Attack {
 
 impl StatefulGoal for Attack {
     fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|api| api.passengers(mob).is_empty())
+        dance::active(world, mob) == Some(false)
+            && mobs::require().is_ok_and(|api| api.passengers(mob).is_empty())
             && beam::target(world, mob).is_some()
     }
 
@@ -25,6 +26,9 @@ impl StatefulGoal for Attack {
     }
 
     fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
+        if dance::active(world, mob) != Some(false) {
+            return;
+        }
         let (Ok(api), Ok(ai), Some(target), Some(body), Some(view)) = (
             mobs::require(),
             mob_ai::require(),
