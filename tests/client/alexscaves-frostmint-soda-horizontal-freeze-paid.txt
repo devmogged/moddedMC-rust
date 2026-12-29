@@ -18,10 +18,28 @@ expect \bMINTSODA_ALL_LANES_LOADED$
 cmd fill 1028 149 1026 1052 149 1038 minecraft:bedrock
 cmd fill 1028 150 1026 1052 154 1038 minecraft:air
 client join
+# Diagnostic-only payer state: join_before_first_tp
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient fall_distance
+expect ^TestClient has the following entity data: [+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d$
+cmd data get entity TestClient OnGround
+expect ^TestClient has the following entity data: [01]b$
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd gamemode survival TestClient
 cmd tp TestClient 1032.5 150 1032.5 0 0
 client wait_position {"pos":[1032.5,150,1032.5],"tolerance":0.05}
+# Diagnostic-only payer state: initial_tp_receipt
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient fall_distance
+expect ^TestClient has the following entity data: [+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d$
+cmd data get entity TestClient OnGround
+expect ^TestClient has the following entity data: [01]b$
 client wait_chunks
 client assert_model {"pos":[1032,149,1032],"terrain_quads":true}
 client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
@@ -51,6 +69,15 @@ cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_gole
 expect \bMINTSODA_PAID_INPUTS_BEFORE$
 cmd tp TestClient 1032.5 150 1032.5 0 0
 client wait_position {"pos":[1032.5,150,1032.5],"tolerance":0.05}
+# Diagnostic-only payer state: target_tp_receipt
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient fall_distance
+expect ^TestClient has the following entity data: [+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d$
+cmd data get entity TestClient OnGround
+expect ^TestClient has the following entity data: [01]b$
 client wait_chunks
 client assert_model {"pos":[1032,149,1032],"terrain_quads":true}
 client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
@@ -75,6 +102,15 @@ tick 1
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
+# Diagnostic-only payer state: target_paid_completed_clock
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient fall_distance
+expect ^TestClient has the following entity data: [+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d$
+cmd data get entity TestClient OnGround
+expect ^TestClient has the following entity data: [01]b$
 cmd execute if entity @e[type=minecraft:iron_golem,name="Frostmint Soda Target",x=1032.5,y=150,z=1035.5,distance=..0.25]
 expect ^Test passed\. Count: 1$
 cmd tag @e[type=minecraft:iron_golem,name="Frostmint Soda Target",x=1032.5,y=150,z=1035.5,distance=..0.25] add mint_soda_target
@@ -87,6 +123,15 @@ cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] P
 expect ^Frostmint Soda Target has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
 cmd tp TestClient 1048.5 150 1032.5 0 0
 client wait_position {"pos":[1048.5,150,1032.5],"tolerance":0.05}
+# Diagnostic-only payer state: far_tp_receipt
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient fall_distance
+expect ^TestClient has the following entity data: [+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d$
+cmd data get entity TestClient OnGround
+expect ^TestClient has the following entity data: [01]b$
 client wait_chunks
 client assert_model {"pos":[1048,149,1032],"terrain_quads":true}
 client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
@@ -111,6 +156,15 @@ tick 1
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
+# Diagnostic-only payer state: far_paid_completed_clock
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient fall_distance
+expect ^TestClient has the following entity data: [+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d$
+cmd data get entity TestClient OnGround
+expect ^TestClient has the following entity data: [01]b$
 cmd execute if entity @e[type=minecraft:iron_golem,name="Frostmint Soda Far",x=1048.5,y=150,z=1035.5,distance=..0.25]
 expect ^Test passed\. Count: 1$
 cmd tag @e[type=minecraft:iron_golem,name="Frostmint Soda Far",x=1048.5,y=150,z=1035.5,distance=..0.25] add mint_soda_far
@@ -123,6 +177,15 @@ cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] Pos
 expect ^Frostmint Soda Far has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
 cmd tp TestClient 1048.5 150 1029.5 0 0
 client wait_position {"pos":[1048.5,150,1029.5],"tolerance":0.05}
+# Diagnostic-only payer state: dry_tp_receipt
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient fall_distance
+expect ^TestClient has the following entity data: [+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d$
+cmd data get entity TestClient OnGround
+expect ^TestClient has the following entity data: [01]b$
 client wait_chunks
 client assert_model {"pos":[1048,149,1029],"terrain_quads":true}
 client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
@@ -147,10 +210,28 @@ tick 1
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
+# Diagnostic-only payer state: dry_paid_completed_clock
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient fall_distance
+expect ^TestClient has the following entity data: [+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d$
+cmd data get entity TestClient OnGround
+expect ^TestClient has the following entity data: [01]b$
 cmd execute if block 1048 150 1032 alexscaves:frostmint[type=bottom,waterlogged=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905313}}}] if data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] TicksFrozen if data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] TicksFrozen unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905311}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905312}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905313}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905314}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905315}}}}] run say MINTSODA_REAL_DRY_SLAB_PAID
 expect \bMINTSODA_REAL_DRY_SLAB_PAID$
 cmd tp TestClient 1033.5 150 1028.5 0 0
 client wait_position {"pos":[1033.5,150,1028.5],"tolerance":0.05}
+# Diagnostic-only payer state: source_tp_receipt
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient fall_distance
+expect ^TestClient has the following entity data: [+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d$
+cmd data get entity TestClient OnGround
+expect ^TestClient has the following entity data: [01]b$
 client wait_chunks
 client assert_model {"pos":[1033,149,1028],"terrain_quads":true}
 client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
@@ -174,6 +255,15 @@ client-step 1 use {"phase":"tap"}
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
+# Diagnostic-only payer state: source_paid_completed_clock
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient fall_distance
+expect ^TestClient has the following entity data: [+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d$
+cmd data get entity TestClient OnGround
+expect ^TestClient has the following entity data: [01]b$
 cmd execute if block 1033 150 1032 alexscaves:purple_soda[level=0] if block 1032 150 1032 minecraft:air if block 1048 150 1032 alexscaves:frostmint[type=bottom,waterlogged=false] if data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] TicksFrozen if data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] TicksFrozen unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905315}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{SodaFrostPaid:9905314}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905311}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905312}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905313}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905314}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905315}}}}] run say MINTSODA_REAL_SOURCE_PAID_NO_FREEZE
 expect \bMINTSODA_REAL_SOURCE_PAID_NO_FREEZE$
 cmd data get entity TestClient UUID
@@ -182,6 +272,15 @@ cmd data get entity TestClient Inventory
 expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
 cmd tp TestClient 1032.5 150 1027.9 0 0
 client wait_position {"pos":[1032.5,150,1027.9],"tolerance":0.05}
+# Diagnostic-only payer state: pre_reaction_tp_receipt
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient fall_distance
+expect ^TestClient has the following entity data: [+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d$
+cmd data get entity TestClient OnGround
+expect ^TestClient has the following entity data: [01]b$
 client wait_chunks
 client assert_model {"pos":[1032,149,1027],"terrain_quads":true}
 client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
