@@ -69,7 +69,7 @@ STORAGE_FAILURE = re.compile(
     r"Failed to save|Failed to flush|Failed to write chunk|Failed to write region"
     r"|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions"
     r"|Failed writing Chunk to disk|Failed writing region file"
-    r"|Failed to join map save task during shutdown"
+    r"|Failed to join map save task(?::| during shutdown)"
 )
 
 

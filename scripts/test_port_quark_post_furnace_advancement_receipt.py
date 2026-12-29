@@ -175,6 +175,7 @@ class PostFurnaceReceipt(unittest.TestCase):
                       "Failed flushing entity data", "Failed flushing due regions",
                       "Failed syncing idle regions", "Failed writing Chunk to disk",
                       "Failed writing region file", "Failed to join map save task during shutdown",
+                      "Failed to join map save task:",
                       "thread panicked", "[bot] error"):
             for phase in ("FIRST", "COLD"):
                 marker = f"[Server] QPF_ENABLED_{phase}_CONTROL"
