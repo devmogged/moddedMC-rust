@@ -2,6 +2,8 @@
 mod autonomous;
 mod riding;
 
+use std::{collections::BTreeMap, sync::Mutex};
+
 use fastnbt::IntArray;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -26,6 +28,11 @@ const LEAP: &str = "alexscaves:gum_worm_lure_leap";
 const CHEW: &str = "alexscaves:gum_worm_attack";
 const RIDING_INDEX: usize = 3;
 const RIDE_OFFSET: [f64; 3] = [0., 2.25, 0.15000000596046448];
+const RETIRE_GRACE: i32 = 3;
+
+type Missing = BTreeMap<(&'static str, [u8; 16]), Vec<u8>>;
+static MISSING: Mutex<Missing> = Mutex::new(BTreeMap::new());
+static HAS_MISSING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 struct Body {
     segments: Vec<[u8; 16]>,
@@ -104,7 +111,10 @@ impl ProjectileFactory for SegmentFactory {
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::Carriers)?;
+    entities.require_registry_id()?;
     entities.require_extension(EntitiesExtension::CombatRandom)?;
+    mobs::require_lookup()?;
     native_entity::require()?.require_damage_details()?;
     projectile_world::require_named()?;
     let native = mobs::require()?;
@@ -364,7 +374,13 @@ fn damage_mouth(
     let min = body.min.map(|v| v - reach);
     let max = body.max.map(|v| v + reach);
     let mut reached_focus = false;
-    for id in entities.entities_in(world, min, max, head.id()) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        head.id(),
+        moddedmc_api::abi::ENTITY_NON_LIVING,
+    ) {
         if rider == Some(id) {
             continue;
         }
@@ -642,8 +658,169 @@ pub(crate) fn with_riding_segment<T>(
     })?
 }
 
+// A missing local actor is not necessarily gone. Queue only an ordinary
+// segment with a real missing link, outside the release's three-tick grace.
+fn links_after_grace(spec: &Segment, own: [u8; 16], age: i32) -> Option<([u8; 16], [u8; 16])> {
+    if age <= RETIRE_GRACE || !(0..19).contains(&spec.index) {
+        return None;
+    }
+    let head = decode(&spec.head)?;
+    let front = decode(&spec.front)?;
+    if head == [0; 16]
+        || front == [0; 16]
+        || head == own
+        || front == own
+        || (spec.index == 0) != (head == front)
+    {
+        return None;
+    }
+    Some((head, front))
+}
+
+fn missing_links(
+    world: World<'_>,
+    spec: &Segment,
+    own: [u8; 16],
+    age: i32,
+    native: mobs::Mobs,
+) -> Option<([u8; 16], [u8; 16])> {
+    let (head, front) = links_after_grace(spec, own, age)?;
+    (native.by_uuid(world, &head).is_none() || native.by_uuid(world, &front).is_none())
+        .then_some((head, front))
+}
+
+fn queue_missing(event: &Event<'_>, spec: &Segment, raw: Vec<u8>) {
+    let (Some(dimension), Some(age), Ok(native)) = (
+        event.world.dimension_id(),
+        event.actor.entity.age(),
+        mobs::require(),
+    ) else {
+        return;
+    };
+    if event.actor.entity.registry_id() != "minecraft:interaction"
+        || missing_links(event.world, spec, event.actor.uuid, age, native).is_none()
+    {
+        return;
+    }
+    let mut missing = MISSING.lock().unwrap_or_else(|lock| lock.into_inner());
+    if missing.len() < 512 {
+        missing.insert((dimension, event.actor.uuid), raw);
+        HAS_MISSING.store(true, std::sync::atomic::Ordering::Release);
+    }
+}
+
+fn absent(world: World<'_>, native: mobs::Mobs, lookup: mobs::MobLookup, link: [u8; 16]) -> bool {
+    native.by_uuid(world, &link).is_none()
+        && lookup.lookup(world, link) == mobs::MobIdentity::Absent
+        && native.by_uuid(world, &link).is_none()
+}
+
+fn same_segment_missing_links(
+    world: World<'_>,
+    actor: Entity<'_>,
+    own: [u8; 16],
+    expected: &[u8],
+    native: mobs::Mobs,
+    actors: native_entity::Actors,
+) -> Option<([u8; 16], [u8; 16])> {
+    if actor.registry_id() != "minecraft:interaction"
+        || actor.flags() & ENTITY_ALIVE == 0
+        || native.uuid(actor) != Some(own)
+    {
+        return None;
+    }
+    let current = actors.data(actor)?;
+    if current != expected {
+        return None;
+    }
+    let spec = Segment::load(&current)?;
+    missing_links(world, &spec, own, actor.age()?, native)
+}
+
+pub(crate) fn retire_absent_links(world: World<'_>) {
+    if !HAS_MISSING.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let pending = {
+        let mut missing = MISSING.lock().unwrap_or_else(|lock| lock.into_inner());
+        let mut pending = Vec::new();
+        missing.retain(|(owner, id), raw| {
+            if *owner == dimension {
+                pending.push((*id, std::mem::take(raw)));
+                false
+            } else {
+                true
+            }
+        });
+        if missing.is_empty() {
+            HAS_MISSING.store(false, std::sync::atomic::Ordering::Release);
+        }
+        pending
+    };
+    if pending.is_empty() {
+        return;
+    }
+    let (Ok(entities), Ok(native), Ok(lookup), Ok(actors)) = (
+        entities::require(),
+        mobs::require(),
+        mobs::require_lookup(),
+        native_entity::require(),
+    ) else {
+        return;
+    };
+    // The goal/actor callbacks may be running under their own mutation fence.
+    // Use the existing module's world tick boundary for the global read-only
+    // live/dormant/absent observation and ordinary native discard.
+    for (id, raw) in pending {
+        let Some(runtime) = native.by_uuid(world, &id) else {
+            continue;
+        };
+        let Some((head, front)) = entities
+            .with_entity(world, runtime, |actor| {
+                same_segment_missing_links(world, actor, id, &raw, native, actors)
+            })
+            .flatten()
+        else {
+            continue;
+        };
+        // The global checkpoint observation runs after the actor borrow ends.
+        // A confirmed dormant or unknown identity is not absent. If both links
+        // coincide (segment zero), query that exact UUID only once.
+        let head_absent = absent(world, native, lookup, head);
+        let front_absent = if front == head {
+            head_absent
+        } else {
+            absent(world, native, lookup, front)
+        };
+        if !head_absent && !front_absent {
+            continue;
+        }
+        let Some(runtime) = native.by_uuid(world, &id) else {
+            continue;
+        };
+        entities.with_entity(world, runtime, |actor| {
+            if same_segment_missing_links(world, actor, id, &raw, native, actors)
+                != Some((head, front))
+            {
+                return;
+            }
+            if head_absent && native.by_uuid(world, &head).is_none()
+                || front_absent && native.by_uuid(world, &front).is_none()
+            {
+                actor.discard();
+            }
+        });
+    }
+}
+
 pub(crate) fn actor_event(event: &Event<'_>) -> bool {
-    let Some(spec) = event.actor.data().and_then(|raw| Segment::load(&raw)) else {
+    let Some(raw) = event.actor.data() else {
+        return false;
+    };
+    let Some(spec) = Segment::load(&raw) else {
         return false;
     };
     if event.phase == Phase::Loaded && usize::try_from(spec.index) == Ok(RIDING_INDEX) {
@@ -689,6 +866,8 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                 ..Default::default()
             });
         }
+    } else if event.phase == Phase::Tick {
+        queue_missing(event, &spec, raw);
     }
     true
 }
@@ -734,7 +913,29 @@ pub(crate) fn hurt(event: &DamageEvent<'_>) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::Body;
+    use super::*;
+
+    #[test]
+    fn orphan_eligibility_distinguishes_release_grace_and_link_identity() {
+        let own = [3; 16];
+        let head = [1; 16];
+        let front = [2; 16];
+        let mut spec = Segment {
+            kind: SEGMENT.to_owned(),
+            head: words(head),
+            front: words(head),
+            back: Some(words(front)),
+            index: 0,
+        };
+        assert_eq!(links_after_grace(&spec, own, 3), None);
+        assert_eq!(links_after_grace(&spec, own, 4), Some((head, head)));
+        spec.index = 1;
+        assert_eq!(links_after_grace(&spec, own, 4), None);
+        spec.front = words(front);
+        assert_eq!(links_after_grace(&spec, own, 4), Some((head, front)));
+        spec.front = words(own);
+        assert_eq!(links_after_grace(&spec, own, 4), None);
+    }
 
     #[test]
     fn native_segment_ids_round_trip_with_all_uuid_byte_values() {
