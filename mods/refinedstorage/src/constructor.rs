@@ -1193,15 +1193,21 @@ fn registered_machine_cue(fluid: &Fluid) -> Option<&'static str> {
     if !fluid.components.is_empty() {
         return None;
     }
-    let identity = fluid_world::require_registration().ok()?.by_fluid(&fluid.id)?;
+    let identity = fluid_world::require_registration()
+        .ok()?
+        .by_fluid(&fluid.id)?;
     if identity.source != fluid.id {
         return None;
     }
-    let native = fluid_world::require_placement().ok()?.definition(&fluid.id)?;
+    let native = fluid_world::require_placement()
+        .ok()?
+        .definition(&fluid.id)?;
     if native.properties.experience_vaporize_on_placement {
         return None;
     }
-    let lava = moddedmc_api::tags::require().ok()?.values("fluid", "minecraft:lava")?;
+    let lava = moddedmc_api::tags::require()
+        .ok()?
+        .values("fluid", "minecraft:lava")?;
     Some(if lava.iter().any(|id| id == &fluid.id) {
         "minecraft:item.bucket.empty_lava"
     } else {
@@ -1379,25 +1385,23 @@ pub fn work_linked(
                 let result = match paid {
                     MachinePayment::Paid => emit_fluid_placement(api, local, target, cue),
                     MachinePayment::Refused => DropResult::Missing,
-                    MachinePayment::FarOnly => {
-                        place_funded_fluid(
-                            api,
-                            local,
-                            (remote, &sources),
-                            target,
-                            fluid,
-                            cue,
-                            |banks| {
-                                placement.compare(
-                                    local,
-                                    target_edit(),
-                                    &local_guards,
-                                    remote,
-                                    &bridge::with_route(banks, &remote_route),
-                                )
-                            },
-                        )
-                    }
+                    MachinePayment::FarOnly => place_funded_fluid(
+                        api,
+                        local,
+                        (remote, &sources),
+                        target,
+                        fluid,
+                        cue,
+                        |banks| {
+                            placement.compare(
+                                local,
+                                target_edit(),
+                                &local_guards,
+                                remote,
+                                &bridge::with_route(banks, &remote_route),
+                            )
+                        },
+                    ),
                 };
                 let indicator = if result == DropResult::Missing {
                     ResultIndicator::Missing
@@ -1465,7 +1469,10 @@ mod tests {
             components: Compound::from([("variant".into(), Value::Int(1))]),
         };
         assert_eq!(placement_cue(&water), Some("minecraft:item.bucket.empty"));
-        assert_eq!(placement_cue(&lava), Some("minecraft:item.bucket.empty_lava"));
+        assert_eq!(
+            placement_cue(&lava),
+            Some("minecraft:item.bucket.empty_lava")
+        );
         assert!(placement_cue(&typed).is_none());
         assert!(registered_machine_cue(&typed).is_none());
     }
