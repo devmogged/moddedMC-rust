@@ -48,6 +48,20 @@ pub(super) fn output_count(item: &Value) -> Option<i32> {
     (1..=output_capacity(item)).contains(&n).then_some(n)
 }
 
+/// The released paper printer overwrites the existing output's image with the
+/// newly paid medium's format, retaining its count and adding exactly one.
+/// Clipboard-to-book is safe with the existing legal written-book split. The
+/// converse and a larger Clipboard aggregate remain outside the bounded
+/// native physical drop policy.
+fn paper_output_full(output: &Value, clipboard: bool) -> Option<bool> {
+    let available = output_count(output)?;
+    match (clipboard, item_id(output)?) {
+        (true, CLIPBOARD) | (false, WRITTEN) => Some(available == output_capacity(output)),
+        (false, CLIPBOARD) => Some(false),
+        _ => None,
+    }
+}
+
 /// Earlier Cannon outputs saved the generated filterable title in its accepted
 /// short form. The native exact drop codec writes the same text in raw form.
 /// Restrict the migration to this Cannon's own authored checklist identity.
@@ -298,15 +312,12 @@ pub(super) fn finish(
     if !medium(input) {
         return None;
     }
-    if let Some(output) = machine.data.checklist_out.as_ref() {
-        if item_id(output) != Some(if clipboard { CLIPBOARD } else { WRITTEN }) {
-            return None;
-        }
-        if output_count(output)? == output_capacity(output) {
-            // A full output resets paper progress without spending another input.
-            machine.data.checklist_due = 0;
-            return machine.write(world, pos)?.then_some(PaperResult::Closed);
-        }
+    if let Some(output) = machine.data.checklist_out.as_ref()
+        && paper_output_full(output, clipboard)?
+    {
+        // A full output resets paper progress without spending another input.
+        machine.data.checklist_due = 0;
+        return machine.write(world, pos)?.then_some(PaperResult::Closed);
     }
     let deadline = machine.data.checklist_due;
     if deadline == 0 || world.game_time()? < deadline {
@@ -329,7 +340,7 @@ pub(super) fn finish(
     } else {
         written_book(&series.rows, series.unloaded)
     };
-    // Original same-medium slot replaces its image while preserving paid copies.
+    // The original output slot replaces its image while preserving paid copies.
     let quantity = machine.data.checklist_out.as_ref().map_or(0, count);
     let produced = with_count(&output, quantity.checked_add(1)?);
     // Keep the original medium if the completed document could not fit in a
@@ -394,6 +405,23 @@ mod tests {
                 .collect::<Vec<_>>(),
             stacks
         );
+    }
+
+    #[test]
+    fn single_clipboard_can_become_a_legal_paid_book_aggregate() {
+        let clipboard = written_clipboard(&[], false);
+        let book = written_book(&[], false);
+        assert_eq!(paper_output_full(&clipboard, true), Some(true));
+        assert_eq!(paper_output_full(&clipboard, false), Some(false));
+        assert_eq!(paper_output_full(&with_count(&clipboard, 2), false), None);
+        assert_eq!(paper_output_full(&book, true), None);
+        assert_eq!(paper_output_full(&book, false), Some(false));
+        assert_eq!(paper_output_full(&with_count(&book, 99), false), Some(true));
+        let converted = with_count(&book, count(&clipboard) + 1);
+        let parts = physical_output(&converted).unwrap();
+        assert_eq!(parts.len(), 1);
+        let stack: Value = fastnbt::from_bytes(&parts[0]).unwrap();
+        assert_eq!(stack, converted);
     }
 
     #[test]

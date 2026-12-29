@@ -1,0 +1,317 @@
+mods target/mods/create.mmc
+# Ordinary Schematicannon: pay one Clipboard, preserve its printed output warm and cold, then pay one Book into the same ordinary output slot. Two actual readable Books, no extra paper, no material build or reverse conversion.
+# -Seed 20270166
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 20 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded 1 150 1 if loaded 1 150 14 if loaded 19 150 1 if loaded 19 150 14
+await-cmd 45 ^Completed overworld game time 8475001: 0 tick\(s\)$ && tick query completed 8475001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd fill 0 150 0 20 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 20 155 15 minecraft:air
+cmd setblock 4 151 6 minecraft:oak_planks
+cmd setblock 6 151 6 minecraft:polished_andesite
+cmd setblock 7 151 6 minecraft:oak_slab[type=double,waterlogged=false]
+cmd setblock 14 151 12 create:schematicannon
+cmd setblock 15 151 12 minecraft:barrel[facing=north,open=false]
+cmd item replace block 15 151 12 container.0 with minecraft:oak_planks[minecraft:custom_data={CrossPaper:9831}] 3
+cmd item replace block 15 151 12 container.1 with minecraft:oak_slab[minecraft:custom_data={CrossPaper:9832}] 1
+cmd tick sprint 4t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475002: 4 tick\(s\)$ && tick query completed 8475002
+await-cmd 30 ^The game time is 4 tick\(s\)$ && time query gametime
+cmd item replace entity tester hotbar.8 with minecraft:stick[minecraft:custom_data={CrossPaper:9829}] 1
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+cmd tp tester 4.5 151 3.5 0 12
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 151 3.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[4\.5d,\s*151d,\s*3\.5d\]$ && data get entity @a[name=tester,x=4.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+bot look-at 4.5 151.5 6.03
+await 8 \[bot\] did: look-at
+bot use 4 151 6 north main 0.5 0.5 0.001
+await-all 15 \[bot\] did: use && First position set\.
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475003: 12 tick\(s\)$ && tick query completed 8475003
+await-cmd 30 ^The game time is 12 tick\(s\)$ && time query gametime
+cmd tp tester 7.5 151 3.5 0 12
+await 15 \[bot\] teleported to .*
+bot expect pos 7.5 151 3.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[7\.5d,\s*151d,\s*3\.5d\]$ && data get entity @a[name=tester,x=7.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+bot look-at 7.5 151.5 6.03
+await 8 \[bot\] did: look-at
+bot use 7 151 6 north main 0.5 0.5 0.001
+await-all 15 \[bot\] did: use && Second position set\.
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475004: 20 tick\(s\)$ && tick query completed 8475004
+await-cmd 30 ^The game time is 20 tick\(s\)$ && time query gametime
+bot use 7 151 6 north main 0.5 0.5 0.001
+await-all 15 \[bot\] did: use && Save and Upload Immediately
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475005: 28 tick\(s\)$ && tick query completed 8475005
+await-cmd 30 ^The game time is 28 tick\(s\)$ && time query gametime
+bot click-label Save and Upload Immediately
+await 15 Saved as My Schematic
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475006: 36 tick\(s\)$ && tick query completed 8475006
+await-cmd 30 ^The game time is 36 tick\(s\)$ && time query gametime
+await-cmd 30 \bCrossPaperRealCaptured$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic"}}}}] unless data entity tester Inventory[{id:"create:schematic_and_quill"}] run say CrossPaperRealCaptured
+cmd tp tester 12.5 151 6.5 0 25
+await 15 \[bot\] teleported to .*
+bot expect pos 12.5 151 6.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[12\.5d,\s*151d,\s*6\.5d\]$ && data get entity @a[name=tester,x=12.5,y=151,z=6.5,distance=..0.02,limit=1] Pos
+bot look-at 12.5 150.99 9.5
+await 8 \[bot\] did: look-at
+bot use 12 150 9 up main 0.5 0.999 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475007: 44 tick\(s\)$ && tick query completed 8475007
+await-cmd 30 ^The game time is 44 tick\(s\)$ && time query gametime
+await-cmd 30 \bCrossPaperRealDeployed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic",Deployed:1b,Anchor:[10,151,9]}}}}] run say CrossPaperRealDeployed
+cmd setblock 12 151 9 minecraft:polished_andesite
+cmd tp tester 14.5 151 9.5 0 20
+await 15 \[bot\] teleported to .*
+bot expect pos 14.5 151 9.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[14\.5d,\s*151d,\s*9\.5d\]$ && data get entity @a[name=tester,x=14.5,y=151,z=9.5,distance=..0.02,limit=1] Pos
+bot look-at 14.5 151.5 12.12
+await 8 \[bot\] did: look-at
+bot use 14 151 12 north main 0.5 0.5 0.001
+await-all 15 \[bot\] did: use && Load\ Held\ Schematic
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475008: 52 tick\(s\)$ && tick query completed 8475008
+await-cmd 30 ^The game time is 52 tick\(s\)$ && time query gametime
+bot click-label Load Held Schematic
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475009: 60 tick\(s\)$ && tick query completed 8475009
+await-cmd 30 ^The game time is 60 tick\(s\)$ && time query gametime
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475010: 68 tick\(s\)$ && tick query completed 8475010
+await-cmd 30 ^The game time is 68 tick\(s\)$ && time query gametime
+await-cmd 30 \bCrossPaperRealPlanLoaded$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CrossPaper:9829}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{CrossPaper:9831}}}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{CrossPaper:9832}}}] unless data block 15 151 12 Items[{Slot:2b}] if block 10 151 9 minecraft:air if block 12 151 9 minecraft:polished_andesite if block 13 151 9 minecraft:air if data block 14 151 12 Schematicannon.Schematic unless data entity tester Inventory[{id:"create:schematic"}] unless data entity tester Inventory[{id:"create:empty_schematic"}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=7,dz=15] unless data block 14 151 12 Schematicannon.ChecklistOut unless data block 14 151 12 Schematicannon.ChecklistIn run say CrossPaperRealPlanLoaded
+cmd item replace entity tester hotbar.1 with create:clipboard[minecraft:custom_data={CrossPaper:9811}] 1
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+await-cmd 30 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:clipboard",count:1,components:{"minecraft:custom_data":{CrossPaper:9811}}}]
+bot look-at 14.5 151.5 12.12
+await 8 \[bot\] did: look-at
+bot use 14 151 12 north main 0.5 0.5 0.001
+await-all 15 \[bot\] did: use && Load\ Held\ Book\ or\ Clipboard
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475011: 76 tick\(s\)$ && tick query completed 8475011
+await-cmd 30 ^The game time is 76 tick\(s\)$ && time query gametime
+bot click-label Load Held Book or Clipboard
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475012: 84 tick\(s\)$ && tick query completed 8475012
+await-cmd 30 ^The game time is 84 tick\(s\)$ && time query gametime
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475013: 92 tick\(s\)$ && tick query completed 8475013
+await-cmd 30 ^The game time is 92 tick\(s\)$ && time query gametime
+await-cmd 30 \bCrossPaperClipboardIntake$ && execute if data block 14 151 12 Schematicannon{ChecklistIn:{id:"create:clipboard",count:1,components:{"minecraft:custom_data":{CrossPaper:9811}}}} unless data entity tester Inventory[{id:"create:clipboard"}] unless data block 14 151 12 Schematicannon.ChecklistOut if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CrossPaper:9829}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{CrossPaper:9831}}}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{CrossPaper:9832}}}] unless data block 15 151 12 Items[{Slot:2b}] if block 10 151 9 minecraft:air if block 12 151 9 minecraft:polished_andesite if block 13 151 9 minecraft:air if data block 14 151 12 Schematicannon.Schematic unless data entity tester Inventory[{id:"create:schematic"}] unless data entity tester Inventory[{id:"create:empty_schematic"}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=7,dz=15] run say CrossPaperClipboardIntake
+cmd tick sprint 32t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475014: 124 tick\(s\)$ && tick query completed 8475014
+await-cmd 30 ^The game time is 124 tick\(s\)$ && time query gametime
+await-cmd 30 \bCrossPaperWarmClipboard$ && execute if data block 14 151 12 Schematicannon{ChecklistOut:{id:"create:clipboard",count:1,components:{"minecraft:custom_data":{"create:clipboard_content":{read_only:1b}}}},ChecklistDue:0L} unless data block 14 151 12 Schematicannon.ChecklistIn unless data entity tester Inventory[{id:"create:clipboard"}] unless data entity tester Inventory[{id:"minecraft:written_book"}] if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CrossPaper:9829}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{CrossPaper:9831}}}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{CrossPaper:9832}}}] unless data block 15 151 12 Items[{Slot:2b}] if block 10 151 9 minecraft:air if block 12 151 9 minecraft:polished_andesite if block 13 151 9 minecraft:air if data block 14 151 12 Schematicannon.Schematic unless data entity tester Inventory[{id:"create:schematic"}] unless data entity tester Inventory[{id:"create:empty_schematic"}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=7,dz=15] run say CrossPaperWarmClipboard
+await-cmd 30 ^14, 151, 12 has the following block data: "Oak Slab"$ && data get block 14 151 12 Schematicannon.ChecklistOut.components."minecraft:custom_data"."create:clipboard_content".pages[0][0].text.text
+await-cmd 30 ^14, 151, 12 has the following block data: \{.*\}$ && data get block 14 151 12 Schematicannon.ChecklistOut
+await-cmd 30 ^14, 151, 12 has the following block data: \{.*\}$ && data get block 14 151 12
+await-cmd 30 ^15, 151, 12 has the following block data: \[.*\]$ && data get block 15 151 12 Items
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+reject-log (?i)panicked|trapped|failed to save|\[bot\] error:
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded 1 150 1 if loaded 1 150 14 if loaded 19 150 1 if loaded 19 150 14
+await-cmd 45 ^Completed overworld game time 8475015: 124 tick\(s\)$ && tick query completed 8475015
+await-cmd 30 ^The game time is 124 tick\(s\)$ && time query gametime
+await-cmd 30 \bCrossPaperColdClipboard$ && execute if data block 14 151 12 Schematicannon{ChecklistOut:{id:"create:clipboard",count:1,components:{"minecraft:custom_data":{"create:clipboard_content":{read_only:1b}}}},ChecklistDue:0L} unless data block 14 151 12 Schematicannon.ChecklistIn unless data entity tester Inventory[{id:"create:clipboard"}] unless data entity tester Inventory[{id:"minecraft:written_book"}] if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CrossPaper:9829}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{CrossPaper:9831}}}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{CrossPaper:9832}}}] unless data block 15 151 12 Items[{Slot:2b}] if block 10 151 9 minecraft:air if block 12 151 9 minecraft:polished_andesite if block 13 151 9 minecraft:air if data block 14 151 12 Schematicannon.Schematic unless data entity tester Inventory[{id:"create:schematic"}] unless data entity tester Inventory[{id:"create:empty_schematic"}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=7,dz=15] run say CrossPaperColdClipboard
+await-cmd 30 ^14, 151, 12 has the following block data: "Oak Slab"$ && data get block 14 151 12 Schematicannon.ChecklistOut.components."minecraft:custom_data"."create:clipboard_content".pages[0][0].text.text
+await-cmd 30 ^14, 151, 12 has the following block data: \{.*\}$ && data get block 14 151 12 Schematicannon.ChecklistOut
+await-cmd 30 ^14, 151, 12 has the following block data: \{.*\}$ && data get block 14 151 12
+await-cmd 30 ^15, 151, 12 has the following block data: \[.*\]$ && data get block 15 151 12 Items
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd item replace entity tester hotbar.1 with minecraft:book[minecraft:custom_data={CrossPaper:9812}] 1
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+await-cmd 30 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:book",count:1,components:{"minecraft:custom_data":{CrossPaper:9812}}}]
+cmd tp tester 14.5 151 9.5 0 20
+await 15 \[bot\] teleported to .*
+bot expect pos 14.5 151 9.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[14\.5d,\s*151d,\s*9\.5d\]$ && data get entity @a[name=tester,x=14.5,y=151,z=9.5,distance=..0.02,limit=1] Pos
+bot look-at 14.5 151.5 12.12
+await 8 \[bot\] did: look-at
+bot use 14 151 12 north main 0.5 0.5 0.001
+await-all 15 \[bot\] did: use && Load\ Held\ Book\ or\ Clipboard
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475016: 132 tick\(s\)$ && tick query completed 8475016
+await-cmd 30 ^The game time is 132 tick\(s\)$ && time query gametime
+bot click-label Load Held Book or Clipboard
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475017: 140 tick\(s\)$ && tick query completed 8475017
+await-cmd 30 ^The game time is 140 tick\(s\)$ && time query gametime
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475018: 148 tick\(s\)$ && tick query completed 8475018
+await-cmd 30 ^The game time is 148 tick\(s\)$ && time query gametime
+await-cmd 30 \bCrossPaperBookIntakeKeepsClipboard$ && execute if data block 14 151 12 Schematicannon{ChecklistIn:{id:"minecraft:book",count:1,components:{"minecraft:custom_data":{CrossPaper:9812}}},ChecklistOut:{id:"create:clipboard",count:1}} unless data entity tester Inventory[{id:"minecraft:book"}] if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CrossPaper:9829}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{CrossPaper:9831}}}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{CrossPaper:9832}}}] unless data block 15 151 12 Items[{Slot:2b}] if block 10 151 9 minecraft:air if block 12 151 9 minecraft:polished_andesite if block 13 151 9 minecraft:air if data block 14 151 12 Schematicannon.Schematic unless data entity tester Inventory[{id:"create:schematic"}] unless data entity tester Inventory[{id:"create:empty_schematic"}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=7,dz=15] run say CrossPaperBookIntakeKeepsClipboard
+cmd tick sprint 32t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475019: 180 tick\(s\)$ && tick query completed 8475019
+await-cmd 30 ^The game time is 180 tick\(s\)$ && time query gametime
+await-cmd 30 \bCrossPaperWarmTwoBooks$ && execute if data block 14 151 12 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:2,components:{"minecraft:written_book_content":{author:"Schematicannon"}}},ChecklistDue:0L} unless data block 14 151 12 Schematicannon.ChecklistIn unless data entity tester Inventory[{id:"create:clipboard"}] unless data entity tester Inventory[{id:"minecraft:written_book"}] unless data entity tester Inventory[{id:"minecraft:book"}] if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CrossPaper:9829}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{CrossPaper:9831}}}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{CrossPaper:9832}}}] unless data block 15 151 12 Items[{Slot:2b}] if block 10 151 9 minecraft:air if block 12 151 9 minecraft:polished_andesite if block 13 151 9 minecraft:air if data block 14 151 12 Schematicannon.Schematic unless data entity tester Inventory[{id:"create:schematic"}] unless data entity tester Inventory[{id:"create:empty_schematic"}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=7,dz=15] run say CrossPaperWarmTwoBooks
+await-cmd 30 ^14, 151, 12 has the following block data: "Oak Slab"$ && data get block 14 151 12 Schematicannon.ChecklistOut.components."minecraft:written_book_content".pages[0].raw.extra[0].text
+cmd data get block 14 151 12 Schematicannon.ChecklistOut
+await 30 ^14, 151, 12 has the following block data: \{components: \{minecraft:custom_name: \{color: "blue", italic: 0b, text: "Material Checklist"\}, minecraft:written_book_content: \{author: "Schematicannon", generation: 0, pages: \[\{raw: \{extra: \[\{color: "blue", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Slab"\}, \{color: "dark_green", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Planks ✓"\}\], text: ""\}\}\], resolved: 1b, title: \{raw: \{text: "§9Material Checklist"\}\}\}\}, count: 2, id: "minecraft:written_book"\}$
+cmd data get block 14 151 12
+await 30 ^14, 151, 12 has the following block data: \{Schematicannon: \{ChecklistDue: 0L, ChecklistOut: \{components: \{minecraft:custom_name: \{color: "blue", italic: 0b, text: "Material Checklist"\}, minecraft:written_book_content: \{author: "Schematicannon", generation: 0, pages: \[\{raw: \{extra: \[\{color: "blue", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Slab"\}, \{color: "dark_green", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Planks ✓"\}\], text: ""\}\}\], resolved: 1b, title: \{raw: \{text: "§9Material Checklist"\}\}\}\}, count: 2, id: "minecraft:written_book"\}, DefaultYaw: 0f, EmptySchematics: 0, Finished: 0b, Replace: "AnyBlock", Running: 0b, Schematic: \{components: \{minecraft:custom_data: \{create:schematic: \{Anchor: \[10, 151, 9\], Bounds: \[4, 1, 1\], Deployed: 1b, Name: "My Schematic", Template: \[B; 10b, 0b, 0b, 3b, 0b, 11b, 68b, 97b, 116b, 97b, 86b, 101b, 114b, 115b, 105b, 111b, 110b, 0b, 0b, 20b, 21b, 9b, 0b, 6b, 98b, 108b, 111b, 99b, 107b, 115b, 10b, 0b, 0b, 0b, 3b, 9b, 0b, 3b, 112b, 111b, 115b, 3b, 0b, 0b, 0b, 3b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 3b, 0b, 5b, 115b, 116b, 97b, 116b, 101b, 0b, 0b, 0b, 0b, 0b, 9b, 0b, 3b, 112b, 111b, 115b, 3b, 0b, 0b, 0b, 3b, 0b, 0b, 0b, 2b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 3b, 0b, 5b, 115b, 116b, 97b, 116b, 101b, 0b, 0b, 0b, 1b, 0b, 9b, 0b, 3b, 112b, 111b, 115b, 3b, 0b, 0b, 0b, 3b, 0b, 0b, 0b, 3b, 0b, 0b, 0b, 0b, 0b, 0b, <\.\.\.>\]\}\}\}, count: 1, id: "create:schematic"\}, SkipMissing: 0b\}, id: "create:schematicannon", x: 14, y: 151, z: 12\}$
+await-cmd 30 ^15, 151, 12 has the following block data: \[.*\]$ && data get block 15 151 12 Items
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+reject-log (?i)panicked|trapped|failed to save|\[bot\] error:
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded 1 150 1 if loaded 1 150 14 if loaded 19 150 1 if loaded 19 150 14
+await-cmd 45 ^Completed overworld game time 8475020: 180 tick\(s\)$ && tick query completed 8475020
+await-cmd 30 ^The game time is 180 tick\(s\)$ && time query gametime
+await-cmd 30 \bCrossPaperColdTwoBooks$ && execute if data block 14 151 12 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:2,components:{"minecraft:written_book_content":{author:"Schematicannon"}}},ChecklistDue:0L} unless data block 14 151 12 Schematicannon.ChecklistIn unless data entity tester Inventory[{id:"create:clipboard"}] unless data entity tester Inventory[{id:"minecraft:written_book"}] unless data entity tester Inventory[{id:"minecraft:book"}] if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CrossPaper:9829}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{CrossPaper:9831}}}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{CrossPaper:9832}}}] unless data block 15 151 12 Items[{Slot:2b}] if block 10 151 9 minecraft:air if block 12 151 9 minecraft:polished_andesite if block 13 151 9 minecraft:air if data block 14 151 12 Schematicannon.Schematic unless data entity tester Inventory[{id:"create:schematic"}] unless data entity tester Inventory[{id:"create:empty_schematic"}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=7,dz=15] run say CrossPaperColdTwoBooks
+await-cmd 30 ^14, 151, 12 has the following block data: "Oak Slab"$ && data get block 14 151 12 Schematicannon.ChecklistOut.components."minecraft:written_book_content".pages[0].raw.extra[0].text
+cmd data get block 14 151 12 Schematicannon.ChecklistOut
+await 30 ^14, 151, 12 has the following block data: \{components: \{minecraft:custom_name: \{color: "blue", italic: 0b, text: "Material Checklist"\}, minecraft:written_book_content: \{author: "Schematicannon", generation: 0, pages: \[\{raw: \{extra: \[\{color: "blue", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Slab"\}, \{color: "dark_green", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Planks ✓"\}\], text: ""\}\}\], resolved: 1b, title: \{raw: \{text: "§9Material Checklist"\}\}\}\}, count: 2, id: "minecraft:written_book"\}$
+cmd data get block 14 151 12
+await 30 ^14, 151, 12 has the following block data: \{Schematicannon: \{ChecklistDue: 0L, ChecklistOut: \{components: \{minecraft:custom_name: \{color: "blue", italic: 0b, text: "Material Checklist"\}, minecraft:written_book_content: \{author: "Schematicannon", generation: 0, pages: \[\{raw: \{extra: \[\{color: "blue", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Slab"\}, \{color: "dark_green", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Planks ✓"\}\], text: ""\}\}\], resolved: 1b, title: \{raw: \{text: "§9Material Checklist"\}\}\}\}, count: 2, id: "minecraft:written_book"\}, DefaultYaw: 0f, EmptySchematics: 0, Finished: 0b, Replace: "AnyBlock", Running: 0b, Schematic: \{components: \{minecraft:custom_data: \{create:schematic: \{Anchor: \[10, 151, 9\], Bounds: \[4, 1, 1\], Deployed: 1b, Name: "My Schematic", Template: \[B; 10b, 0b, 0b, 3b, 0b, 11b, 68b, 97b, 116b, 97b, 86b, 101b, 114b, 115b, 105b, 111b, 110b, 0b, 0b, 20b, 21b, 9b, 0b, 6b, 98b, 108b, 111b, 99b, 107b, 115b, 10b, 0b, 0b, 0b, 3b, 9b, 0b, 3b, 112b, 111b, 115b, 3b, 0b, 0b, 0b, 3b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 3b, 0b, 5b, 115b, 116b, 97b, 116b, 101b, 0b, 0b, 0b, 0b, 0b, 9b, 0b, 3b, 112b, 111b, 115b, 3b, 0b, 0b, 0b, 3b, 0b, 0b, 0b, 2b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 0b, 3b, 0b, 5b, 115b, 116b, 97b, 116b, 101b, 0b, 0b, 0b, 1b, 0b, 9b, 0b, 3b, 112b, 111b, 115b, 3b, 0b, 0b, 0b, 3b, 0b, 0b, 0b, 3b, 0b, 0b, 0b, 0b, 0b, 0b, <\.\.\.>\]\}\}\}, count: 1, id: "create:schematic"\}, SkipMissing: 0b\}, id: "create:schematicannon", x: 14, y: 151, z: 12\}$
+await-cmd 30 ^15, 151, 12 has the following block data: \[.*\]$ && data get block 15 151 12 Items
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+cmd tp tester 14.5 151 9.5 0 20
+await 15 \[bot\] teleported to .*
+bot expect pos 14.5 151 9.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 ^tester has the following entity data: \[14\.5d,\s*151d,\s*9\.5d\]$ && data get entity @a[name=tester,x=14.5,y=151,z=9.5,distance=..0.02,limit=1] Pos
+bot look-at 14.5 151.5 12.12
+await 8 \[bot\] did: look-at
+bot use 14 151 12 north main 0.5 0.5 0.001
+await-all 15 \[bot\] did: use && Take\ Material\ Checklist
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475021: 188 tick\(s\)$ && tick query completed 8475021
+await-cmd 30 ^The game time is 188 tick\(s\)$ && time query gametime
+bot click-label Take Material Checklist
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475022: 196 tick\(s\)$ && tick query completed 8475022
+await-cmd 30 ^The game time is 196 tick\(s\)$ && time query gametime
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475023: 204 tick\(s\)$ && tick query completed 8475023
+await-cmd 30 ^The game time is 204 tick\(s\)$ && time query gametime
+await-cmd 30 \bCrossPaperRealTwoTakenOnce$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:written_book",count:2,components:{"minecraft:written_book_content":{author:"Schematicannon"}}}] unless data entity tester Inventory[{id:"create:clipboard"}] unless data entity tester Inventory[{id:"minecraft:book"}] unless data block 14 151 12 Schematicannon.ChecklistOut unless data block 14 151 12 Schematicannon.ChecklistIn if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CrossPaper:9829}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{CrossPaper:9831}}}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{CrossPaper:9832}}}] unless data block 15 151 12 Items[{Slot:2b}] if block 10 151 9 minecraft:air if block 12 151 9 minecraft:polished_andesite if block 13 151 9 minecraft:air if data block 14 151 12 Schematicannon.Schematic unless data entity tester Inventory[{id:"create:schematic"}] unless data entity tester Inventory[{id:"create:empty_schematic"}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=7,dz=15] run say CrossPaperRealTwoTakenOnce
+await-cmd 30 ^Found 2 matching item\(s\) on player tester$ && clear tester minecraft:written_book 0
+cmd data get entity tester Inventory[{Slot:0b}]
+await 30 ^tester has the following entity data: \{Slot: 0b, components: \{minecraft:custom_name: \{color: "blue", italic: 0b, text: "Material Checklist"\}, minecraft:written_book_content: \{author: "Schematicannon", generation: 0, pages: \[\{raw: \{extra: \[\{color: "blue", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Slab"\}, \{color: "dark_green", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Planks ✓"\}\], text: ""\}\}\], resolved: 1b, title: \{raw: \{text: "§9Material Checklist"\}\}\}\}, count: 2, id: "minecraft:written_book"\}$
+await-cmd 30 ^14, 151, 12 has the following block data: \{.*\}$ && data get block 14 151 12
+await-cmd 30 ^15, 151, 12 has the following block data: \[.*\]$ && data get block 15 151 12 Items
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+cmd data get entity tester Inventory
+await 30 ^tester has the following entity data: \[\{Slot: 0b, components: \{minecraft:custom_name: \{color: "blue", italic: 0b, text: "Material Checklist"\}, minecraft:written_book_content: \{author: "Schematicannon", generation: 0, pages: \[\{raw: \{extra: \[\{color: "blue", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Slab"\}, \{color: "dark_green", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Planks ✓"\}\], text: ""\}\}\], resolved: 1b, title: \{raw: \{text: "§9Material Checklist"\}\}\}\}, count: 2, id: "minecraft:written_book"\}, \{Slot: 8b, components: \{minecraft:custom_data: \{CrossPaper: 9829\}\}, count: 1, id: "minecraft:stick"\}\]$
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475024: 212 tick\(s\)$ && tick query completed 8475024
+await-cmd 30 ^The game time is 212 tick\(s\)$ && time query gametime
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 8475025: 220 tick\(s\)$ && tick query completed 8475025
+await-cmd 30 ^The game time is 220 tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to save|\[bot\] error:
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 ^Test passed$ && execute if loaded 1 150 1 if loaded 1 150 14 if loaded 19 150 1 if loaded 19 150 14
+await-cmd 45 ^Completed overworld game time 8475026: 220 tick\(s\)$ && tick query completed 8475026
+await-cmd 30 ^The game time is 220 tick\(s\)$ && time query gametime
+await-cmd 30 \bCrossPaperFinalColdTwoOnly$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:written_book",count:2,components:{"minecraft:written_book_content":{author:"Schematicannon"}}}] unless data entity tester Inventory[{id:"create:clipboard"}] unless data entity tester Inventory[{id:"minecraft:book"}] unless data block 14 151 12 Schematicannon.ChecklistOut unless data block 14 151 12 Schematicannon.ChecklistIn if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CrossPaper:9829}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{CrossPaper:9831}}}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{CrossPaper:9832}}}] unless data block 15 151 12 Items[{Slot:2b}] if block 10 151 9 minecraft:air if block 12 151 9 minecraft:polished_andesite if block 13 151 9 minecraft:air if data block 14 151 12 Schematicannon.Schematic unless data entity tester Inventory[{id:"create:schematic"}] unless data entity tester Inventory[{id:"create:empty_schematic"}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=7,dz=15] run say CrossPaperFinalColdTwoOnly
+await-cmd 30 ^Found 2 matching item\(s\) on player tester$ && clear tester minecraft:written_book 0
+cmd data get entity tester Inventory[{Slot:0b}]
+await 30 ^tester has the following entity data: \{Slot: 0b, components: \{minecraft:custom_name: \{color: "blue", italic: 0b, text: "Material Checklist"\}, minecraft:written_book_content: \{author: "Schematicannon", generation: 0, pages: \[\{raw: \{extra: \[\{color: "blue", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Slab"\}, \{color: "dark_green", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Planks ✓"\}\], text: ""\}\}\], resolved: 1b, title: \{raw: \{text: "§9Material Checklist"\}\}\}\}, count: 2, id: "minecraft:written_book"\}$
+await-cmd 30 ^14, 151, 12 has the following block data: \{.*\}$ && data get block 14 151 12
+await-cmd 30 ^15, 151, 12 has the following block data: \[.*\]$ && data get block 15 151 12 Items
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+cmd data get entity tester Inventory
+await 30 ^tester has the following entity data: \[\{Slot: 0b, components: \{minecraft:custom_name: \{color: "blue", italic: 0b, text: "Material Checklist"\}, minecraft:written_book_content: \{author: "Schematicannon", generation: 0, pages: \[\{raw: \{extra: \[\{color: "blue", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Slab"\}, \{color: "dark_green", extra: \[\{color: "black", text: "$
+await 30 ^ x1"\}, \{color: "gray", text: " \| 0× \+1$
+await 30 ^"\}\], text: "Oak Planks ✓"\}\], text: ""\}\}\], resolved: 1b, title: \{raw: \{text: "§9Material Checklist"\}\}\}\}, count: 2, id: "minecraft:written_book"\}, \{Slot: 8b, components: \{minecraft:custom_data: \{CrossPaper: 9829\}\}, count: 1, id: "minecraft:stick"\}\]$
+reject-log (?i)panicked|trapped|failed to save|\[bot\] error:
+bot quit
+stop
