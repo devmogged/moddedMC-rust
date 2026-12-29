@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:smelting",
+  "ingredient": "minecraft:feather",
+  "result": {
+    "id": "minecraft:gold_ingot",
+    "count": 1
+  },
+  "cookingtime": 80,
+  "experience": 1
+}

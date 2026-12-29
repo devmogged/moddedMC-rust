@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Retirable paid Storage cooking control",
+    "min_format": [
+      129,
+      0
+    ],
+    "max_format": [
+      129,
+      0
+    ]
+  }
+}
