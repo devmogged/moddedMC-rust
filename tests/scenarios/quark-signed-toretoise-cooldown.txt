@@ -25,18 +25,18 @@ cmd item replace entity tester weapon.offhand with minecraft:glow_berries[minecr
 await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4]
 wait 1
 
-await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_SPAWN_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:4,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} run say ST_SPAWN_BEGIN
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_SPAWN_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:4,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} run say ST_SPAWN_BEGIN
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] UUID
 await 15 ^.+ has the following entity data: \[I; -?[0-9]+(?:, -?[0-9]+){3}\]$
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] data.moddedmc.state
 await 15 ^.+ has the following entity data: \[B; -?[0-9]+b(?:, -?[0-9]+b)+\]$
 cmd say ST_SPAWN_END
-await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_SPAWN_END$
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_SPAWN_END$
 
 # Harvest the original ore with a real Survival pickaxe. Check the emitted identity and observed stack count.
 bot attack minecraft:turtle 132.5 150 132.5
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4]
-await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_HARVEST_ONE_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:4,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":1}}]} run say ST_HARVEST_ONE_BEGIN
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_HARVEST_ONE_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:4,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":1}}]} run say ST_HARVEST_ONE_BEGIN
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] UUID
 await 15 ^.+ has the following entity data: \[I; -?[0-9]+(?:, -?[0-9]+){3}\]$
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] data.moddedmc.state
@@ -46,28 +46,28 @@ await 15 ^.+ has the following entity data: "minecraft:deepslate_(coal|iron|reds
 cmd data get entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4,limit=1] Item.count
 await 15 ^.+ has the following entity data: [1-9][0-9]*$
 cmd say ST_HARVEST_ONE_END
-await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_HARVEST_ONE_END$
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_HARVEST_ONE_END$
 
 # Dispose only of the witnessed test drop in this fresh isolated arena; this is not a pickup test.
 cmd kill @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4]
 await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4]
 bot use-entity turtle 132.5 150 132.5 off
-await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_TAMED_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:3,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":1}}]} run say ST_TAMED_BEGIN
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_TAMED_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:3,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":1}}]} run say ST_TAMED_BEGIN
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] UUID
 await 15 ^.+ has the following entity data: \[I; -?[0-9]+(?:, -?[0-9]+){3}\]$
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] data.moddedmc.state
 await 15 ^.+ has the following entity data: \[B; -?[0-9]+b(?:, -?[0-9]+b)+\]$
 cmd say ST_TAMED_END
-await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_TAMED_END$
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_TAMED_END$
 
 bot use-entity turtle 132.5 150 132.5 off
-await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_REGROWN_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:2,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":1}}]} run say ST_REGROWN_BEGIN
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_REGROWN_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:2,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":1}}]} run say ST_REGROWN_BEGIN
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] UUID
 await 15 ^.+ has the following entity data: \[I; -?[0-9]+(?:, -?[0-9]+){3}\]$
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] data.moddedmc.state
 await 15 ^.+ has the following entity data: \[B; -?[0-9]+b(?:, -?[0-9]+b)+\]$
 cmd say ST_REGROWN_END
-await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_REGROWN_END$
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_REGROWN_END$
 
 cmd save-all flush
 await 20 Saved the game
@@ -83,18 +83,18 @@ cmd gamemode survival tester
 cmd tp tester 132.5 150 129.5 0 0
 await-cmd 20 "quark:toretoise" && data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] data.moddedmc.mob
 wait 1
-await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_COLD_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:2,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":1}}]} run say ST_COLD_BEGIN
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_COLD_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:2,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":1}}]} run say ST_COLD_BEGIN
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] UUID
 await 15 ^.+ has the following entity data: \[I; -?[0-9]+(?:, -?[0-9]+){3}\]$
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] data.moddedmc.state
 await 15 ^.+ has the following entity data: \[B; -?[0-9]+b(?:, -?[0-9]+b)+\]$
 cmd say ST_COLD_END
-await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_COLD_END$
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_COLD_END$
 
 # The new ore harvest does not reset a saved negative cooldown.
 bot attack minecraft:turtle 132.5 150 132.5
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4]
-await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_HARVEST_TWO_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:2,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":2}}]} run say ST_HARVEST_TWO_BEGIN
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_HARVEST_TWO_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:2,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":2}}]} run say ST_HARVEST_TWO_BEGIN
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] UUID
 await 15 ^.+ has the following entity data: \[I; -?[0-9]+(?:, -?[0-9]+){3}\]$
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] data.moddedmc.state
@@ -104,31 +104,31 @@ await 15 ^.+ has the following entity data: "minecraft:deepslate_(coal|iron|reds
 cmd data get entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4,limit=1] Item.count
 await 15 ^.+ has the following entity data: [1-9][0-9]*$
 cmd say ST_HARVEST_TWO_END
-await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_HARVEST_TWO_END$
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_HARVEST_TWO_END$
 
 cmd kill @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4]
 await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4]
 # Recognized food is still paid once; refusal means NO new regrowth, not a free feed.
 bot use-entity turtle 132.5 150 132.5 off
-await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_REFUSED_REGROWTH_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:1,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":2}}]} run say ST_REFUSED_REGROWTH_BEGIN
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_REFUSED_REGROWTH_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:1,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":2}}]} run say ST_REFUSED_REGROWTH_BEGIN
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] UUID
 await 15 ^.+ has the following entity data: \[I; -?[0-9]+(?:, -?[0-9]+){3}\]$
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] data.moddedmc.state
 await 15 ^.+ has the following entity data: \[B; -?[0-9]+b(?:, -?[0-9]+b)+\]$
 cmd say ST_REFUSED_REGROWTH_END
-await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_REFUSED_REGROWTH_END$
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_REFUSED_REGROWTH_END$
 
 cmd tick freeze
 await-cmd 20 ^Completed overworld game time 431: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 431
 cmd tick step 120t
 await-cmd 30 ^Completed overworld game time 432: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 432
-await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_AFTER_TICKS_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:1,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":2}}]} run say ST_AFTER_TICKS_BEGIN
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_AFTER_TICKS_BEGIN$ && execute if entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] if data entity tester {Inventory:[{Slot:-106b,id:"minecraft:glow_berries",count:1,components:{"minecraft:custom_data":{SignedCooldown:73}}}]} if data entity tester {Inventory:[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":2}}]} run say ST_AFTER_TICKS_BEGIN
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] UUID
 await 15 ^.+ has the following entity data: \[I; -?[0-9]+(?:, -?[0-9]+){3}\]$
 cmd data get entity @e[type=minecraft:turtle,tag=signed_shell,limit=1] data.moddedmc.state
 await 15 ^.+ has the following entity data: \[B; -?[0-9]+b(?:, -?[0-9]+b)+\]$
 cmd say ST_AFTER_TICKS_END
-await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ST_AFTER_TICKS_END$
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?\[Server\] ST_AFTER_TICKS_END$
 
 await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4]
 reject-log (?i)panicked|^(?!(?-i:[0-9]{2}:[0-9]{2}:[0-9]{2}  INFO moddedmc: registered content block quark:trapped_[a-z0-9_]+_chest \(24 states\))$).*trapped|failed to register|\[bot\] error

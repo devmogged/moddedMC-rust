@@ -64,3 +64,5 @@ gameplay, paid/refusal, pickup/custody, source/original-client parity or
 restart acceptance has been run by adding the fixture.
 
 The raw receipt also requires two normal native process exits: the first after the warm save and before staging the second package, the second after the final cold observation. Known native save, flush, sync, write and map-task failures invalidate either boot even if the executable exits 0. A normal registered trapped chest is exempt only when its entire timestamped INFO line matches the real engine format. These checks do not replace an actual successful interaction run.
+
+Each conditional stage waits for its canonical plain server announcement. A second unsigned chat copy of the same announcement is not a separate stage and cannot substitute for the plain echo; a repeated plain stage is rejected.

@@ -126,6 +126,15 @@ class SignedToretoiseReceipt(unittest.TestCase):
             "Failed writing Chunk to disk ", "Failed writing region file:",
         )
         self.assertEqual(set(CHECKER["NATIVE_STOP_FAILURES"]), set(storage))
+        paired = "\n".join("[Not Secure] " + line + "\n" + line if line.startswith("[Server] ST_")
+                           else line for line in raw.splitlines())
+        self.assertEqual(verify(paired)["completedTicks"], 120)
+        final = "[Server] ST_AFTER_TICKS_END"
+        for bad in (paired.replace("\n" + final, "", 1),
+                    paired.replace("\n" + final, "\n" + final + "\n" + final, 1),
+                    paired.replace("\n" + final + "\n" + stop, "\n" + stop + "\n" + final)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verify(bad)
         for msg in storage:
             for bad in (raw.replace(stop, msg + "\n" + stop, 1), raw + "\n" + msg):
                 with self.subTest(msg=msg), self.assertRaisesRegex(ValueError, "storage"):

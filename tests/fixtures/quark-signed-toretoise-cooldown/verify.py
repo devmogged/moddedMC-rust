@@ -13,7 +13,7 @@ CONFIG = {
     "foods": ["minecraft:glow_berries", "minecraft:carrot"],
 }
 PREFIX = r"(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?"
-MARKER = re.compile(PREFIX + r"(?:\[Not Secure\]\s+)?\[Server\] (ST_[A-Z_]+)$")
+MARKER = re.compile(PREFIX + r"\[Server\] (ST_[A-Z_]+)$")
 PACKAGE = re.compile(r"\[mods\] SHA256 ([0-9A-Fa-f]{64}) quark\.mmc$")
 BOOT = re.compile(r"\[scenario\] packaged-assets-only=1 boot=([12])$")
 DATA = re.compile(PREFIX + r"(.+?) has the following entity data: (.+)$")
@@ -138,9 +138,8 @@ def verify(log: str) -> dict[str, object]:
         if match := FENCE.fullmatch(line):
             fences[match.group(1)].append((i, int(match.group(2))))
         if match := MARKER.fullmatch(line):
-            name = match.group(1)
-            if not markers or markers[-1][1] != name:
-                markers.append((i, name))
+            # The host also emits an unsigned chat copy; only its plain server echo is a fence.
+            markers.append((i, match.group(1)))
     require(len(packages) == len(boots) == len(ready) == 2, "expected two matched packaged-only boots")
     require([boot for _, boot in boots] == ["1", "2"] and packages[0][1] == packages[1][1],
             "boot order or staged package SHA-256 changed")
