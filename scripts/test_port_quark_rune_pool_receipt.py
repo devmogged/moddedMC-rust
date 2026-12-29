@@ -62,6 +62,10 @@ class RunePoolReceiptTest(unittest.TestCase):
         normal = "12:20:46  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)"
         failures = (
             "runtime trapped",
+            "ERROR quoted: " + normal,
+            "12:34:56 ERROR " + normal,
+            " " + normal, normal + " ",
+            normal.replace("INFO", "info"), normal.replace("acacia", "Acacia"),
             "trapped before " + normal,
             normal + " trapped after",
             normal.replace("INFO", "ERROR"),
@@ -87,6 +91,8 @@ class RunePoolReceiptTest(unittest.TestCase):
         for failure in failures:
             with self.subTest(failure=failure):
                 self.assertIsNotNone(checker.search(failure))
+                with self.assertRaisesRegex(ValueError, "server, bot or stop failure"):
+                    verify(synthetic_log("default") + "\n" + failure, "default")
 
     def test_exact_three_arm_outcomes(self):
         expected = {

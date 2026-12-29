@@ -36,7 +36,7 @@ BOOT = re.compile(r"\[scenario\] packaged-assets-only=1 boot=([12])$")
 STOP = re.compile(r"\[scenario\] normal-stop exit-code=(-?[0-9]+)$")
 DATA = re.compile(PREFIX + r"(-?[0-9]+, -?[0-9]+, -?[0-9]+) has the following block data: (.+)$")
 FORBIDDEN = re.compile(
-    r"panicked|(?<!INFO moddedmc: registered content block quark:)trapped|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|carrier slots exhausted|\[bot\] error",
+    r"panicked|^(?!(?-i:[0-9]{2}:[0-9]{2}:[0-9]{2}  INFO moddedmc: registered content block quark:trapped_[a-z0-9_]+_chest \(24 states\))$).*trapped|failed to register|carrier slots exhausted|\[bot\] error",
     re.IGNORECASE,
 )
 STOP_FAILURES = (
@@ -86,9 +86,10 @@ def readouts(arm: str, cell: tuple[str, str, int]) -> list[tuple[str, str]]:
 
 
 def verify(log: str, arm: str) -> dict[str, object]:
-    lines = [line.strip() for line in log.lstrip("\ufeff").splitlines()]
+    raw_lines = log.lstrip("\ufeff").splitlines()
     require(not any(FORBIDDEN.search(line) or any(bad in line for bad in STOP_FAILURES)
-                    for line in lines), "server, bot or stop failure")
+                    for line in raw_lines), "server, bot or stop failure")
+    lines = [line.strip() for line in raw_lines]
     packages, boots, ready, stops, markers = [], [], [], [], []
     for i, line in enumerate(lines):
         if match := PACKAGE.fullmatch(line):

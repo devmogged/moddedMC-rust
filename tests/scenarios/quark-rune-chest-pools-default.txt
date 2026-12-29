@@ -194,5 +194,5 @@ cmd say QRL_DEFAULT_COLD_CONTROL_END
 await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DEFAULT_COLD_CONTROL_END$
 
 stop
-reject-log (?i)panicked|(?<!INFO moddedmc: registered content block quark:)trapped|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|carrier slots exhausted|\[bot\] error
+reject-log (?i)panicked|^(?!(?-i:[0-9]{2}:[0-9]{2}:[0-9]{2}  INFO moddedmc: registered content block quark:trapped_[a-z0-9_]+_chest \(24 states\))$).*trapped|failed to register|carrier slots exhausted|\[bot\] error
 reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
