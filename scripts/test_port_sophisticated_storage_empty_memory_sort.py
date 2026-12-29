@@ -87,8 +87,16 @@ class EmptyMemorySortReceipt(unittest.TestCase):
         command, regex = self.assertion(self.steps[index])
         self.assertEqual(command, query(rows, label))
         name = "SS5779" + label
+        self.assertEqual(regex.pattern,
+                         r"^(?:(?-i:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO)\s+)?"
+                         + rf"(?-i:\[Server\] {name})$")
         self.matches(regex, f"[Server] {name}", f"[Server] x{name}",
-                     f"[Server] {name.lower()}", f"[Server] {name} extra")
+                     f"[Server] {name.lower()}", f"[Server] {name} extra",
+                     f"[bot] chat: [Server] {name}", f"run say {name}",
+                     f"[Not Secure] [Server] {name}",
+                     f"12:00:00 INFO [Not Secure] [Server] {name}")
+        self.assertIsNotNone(regex.search(f"12:00:00 INFO [Server] {name}"))
+        self.assertIsNone(regex.search(f"12:00:00 INFO run say {name}"))
 
     def raw(self, index, rows):
         # Keep raw observations as well as the separate typed, cardinality
