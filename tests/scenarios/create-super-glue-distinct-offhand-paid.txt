@@ -1,0 +1,134 @@
+mods target/mods/create.mmc
+# -Seed 20270170
+# Distinct marked non-Glue selected stick and marked singleton Super Glue offhand, no main-hand Glue. Native explicit offhand Barrel suppression (no screen or OpenBarrel stat) separate from Stock; both real ordinary main stick Barrel control, real glueable Chassis face with positive sticky state, ordinary stone gesture with raw actual hand-use statistics and no selection/wear, exact marked payer/cargo through normal cold boot. Stock does not claim interactive ordinary offhand block suppression; independent same-kit Native offhand statistic-key calibration and actual positive Chassis are required. No dual/empty selected, creative, sneak, broad hand parity or other mode claim.
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7938001: 0 tick\(s\)$ && tick query completed 7938001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 30 \bGlueOffArena$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 152 5 if loaded 10 152 5 unless data entity tester Inventory[0] unless data entity tester Statistics."8:63" unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffArena
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd fill 4 153 2 7 153 2 minecraft:smooth_stone
+cmd setblock 10 151 8 minecraft:smooth_stone
+cmd setblock 5 152 5 minecraft:barrel[facing=up,open=false]
+cmd setblock 6 152 5 minecraft:smooth_stone
+cmd setblock 10 152 5 create:linear_chassis[axis=z,sticky_top=false,sticky_bottom=false]
+cmd item replace block 5 152 5 container.0 with minecraft:iron_ingot[minecraft:custom_data={GlueOff:7400}] 3
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7938002: 5 tick\(s\)$ && tick query completed 7938002
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+await-cmd 30 Replaced a slot on tester with \[Stick\]$ && item replace entity tester hotbar.0 with minecraft:stick[minecraft:custom_data={GlueOff:7401}] 1
+await-cmd 30 Replaced a slot on tester with \[Super Glue\]$ && item replace entity tester weapon.offhand with create:super_glue[minecraft:custom_data={GlueOff:7402}] 1
+cmd tp tester 5.5 154 2.5 0 45
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 154 2.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+await-cmd 30 \bGlueOffFunds$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity tester Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=false,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if block 5 152 5 minecraft:barrel[facing=up,open=false] unless data entity tester Statistics."8:63" unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffFunds
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$ && data get entity tester Statistics
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 5
+await-cmd 45 ^Completed overworld game time 7938003: 5 tick\(s\)$ && tick query completed 7938003
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+bot look-at 5.5 152.999 5.5
+await 8 ^\[bot\] did: look-at
+bot use 5 152 5 up off 0.5 0.999 0.5
+await 8 ^\[bot\] did: use
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+await-cmd 30 \bGlueOffNativeBarrelSuppressed$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity tester Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=false,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if block 5 152 5 minecraft:barrel[facing=up,open=false] unless data entity tester Statistics."8:63" unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffNativeBarrelSuppressed
+await-cmd 30 following entity data: \{(?:[01345678]:\d+: -?\d+, )*2:\d+: 1(?:, [01345678]:\d+: -?\d+)*\}$ && data get entity tester Statistics
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 7938004: 5 tick\(s\)$ && tick query completed 7938004
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+bot look-at 5.5 152.999 5.5
+await 8 ^\[bot\] did: look-at
+bot use 5 152 5 up main 0.5 0.999 0.5
+await 8 ^\[bot\] did: use
+bot expect inventory-within 12 menu-after 63
+await 15 ^\[bot\] expect inventory ok menu 63 after generation [0-9]+: window [0-9]+ generation [0-9]+$
+bot expect inventory-within 12 slot 0 minecraft:iron_ingot 3
+await 15 ^\[bot\] expect inventory ok slot 0 iron_ingot 3$
+await-cmd 30 \bGlueOffOrdinaryMainBarrel$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity tester Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=false,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if data entity tester {Statistics:{"8:63":1}} unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffOrdinaryMainBarrel
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$ && data get entity tester Statistics
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 5
+await-cmd 45 ^Completed overworld game time 7938005: 5 tick\(s\)$ && tick query completed 7938005
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+cmd tp tester 10.5 152 8.5 180 20
+await 15 \[bot\] teleported to .*
+bot expect pos 10.5 152 8.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 \bGlueOffChassisBefore$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity tester Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=false,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if data entity tester {Statistics:{"8:63":1}} unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffChassisBefore
+await-cmd 30 following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$ && data get entity tester Statistics
+await-cmd 45 ^Completed overworld game time 7938006: 5 tick\(s\)$ && tick query completed 7938006
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+bot look-at 10.5 152.55 5.999
+await 8 ^\[bot\] did: look-at
+bot use 10 152 5 south off 0.5 0.55 0.999
+await 8 ^\[bot\] did: use
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+await-cmd 30 \bGlueOffChassisException$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity tester Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=true,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if data entity tester {Statistics:{"8:63":1}} unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffChassisException
+await-cmd 30 following block data: \{.*\}$ && data get block 10 152 5
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$ && data get entity tester Statistics
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 5
+await-cmd 45 ^Completed overworld game time 7938007: 5 tick\(s\)$ && tick query completed 7938007
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+cmd tp tester 5.5 154 2.5 0 45
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 154 2.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 \bGlueOffStoneBefore$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity tester Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=true,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if data entity tester {Statistics:{"8:63":1}} unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffStoneBefore
+await-cmd 30 following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$ && data get entity tester Statistics
+await-cmd 45 ^Completed overworld game time 7938008: 5 tick\(s\)$ && tick query completed 7938008
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+bot look-at 6.5 152.999 5.5
+await 8 ^\[bot\] did: look-at
+bot use 6 152 5 up off 0.5 0.999 0.5
+await 8 ^\[bot\] did: use
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+await-cmd 30 \bGlueOffStoneNoSelection$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity tester Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=true,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if data entity tester {Statistics:{"8:63":1}} unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffStoneNoSelection
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$ && data get entity tester Statistics
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 152 5
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7938009: 5 tick\(s\)$ && tick query completed 7938009
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 45 ^Completed overworld game time 7938010: 5 tick\(s\)$ && tick query completed 7938010
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+await-cmd 30 \bGlueOffCold$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity tester Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=true,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if data entity tester {Statistics:{"8:63":1}} unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$ && data get entity tester Statistics
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 152 5
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7938011: 5 tick\(s\)$ && tick query completed 7938011
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+stop

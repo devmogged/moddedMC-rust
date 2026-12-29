@@ -1,0 +1,159 @@
+# packages: create.mmc
+# Distinct marked non-Glue selected stick and marked singleton Super Glue offhand, no main-hand Glue. Native explicit offhand Barrel suppression (no screen or OpenBarrel stat) separate from Stock; both real ordinary main stick Barrel control, real glueable Chassis face with positive sticky state, ordinary stone gesture with raw actual hand-use statistics and no selection/wear, exact marked payer/cargo through normal cold boot. Stock does not claim interactive ordinary offhand block suppression; independent same-kit Native offhand statistic-key calibration and actual positive Chassis are required. No dual/empty selected, creative, sneak, broad hand parity or other mode claim.
+seed 20270170
+area 0 149 0 15 159 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 152 5 if loaded 10 152 5 unless data entity TestClient Inventory[0] unless data entity TestClient Statistics."8:63" unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffArena
+expect \bGlueOffArena$
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd fill 4 153 2 7 153 2 minecraft:smooth_stone
+cmd setblock 10 151 8 minecraft:smooth_stone
+cmd setblock 5 152 5 minecraft:barrel[facing=up,open=false]
+cmd setblock 6 152 5 minecraft:smooth_stone
+cmd setblock 10 152 5 create:linear_chassis[axis=z,sticky_top=false,sticky_bottom=false]
+cmd item replace block 5 152 5 container.0 with minecraft:iron_ingot[minecraft:custom_data={GlueOff:7400}] 3
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with minecraft:stick[minecraft:custom_data={GlueOff:7401}] 1
+expect Replaced a slot on TestClient with \[Stick\]$
+cmd item replace entity TestClient weapon.offhand with create:super_glue[minecraft:custom_data={GlueOff:7402}] 1
+expect Replaced a slot on TestClient with \[Super Glue\]$
+cmd tp TestClient 5.5 154 2.5 0 45
+client wait_position {"pos":[5.5,154,2.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity TestClient Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[2] if data entity TestClient {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=false,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if block 5 152 5 minecraft:barrel[facing=up,open=false] unless data entity TestClient Statistics."8:63" unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffFunds
+expect \bGlueOffFunds$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Statistics
+expect following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$
+cmd data get block 5 152 5
+expect following block data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+client look_at {"pos":[5.5,152.999,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,152,5],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity TestClient Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[2] if data entity TestClient {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=false,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if data entity TestClient {Statistics:{"8:63":1}} unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffOrdinaryMainBarrel
+expect \bGlueOffOrdinaryMainBarrel$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Statistics
+expect following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$
+cmd data get block 5 152 5
+expect following block data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+client close_screen
+client read_screen {"expected_class":null}
+cmd tp TestClient 10.5 152 8.5 180 20
+client wait_position {"pos":[10.5,152,8.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity TestClient Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[2] if data entity TestClient {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=false,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if data entity TestClient {Statistics:{"8:63":1}} unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffChassisBefore
+expect \bGlueOffChassisBefore$
+cmd data get entity TestClient Statistics
+expect following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+client look_at {"pos":[10.5,152.55,5.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,152,5],"face":"south"}}
+client use {"phase":"tap"}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity TestClient Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[2] if data entity TestClient {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=true,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if data entity TestClient {Statistics:{"8:63":1}} unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffChassisException
+expect \bGlueOffChassisException$
+client read_screen {"expected_class":null}
+cmd data get block 10 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Statistics
+expect following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$
+cmd data get block 5 152 5
+expect following block data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd tp TestClient 5.5 154 2.5 0 45
+client wait_position {"pos":[5.5,154,2.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity TestClient Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[2] if data entity TestClient {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=true,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if data entity TestClient {Statistics:{"8:63":1}} unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffStoneBefore
+expect \bGlueOffStoneBefore$
+cmd data get entity TestClient Statistics
+expect following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+client look_at {"pos":[6.5,152.999,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[6,152,5],"face":"up"}}
+client use {"phase":"tap"}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity TestClient Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[2] if data entity TestClient {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=true,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if data entity TestClient {Statistics:{"8:63":1}} unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffStoneNoSelection
+expect \bGlueOffStoneNoSelection$
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Statistics
+expect following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$
+cmd data get block 5 152 5
+expect following block data: \{.*\}$
+cmd data get block 10 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{GlueOff:7401}}}] if data entity TestClient Inventory[{Slot:-106b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{GlueOff:7402}}}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[2] if data entity TestClient {SelectedItemSlot:0} if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{GlueOff:7400}}}] unless data block 5 152 5 Items[1] if block 10 152 5 create:linear_chassis[axis=z,sticky_top=true,sticky_bottom=false] if block 6 152 5 minecraft:smooth_stone if data entity TestClient {Statistics:{"8:63":1}} unless entity @e[type=minecraft:marker,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say GlueOffCold
+expect \bGlueOffCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Statistics
+expect following entity data: \{(?:[0-8]:\d+: -?\d+(?:, [0-8]:\d+: -?\d+)*)?\}$
+cmd data get block 5 152 5
+expect following block data: \{.*\}$
+cmd data get block 10 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop
