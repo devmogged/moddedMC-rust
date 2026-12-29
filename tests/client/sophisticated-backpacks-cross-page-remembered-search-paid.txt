@@ -1,0 +1,415 @@
+# packages: sophisticated-backpacks.mmc
+# Real graphical remembered search navigation through logical cargo, physical slots stay authoritative.
+seed 2193
+area 0 148 0 15 159 15
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 5 150 5
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 5 150 7
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 150 7.5 180 30
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={SearchPaid:6970}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_name="Route Gem A",minecraft:lore=["Warm proof"],minecraft:custom_data={SearchPaid:6971}] 2
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot[minecraft:custom_name="Decoy Iron",minecraft:lore=["Wrong color"],minecraft:custom_data={SearchPaid:6972}] 4
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_name="Route Gem B",minecraft:lore=["Warm proof"],minecraft:custom_data={SearchPaid:6973}] 3
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_REAL_FUNDS
+expect \bBPSEARCH_REAL_FUNDS$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+client look_at {"pos":[5.5,156,7.5]}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 21 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/82/count","equals":2}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 37 tick\(s\)$
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_PAGE0_PAID
+expect \bBPSEARCH_PAGE0_PAID$
+client-step 16 slot_click {"slot":53,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 53 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (2/3)"}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/83/count","equals":4}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 69 tick\(s\)$
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_PAGE1_DECOY_PAID
+expect \bBPSEARCH_PAGE1_DECOY_PAID$
+client-step 16 slot_click {"slot":53,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 85 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (3/3)"}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/84/count","equals":3}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 101 tick\(s\)$
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_PAGE2_PAID
+expect \bBPSEARCH_PAGE2_PAID$
+client-step 16 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 117 tick\(s\)$
+client look_at {"pos":[5.5,156,7.5]}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 133 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 149 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client screen_click {"dx":-45,"dy":-104}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Gem B"}
+client screen_key {"key":"enter"}
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is 165 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_CURSOR_REFUSES_REOPEN
+expect \bBPSEARCH_CURSOR_REFUSES_REOPEN$
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 181 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/82/count","equals":2}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_CURSOR_TO_PLAYER_PAID
+expect \bBPSEARCH_CURSOR_TO_PLAYER_PAID$
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/53/count","equals":1}
+client-step 16 slot_click {"slot":53,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 197 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/82/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_STALE_NEXT_REFUSED
+expect \bBPSEARCH_STALE_NEXT_REFUSED$
+client screen_click {"dx":-45,"dy":-104}
+client screen_key {"key":"select_all"}
+client screen_key {"key":"key.keyboard.backspace"}
+client screen_key {"key":"enter"}
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is 213 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/82/count","equals":2}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 229 tick\(s\)$
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_RETURN_AFTER_CLEAR
+expect \bBPSEARCH_RETURN_AFTER_CLEAR$
+client screen_click {"dx":-45,"dy":-104}
+client screen_key {"key":"select_all"}
+client type_text {"text":"No Such"}
+client screen_key {"key":"enter"}
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is 245 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/53/count","equals":0}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/active","equals":false}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_NO_MATCH_NO_DEBIT
+expect \bBPSEARCH_NO_MATCH_NO_DEBIT$
+client screen_click {"dx":-45,"dy":-104}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Gem B"}
+client screen_key {"key":"enter"}
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is 261 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (3/3)"}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/53/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_LATER_PAGE_FOUND
+expect \bBPSEARCH_LATER_PAGE_FOUND$
+client screen_click {"dx":-45,"dy":-104}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Route @minecraft #Warm"}
+client screen_key {"key":"enter"}
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is 277 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/53/count","equals":1}
+client-step 16 slot_click {"slot":53,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 293 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (3/3)"}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 309 tick\(s\)$
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_SKIP_DECOY_B_PAID
+expect \bBPSEARCH_SKIP_DECOY_B_PAID$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+client-step 16 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 325 tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 325 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 330 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 5 150 5
+expect ^Test passed$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 150 7.5 180 30
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_COLD_PAYER
+expect \bBPSEARCH_COLD_PAYER$
+client look_at {"pos":[5.5,156,7.5]}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 346 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/53/count","equals":0}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"Route @minecraft #Warm"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 362 tick\(s\)$
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_COLD_A_PAID
+expect \bBPSEARCH_COLD_A_PAID$
+client screen_click {"dx":-45,"dy":-104}
+client screen_key {"key":"select_all"}
+client screen_key {"key":"key.keyboard.backspace"}
+client screen_key {"key":"enter"}
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is 378 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/53/count","equals":1}
+client-step 16 slot_click {"slot":53,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 394 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (2/3)"}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 410 tick\(s\)$
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":53,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 426 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (3/3)"}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":45,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 442 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (2/3)"}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":45,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 458 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_FINAL_ALL_ORIGINALS
+expect \bBPSEARCH_FINAL_ALL_ORIGINALS$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+client-step 16 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 474 tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop

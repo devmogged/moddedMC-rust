@@ -37,6 +37,36 @@ pub(super) fn open(
     {
         return false;
     }
+    if let OpenRequest::From {
+        context,
+        destination: Destination::SearchFirst,
+    } = request
+        && (!search_pages::ordinary_context(context)
+            || host.menus.gamemaster(&player)
+            || host
+                .cursor
+                .get(&player, kind, context.menu)
+                .is_none_or(|cursor| !cursor.is_empty()))
+    {
+        return false;
+    }
+    // Inspect the current native cursor before taking STORE_LOCK. Existing
+    // unfiltered page controls retain their old behavior; only a live
+    // remembered filtered navigation uses this fresh empty-cursor gate.
+    let search_page_cursor_empty = match request {
+        OpenRequest::From {
+            context,
+            destination: Destination::Page(page),
+        } if search_pages::ordinary_context(context)
+            && page < UPGRADES
+            && page != context.page =>
+        {
+            host.cursor
+                .get(&player, kind, context.menu)
+                .is_some_and(|cursor| cursor.is_empty())
+        }
+        _ => true,
+    };
     let redraw = if let OpenRequest::From {
         context,
         destination,
@@ -131,10 +161,24 @@ pub(super) fn open(
     }
     drop(views);
     let selected = (|| match request {
-        OpenRequest::Root { bag, tier } | OpenRequest::Guest { bag, tier, .. } => {
+        OpenRequest::Root { bag, tier } => {
+            let page = if !host.menus.gamemaster(&player)
+                && store.canonical(bag) == bag
+                && store.group_view(bag, tier).is_none()
+            {
+                store
+                    .bags
+                    .get(&bag)
+                    .and_then(|bag| search_pages::first(bag, world, owner))
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            Ok((bag, tier, page, None, false))
+        }
+        OpenRequest::Guest { bag, tier, .. } | OpenRequest::Placed { bag, tier, .. } => {
             Ok((bag, tier, 0, None, false))
         }
-        OpenRequest::Placed { bag, tier, .. } => Ok((bag, tier, 0, None, false)),
         OpenRequest::Fresh { .. }
         | OpenRequest::GuestFresh { .. }
         | OpenRequest::Place { .. }
@@ -168,6 +212,22 @@ pub(super) fn open(
                 return Err("This page is not available for a placed backpack.");
             }
             match destination {
+                Destination::SearchFirst => {
+                    if store.canonical(context.bag) != context.bag
+                        || store.group_view(context.bag, context.tier).is_some()
+                    {
+                        return Err("Backpack search page is no longer available.");
+                    }
+                    let bag = store
+                        .bags
+                        .get(&context.bag)
+                        .filter(|bag| search_pages::eligible(bag, world, owner))
+                        .ok_or("Backpack search page is no longer available.")?;
+                    // Unresolved or unsupported search never chooses a distant
+                    // page. Reopen the same real page to restore its normal controls.
+                    let page = search_pages::first(bag, world, owner).unwrap_or(context.page);
+                    Ok((context.bag, context.tier, page, None, false))
+                }
                 Destination::Templates(_) => Ok((
                     context.bag,
                     context.carrier_tier(),
@@ -177,13 +237,39 @@ pub(super) fn open(
                 )),
                 Destination::Page(page)
                 | Destination::RefreshFilter(page)
-                | Destination::RefreshCargo(page) => Ok((
-                    context.bag,
-                    context.link.map_or(context.tier, |link| link.carrier_tier),
-                    page,
-                    context.parent,
-                    false,
-                )),
+                | Destination::RefreshCargo(page) => {
+                    // A real navigation control can outlive a query edit while
+                    // the cursor is occupied. Never open an unrelated page
+                    // from that older projected button.
+                    if matches!(destination, Destination::Page(_))
+                        && search_pages::ordinary_context(context)
+                        && page < UPGRADES
+                        && page != context.page
+                        && let Some(bag) = store.bags.get(&context.bag)
+                    {
+                        let unavailable = match search_pages::remembered(bag, world, owner) {
+                            Some(pages) => {
+                                !pages.contains(&page)
+                                    || (!bag.settings.search.phrase.trim_matches(' ').is_empty()
+                                        && !search_page_cursor_empty)
+                            }
+                            None if search_pages::eligible(bag, world, owner) => {
+                                page.abs_diff(context.page) > 1
+                            }
+                            None => false,
+                        };
+                        if unavailable {
+                            return Err("Backpack search page is no longer available.");
+                        }
+                    }
+                    Ok((
+                        context.bag,
+                        context.link.map_or(context.tier, |link| link.carrier_tier),
+                        page,
+                        context.parent,
+                        false,
+                    ))
+                }
                 Destination::Link | Destination::Unlink | Destination::ClearLinker => {
                     if context.parent.is_some() || context.page != 0 {
                         return Err("Open the first backpack page to manage its link.");
@@ -1534,11 +1620,22 @@ pub(super) fn open(
             );
         }
     } else {
-        if page > 0 {
-            control(45, u64::from(page - 1), "minecraft:arrow");
+        let matched = search_pages::ordinary_context(ctx)
+            .then(|| search_pages::remembered(&bag, world, owner))
+            .flatten();
+        let previous = matched.as_ref().map_or_else(
+            || page.checked_sub(1),
+            |pages| pages.iter().copied().rev().find(|&p| p < page),
+        );
+        let next = matched.as_ref().map_or_else(
+            || (page + 1 < UPGRADES && bag.count(page + 1) > 0).then_some(page + 1),
+            |pages| pages.iter().copied().find(|&p| p > page),
+        );
+        if let Some(previous) = previous {
+            control(45, u64::from(previous), "minecraft:arrow");
         }
-        if bag.count(page + 1) > 0 && page + 1 < UPGRADES {
-            control(53, u64::from(page + 1), "minecraft:arrow");
+        if let Some(next) = next {
+            control(53, u64::from(next), "minecraft:arrow");
         }
         if !bag.upgrades.is_empty() {
             control(49, u64::from(UPGRADES), "minecraft:smithing_table");

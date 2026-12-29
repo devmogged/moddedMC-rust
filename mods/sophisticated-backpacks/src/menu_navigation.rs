@@ -319,6 +319,7 @@ pub(super) fn guest_navigation(ctx: Context, tag: u64, quick_move: bool) -> Opti
 
 pub(super) fn placed_destination_supported(page: u8, destination: Destination) -> bool {
     match destination {
+        Destination::SearchFirst => false,
         Destination::Page(page) | Destination::RefreshFilter(page) => placed_page_supported(page),
         Destination::RefreshCargo(page) => page < UPGRADES,
         Destination::Templates(_) => true,

@@ -47,6 +47,7 @@ mod release_settings;
 mod release_startup_id_lists;
 mod release_tool_properties;
 mod restock;
+mod search_pages;
 mod settings;
 mod sleeping;
 mod stack_effects;
@@ -1478,6 +1479,7 @@ static ACTIVE: TrackedMap<u64, ActiveView> = TrackedMap::new();
 #[derive(Clone, Copy)]
 enum Destination {
     Page(u8),
+    SearchFirst,
     RefreshFilter(u8),
     RefreshCargo(u8),
     Templates(templates::View),
@@ -1528,6 +1530,14 @@ impl moddedmc_api::native_screen::PhysicalSearch for BackpackSearch {
         {
             return;
         }
+        // Search may choose a different real cargo page only with the same
+        // live empty cursor; the queued open checks it again before any reopen.
+        let navigate = search_pages::ordinary_context(ctx)
+            && KIND.get().is_some_and(|&kind| {
+                host.cursor
+                    .get(viewer, kind, ctx.menu)
+                    .is_some_and(|cursor| cursor.is_empty())
+            });
         host.entities
             .with_entity(world, ctx.owner.entity, |entity| {
                 if !ctx.owner.matches(entity)
@@ -1553,7 +1563,20 @@ impl moddedmc_api::native_screen::PhysicalSearch for BackpackSearch {
                 {
                     return Some(());
                 }
+                let previous_pages = navigate
+                    .then(|| search_pages::remembered(bag, world, ctx.owner))
+                    .flatten();
                 bag.settings.search.phrase = phrase.to_owned();
+                let matching_pages = navigate
+                    .then(|| search_pages::remembered(bag, world, ctx.owner))
+                    .flatten();
+                // Same-page queries can change the next/previous destinations.
+                // Refresh only when the physical route or page set changes.
+                let route = navigate
+                    && (previous_pages != matching_pages
+                        || matching_pages
+                            .as_ref()
+                            .is_some_and(|pages| pages.first().copied().unwrap_or(0) != ctx.page));
                 write(world, &store).then_some(())?;
                 if let Ok(mut views) = ACTIVE.lock()
                     && let Some(view) = views
@@ -1562,6 +1585,16 @@ impl moddedmc_api::native_screen::PhysicalSearch for BackpackSearch {
                     && let Some(bag) = view.bag.as_mut()
                 {
                     bag.settings.search.phrase = phrase.to_owned();
+                }
+                if route {
+                    queue(
+                        world,
+                        ctx.owner,
+                        OpenRequest::From {
+                            context: ctx,
+                            destination: Destination::SearchFirst,
+                        },
+                    );
                 }
                 Some(())
             });

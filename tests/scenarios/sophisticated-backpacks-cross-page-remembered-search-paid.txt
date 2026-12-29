@@ -1,0 +1,408 @@
+# -Seed 2193
+# Ordinary carried unlinked remembered logical-page search, real payer and cold exact marks.
+mods target/mods/sophisticated-backpacks.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6975001: 0 tick\(s\)$ && tick query completed 6975001
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975002: 5 tick\(s\)$ && tick query completed 6975002
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 5 150 5
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 5 150 7
+botstart PageKeeper
+await 30 \[bot\] joined as PageKeeper
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+bot physical-search-enable
+await 15 ^\[bot\] did: physical-search-enable$
+await-cmd 30 ^PageKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PageKeeper UUID
+cmd gamemode survival PageKeeper
+cmd tp PageKeeper 5.5 150 7.5 180 30
+await 20 \[bot\] teleported to .*
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+cmd item replace entity PageKeeper hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={SearchPaid:6970}] 1
+cmd item replace entity PageKeeper hotbar.1 with minecraft:diamond[minecraft:custom_name="Route Gem A",minecraft:lore=["Warm proof"],minecraft:custom_data={SearchPaid:6971}] 2
+cmd item replace entity PageKeeper hotbar.2 with minecraft:iron_ingot[minecraft:custom_name="Decoy Iron",minecraft:lore=["Wrong color"],minecraft:custom_data={SearchPaid:6972}] 4
+cmd item replace entity PageKeeper hotbar.3 with minecraft:diamond[minecraft:custom_name="Route Gem B",minecraft:lore=["Warm proof"],minecraft:custom_data={SearchPaid:6973}] 3
+await-cmd 30 \bBPSEARCH_REAL_FUNDS$ && execute if entity @a[name=PageKeeper,gamemode=survival,limit=1] if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] if data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] if data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless data entity PageKeeper Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_REAL_FUNDS
+await-cmd 30 ^PageKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity PageKeeper Inventory
+bot look-at 5.5 156 7.5
+await 15 ^\[bot\] did: look-at 5\.5 156 7\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975003: 21 tick\(s\)$ && tick query completed 6975003
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:diamond 2$
+bot inventory-click 82 shift-left
+await 15 ^\[bot\] did: inventory-click 82 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975004: 37 tick\(s\)$ && tick query completed 6975004
+bot expect inventory-within 12 slot 0 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 2$
+await-cmd 30 \bBPSEARCH_PAGE0_PAID$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] if data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_PAGE0_PAID
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 53 left
+await 15 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975005: 53 tick\(s\)$ && tick query completed 6975005
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 83 minecraft:iron_ingot 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:iron_ingot 4$
+bot inventory-click 83 shift-left
+await 15 ^\[bot\] did: inventory-click 83 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975006: 69 tick\(s\)$ && tick query completed 6975006
+bot expect inventory-within 12 slot 0 minecraft:iron_ingot 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_ingot 4$
+await-cmd 30 \bBPSEARCH_PAGE1_DECOY_PAID$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_PAGE1_DECOY_PAID
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 53 left
+await 15 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975007: 85 tick\(s\)$ && tick query completed 6975007
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 84 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:diamond 3$
+bot inventory-click 84 shift-left
+await 15 ^\[bot\] did: inventory-click 84 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975008: 101 tick\(s\)$ && tick query completed 6975008
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 3$
+await-cmd 30 \bBPSEARCH_PAGE2_PAID$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_PAGE2_PAID
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975009: 117 tick\(s\)$ && tick query completed 6975009
+bot look-at 5.5 156 7.5
+await 15 ^\[bot\] did: look-at 5\.5 156 7\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975010: 133 tick\(s\)$ && tick query completed 6975010
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975011: 149 tick\(s\)$ && tick query completed 6975011
+bot expect inventory-within 12 cursor minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 2$
+bot physical-search "Gem B"
+await 15 ^\[bot\] did: physical-search "Gem B"$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975012: 165 tick\(s\)$ && tick query completed 6975012
+bot expect inventory-within 12 cursor minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 2$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+await-cmd 30 \bBPSEARCH_CURSOR_REFUSES_REOPEN$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_CURSOR_REFUSES_REOPEN
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot inventory-click 82 left
+await 15 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975013: 181 tick\(s\)$ && tick query completed 6975013
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:diamond 2$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+await-cmd 30 \bBPSEARCH_CURSOR_TO_PLAYER_PAID$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] if data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_CURSOR_TO_PLAYER_PAID
+bot expect inventory-within 12 slot 53 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 53 minecraft:arrow 1$
+bot inventory-click 53 left
+await 15 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975014: 197 tick\(s\)$ && tick query completed 6975014
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:diamond 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+await-cmd 30 \bBPSEARCH_STALE_NEXT_REFUSED$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] if data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_STALE_NEXT_REFUSED
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot physical-search ""
+await 15 ^\[bot\] did: physical-search ""$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975015: 213 tick\(s\)$ && tick query completed 6975015
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:diamond 2$
+bot inventory-click 82 shift-left
+await 15 ^\[bot\] did: inventory-click 82 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975016: 229 tick\(s\)$ && tick query completed 6975016
+bot expect inventory-within 12 slot 0 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bBPSEARCH_RETURN_AFTER_CLEAR$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_RETURN_AFTER_CLEAR
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot physical-search "No Such"
+await 15 ^\[bot\] did: physical-search "No Such"$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975017: 245 tick\(s\)$ && tick query completed 6975017
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 slot 53 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 53 minecraft:air 0$
+await-cmd 30 \bBPSEARCH_NO_MATCH_NO_DEBIT$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_NO_MATCH_NO_DEBIT
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot physical-search "Gem B"
+await 15 ^\[bot\] did: physical-search "Gem B"$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975018: 261 tick\(s\)$ && tick query completed 6975018
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 53 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 53 minecraft:air 0$
+await-cmd 30 \bBPSEARCH_LATER_PAGE_FOUND$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_LATER_PAGE_FOUND
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot physical-search "Route @minecraft #Warm"
+await 15 ^\[bot\] did: physical-search "Route @minecraft #Warm"$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975019: 277 tick\(s\)$ && tick query completed 6975019
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 slot 0 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 2$
+bot expect inventory-within 12 slot 53 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 53 minecraft:arrow 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 53 left
+await 15 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975020: 293 tick\(s\)$ && tick query completed 6975020
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 3$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975021: 309 tick\(s\)$ && tick query completed 6975021
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bBPSEARCH_SKIP_DECOY_B_PAID$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_SKIP_DECOY_B_PAID
+await-cmd 30 ^PageKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity PageKeeper Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975022: 325 tick\(s\)$ && tick query completed 6975022
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6975023: 325 tick\(s\)$ && tick query completed 6975023
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975024: 330 tick\(s\)$ && tick query completed 6975024
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 5 150 5
+botstart PageKeeper
+await 30 \[bot\] joined as PageKeeper
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+bot physical-search-enable
+await 15 ^\[bot\] did: physical-search-enable$
+await-cmd 30 ^PageKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PageKeeper UUID
+cmd gamemode survival PageKeeper
+cmd tp PageKeeper 5.5 150 7.5 180 30
+await 20 \[bot\] teleported to .*
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bBPSEARCH_COLD_PAYER$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] unless data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_COLD_PAYER
+bot look-at 5.5 156 7.5
+await 15 ^\[bot\] did: look-at 5\.5 156 7\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975025: 346 tick\(s\)$ && tick query completed 6975025
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 2$
+bot expect inventory-within 12 slot 53 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 53 minecraft:air 0$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975026: 362 tick\(s\)$ && tick query completed 6975026
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+await-cmd 30 \bBPSEARCH_COLD_A_PAID$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] if data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] unless data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_COLD_A_PAID
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot physical-search ""
+await 15 ^\[bot\] did: physical-search ""$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975027: 378 tick\(s\)$ && tick query completed 6975027
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 slot 53 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 53 minecraft:arrow 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 53 left
+await 15 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975028: 394 tick\(s\)$ && tick query completed 6975028
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 slot 0 minecraft:iron_ingot 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_ingot 4$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975029: 410 tick\(s\)$ && tick query completed 6975029
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 53 left
+await 15 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975030: 426 tick\(s\)$ && tick query completed 6975030
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975031: 442 tick\(s\)$ && tick query completed 6975031
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975032: 458 tick\(s\)$ && tick query completed 6975032
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 physical-search
+await 15 ^\[bot\] did: expect inventory-within 12 physical-search$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bBPSEARCH_FINAL_ALL_ORIGINALS$ && execute if data entity PageKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SearchPaid:6970}}}] if data entity PageKeeper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{SearchPaid:6971}}}] if data entity PageKeeper Inventory[{id:"minecraft:iron_ingot",count:4,components:{"minecraft:custom_data":{SearchPaid:6972}}}] if data entity PageKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SearchPaid:6973}}}] unless data entity PageKeeper Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BPSEARCH_FINAL_ALL_ORIGINALS
+await-cmd 30 ^PageKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity PageKeeper Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6975033: 474 tick\(s\)$ && tick query completed 6975033
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:
