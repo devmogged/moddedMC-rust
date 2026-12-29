@@ -341,7 +341,15 @@ impl Charged {
                 moddedmc_api::abi::ENTITY_NON_LIVING,
             )
         } else {
-            entities.entities_in(world, min, max, direct.id())
+            entities.entities_matching(
+                world,
+                min,
+                max,
+                direct.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::entities::ENTITY_NON_LIVING,
+            )
         };
         for id in ids {
             entities.with_entity(world, id, |target| {

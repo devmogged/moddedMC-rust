@@ -98,20 +98,20 @@ impl SpinTracker {
             return self.stop_or_pass(world, entity_id);
         };
 
-        let players = world.players.load();
         let mut any_viewer = false;
-        for player in players.iter() {
-            if !tracked.is_seen_by(&player.gameprofile.id) {
-                continue;
-            }
+        let mut all_support = true;
+        tracked.for_each_viewer(|_, player| {
             any_viewer = true;
-            let supports = player
+            if player
                 .client
                 .java()
-                .is_some_and(|c| c.extension_flags & COMPACT_ENTITY_ANIMATION != 0);
-            if !supports {
-                return self.stop_or_pass(world, entity_id);
+                .is_none_or(|c| c.extension_flags & COMPACT_ENTITY_ANIMATION == 0)
+            {
+                all_support = false;
             }
+        });
+        if !all_support {
+            return self.stop_or_pass(world, entity_id);
         }
         if !any_viewer {
             if self.active.take().is_some() {
@@ -144,11 +144,9 @@ impl SpinTracker {
             insert_active(entity_id, spin);
             let bytes = encode_start(entity_id, spin);
             let packet = CCustomPayload::new(CHANNEL, &bytes);
-            for player in players.iter() {
-                if tracked.is_seen_by(&player.gameprofile.id) {
-                    player.try_send_client_packet(&packet);
-                }
-            }
+            tracked.for_each_viewer(|_, player| {
+                player.try_send_client_packet(&packet);
+            });
             self.active = Some(spin);
         }
         SpinOutcome::Offloaded
@@ -217,16 +215,15 @@ impl SpinTracker {
         };
         let bytes = encode_stop(entity_id);
         let packet = CCustomPayload::new(CHANNEL, &bytes);
-        for player in world.players.load().iter() {
-            if tracked.is_seen_by(&player.gameprofile.id)
-                && player
-                    .client
-                    .java()
-                    .is_some_and(|c| c.extension_flags & COMPACT_ENTITY_ANIMATION != 0)
+        tracked.for_each_viewer(|_, player| {
+            if player
+                .client
+                .java()
+                .is_some_and(|c| c.extension_flags & COMPACT_ENTITY_ANIMATION != 0)
             {
                 player.try_send_client_packet(&packet);
             }
-        }
+        });
         true
     }
 }
