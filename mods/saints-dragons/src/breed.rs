@@ -30,7 +30,7 @@ const AQUATIC_AND_LIVE_BIRTH_TICKS: u8 = 60;
 // DragonBreedBehaviour.java:39-40, 199-203.
 const MIN_RETRY_TICKS: u64 = 40;
 const MAX_RETRY_TICKS: u64 = 80;
-// DragonBreedBehaviour.java:33, 152-163. All six ground profiles use BREED_SPEED = 1.0.
+// DragonBreedBehaviour.java:33, 152-163. Ground profiles use BREED_SPEED = 1.0.
 const GROUND_COURTSHIP_SPEED: f64 = 0.55;
 
 /// A species' `BREED_PARTNER_RANGE` and `BREED_DISTANCE_SQR`.
@@ -40,7 +40,7 @@ struct Breeder {
     distance_sqr: f64,
 }
 
-const BREEDERS: [Breeder; 8] = [
+const BREEDERS: [Breeder; 9] = [
     Breeder {
         name: "atroxiia",
         range: 20.0,
@@ -48,6 +48,11 @@ const BREEDERS: [Breeder; 8] = [
     },
     Breeder {
         name: "cindervane",
+        range: 20.0,
+        distance_sqr: 2500.0,
+    },
+    Breeder {
+        name: "hakuguma",
         range: 20.0,
         distance_sqr: 2500.0,
     },
@@ -92,6 +97,7 @@ impl Breeder {
         match self.name {
             "nulljaw" => 24,
             "atroxiia" => 40,
+            "hakuguma" => crate::baby::HAKUGUMA_EAT_TICKS,
             "stegonaut" => 0,
             _ => FEED_COOLDOWN,
         }
@@ -308,9 +314,9 @@ fn breeding_access(game_mode: Option<i32>, enabled: bool) -> Result<(), UseResul
     }
 }
 
-/// Atroxiia.isValidBreedingLocation applies to both parents and each proposed egg site.
+/// Atroxiia and Hakuguma check both parents and each proposed egg site.
 pub(crate) fn allows_site(species: &str, cold: impl FnOnce() -> Option<bool>) -> bool {
-    species != "atroxiia" || cold() == Some(true)
+    !matches!(species, "atroxiia" | "hakuguma") || cold() == Some(true)
 }
 
 fn current_site(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> bool {
@@ -358,20 +364,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         state.fed.retain(|_, until| *until > now);
         state.fed.contains_key(&id)
     });
-    let shared_cooldown = matches!(
-        breeder.name,
-        "varasuchus"
-            | "nulljaw"
-            | "stegonaut"
-            | "volitans"
-            | "ignivorus"
-            | "atroxiia"
-            | "raevyx"
-            | "cindervane"
-    );
-    if (breeder.name != "volitans" && busy)
-        || (shared_cooldown && !crate::baby::start_eating(mob, 0))
-    {
+    if (breeder.name != "volitans" && busy) || !crate::baby::start_eating(mob, 0) {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
     }
@@ -392,7 +385,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         message(player, "%s is already ready to breed", name);
         return Some(UseResult::Success);
     }
-    if shared_cooldown && !crate::baby::start_eating(mob, breeder.feed_ticks()) {
+    if !crate::baby::start_eating(mob, breeder.feed_ticks()) {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
     }
@@ -886,15 +879,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn breeding_site_is_checked_each_time_for_atroxiia_only() {
+    fn breeding_site_is_checked_each_time_for_both_cold_species() {
         for breeder in &BREEDERS {
-            if breeder.name != "atroxiia" {
+            if !matches!(breeder.name, "atroxiia" | "hakuguma") {
                 assert!(allows_site(breeder.name, || unreachable!()));
             }
         }
-        for cold in [Some(true), Some(false), None, Some(true)] {
-            assert_eq!(allows_site("atroxiia", || cold), cold == Some(true));
+        for name in ["atroxiia", "hakuguma"] {
+            assert!(breeds(name));
+            for cold in [Some(true), Some(false), None, Some(true)] {
+                assert_eq!(allows_site(name, || cold), cold == Some(true));
+            }
         }
+    }
+
+    #[test]
+    fn hakuguma_courts_on_land_with_the_release_profile() {
+        let bear = BREEDERS.iter().find(|b| b.name == "hakuguma").unwrap();
+        assert_eq!((bear.range, bear.distance_sqr), (20.0, 2500.0));
+        assert_eq!(bear.feed_ticks(), 33);
+        assert!(!bear.breeds_off_ground());
+        assert!(!breeding_medium(bear.name, true, false, false, false));
+        assert!(breeding_medium(bear.name, false, false, false, false));
     }
 
     #[test]
@@ -903,7 +909,11 @@ mod tests {
             select_mate(
                 [0.0; 3],
                 ([-1.0, 0.0, -2.0], [1.0, 3.0, 2.0]),
-                BREEDERS[5].range,
+                BREEDERS
+                    .iter()
+                    .find(|b| b.name == "varasuchus")
+                    .unwrap()
+                    .range,
                 1,
                 |min, max, except, exclude| {
                     assert_eq!(min, [-31.0, -30.0, -32.0]);

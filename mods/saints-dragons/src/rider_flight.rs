@@ -1,4 +1,4 @@
-//! Mounted flight throttle and momentum from Saint's Dragons 0.9.88.
+//! Mounted flight throttle and momentum from Saint's Dragons 1.0.0c.
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -123,7 +123,7 @@ struct Session {
     // Flight deadlines use the host tick, but a paused world does not age a ride.
     syl_world_tick: Option<(usize, u64)>,
     syl_clip: Option<&'static str>,
-    syl_lift: f64,
+    takeoff_lift: f64,
     rider: i32,
     tick: u64,
     throttle: Throttle,
@@ -478,12 +478,49 @@ pub(crate) struct Input {
 
 pub(crate) fn motion(
     kind: &str,
-    mob: i32,
+    mount: moddedmc_api::entities::Entity<'_>,
     rider: i32,
+    now: u64,
+    current: [f64; 3],
+    input: Input,
+    recovery_fall_distance: Option<f32>,
+) -> Option<[f64; 3]> {
+    let mut lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let sessions = lock.get_or_insert_with(HashMap::new);
+    // Entries are transient, and input from a different or interrupted ride cannot inherit momentum.
+    if now.is_multiple_of(100) {
+        // Sylvestria checks its world clock in its own travel callback.
+        sessions.retain(|_, s| s.syl_world_tick.is_some() || now.saturating_sub(s.tick) <= 1);
+    }
+    let session = sessions
+        .entry(mount.id())
+        .or_insert_with(|| Session::begin(rider, now, input.grounded, input.wet));
+    if session.rider != rider || now.saturating_sub(session.tick) > 1 {
+        *session = Session::begin(rider, now, input.grounded, input.wet);
+    }
+    let phase_two = kind == "saintsdragons:ignivorus"
+        && session.airborne
+        && input.grounded
+        && crate::combat_ignivorus::phase_two(mount);
+    advance(
+        session,
+        kind,
+        now,
+        current,
+        input,
+        recovery_fall_distance,
+        phase_two,
+    )
+}
+
+fn advance(
+    session: &mut Session,
+    kind: &str,
     now: u64,
     current: [f64; 3],
     mut input: Input,
     recovery_fall_distance: Option<f32>,
+    phase_two: bool,
 ) -> Option<[f64; 3]> {
     let mut p = settings(kind)?;
     if let Some(speed) = input.flight_speed {
@@ -503,22 +540,9 @@ pub(crate) fn motion(
             _ => {}
         }
     }
-    let mut lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
-    let sessions = lock.get_or_insert_with(HashMap::new);
-    // Entries are transient, and input from a different or interrupted ride cannot inherit momentum.
-    if now.is_multiple_of(100) {
-        // Sylvestria checks its world clock in its own travel callback.
-        sessions.retain(|_, s| s.syl_world_tick.is_some() || now.saturating_sub(s.tick) <= 1);
-    }
-    let session = sessions
-        .entry(mob)
-        .or_insert_with(|| Session::begin(rider, now, input.grounded, input.wet));
-    if session.rider != rider || now.saturating_sub(session.tick) > 1 {
-        *session = Session::begin(rider, now, input.grounded, input.wet);
-    }
     session.tick = now;
     session.diving = false;
-    if input.grounded || input.wet || now < session.takeoff_until {
+    if input.grounded || input.wet {
         session.raevyx_pitch = RiderPitch::default();
     }
     if input.grounded {
@@ -527,7 +551,7 @@ pub(crate) fn motion(
     }
     let (duration, cooldown, initial, boost, minimum, requires_up) = match kind {
         "saintsdragons:raevyx" => (29, 5, 0.55, p.ascend, f64::NEG_INFINITY, false),
-        "saintsdragons:ignivorus" => (27, 0, 0.25, p.ascend * 0.65, 0.20, true),
+        "saintsdragons:ignivorus" => (31, 0, 0.25, p.ascend * 0.65, 0.20, true),
         _ => (23, 0, 0.55, p.ascend * 0.85, 0.45, false),
     };
     let mut current = current;
@@ -537,24 +561,22 @@ pub(crate) fn motion(
         session.throttle = Throttle::default();
         if now < session.landing_blend_until || (session.airborne_ticks >= 2 && current[1] <= 0.15)
         {
-            // Species onRiderLanded callbacks lock controls during touchdown.
-            session.landing_lock_until = now
-                + match kind {
-                    "saintsdragons:raevyx" => 30,
-                    "saintsdragons:ignivorus" => 13,
-                    _ => 34,
-                };
+            // RideableFlyingDragon.startLandedRecovery adds the two transition
+            // ticks to the species clip selected at touchdown.
+            let recovery = match kind {
+                "saintsdragons:raevyx" => 38,
+                "saintsdragons:ignivorus" if phase_two => 20,
+                "saintsdragons:ignivorus" => 21,
+                _ => 34,
+            };
+            session.landing_lock_until = now + recovery + 2;
         }
         session.airborne_ticks = 0;
         session.landing_blend_until = 0;
     }
     if now < session.landing_lock_until {
         session.ascend_down = false;
-        return Some(if kind == "saintsdragons:raevyx" {
-            [0.0; 3]
-        } else {
-            [0.0, current[1].min(0.0), 0.0]
-        });
+        return Some([0.0, current[1], 0.0]);
     }
     let takeoff_pressed = input.up && !session.ascend_down;
     session.ascend_down = input.up;
@@ -565,8 +587,8 @@ pub(crate) fn motion(
         if !raevyx {
             session.roll = Roll::default();
         }
-        if kind != crate::CINDERVANE {
-            session.landing_blend_until = 0;
+        session.landing_blend_until = 0;
+        if input.grounded {
             session.airborne_ticks = 0;
         }
         if session.airborne && now >= session.takeoff_until {
@@ -607,7 +629,8 @@ pub(crate) fn motion(
             session.airborne = true;
             session.takeoff_until = now + duration;
             session.fall_recovery_until = 0;
-            current[1] = current[1].max(0.45);
+            session.takeoff_lift = 0.45;
+            current[1] = current[1].max(session.takeoff_lift);
         }
         // Swimming uses the ground-scaled rider input, including reverse movement.
         let mut swim_input = input;
@@ -639,10 +662,10 @@ pub(crate) fn motion(
             session.airborne = true;
             session.takeoff_until = now + 20;
             session.fall_recovery_until = session.takeoff_until;
-            current[1] = current[1].max(0.11);
+            session.takeoff_lift = 0.11;
+            current[1] = current[1].max(session.takeoff_lift);
             input.down = false;
         } else if takeoff_pressed
-            && input.launch_clear
             && input.grounded
             && session
                 .last_landing
@@ -651,7 +674,9 @@ pub(crate) fn motion(
             session.airborne = true;
             session.takeoff_until = now + duration;
             session.fall_recovery_until = 0;
+            session.takeoff_lift = initial;
             current[1] = current[1].max(initial);
+            input.down = false;
         } else {
             session.roll.tick(
                 kind,
@@ -669,12 +694,13 @@ pub(crate) fn motion(
     } else {
         session.airborne_ticks = 0;
     }
-    if !input.grounded
-        && now >= session.takeoff_until
-        && input.near_terrain
-        && (input.down || (!input.key_pitch && input.pitch > 30.0))
-    {
-        session.landing_blend_until = now + if kind == crate::CINDERVANE { 3 } else { 5 };
+    // wantsRiderLanding drives pitch immediately. Only the animation blend
+    // lingers after release, independently of Ignivorus's four-block roll gate.
+    let wants_landing = !input.grounded
+        && (-0.25..=8.0).contains(&input.terrain_altitude)
+        && (input.down || (!input.key_pitch && input.pitch > 30.0));
+    if wants_landing {
+        session.landing_blend_until = now + 5;
     }
     // IgnivorusRiderController sets the actual landing flag when descending
     // within four blocks, and clears it on touchdown (not on key release).
@@ -702,20 +728,11 @@ pub(crate) fn motion(
     let key_pitch = input.key_pitch;
     let flying = !input.grounded;
     session.diving = rider_diving(&input);
-    let raevyx_landing = now < session.landing_blend_until;
-    if raevyx && flying && !input.wet && now >= session.takeoff_until {
-        session.raevyx_pitch.tick(&input, raevyx_landing);
+    if raevyx && flying {
+        session.raevyx_pitch.tick(&input, wants_landing);
     }
-    let mut velocity =
+    let velocity =
         velocity_with_pitch_mode(p, &mut session.throttle, current, input, takeoff, key_pitch);
-    if recovering {
-        // DragonTakeoff sustains its own lift floor, without the rider's
-        // standard ground-takeoff boost.
-        velocity[1] = velocity[1].max(0.11);
-    }
-    if raevyx {
-        velocity = raevyx_flight_physics(velocity, flying, raevyx_landing);
-    }
     session.water_flight = WaterFlight {
         previous: velocity,
         previous_throttle: session.throttle.speed,
@@ -724,8 +741,14 @@ pub(crate) fn motion(
     Some(velocity)
 }
 
-fn raevyx_flight_physics(mut velocity: [f64; 3], flying: bool, landing: bool) -> [f64; 3] {
-    if flying && !landing && velocity[1] < 0.0 {
+// DragonTakeoff.tick and Raevyx.tickFlightPhysics run after travel. They
+// change next tick's velocity, never the displacement just computed. A
+// rider landing blend does not set Raevyx's actual isLanding flag.
+fn after_travel(session: &Session, kind: &str, now: u64, mut velocity: [f64; 3]) -> [f64; 3] {
+    if now < session.takeoff_until {
+        velocity[1] = velocity[1].max(session.takeoff_lift);
+    }
+    if kind == "saintsdragons:raevyx" && velocity[1] < 0.0 {
         velocity[1] *= 0.6;
     }
     velocity
@@ -781,17 +804,33 @@ pub(crate) fn travel(
     let Some(mobs) = crate::MOBS.get() else {
         return false;
     };
-    if mobs.kind(mob) == Some(sylvestria::KIND) {
+    let Some(kind) = mobs.kind(mob) else {
+        return false;
+    };
+    if kind == sylvestria::KIND {
         return sylvestria::travel(world, mob);
     }
-    if !airborne(mob.id(), moddedmc_api::tick_count()) || mobs.passengers(mob).is_empty() {
+    let now = moddedmc_api::tick_count();
+    let id = mob.id();
+    let Some(view) = mob.view() else { return false };
+    let motion = {
+        let lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(session) = lock
+            .as_ref()
+            .and_then(|sessions| sessions.get(&id))
+            .filter(|s| s.airborne && now.saturating_sub(s.tick) <= 1)
+        else {
+            return false;
+        };
+        after_travel(session, kind, now, view.motion)
+    };
+    if mobs.passengers(mob).is_empty() {
         return false;
     }
-    let Some(view) = mob.view() else { return false };
     mob.move_by(view.motion);
     mob.change(&moddedmc_api::abi::EntityChange {
         mask: moddedmc_api::abi::SET_MOTION,
-        motion: view.motion,
+        motion,
         ..Default::default()
     });
     true
@@ -937,3 +976,6 @@ pub(crate) fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f6
 }
 
 pub(crate) mod sylvestria;
+
+#[cfg(test)]
+mod tests;

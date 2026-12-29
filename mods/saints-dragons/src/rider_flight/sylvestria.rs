@@ -53,7 +53,7 @@ fn controls(raw: [f64; 3], air: bool, yaw: f32, target: f32) -> (f64, f64, f32) 
 fn launch(s: &mut Session, now: u64, floor: f64) {
     s.airborne = true;
     s.takeoff_until = now + 23;
-    s.syl_lift = floor;
+    s.takeoff_lift = floor;
     s.landing_blend_until = 0;
     s.water_flight = WaterFlight::default();
 }
@@ -111,7 +111,7 @@ fn advance(
             launch(s, now, 0.18);
         }
         if s.airborne {
-            current[1] = current[1].max(s.syl_lift);
+            current[1] = current[1].max(s.takeoff_lift);
             s.syl_clip = Some("takeoff");
         } else {
             i.strafe = i.raw_strafe * 0.4;
@@ -140,7 +140,7 @@ fn advance(
     }
     let taking_off = now < s.takeoff_until;
     if taking_off {
-        current[1] = current[1].max(s.syl_lift);
+        current[1] = current[1].max(s.takeoff_lift);
     }
     let wants_landing = !i.grounded
         && (-0.25..=8.0).contains(&i.terrain_altitude)
@@ -576,7 +576,7 @@ mod tests {
             false,
         );
         assert!(s.airborne);
-        assert_eq!(s.syl_lift, 0.18);
+        assert_eq!(s.takeoff_lift, 0.18);
     }
 
     #[test]

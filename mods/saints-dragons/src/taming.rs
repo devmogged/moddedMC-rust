@@ -1814,7 +1814,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         let now = tick_count();
         if let Some(motion) = crate::rider_flight::motion(
             kind,
-            mob.id(),
+            mob,
             rider.id(),
             now,
             view.motion,
@@ -1853,30 +1853,14 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                 },
                 wet,
                 submerged,
-                launch_clear: jump
+                // Only water breaches require a collision-free lifted body.
+                launch_clear: wet
+                    && jump
+                    && !submerged
                     && mob.body().is_some_and(|body| {
-                        crate::flight_route::motion_clear(
-                            world,
-                            mob,
-                            body,
-                            view.position,
-                            [
-                                0.0,
-                                if wet
-                                    && matches!(
-                                        kind,
-                                        crate::CINDERVANE
-                                            | "saintsdragons:ignivorus"
-                                            | "saintsdragons:raevyx"
-                                    )
-                                {
-                                    1.0
-                                } else {
-                                    3.0
-                                },
-                                0.0,
-                            ],
-                        )
+                        let lift = |[x, y, z]: [f64; 3]| [x, y + 1.0, z];
+                        mob.collision_box_clear(lift(view.position), lift(body.min), lift(body.max))
+                            == Some(true)
                     }),
             },
             (matches!(
