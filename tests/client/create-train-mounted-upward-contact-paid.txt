@@ -1,0 +1,454 @@
+# Ordinary straight one-bogey train, one physical upward Redstone Contact; downward fixed receiver transfers one marked cargo, wrong-facing receiver preserves its reserve.
+# Ordinary loaded flat route only; no minecart, bends, elevator contact, exact speed, or instantaneous graphical claim.
+seed 20270163
+area -15 145 -8 15 160 10
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add -15 -8 15 10
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded -14 150 -7 if loaded -14 150 9 if loaded 14 150 -7 if loaded 14 150 9
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -15 151 -8 15 159 10 minecraft:air
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd railway 4 151 0
+expect ^Create railway: Graphs=1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactFresh
+expect \bTrainContactFresh$
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:2}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+cmd tp TestClient -4.5 151 -0.5 90 36
+client wait_position {"pos":[-4.5,151,-0.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=-4.5,y=151,z=-0.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[\-4\.5d,\s*151d,\s*\-0\.5d\]$
+client look_at {"pos":[-6.5,151.1,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[-7,151,0],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 6 tick\(s\)$
+client look_at {"pos":[-5.5,150.999,1.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[-6,150,1],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block -6 151 1 create:track_station if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:1}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactDestinationStationPaid
+expect \bTrainContactDestinationStationPaid$
+cmd station -6 151 1
+expect ^Track Station targets -7 151 0 Connected
+cmd tp TestClient 5.5 151 -0.5 90 36
+client wait_position {"pos":[5.5,151,-0.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=5.5,y=151,z=-0.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*151d,\s*\-0\.5d\]$
+client look_at {"pos":[3.5,151.1,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[3,151,0],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 7 tick\(s\)$
+client look_at {"pos":[5.5,150.999,1.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,1],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 151 1 create:track_station unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactSourceStationPaid
+expect \bTrainContactSourceStationPaid$
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected
+client look_at {"pos":[5.5,151.5,1.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,1],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if block 5 151 1 create:track_station[assembling=true] run say TrainContactAssemblyMode
+expect \bTrainContactAssemblyMode$
+cmd item replace entity TestClient hotbar.1 with create:railway_casing 1
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:railway_casing",count:1}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+client look_at {"pos":[4.5,151.1,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,151,0],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if block 4 152 0 create:small_bogey[axis=x] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactBogeyPaid
+expect \bTrainContactBogeyPaid$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 4 154 0 minecraft:stone
+cmd setblock 5 155 0 minecraft:stone
+cmd setblock 4 155 -1 minecraft:smooth_stone
+cmd setblock 0 157 0 minecraft:smooth_stone
+cmd setblock 0 153 0 minecraft:smooth_stone
+cmd setblock -2 156 1 minecraft:smooth_stone
+cmd setblock -2 154 -2 minecraft:smooth_stone
+cmd item replace entity TestClient hotbar.4 with create:redstone_contact[minecraft:custom_data={TrainContactOffer:7301}] 3
+cmd item replace entity TestClient hotbar.8 with minecraft:stick[minecraft:custom_data={TrainContactReserve:7399}] 1
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"create:redstone_contact",count:3,components:{"minecraft:custom_data":{TrainContactOffer:7301}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] if block 4 155 0 minecraft:air if block 0 156 0 minecraft:air if block -2 156 0 minecraft:air unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactThreeOffersUnplaced
+expect \bTrainContactThreeOffersUnplaced$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+cmd tp TestClient 4.5 156 -0.5 0 70
+client wait_position {"pos":[4.5,156,-0.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=4.5,y=156,z=-0.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[4\.5d,\s*156d,\s*\-0\.5d\]$
+client look_at {"pos":[4.5,154.999,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,154,0],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if block 4 155 0 create:redstone_contact[facing=up,powered=false] if data entity TestClient Inventory[{Slot:4b,id:"create:redstone_contact",count:2,components:{"minecraft:custom_data":{TrainContactOffer:7301}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactMovingUpPaid
+expect \bTrainContactMovingUpPaid$
+cmd data get block 4 155 0
+expect ^4, 155, 0 has the following block data: \{.*\}$
+cmd tp TestClient 0.5 154 0.5 0 -90
+client wait_position {"pos":[0.5,154,0.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=0.5,y=154,z=0.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[0\.5d,\s*154d,\s*0\.5d\]$
+cmd setblock 4 155 -1 minecraft:air
+client look_at {"pos":[0.5,157.001,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,157,0],"face":"down"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if block 0 156 0 create:redstone_contact[facing=down,powered=false] if data entity TestClient Inventory[{Slot:4b,id:"create:redstone_contact",count:1,components:{"minecraft:custom_data":{TrainContactOffer:7301}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactOpposingDownPaid
+expect \bTrainContactOpposingDownPaid$
+cmd tp TestClient -1.5 155 -1.5 0 0
+client wait_position {"pos":[-1.5,155,-1.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=-1.5,y=155,z=-1.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[\-1\.5d,\s*155d,\s*\-1\.5d\]$
+cmd setblock 0 153 0 minecraft:air
+client look_at {"pos":[-1.5,156.5,1.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[-2,156,1],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if block 0 156 0 create:redstone_contact[facing=down,powered=false] if block -2 156 0 create:redstone_contact[facing=north,powered=false] if block 4 155 0 create:redstone_contact[facing=up,powered=false] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactWrongNorthPaid
+expect \bTrainContactWrongNorthPaid$
+cmd tp TestClient 4.5 151 -1.5 0 0
+client wait_position {"pos":[4.5,151,-1.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=4.5,y=151,z=-1.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[4\.5d,\s*151d,\s*\-1\.5d\]$
+cmd setblock -2 154 -2 minecraft:air
+cmd setblock 0 156 1 minecraft:dropper[facing=south,triggered=false]
+cmd setblock 0 156 2 minecraft:barrel[facing=up]
+cmd item replace block 0 156 1 container.0 with minecraft:copper_ingot[minecraft:custom_data={TrainContactCargo:7331}] 1
+cmd setblock -3 156 0 minecraft:dropper[facing=west,triggered=false]
+cmd setblock -4 156 0 minecraft:barrel[facing=up]
+cmd item replace block -3 156 0 container.0 with minecraft:gold_ingot[minecraft:custom_data={TrainContactCargo:7332}] 1
+cmd item replace entity TestClient hotbar.2 with create:super_glue 1
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is 13 tick\(s\)$
+cmd execute if block 0 156 0 create:redstone_contact[facing=down,powered=false] if block -2 156 0 create:redstone_contact[facing=north,powered=false] if data block 0 156 1 Items[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7331}}}] if data block -3 156 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7332}}}] unless data block 0 156 2 Items[0] unless data block -4 156 0 Items[0] if block 4 155 0 create:redstone_contact[facing=up,powered=false] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactUnactivatedCircuitPreimage
+expect \bTrainContactUnactivatedCircuitPreimage$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get block 0 156 1 Items
+expect ^0, 156, 1 has the following block data: \[.*\]$
+cmd data get block 0 156 2 Items
+expect ^0, 156, 2 has the following block data: \[.*\]$
+cmd data get block -3 156 0 Items
+expect ^-3, 156, 0 has the following block data: \[.*\]$
+cmd data get block -4 156 0 Items
+expect ^-4, 156, 0 has the following block data: \[.*\]$
+cmd data get block 0 156 0
+expect ^0, 156, 0 has the following block data: \{.*\}$
+cmd data get block -2 156 0
+expect ^-2, 156, 0 has the following block data: \{.*\}$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+client look_at {"pos":[4.5,152.5,0.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,152,0],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1}] if data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" if block 0 156 0 create:redstone_contact[facing=down,powered=false] if block -2 156 0 create:redstone_contact[facing=north,powered=false] if data block 0 156 1 Items[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7331}}}] if data block -3 156 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7332}}}] unless data block 0 156 2 Items[0] unless data block -4 156 0 Items[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactFirstGlueCornerSelected
+expect \bTrainContactFirstGlueCornerSelected$
+cmd tp TestClient 5.5 151 -1.5 0 -35
+client wait_position {"pos":[5.5,151,-1.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=5.5,y=151,z=-1.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*151d,\s*\-1\.5d\]$
+client look_at {"pos":[5.5,155.5,0.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,155,0],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.25] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if block 0 156 0 create:redstone_contact[facing=down,powered=false] if block -2 156 0 create:redstone_contact[facing=north,powered=false] if data block 0 156 1 Items[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7331}}}] if data block -3 156 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7332}}}] unless data block 0 156 2 Items[0] unless data block -4 156 0 Items[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactBodyGluePaid
+expect \bTrainContactBodyGluePaid$
+cmd execute if entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+cmd tp TestClient 5.5 151 -0.5 0 35
+client wait_position {"pos":[5.5,151,-0.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=5.5,y=151,z=-0.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*151d,\s*\-0\.5d\]$
+client look_at {"pos":[5.5,151.5,1.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,1],"face":"north"}}
+client use {"phase":"tap","sneaking":true}
+client read_screen {"expected_class":null}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 14 tick\(s\)$
+cmd execute if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 4 154 0 minecraft:air if block 4 155 0 minecraft:air if block 5 155 0 minecraft:air unless entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..0.25] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] if block 0 156 0 create:redstone_contact[facing=down,powered=false] if block -2 156 0 create:redstone_contact[facing=north,powered=false] if data block 0 156 1 Items[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7331}}}] if data block -3 156 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7332}}}] unless data block 0 156 2 Items[0] unless data block -4 156 0 Items[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactBodyAssembledPaid
+expect \bTrainContactBodyAssembledPaid$
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 22 tick\(s\)$
+cmd execute if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 4 154 0 minecraft:air if block 4 155 0 minecraft:air if block 5 155 0 minecraft:air if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] if block 0 156 0 create:redstone_contact[facing=down,powered=false] if block -2 156 0 create:redstone_contact[facing=north,powered=false] if data block 0 156 1 Items[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7331}}}] if data block -3 156 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7332}}}] unless data block 0 156 2 Items[0] unless data block -4 156 0 Items[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactIdleBeforeDispatch
+expect \bTrainContactIdleBeforeDispatch$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get block 0 156 1 Items
+expect ^0, 156, 1 has the following block data: \[.*\]$
+cmd data get block 0 156 2 Items
+expect ^0, 156, 2 has the following block data: \[.*\]$
+cmd data get block -3 156 0 Items
+expect ^-3, 156, 0 has the following block data: \[.*\]$
+cmd data get block -4 156 0 Items
+expect ^-4, 156, 0 has the following block data: \[.*\]$
+cmd data get block 0 156 0
+expect ^0, 156, 0 has the following block data: \{.*\}$
+cmd data get block -2 156 0
+expect ^-2, 156, 0 has the following block data: \{.*\}$
+cmd item replace entity TestClient hotbar.3 with create:schedule[minecraft:custom_data={TrainContactTemplate:7310}] 1
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{TrainContactTemplate:7310}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+cmd tp TestClient -5.5 151 3.5 180 30
+client wait_position {"pos":[-5.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=-5.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[\-5\.5d,\s*151d,\s*3\.5d\]$
+client look_at {"pos":[-5.5,151.5,1.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[-6,151,1],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 23 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{TrainContactTemplate:7310}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] if block 0 156 0 create:redstone_contact[facing=down,powered=false] if block -2 156 0 create:redstone_contact[facing=north,powered=false] if data block 0 156 1 Items[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7331}}}] if data block -3 156 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7332}}}] unless data block 0 156 2 Items[0] unless data block -4 156 0 Items[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] if data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data" run say TrainContactTemplateSelectedNotDispatched
+expect \bTrainContactTemplateSelectedNotDispatched$
+cmd data get entity TestClient Inventory[{Slot:3b}]
+expect ^TestClient has the following entity data: \{.*\}$
+cmd tp TestClient 5.5 153.5 1.5 0 90
+client wait_position {"pos":[5.5,153.5,1.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=5.5,y=153.5,z=1.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*153\.5d,\s*1\.5d\]$
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+cmd tp TestClient 5.5 151 3.5 180 30
+client wait_position {"pos":[5.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=5.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*151d,\s*3\.5d\]$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is 68 tick\(s\)$
+cmd station 5 151 1
+expect Auto Schedule ready$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactOriginalTemplateInStation
+expect \bTrainContactOriginalTemplateInStation$
+cmd clear TestClient create:schedule 0
+expect No items were found
+tick 300
+completed-clock
+cmd time query gametime
+expect ^The game time is 368 tick\(s\)$
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd station 5 151 1
+expect Auto Schedule ready$
+cmd execute if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 4 154 0 minecraft:air if block 4 155 0 minecraft:air if block 5 155 0 minecraft:air if block 0 156 0 create:redstone_contact[facing=down,powered=false] if block -2 156 0 create:redstone_contact[facing=north,powered=false] if data block 0 156 2 Items[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7331}}}] unless data block 0 156 2 Items[1] unless data block 0 156 1 Items[0] if data block -3 156 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7332}}}] unless data block -3 156 0 Items[1] unless data block -4 156 0 Items[0] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactOnlyOpposingReceiverDelivered
+expect \bTrainContactOnlyOpposingReceiverDelivered$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get block 0 156 1 Items
+expect ^0, 156, 1 has the following block data: \[.*\]$
+cmd data get block 0 156 2 Items
+expect ^0, 156, 2 has the following block data: \[.*\]$
+cmd data get block -3 156 0 Items
+expect ^-3, 156, 0 has the following block data: \[.*\]$
+cmd data get block -4 156 0 Items
+expect ^-4, 156, 0 has the following block data: \[.*\]$
+cmd data get block 0 156 0
+expect ^0, 156, 0 has the following block data: \{.*\}$
+cmd data get block -2 156 0
+expect ^-2, 156, 0 has the following block data: \{.*\}$
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 376 tick\(s\)$
+cmd execute if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 4 154 0 minecraft:air if block 4 155 0 minecraft:air if block 5 155 0 minecraft:air if block 0 156 0 create:redstone_contact[facing=down,powered=false] if block -2 156 0 create:redstone_contact[facing=north,powered=false] if data block 0 156 2 Items[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7331}}}] unless data block 0 156 2 Items[1] unless data block 0 156 1 Items[0] if data block -3 156 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7332}}}] unless data block -3 156 0 Items[1] unless data block -4 156 0 Items[0] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactStoppedNoRepeat
+expect \bTrainContactStoppedNoRepeat$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get block 0 156 1 Items
+expect ^0, 156, 1 has the following block data: \[.*\]$
+cmd data get block 0 156 2 Items
+expect ^0, 156, 2 has the following block data: \[.*\]$
+cmd data get block -3 156 0 Items
+expect ^-3, 156, 0 has the following block data: \[.*\]$
+cmd data get block -4 156 0 Items
+expect ^-4, 156, 0 has the following block data: \[.*\]$
+cmd data get block 0 156 0
+expect ^0, 156, 0 has the following block data: \{.*\}$
+cmd data get block -2 156 0
+expect ^-2, 156, 0 has the following block data: \{.*\}$
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded -14 150 -7 if loaded -14 150 9 if loaded 14 150 -7 if loaded 14 150 9
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is 376 tick\(s\)$
+cmd execute if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 4 154 0 minecraft:air if block 4 155 0 minecraft:air if block 5 155 0 minecraft:air if block 0 156 0 create:redstone_contact[facing=down,powered=false] if block -2 156 0 create:redstone_contact[facing=north,powered=false] if data block 0 156 2 Items[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7331}}}] unless data block 0 156 2 Items[1] unless data block 0 156 1 Items[0] if data block -3 156 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7332}}}] unless data block -3 156 0 Items[1] unless data block -4 156 0 Items[0] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactColdImmediatePaidCustody
+expect \bTrainContactColdImmediatePaidCustody$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get block 0 156 1 Items
+expect ^0, 156, 1 has the following block data: \[.*\]$
+cmd data get block 0 156 2 Items
+expect ^0, 156, 2 has the following block data: \[.*\]$
+cmd data get block -3 156 0 Items
+expect ^-3, 156, 0 has the following block data: \[.*\]$
+cmd data get block -4 156 0 Items
+expect ^-4, 156, 0 has the following block data: \[.*\]$
+cmd data get block 0 156 0
+expect ^0, 156, 0 has the following block data: \{.*\}$
+cmd data get block -2 156 0
+expect ^-2, 156, 0 has the following block data: \{.*\}$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is 416 tick\(s\)$
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd station 5 151 1
+expect Auto Schedule ready$
+cmd execute if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 4 154 0 minecraft:air if block 4 155 0 minecraft:air if block 5 155 0 minecraft:air if block 0 156 0 create:redstone_contact[facing=down,powered=false] if block -2 156 0 create:redstone_contact[facing=north,powered=false] if data block 0 156 2 Items[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7331}}}] unless data block 0 156 2 Items[1] unless data block 0 156 1 Items[0] if data block -3 156 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7332}}}] unless data block -3 156 0 Items[1] unless data block -4 156 0 Items[0] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactColdEstablishedNoRepeat
+expect \bTrainContactColdEstablishedNoRepeat$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get block 0 156 1 Items
+expect ^0, 156, 1 has the following block data: \[.*\]$
+cmd data get block 0 156 2 Items
+expect ^0, 156, 2 has the following block data: \[.*\]$
+cmd data get block -3 156 0 Items
+expect ^-3, 156, 0 has the following block data: \[.*\]$
+cmd data get block -4 156 0 Items
+expect ^-4, 156, 0 has the following block data: \[.*\]$
+cmd data get block 0 156 0
+expect ^0, 156, 0 has the following block data: \{.*\}$
+cmd data get block -2 156 0
+expect ^-2, 156, 0 has the following block data: \{.*\}$
+cmd tp TestClient 5.5 151 3.5 180 30
+client wait_position {"pos":[5.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=5.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*151d,\s*3\.5d\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[5.5,151.5,1.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,1],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 4 154 0 minecraft:air if block 4 155 0 minecraft:air if block 5 155 0 minecraft:air if block 0 156 0 create:redstone_contact[facing=down,powered=false] if block -2 156 0 create:redstone_contact[facing=north,powered=false] if data block 0 156 2 Items[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7331}}}] unless data block 0 156 2 Items[1] unless data block 0 156 1 Items[0] if data block -3 156 0 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TrainContactCargo:7332}}}] unless data block -3 156 0 Items[1] unless data block -4 156 0 Items[0] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{TrainContactReserve:7399}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"  unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{TrainContactTemplate:7310}}}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say TrainContactOriginalTemplateReturnedExactlyOnce
+expect \bTrainContactOriginalTemplateReturnedExactlyOnce$
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected$
+cmd data get entity TestClient Inventory[{id:"create:schedule"}]
+expect ^TestClient has the following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get block 0 156 1 Items
+expect ^0, 156, 1 has the following block data: \[.*\]$
+cmd data get block 0 156 2 Items
+expect ^0, 156, 2 has the following block data: \[.*\]$
+cmd data get block -3 156 0 Items
+expect ^-3, 156, 0 has the following block data: \[.*\]$
+cmd data get block -4 156 0 Items
+expect ^-4, 156, 0 has the following block data: \[.*\]$
+cmd data get block 0 156 0
+expect ^0, 156, 0 has the following block data: \{.*\}$
+cmd data get block -2 156 0
+expect ^-2, 156, 0 has the following block data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is 416 tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop
