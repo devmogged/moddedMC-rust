@@ -1,134 +1,647 @@
-# A real copper diving-boot repair in the paid Backpack Anvil. The same marked equipment
-# must return, not its client carrier; wrong ingredients and an XP shortfall are free.
+# -Seed 12345
+# Current ordinary Backpack native Anvil: actual marked registered Create equipment, native repair material, stored enchantment, same-item donor, private/overstack refusal. All exact payer and native XP receipts, no broader equipment type claim.
 mods target/mods/sophisticated-backpacks.mmc target/mods/create.mmc
-start
-await 25 sophisticated_backpacks ready
-botstart smith
-await 25 joined as smith
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+cmd forceload add -6 -6 6 6
+await-cmd 45 ^Completed overworld game time 6911001: 0 tick\(s\)$ && tick query completed 6911001
+cmd tick sprint 40t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6911002: 40 tick\(s\)$ && tick query completed 6911002
+await-cmd 30 \bBP_ANVIL_AREA$ && execute if loaded -5 150 -5 if loaded 5 150 5 run say BP_ANVIL_AREA
 cmd difficulty peaceful
-cmd gamemode survival smith
-cmd item replace entity smith hotbar.0 with sophisticatedbackpacks:netherite_backpack
-cmd item replace entity smith hotbar.1 with sophisticatedbackpacks:anvil_upgrade
-cmd item replace entity smith hotbar.2 with create:copper_diving_boots[minecraft:damage=70,minecraft:custom_name="Deep Survey",minecraft:custom_data={"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}]
-cmd item replace entity smith hotbar.3 with minecraft:stick
-cmd item replace entity smith hotbar.4 with minecraft:copper_ingot[minecraft:custom_data={MarkedRepair:17}]
-cmd experience set smith 0 levels
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 3
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 3.5 180 25
+await 30 \[bot\] teleported to .*
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:anvil_upgrade[minecraft:custom_data={AnvilPort:6911}]
+cmd item replace entity TestClient hotbar.2 with create:copper_diving_boots[minecraft:damage=70,minecraft:custom_name="Deep Survey",minecraft:custom_data={"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}]
+cmd item replace entity TestClient hotbar.3 with minecraft:stick
+cmd item replace entity TestClient hotbar.4 with minecraft:copper_ingot[minecraft:custom_data={MarkedRepair:17}]
+cmd experience set TestClient 0 levels
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911003: 52 tick\(s\)$ && tick query completed 6911003
+await-cmd 30 \bBP_ANVIL_FUNDS$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":70,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{MarkedRepair:17}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{AnvilPort:6911}}}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_FUNDS
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 15 ^TestClient has 0 experience levels$ && experience query TestClient levels
+# Install the real marked Anvil upgrade, then wrong material has no quote and the exact stick is returned.
 bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
 bot use-item main
-wait 1
+await 20 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911004: 64 tick\(s\)$ && tick query completed 6911004
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
 bot inventory-click 49 left
-wait 1
+await 20 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911005: 76 tick\(s\)$ && tick query completed 6911005
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot expect inventory-within 12 slot 82 sophisticatedbackpacks:anvil_upgrade 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 82\ sophisticatedbackpacks:anvil_upgrade\ 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
 bot inventory-click 82 shift-left
-bot expect inventory-within 8 slot 10 minecraft:anvil 1
-await 10 expect inventory ok slot 10 anvil 1
+await 20 ^\[bot\] did: inventory\-click\ 82\ shift\-left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911006: 88 tick\(s\)$ && tick query completed 6911006
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot expect inventory-within 12 slot 10 minecraft:anvil 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:anvil\ 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
 bot inventory-click 10 left
-wait 1
+await 20 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911007: 100 tick\(s\)$ && tick query completed 6911007
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
 bot inventory-click 83 left
-wait 0.5
+await 20 ^\[bot\] did: inventory\-click\ 83\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911008: 112 tick\(s\)$ && tick query completed 6911008
+bot expect inventory-within 12 cursor create:copper_diving_boots 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:copper_diving_boots\ 1$
 bot inventory-click 0 left
-wait 0.5
-bot expect inventory-within 8 cursor minecraft:air 0
-await 10 expect inventory ok cursor air 0
+await 20 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911009: 124 tick\(s\)$ && tick query completed 6911009
+bot expect inventory-within 12 slot 0 create:copper_diving_boots 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:copper_diving_boots\ 1$
 bot inventory-click 84 left
-wait 0.5
+await 20 ^\[bot\] did: inventory\-click\ 84\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911010: 136 tick\(s\)$ && tick query completed 6911010
 bot inventory-click 1 left
-wait 0.5
-bot expect inventory-within 8 slot 2 minecraft:air 0
-await 10 expect inventory ok slot 2 air 0
+await 20 ^\[bot\] did: inventory\-click\ 1\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911011: 148 tick\(s\)$ && tick query completed 6911011
+bot expect inventory-within 12 slot 1 minecraft:stick 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:stick\ 1$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
 bot inventory-click 1 left
-wait 0.5
+await 20 ^\[bot\] did: inventory\-click\ 1\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911012: 160 tick\(s\)$ && tick query completed 6911012
 bot inventory-click 84 left
-wait 0.5
+await 20 ^\[bot\] did: inventory\-click\ 84\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911013: 172 tick\(s\)$ && tick query completed 6911013
+# Zero XP refuses the actual eligible repair; restore both real inputs and prove exact unchanged payer custody.
 bot inventory-click 85 left
-wait 0.5
+await 20 ^\[bot\] did: inventory\-click\ 85\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911014: 184 tick\(s\)$ && tick query completed 6911014
 bot inventory-click 1 left
-wait 0.5
+await 20 ^\[bot\] did: inventory\-click\ 1\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911015: 196 tick\(s\)$ && tick query completed 6911015
+bot expect inventory-within 12 slot 1 minecraft:copper_ingot 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:copper_ingot\ 1$
+bot expect inventory-within 12 slot 2 create:copper_diving_boots 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:copper_diving_boots\ 1$
 bot inventory-click 2 left
-wait 0.5
-bot expect inventory-within 8 cursor minecraft:air 0
-await 10 expect inventory ok cursor air 0
-await-cmd 8 smith has 0 experience levels && experience query smith levels
-cmd experience set smith 5 levels
-bot inventory-click 2 left
-wait 0.5
+await 20 ^\[bot\] did: inventory\-click\ 2\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911016: 208 tick\(s\)$ && tick query completed 6911016
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 create:copper_diving_boots 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:copper_diving_boots\ 1$
+bot expect inventory-within 12 slot 1 minecraft:copper_ingot 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:copper_ingot\ 1$
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory\-click\ 1\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911017: 220 tick\(s\)$ && tick query completed 6911017
+bot inventory-click 85 left
+await 20 ^\[bot\] did: inventory\-click\ 85\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911018: 232 tick\(s\)$ && tick query completed 6911018
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911019: 244 tick\(s\)$ && tick query completed 6911019
 bot inventory-click 83 left
-await-cmd 10 \bDIVING_BOOT_REPAIRED$ && execute if data entity smith Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}}}] if data entity smith Inventory[{Slot:3b,id:"minecraft:stick"}] unless data entity smith Inventory[{id:"minecraft:copper_ingot"}] run say DIVING_BOOT_REPAIRED
-await-cmd 8 smith has 4 experience levels && experience query smith levels
+await 20 ^\[bot\] did: inventory\-click\ 83\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911020: 256 tick\(s\)$ && tick query completed 6911020
 bot inventory-close
+await 20 ^\[bot\] did: inventory\-close$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911021: 260 tick\(s\)$ && tick query completed 6911021
+await-cmd 30 \bBP_ANVIL_NO_XP_UNSPENT$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":70,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{MarkedRepair:17}}}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_NO_XP_UNSPENT
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 15 ^TestClient has 0 experience levels$ && experience query TestClient levels
+# Pay the identical marked equipment and real copper material. Owner quarter repair floor 91/4=22; native prior work cost becomes 1.
+cmd experience set TestClient 5 levels
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911022: 268 tick\(s\)$ && tick query completed 6911022
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+bot use-item main
+await 20 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911023: 280 tick\(s\)$ && tick query completed 6911023
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 49 left
+await 20 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911024: 292 tick\(s\)$ && tick query completed 6911024
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot expect inventory-within 12 slot 10 minecraft:anvil 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:anvil\ 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 10 left
+await 20 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911025: 304 tick\(s\)$ && tick query completed 6911025
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot inventory-click 83 left
+await 20 ^\[bot\] did: inventory\-click\ 83\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911026: 316 tick\(s\)$ && tick query completed 6911026
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911027: 328 tick\(s\)$ && tick query completed 6911027
+bot inventory-click 85 left
+await 20 ^\[bot\] did: inventory\-click\ 85\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911028: 340 tick\(s\)$ && tick query completed 6911028
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory\-click\ 1\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911029: 352 tick\(s\)$ && tick query completed 6911029
+bot expect inventory-within 12 slot 2 create:copper_diving_boots 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:copper_diving_boots\ 1$
+bot inventory-click 2 left
+await 20 ^\[bot\] did: inventory\-click\ 2\ left$
+cmd tick sprint 16t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911030: 368 tick\(s\)$ && tick query completed 6911030
+bot expect inventory-within 12 cursor create:copper_diving_boots 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:copper_diving_boots\ 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot inventory-click 83 left
+await 20 ^\[bot\] did: inventory\-click\ 83\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911031: 380 tick\(s\)$ && tick query completed 6911031
+bot expect inventory-within 12 slot 83 create:copper_diving_boots 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 83\ create:copper_diving_boots\ 1$
+bot inventory-close
+await 20 ^\[bot\] did: inventory\-close$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911032: 384 tick\(s\)$ && tick query completed 6911032
+await-cmd 30 \bBP_ANVIL_COPPER_PAID$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":1}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_COPPER_PAID
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 15 ^TestClient has 4 experience levels$ && experience query TestClient levels
 bot quit
 stop
-start
-botstart smith
-await 25 joined as smith
-await-cmd 10 \bCOLD_BOOT$ && execute if data entity smith Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b}}}}] unless data entity smith Inventory[{id:"minecraft:copper_ingot"}] run say COLD_BOOT
-await-cmd 8 smith has 4 experience levels && experience query smith levels
-# An actual stored enchantment book enters the same native Anvil; its enchantment is not
-# copied by the Backpack. The prior-work cost and marked equipment must survive the second payment.
-cmd item replace entity smith hotbar.3 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:unbreaking":1}]
-cmd experience set smith 10 levels
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await-cmd 45 ^Completed overworld game time 6911033: 384 tick\(s\)$ && tick query completed 6911033
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 3.5 180 25
+await 30 \[bot\] teleported to .*
+await-cmd 30 \bBP_ANVIL_COPPER_COLD$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":1}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_COPPER_COLD
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 15 ^TestClient has 4 experience levels$ && experience query TestClient levels
+# Pay native Unbreaking I book on the same repaired registered item; prior work1 plus half anvil fee1 costs2, new prior work3.
+cmd item replace entity TestClient hotbar.4 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:unbreaking":1}]
+cmd experience set TestClient 10 levels
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911034: 396 tick\(s\)$ && tick query completed 6911034
 bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
 bot use-item main
-wait 1
+await 20 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911035: 408 tick\(s\)$ && tick query completed 6911035
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
 bot inventory-click 49 left
-bot expect inventory-within 8 slot 10 minecraft:anvil 1
-await 10 expect inventory ok slot 10 anvil 1
+await 20 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911036: 420 tick\(s\)$ && tick query completed 6911036
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot expect inventory-within 12 slot 10 minecraft:anvil 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:anvil\ 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
 bot inventory-click 10 left
-wait 0.75
+await 20 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911037: 432 tick\(s\)$ && tick query completed 6911037
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
 bot inventory-click 83 left
-wait 0.5
+await 20 ^\[bot\] did: inventory\-click\ 83\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911038: 444 tick\(s\)$ && tick query completed 6911038
 bot inventory-click 0 left
-wait 0.5
-bot inventory-click 84 left
-wait 0.5
-bot inventory-click 1 left
-wait 0.75
-bot inventory-click 2 left
-wait 0.5
-bot inventory-click 83 left
-await-cmd 12 \bDIVE_BOOK_PAID$ && execute if data entity smith Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}}}}] unless data entity smith Inventory[{id:"minecraft:enchanted_book"}] run say DIVE_BOOK_PAID
-# An authored max-stack override cannot pay two physical tools for one result.
-cmd item replace entity smith hotbar.6 with create:copper_diving_boots[!minecraft:max_damage,!minecraft:damage,minecraft:max_stack_size=4,minecraft:custom_data={DonorStack:2}] 2
-bot inventory-click 87 left
-wait 0.5
-bot inventory-click 0 left
-wait 0.5
-bot expect inventory-within 8 slot 0 minecraft:air 0
-await 10 expect inventory ok slot 0 air 0
-bot inventory-click 1 left
-wait 0.5
-bot expect inventory-within 8 slot 1 minecraft:air 0
-await 10 expect inventory ok slot 1 air 0
-bot inventory-click 87 left
-await-cmd 8 \bBOTH_TOOLS_RETURNED$ && execute if data entity smith Inventory[{Slot:6b,id:"create:copper_diving_boots",count:2,components:{"minecraft:custom_data":{DonorStack:2}}}] run say BOTH_TOOLS_RETURNED
-cmd item replace entity smith hotbar.6 with minecraft:air
-# A donor carrying private owning-mod state cannot be destroyed by combining gear.
-cmd item replace entity smith hotbar.6 with create:copper_diving_boots[minecraft:damage=80,minecraft:custom_data={"create:dive_fit":{Serial:430,calibrated:1b}}]
-bot inventory-click 87 left
-wait 0.5
-bot inventory-click 1 left
-wait 0.5
-bot expect inventory-within 8 slot 1 minecraft:air 0
-await 10 expect inventory ok slot 1 air 0
-bot inventory-click 87 left
-await-cmd 8 \bSEALED_DONOR_UNSPENT$ && execute if data entity smith Inventory[{Slot:6b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":80,"minecraft:custom_data":{"create:dive_fit":{Serial:430,calibrated:1b}}}}] run say SEALED_DONOR_UNSPENT
-cmd item replace entity smith hotbar.6 with minecraft:air
-# Both inputs can also be genuine registered equipment. The native same-item recipe
-# adds only the donor's remaining durability and its repair bonus, not a second pair.
-cmd item replace entity smith hotbar.4 with create:copper_diving_boots[minecraft:damage=80]
-cmd experience set smith 20 levels
-bot inventory-click 83 left
-wait 0.5
-bot inventory-click 0 left
-wait 0.5
+await 20 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911039: 456 tick\(s\)$ && tick query completed 6911039
 bot inventory-click 85 left
-wait 0.5
+await 20 ^\[bot\] did: inventory\-click\ 85\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911040: 468 tick\(s\)$ && tick query completed 6911040
 bot inventory-click 1 left
-wait 0.75
+await 20 ^\[bot\] did: inventory\-click\ 1\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911041: 480 tick\(s\)$ && tick query completed 6911041
+bot expect inventory-within 12 slot 2 create:copper_diving_boots 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:copper_diving_boots\ 1$
 bot inventory-click 2 left
-wait 0.5
+await 20 ^\[bot\] did: inventory\-click\ 2\ left$
+cmd tick sprint 16t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911042: 496 tick\(s\)$ && tick query completed 6911042
+bot expect inventory-within 12 cursor create:copper_diving_boots 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:copper_diving_boots\ 1$
 bot inventory-click 83 left
-await-cmd 12 \bGEAR_COMBINED$ && execute if entity @a[name=smith,level=..19] if data entity smith Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":27,"minecraft:enchantments":{"minecraft:unbreaking":1},"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b}}}}] unless data entity smith Inventory[{Slot:4b}] run say GEAR_COMBINED
-await-cmd 8 Found 1 matching item && clear smith create:copper_diving_boots 0
+await 20 ^\[bot\] did: inventory\-click\ 83\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911043: 508 tick\(s\)$ && tick query completed 6911043
 bot inventory-close
+await 20 ^\[bot\] did: inventory\-close$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911044: 512 tick\(s\)$ && tick query completed 6911044
+await-cmd 30 \bBP_ANVIL_BOOK_PAID$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":3,"minecraft:enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_BOOK_PAID
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 15 ^TestClient has 8 experience levels$ && experience query TestClient levels
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await-cmd 45 ^Completed overworld game time 6911045: 512 tick\(s\)$ && tick query completed 6911045
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 3.5 180 25
+await 30 \[bot\] teleported to .*
+await-cmd 30 \bBP_ANVIL_BOOK_COLD$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":3,"minecraft:enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_BOOK_COLD
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 15 ^TestClient has 8 experience levels$ && experience query TestClient levels
+# Keep original Native overstack forged donor negative and extend same physical refusal to Stock; exact unspent two marked tools.
+cmd item replace entity TestClient hotbar.6 with create:copper_diving_boots[!minecraft:max_damage,!minecraft:damage,minecraft:max_stack_size=4,minecraft:custom_data={DonorStack:2}] 2
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911046: 524 tick\(s\)$ && tick query completed 6911046
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+bot use-item main
+await 20 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911047: 536 tick\(s\)$ && tick query completed 6911047
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 49 left
+await 20 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911048: 548 tick\(s\)$ && tick query completed 6911048
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot expect inventory-within 12 slot 10 minecraft:anvil 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:anvil\ 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 10 left
+await 20 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911049: 560 tick\(s\)$ && tick query completed 6911049
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot inventory-click 87 left
+await 20 ^\[bot\] did: inventory\-click\ 87\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911050: 572 tick\(s\)$ && tick query completed 6911050
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911051: 584 tick\(s\)$ && tick query completed 6911051
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory\-click\ 1\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911052: 596 tick\(s\)$ && tick query completed 6911052
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot inventory-click 87 left
+await 20 ^\[bot\] did: inventory\-click\ 87\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911053: 608 tick\(s\)$ && tick query completed 6911053
+bot inventory-close
+await 20 ^\[bot\] did: inventory\-close$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911054: 612 tick\(s\)$ && tick query completed 6911054
+await-cmd 30 \bBP_ANVIL_OVERSTACK_RETURNED$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":3,"minecraft:enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:6b,id:"create:copper_diving_boots",count:2,components:{"minecraft:custom_data":{DonorStack:2}}}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_OVERSTACK_RETURNED
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 15 ^TestClient has 8 experience levels$ && experience query TestClient levels
+cmd item replace entity TestClient hotbar.6 with minecraft:air
+cmd item replace entity TestClient hotbar.6 with create:copper_diving_boots[minecraft:damage=80,minecraft:custom_data={"create:dive_fit":{Serial:430,calibrated:1b}}]
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911055: 624 tick\(s\)$ && tick query completed 6911055
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+bot use-item main
+await 20 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911056: 636 tick\(s\)$ && tick query completed 6911056
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 49 left
+await 20 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911057: 648 tick\(s\)$ && tick query completed 6911057
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot expect inventory-within 12 slot 10 minecraft:anvil 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:anvil\ 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 10 left
+await 20 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911058: 660 tick\(s\)$ && tick query completed 6911058
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+# The sealed donor carries independent owning-mod state. Refuse consuming it, not the base owning-state.
+bot inventory-click 87 left
+await 20 ^\[bot\] did: inventory\-click\ 87\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911059: 672 tick\(s\)$ && tick query completed 6911059
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory\-click\ 1\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911060: 684 tick\(s\)$ && tick query completed 6911060
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot inventory-click 87 left
+await 20 ^\[bot\] did: inventory\-click\ 87\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911061: 696 tick\(s\)$ && tick query completed 6911061
+bot inventory-close
+await 20 ^\[bot\] did: inventory\-close$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911062: 700 tick\(s\)$ && tick query completed 6911062
+await-cmd 30 \bBP_ANVIL_PRIVATE_DONOR_UNSPENT$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":3,"minecraft:enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:6b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":80,"minecraft:custom_data":{"create:dive_fit":{Serial:430,calibrated:1b}}}}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_PRIVATE_DONOR_UNSPENT
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 15 ^TestClient has 8 experience levels$ && experience query TestClient levels
+cmd item replace entity TestClient hotbar.6 with minecraft:air
+# Actual plain same registered item is a valid native donor. Remaining11 + native 12% bonus10 reduces damage48→27; donor consumed; prior3 plus combination2 costs5.
+cmd item replace entity TestClient hotbar.4 with create:copper_diving_boots[minecraft:damage=80]
+cmd experience set TestClient 20 levels
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911063: 712 tick\(s\)$ && tick query completed 6911063
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+bot use-item main
+await 20 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911064: 724 tick\(s\)$ && tick query completed 6911064
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 49 left
+await 20 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911065: 736 tick\(s\)$ && tick query completed 6911065
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot expect inventory-within 12 slot 10 minecraft:anvil 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:anvil\ 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 10 left
+await 20 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911066: 748 tick\(s\)$ && tick query completed 6911066
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot inventory-click 83 left
+await 20 ^\[bot\] did: inventory\-click\ 83\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911067: 760 tick\(s\)$ && tick query completed 6911067
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911068: 772 tick\(s\)$ && tick query completed 6911068
+bot inventory-click 85 left
+await 20 ^\[bot\] did: inventory\-click\ 85\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911069: 784 tick\(s\)$ && tick query completed 6911069
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory\-click\ 1\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911070: 796 tick\(s\)$ && tick query completed 6911070
+bot expect inventory-within 12 slot 2 create:copper_diving_boots 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:copper_diving_boots\ 1$
+bot inventory-click 2 left
+await 20 ^\[bot\] did: inventory\-click\ 2\ left$
+cmd tick sprint 16t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911071: 812 tick\(s\)$ && tick query completed 6911071
+bot expect inventory-within 12 cursor create:copper_diving_boots 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:copper_diving_boots\ 1$
+bot inventory-click 83 left
+await 20 ^\[bot\] did: inventory\-click\ 83\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911072: 824 tick\(s\)$ && tick query completed 6911072
+bot inventory-close
+await 20 ^\[bot\] did: inventory\-close$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911073: 828 tick\(s\)$ && tick query completed 6911073
+await-cmd 30 \bBP_ANVIL_GEAR_COMBINED$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":27,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":7,"minecraft:enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_GEAR_COMBINED
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 15 ^TestClient has 15 experience levels$ && experience query TestClient levels
+await-cmd 15 ^Found 1 matching item\(s\) on player TestClient$ && clear TestClient create:copper_diving_boots 0
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await-cmd 45 ^Completed overworld game time 6911074: 828 tick\(s\)$ && tick query completed 6911074
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 3.5 180 25
+await 30 \[bot\] teleported to .*
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+bot use-item main
+await 20 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911075: 840 tick\(s\)$ && tick query completed 6911075
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 49 left
+await 20 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911076: 852 tick\(s\)$ && tick query completed 6911076
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot expect inventory-within 12 slot 10 minecraft:anvil 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:anvil\ 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 10 left
+await 20 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911077: 864 tick\(s\)$ && tick query completed 6911077
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot inventory-close
+await 20 ^\[bot\] did: inventory\-close$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6911078: 868 tick\(s\)$ && tick query completed 6911078
+await-cmd 30 \bBP_ANVIL_FINAL_COLD$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":27,"minecraft:custom_name":"Deep Survey","minecraft:custom_data":{"create:dive_fit":{Serial:429,calibrated:1b},notes:{locker:"red"}},"minecraft:repair_cost":7,"minecraft:enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say BP_ANVIL_FINAL_COLD
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 15 ^TestClient has 15 experience levels$ && experience query TestClient levels
+await-cmd 15 ^Found 1 matching item\(s\) on player TestClient$ && clear TestClient create:copper_diving_boots 0
+reject-log (?i)panicked|failed to commit|\[bot\] error:
 bot quit
 stop
