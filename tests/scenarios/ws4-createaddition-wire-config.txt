@@ -1,5 +1,6 @@
 # Configured wire ranges, connector support checks and light connector FE use.
 mods target/mods/create.mmc target/mods/createaddition.mmc
+config-file ../fixtures/createaddition-wire-config/createaddition-common.toml createaddition/createaddition-common.toml
 start
 cmd difficulty peaceful
 botstart tester

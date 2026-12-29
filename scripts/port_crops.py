@@ -8,7 +8,7 @@ from pathlib import Path
 import port_items
 from port_blocks import (BASE, BEHAVIOUR, BLOCK, DEFERRED, DEFERRED_GET, GET, SETTINGS, STATE,
                          block_declarations, loot_path, valid_model)
-from port_classfile import initializers
+from port_classfile import class_members, initializers
 from port_jar import decode, identifier
 
 CROP = BASE + "CropBlock"
@@ -224,6 +224,7 @@ def analyze(reg, methods, release, items, holders=None):
     owners = {k[0] for k in methods if k[1] == "<crop>"}
     if not owners:
         return {}, {}
+    versioned = class_members(release.hashes).numeric_shadows
     by_field, generated, skipped = {}, {}, {}
     bound = fields(methods)
     declarations = list(port_items.declarations(methods))
@@ -243,6 +244,8 @@ def analyze(reg, methods, release, items, holders=None):
             resource(ns, path)
             if paired or block_counts[ns, path] != 1:
                 raise ValueError("ambiguous crop registration")
+            if owner in versioned:
+                raise ValueError("version-specific crop behavior owner")
             base = block_factory(code, owner)
             field, maximum, outline = crop_class(owner, methods)
             if field not in by_field or by_field[field][0] != ns:

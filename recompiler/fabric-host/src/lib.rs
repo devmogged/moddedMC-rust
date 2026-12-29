@@ -15,7 +15,9 @@ use std::{
 };
 
 use moddedmc_api::{
-    Command, InterfaceUnavailable, Mod, Player, RegistrationError, Registry, mobs::Mobs,
+    Command, InterfaceUnavailable, Mod, Player, RegistrationError, Registry,
+    commands::{self, Argument, Branch, Node},
+    mobs::Mobs,
 };
 
 #[cfg(teavm)]
@@ -96,6 +98,37 @@ const extern "C" fn mmc_never() -> i32 {
     0
 }
 
+// A converted command keeps the same callback tag on its root and optional
+// greedy branch. The native Forward executor passes the original full input,
+// so the mod's own Brigadier dispatcher remains responsible for the grammar.
+const FABRIC_COMMAND_TAG: u64 = 0;
+
+fn fabric_argument_branch(has_arguments: i32) -> Option<Branch<'static>> {
+    (has_arguments != 0).then_some(Branch {
+        node: Node {
+            parent: None,
+            name: "arguments",
+            argument: Argument::Greedy,
+            tag: Some(FABRIC_COMMAND_TAG),
+        },
+        op_level: 0,
+    })
+}
+
+fn add_fabric_command(
+    registry: &mut Registry<'_>,
+    name: &str,
+    has_arguments: i32,
+) -> Result<(), RegistrationError> {
+    let Some(branch) = fabric_argument_branch(has_arguments) else {
+        // Preserve the original root-only registration without requiring the
+        // typed tree interface for a command which has no tail.
+        return registry.add_command(name, "", FABRIC_COMMAND_TAG);
+    };
+    let commands = commands::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    commands.add_tree(registry, name, "", 0, Some(FABRIC_COMMAND_TAG), &[branch])
+}
+
 #[unsafe(no_mangle)]
 unsafe extern "C" fn mmc_register_command(name: *const u8, len: i32, has_arguments: i32) {
     // SAFETY: Java passes a live UTF-8 byte array and its length.
@@ -106,15 +139,10 @@ unsafe extern "C" fn mmc_register_command(name: *const u8, len: i32, has_argumen
         ));
         return;
     };
-    // shortcut: root literal only, so arguments never reach Brigadier; add a greedy tail when a corpus mod needs one.
     // SAFETY: set by `register` for exactly the duration of this call.
-    if let Err(e) = unsafe { &mut *registry }.add_command(&name, "", 0) {
+    if let Err(e) = add_fabric_command(unsafe { &mut *registry }, &name, has_arguments) {
         moddedmc_api::error(&format!("fabric-host: command {name}: {e:?}"));
         CALL.with_borrow_mut(|call| call.registration_failed = true);
-    } else if has_arguments != 0 {
-        moddedmc_api::warn(&format!(
-            "fabric-host: /{name} has arguments or subcommands, which cannot reach the mod yet; only /{name} on its own runs"
-        ));
     }
 }
 
@@ -294,3 +322,26 @@ impl Mod for FabricMod {
 }
 
 moddedmc_api::export_mod!(FabricMod, id = env!("MODDEDMC_MOD_ID"));
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+
+    #[test]
+    fn root_only_command_keeps_legacy_callback_without_a_tail() {
+        assert!(fabric_argument_branch(0).is_none());
+        assert_eq!(FABRIC_COMMAND_TAG, 0);
+    }
+
+    #[test]
+    fn command_with_children_gets_one_greedy_branch_and_the_same_callback() {
+        for has_arguments in [1, -1] {
+            let branch = fabric_argument_branch(has_arguments).expect("greedy command branch");
+            assert!(branch.node.parent.is_none());
+            assert_eq!(branch.node.name, "arguments");
+            assert!(matches!(branch.node.argument, Argument::Greedy));
+            assert_eq!(branch.node.tag, Some(FABRIC_COMMAND_TAG));
+            assert_eq!(branch.op_level, 0);
+        }
+    }
+}

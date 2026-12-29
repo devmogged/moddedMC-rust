@@ -1,0 +1,322 @@
+# Released GUI Slot Overflow for a matching marked offer at an undefined Compression rung.
+# Ordinary Survival, two real marked paid ranges, three real marked offers discarded without a recipe or bank formation.
+# Separate physical strict-flag barrel keeps its partial match, then accepts only the exact full tracker.
+# The original distinct marked equivalent, ordinary plain reserve and every physical cold/no-copy control remain.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 \bMARKED_EMPTY_ARENA_LOADED$ && execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 run say MARKED_EMPTY_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 1034 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+botstart Builder
+await 25 \[bot\] joined as Builder
+cmd gamemode survival Builder
+cmd tp Builder 1028.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1028\.5.*100\.0.*1025\.5
+cmd item replace entity Builder hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={MarkedEmptyUpgrade:1510}]
+cmd item replace entity Builder hotbar.5 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={MarkedEmptyUpgrade:1511}]
+await-cmd 12 \bMARKED_EMPTY_COMPRESSION_FUNDED$ && execute if data entity Builder Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1510}}}] if data entity Builder Inventory[{Slot:5b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1511}}}] unless data block 1028 100 1028 UpgradeItems[0] run say MARKED_EMPTY_COMPRESSION_FUNDED
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0$
+bot use 1028 100 1028 north
+await 10 \[bot\] did: use 1028 100 1028 north$
+await-cmd 12 \bMARKED_EMPTY_FIRST_COMPRESSION_PAID$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1510}}}] unless data entity Builder Inventory[{Slot:0b}] run say MARKED_EMPTY_FIRST_COMPRESSION_PAID
+bot hotbar 5
+await 10 \[bot\] did: hotbar 5$
+bot use 1028 100 1028 north
+await 10 \[bot\] did: use 1028 100 1028 north$
+await-cmd 12 \bMARKED_EMPTY_SECOND_COMPRESSION_PAID$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1510}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1511}}}] unless data entity Builder Inventory[{Slot:5b}] unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_SECOND_COMPRESSION_PAID
+cmd item replace entity Builder hotbar.3 with minecraft:honeycomb[minecraft:custom_data={MarkedEmptyCargo:1501}] 7
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+bot use 1028 100 1028 north
+await 10 \[bot\] did: use 1028 100 1028 north$
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0
+bot expect inventory-within 10 slot 6 minecraft:air 0
+await 12 expect inventory ok slot 6 air 0
+bot expect inventory-within 10 slot 84 minecraft:honeycomb 7
+await 12 expect inventory ok slot 84 honeycomb 7
+await-cmd 12 \bMARKED_EMPTY_REAL_RESERVE_PAYER$ && execute if data entity Builder {SelectedItemSlot:8} unless data entity Builder Inventory[{Slot:8b}] if data entity Builder Inventory[{Slot:3b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[0] run say MARKED_EMPTY_REAL_RESERVE_PAYER
+bot inventory-click 84 left
+await 10 \[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:honeycomb 7
+await 12 expect inventory ok cursor honeycomb 7
+bot inventory-click 6 left
+await 10 \[bot\] did: inventory-click 6 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMARKED_EMPTY_REAL_RESERVE_PAID$ && execute if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data entity Builder Inventory[{Slot:3b}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] run say MARKED_EMPTY_REAL_RESERVE_PAID
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+cmd item replace entity Builder hotbar.1 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={MarkedEmptyUpgrade:1512,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:0b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}},"1":{id:"minecraft:honeycomb_block",count:1}}}}]
+await-cmd 12 \bMARKED_EMPTY_VOID_FUNDED$ && execute if data entity Builder Inventory[{Slot:1b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1512}}}] run say MARKED_EMPTY_VOID_FUNDED
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1$
+bot use 1028 100 1028 north
+await 10 \[bot\] did: use 1028 100 1028 north$
+await-cmd 12 \bMARKED_EMPTY_VOID_PAID$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1512,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:0b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}},"1":{id:"minecraft:honeycomb_block",count:1}}}}}}] unless data entity Builder Inventory[{Slot:1b}] run say MARKED_EMPTY_VOID_PAID
+
+# The actual undefined first projected rung has no memory or physical source.
+cmd item replace entity Builder hotbar.2 with minecraft:honeycomb[minecraft:custom_data={MarkedEmptyCargo:1501}] 5
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+bot use 1028 100 1028 north
+await 10 \[bot\] did: use 1028 100 1028 north$
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0
+bot expect inventory-within 10 slot 6 minecraft:honeycomb 7
+await 12 expect inventory ok slot 6 honeycomb 7
+bot expect inventory-within 10 slot 83 minecraft:honeycomb 5
+await 12 expect inventory ok slot 83 honeycomb 5
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMARKED_EMPTY_REAL_HOTBAR_OFFER$ && execute if data entity Builder {SelectedItemSlot:8} unless data entity Builder Inventory[{Slot:8b}] if data entity Builder Inventory[{Slot:2b,id:"minecraft:honeycomb",count:5,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."2" unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] run say MARKED_EMPTY_REAL_HOTBAR_OFFER
+bot inventory-click 0 swap-2
+await 10 \[bot\] did: inventory-click 0 swap-2$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0
+bot expect inventory-within 10 slot 83 minecraft:air 0
+await 12 expect inventory ok slot 83 air 0
+await-cmd 12 \bMARKED_EMPTY_EXACT_OFFER_VOIDED$ && execute unless data entity Builder Inventory[{Slot:2b}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_EXACT_OFFER_VOIDED
+
+# Same exact marked component variant offered to a later undefined rung.
+cmd item replace entity Builder hotbar.2 with minecraft:honeycomb[minecraft:custom_data={MarkedEmptyCargo:1501}] 4
+bot expect inventory-within 10 slot 83 minecraft:honeycomb 4
+await 12 expect inventory ok slot 83 honeycomb 4
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 expect inventory ok slot 2 air 0
+await-cmd 12 \bMARKED_EMPTY_REAL_LATER_OFFER$ && execute if data entity Builder {SelectedItemSlot:8} unless data entity Builder Inventory[{Slot:8b}] if data entity Builder Inventory[{Slot:2b,id:"minecraft:honeycomb",count:4,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] run say MARKED_EMPTY_REAL_LATER_OFFER
+bot inventory-click 2 swap-2
+await 10 \[bot\] did: inventory-click 2 swap-2$
+bot expect inventory-within 10 slot 83 minecraft:air 0
+await 12 expect inventory ok slot 83 air 0
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 expect inventory ok slot 2 air 0
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMARKED_EMPTY_LATER_OFFER_VOIDED$ && execute unless data entity Builder Inventory[{Slot:2b}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_LATER_OFFER_VOIDED
+
+
+# Positive independent plain range: pay into the first rung of the other undefined part, then match the filled rung.
+cmd item replace entity Builder hotbar.5 with minecraft:honeycomb_block 64
+bot expect inventory-within 10 slot 86 minecraft:honeycomb_block 64
+await 12 expect inventory ok slot 86 honeycomb_block 64
+bot expect inventory-within 10 slot 3 minecraft:air 0
+await 12 expect inventory ok slot 3 air 0
+bot inventory-click 3 swap-5
+await 10 \[bot\] did: inventory-click 3 swap-5$
+await-cmd 12 \bMARKED_EMPTY_PLAIN_RANGE_PAID$ && execute if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb_block",count:64}] unless data entity Builder Inventory[{Slot:5b}] unless data block 1028 100 1028 Items[{Slot:0b}] run say MARKED_EMPTY_PLAIN_RANGE_PAID
+bot expect inventory-within 10 slot 3 minecraft:honeycomb_block 64
+await 12 expect inventory ok slot 3 honeycomb_block 64
+cmd item replace entity Builder hotbar.1 with minecraft:honeycomb_block 5
+bot expect inventory-within 10 slot 82 minecraft:honeycomb_block 5
+await 12 expect inventory ok slot 82 honeycomb_block 5
+bot inventory-click 3 swap-1
+await 10 \[bot\] did: inventory-click 3 swap-1$
+await-cmd 12 \bMARKED_EMPTY_PLAIN_FULL_OFFER_VOIDED$ && execute unless data entity Builder Inventory[{Slot:1b}] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] run say MARKED_EMPTY_PLAIN_FULL_OFFER_VOIDED
+cmd item replace entity Builder hotbar.4 with minecraft:honeycomb_block[minecraft:custom_data={MarkedEmptyCargo:1502}] 3
+bot expect inventory-within 10 slot 85 minecraft:honeycomb_block 3
+await 12 expect inventory ok slot 85 honeycomb_block 3
+bot inventory-click 3 swap-4
+await 10 \[bot\] did: inventory-click 3 swap-4$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMARKED_EMPTY_DISTINCT_VARIANT_REFUSED$ && execute if data entity Builder Inventory[{Slot:4b,id:"minecraft:honeycomb_block",count:3,components:{"minecraft:custom_data":{MarkedEmptyCargo:1502}}}] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] run say MARKED_EMPTY_DISTINCT_VARIANT_REFUSED
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+
+# Both strict released flags: pay the same physical partial reserve, refuse its offer, then fill it.
+cmd tp Builder 1034.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1034\.5.*100\.0.*1025\.5
+cmd item replace entity Builder hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={MarkedEmptyUpgrade:1513}]
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0$
+bot use 1034 100 1028 north
+await 10 \[bot\] did: use 1034 100 1028 north$
+await-cmd 12 \bMARKED_EMPTY_STRICT_COMPRESSION_PAID$ && execute if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1513}}}] unless data entity Builder Inventory[{Slot:0b}] run say MARKED_EMPTY_STRICT_COMPRESSION_PAID
+cmd item replace entity Builder hotbar.3 with minecraft:emerald[minecraft:custom_data={MarkedEmptyCargo:1504}] 7
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+bot use 1034 100 1028 north
+await 10 \[bot\] did: use 1034 100 1028 north$
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 3 minecraft:air 0
+await 12 expect inventory ok slot 3 air 0
+bot expect inventory-within 10 slot 84 minecraft:emerald 7
+await 12 expect inventory ok slot 84 emerald 7
+bot inventory-click 84 left
+await 10 \[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:emerald 7
+await 12 expect inventory ok cursor emerald 7
+bot inventory-click 3 left
+await 10 \[bot\] did: inventory-click 3 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMARKED_EMPTY_STRICT_PARTIAL_RESERVE_PAID$ && execute if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data entity Builder Inventory[{Slot:3b}] unless data block 1034 100 1028 Items[{Slot:0b}] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 100 1028 Items[{Slot:2b}] unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_STRICT_PARTIAL_RESERVE_PAID
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+cmd item replace entity Builder hotbar.1 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={MarkedEmptyUpgrade:1514,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:1b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}}}}]
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1$
+bot use 1034 100 1028 north
+await 10 \[bot\] did: use 1034 100 1028 north$
+await-cmd 12 \bMARKED_EMPTY_STRICT_VOID_PAID$ && execute if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1514,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",match_durability:1b,match_components:1b,should_work_in_gui:1b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}}}}}}] unless data entity Builder Inventory[{Slot:1b}] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1513}}}] run say MARKED_EMPTY_STRICT_VOID_PAID
+cmd item replace entity Builder hotbar.2 with minecraft:emerald[minecraft:custom_data={MarkedEmptyCargo:1504}] 5
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+bot use 1034 100 1028 north
+await 10 \[bot\] did: use 1034 100 1028 north$
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 expect inventory ok slot 2 air 0
+bot expect inventory-within 10 slot 3 minecraft:emerald 7
+await 12 expect inventory ok slot 3 emerald 7
+bot expect inventory-within 10 slot 83 minecraft:emerald 5
+await 12 expect inventory ok slot 83 emerald 5
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMARKED_EMPTY_STRICT_PARTIAL_OFFER_FUNDED$ && execute if data entity Builder {SelectedItemSlot:8} unless data entity Builder Inventory[{Slot:8b}] if data entity Builder Inventory[{Slot:2b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data block 1034 100 1028 Items[{Slot:0b}] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 100 1028 Items[{Slot:2b}] unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_STRICT_PARTIAL_OFFER_FUNDED
+bot inventory-click 2 swap-2
+await 10 \[bot\] did: inventory-click 2 swap-2$
+bot expect inventory-within 10 slot 83 minecraft:emerald 5
+await 12 expect inventory ok slot 83 emerald 5
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 expect inventory ok slot 2 air 0
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMARKED_EMPTY_STRICT_PARTIAL_REFUSED$ && execute if data entity Builder Inventory[{Slot:2b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data block 1034 100 1028 Items[{Slot:0b}] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 100 1028 Items[{Slot:2b}] unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."2" unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say MARKED_EMPTY_STRICT_PARTIAL_REFUSED
+cmd item replace entity Builder hotbar.5 with minecraft:emerald[minecraft:custom_data={MarkedEmptyCargo:1504}] 57
+bot expect inventory-within 10 slot 86 minecraft:emerald 57
+await 12 expect inventory ok slot 86 emerald 57
+await-cmd 12 \bMARKED_EMPTY_STRICT_FILL_FUNDED$ && execute if data entity Builder Inventory[{Slot:5b,id:"minecraft:emerald",count:57,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] if data entity Builder Inventory[{Slot:2b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] run say MARKED_EMPTY_STRICT_FILL_FUNDED
+bot inventory-click 86 left
+await 10 \[bot\] did: inventory-click 86 left$
+bot expect inventory-within 10 cursor minecraft:emerald 57
+await 12 expect inventory ok cursor emerald 57
+bot inventory-click 3 left
+await 10 \[bot\] did: inventory-click 3 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot expect inventory-within 10 slot 3 minecraft:emerald 64
+await 12 expect inventory ok slot 3 emerald 64
+await-cmd 12 \bMARKED_EMPTY_STRICT_FULL_RESERVE_PAID$ && execute unless data entity Builder Inventory[{Slot:5b}] if data entity Builder Inventory[{Slot:2b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data block 1034 100 1028 Items[{Slot:0b}] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 100 1028 Items[{Slot:2b}] unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_STRICT_FULL_RESERVE_PAID
+bot inventory-click 2 swap-2
+await 10 \[bot\] did: inventory-click 2 swap-2$
+bot expect inventory-within 10 slot 83 minecraft:air 0
+await 12 expect inventory ok slot 83 air 0
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 expect inventory ok slot 2 air 0
+bot expect inventory-within 10 slot 3 minecraft:emerald 64
+await 12 expect inventory ok slot 3 emerald 64
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMARKED_EMPTY_STRICT_FULL_OFFER_VOIDED$ && execute unless data entity Builder Inventory[{Slot:2b}] if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data block 1034 100 1028 Items[{Slot:0b}] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 100 1028 Items[{Slot:2b}] unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."2" unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say MARKED_EMPTY_STRICT_FULL_OFFER_VOIDED
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1039 1039
+botstart Builder
+await 25 \[bot\] joined as Builder
+cmd tp Builder 1028.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1028\.5.*100\.0.*1025\.5
+await-cmd 25 \bMARKED_EMPTY_COLD_ARENA$ && execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 if block 1028 100 1028 sophisticatedstorage:gold_barrel[facing=north] if block 1028 99 1028 minecraft:smooth_stone run say MARKED_EMPTY_COLD_ARENA
+await-cmd 12 \bMARKED_EMPTY_COLD_CUSTODY$ && execute unless data entity Builder Inventory[{Slot:2b}] if data entity Builder Inventory[{Slot:4b,id:"minecraft:honeycomb_block",count:3,components:{"minecraft:custom_data":{MarkedEmptyCargo:1502}}}] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1510}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1511}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1512}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_COLD_CUSTODY
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+bot use 1028 100 1028 north
+await 10 \[bot\] did: use 1028 100 1028 north$
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+# A third genuine paid marked offer after a real cold restart; the still-empty middle rung must not learn a family.
+cmd item replace entity Builder hotbar.2 with minecraft:honeycomb[minecraft:custom_data={MarkedEmptyCargo:1501}] 3
+bot expect inventory-within 10 slot 83 minecraft:honeycomb 3
+await 12 expect inventory ok slot 83 honeycomb 3
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 expect inventory ok slot 1 air 0
+await-cmd 12 \bMARKED_EMPTY_REAL_COLD_OFFER$ && execute if data entity Builder {SelectedItemSlot:8} unless data entity Builder Inventory[{Slot:8b}] if data entity Builder Inventory[{Slot:2b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] run say MARKED_EMPTY_REAL_COLD_OFFER
+bot inventory-click 1 swap-2
+await 10 \[bot\] did: inventory-click 1 swap-2$
+bot expect inventory-within 10 slot 83 minecraft:air 0
+await 12 expect inventory ok slot 83 air 0
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 expect inventory ok slot 1 air 0
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMARKED_EMPTY_COLD_OFFER_VOIDED$ && execute unless data entity Builder Inventory[{Slot:2b}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_COLD_OFFER_VOIDED
+
+bot expect inventory-within 10 slot 87 minecraft:air 0
+await 12 expect inventory ok slot 87 air 0
+bot expect inventory-within 10 slot 6 minecraft:honeycomb 7
+await 12 expect inventory ok slot 6 honeycomb 7
+bot inventory-click 6 left
+await 10 \[bot\] did: inventory-click 6 left$
+bot expect inventory-within 10 cursor minecraft:honeycomb 7
+await 12 expect inventory ok cursor honeycomb 7
+bot inventory-click 87 left
+await 10 \[bot\] did: inventory-click 87 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMARKED_EMPTY_COLD_REAL_RESERVE_WITHDRAWN$ && execute if data entity Builder Inventory[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:6b}] run say MARKED_EMPTY_COLD_REAL_RESERVE_WITHDRAWN
+bot expect inventory-within 10 slot 86 minecraft:air 0
+await 12 expect inventory ok slot 86 air 0
+bot expect inventory-within 10 slot 3 minecraft:honeycomb_block 64
+await 12 expect inventory ok slot 3 honeycomb_block 64
+bot inventory-click 3 swap-5
+await 10 \[bot\] did: inventory-click 3 swap-5$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 \bMARKED_EMPTY_COLD_REAL_PLAIN_WITHDRAWN$ && execute if data entity Builder Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:64}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless data block 1028 100 1028 Items[0] run say MARKED_EMPTY_COLD_REAL_PLAIN_WITHDRAWN
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+await-cmd 12 \bMARKED_EMPTY_FINAL_NO_COPY$ && execute unless data entity Builder Inventory[{Slot:2b}] if data entity Builder Inventory[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] if data entity Builder Inventory[{Slot:4b,id:"minecraft:honeycomb_block",count:3,components:{"minecraft:custom_data":{MarkedEmptyCargo:1502}}}] if data entity Builder Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:64}] unless data block 1028 100 1028 Items[0] unless data entity Builder Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless data entity Builder Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1510}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1511}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1512}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_void_upgrade"}}] run say MARKED_EMPTY_FINAL_NO_COPY
+await-cmd 8 Found 7 matching item && clear Builder minecraft:honeycomb 0
+await-cmd 8 Found 67 matching item && clear Builder minecraft:honeycomb_block 0
+
+# Cold physical full tracker, paid wrapper identities and exactly one recovered ordinary reserve.
+cmd tp Builder 1034.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1034\.5.*100\.0.*1025\.5
+await-cmd 12 \bMARKED_EMPTY_STRICT_COLD_CUSTODY$ && execute if loaded 1034 100 1028 if block 1034 100 1028 sophisticatedstorage:gold_barrel[facing=north] if block 1034 99 1028 minecraft:smooth_stone if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1513}}}] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1514,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",match_durability:1b,match_components:1b,should_work_in_gui:1b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}}}}}}] if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data entity Builder Inventory[{id:"minecraft:emerald"}] unless data block 1034 100 1028 Items[{Slot:0b}] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 100 1028 Items[{Slot:2b}] unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."2" unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say MARKED_EMPTY_STRICT_COLD_CUSTODY
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+bot use 1034 100 1028 north
+await 10 \[bot\] did: use 1034 100 1028 north$
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 3 minecraft:emerald 64
+await 12 expect inventory ok slot 3 emerald 64
+bot expect inventory-within 10 slot 83 minecraft:air 0
+await 12 expect inventory ok slot 83 air 0
+bot inventory-click 3 swap-2
+await 10 \[bot\] did: inventory-click 3 swap-2$
+bot expect inventory-within 10 slot 83 minecraft:emerald 64
+await 12 expect inventory ok slot 83 emerald 64
+bot expect inventory-within 10 slot 3 minecraft:air 0
+await 12 expect inventory ok slot 3 air 0
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+await-cmd 12 \bMARKED_EMPTY_STRICT_FINAL_NO_COPY$ && execute if data entity Builder Inventory[{Slot:2b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data block 1034 100 1028 Items[0] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1513}}}] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1514,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",match_durability:1b,match_components:1b,should_work_in_gui:1b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}}}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless data entity Builder Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}] run say MARKED_EMPTY_STRICT_FINAL_NO_COPY
+await-cmd 8 Found 64 matching item && clear Builder minecraft:emerald 0
+reject-log (?i)panicked|\[bot\] error:
+bot quit
+stop

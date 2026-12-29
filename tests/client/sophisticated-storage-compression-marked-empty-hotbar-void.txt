@@ -1,0 +1,433 @@
+# Released GUI Slot Overflow for a matching marked offer at an undefined Compression rung.
+# Ordinary Survival, two real marked paid ranges, three real marked offers discarded without a recipe or bank formation.
+# Separate physical strict-flag barrel keeps its partial match, then accepts only the exact full tracker.
+# The original distinct marked equivalent, ordinary plain reserve and every physical cold/no-copy control remain.
+area 1024 99 1024 1039 104 1039
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 run say MARKED_EMPTY_ARENA_LOADED
+expect \bMARKED_EMPTY_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 1034 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd setworldspawn 1028 100 1026
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={MarkedEmptyUpgrade:1510}]
+tick 8
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={MarkedEmptyUpgrade:1511}]
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1510}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1511}}}] unless data block 1028 100 1028 UpgradeItems[0] run say MARKED_EMPTY_COMPRESSION_FUNDED
+expect \bMARKED_EMPTY_COMPRESSION_FUNDED$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1510}}}] unless data entity TestClient Inventory[{Slot:0b}] run say MARKED_EMPTY_FIRST_COMPRESSION_PAID
+expect \bMARKED_EMPTY_FIRST_COMPRESSION_PAID$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1510}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1511}}}] unless data entity TestClient Inventory[{Slot:5b}] unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_SECOND_COMPRESSION_PAID
+expect \bMARKED_EMPTY_SECOND_COMPRESSION_PAID$
+cmd item replace entity TestClient hotbar.3 with minecraft:honeycomb[minecraft:custom_data={MarkedEmptyCargo:1501}] 7
+tick 8
+client hotbar_select {"slot":8}
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/84/count","equals":7}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[0] run say MARKED_EMPTY_REAL_RESERVE_PAYER
+expect \bMARKED_EMPTY_REAL_RESERVE_PAYER$
+client-step 18 slot_click {"slot":84,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":7}
+client-step 18 slot_click {"slot":6,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] run say MARKED_EMPTY_REAL_RESERVE_PAID
+expect \bMARKED_EMPTY_REAL_RESERVE_PAID$
+client close_screen
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={MarkedEmptyUpgrade:1512,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:0b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}},"1":{id:"minecraft:honeycomb_block",count:1}}}}]
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1512}}}] run say MARKED_EMPTY_VOID_FUNDED
+expect \bMARKED_EMPTY_VOID_FUNDED$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1512,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:0b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}},"1":{id:"minecraft:honeycomb_block",count:1}}}}}}] unless data entity TestClient Inventory[{Slot:1b}] run say MARKED_EMPTY_VOID_PAID
+expect \bMARKED_EMPTY_VOID_PAID$
+
+# The actual undefined first projected rung has no memory or physical source.
+cmd item replace entity TestClient hotbar.2 with minecraft:honeycomb[minecraft:custom_data={MarkedEmptyCargo:1501}] 5
+tick 8
+client hotbar_select {"slot":8}
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/6/count","equals":7}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/83/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honeycomb",count:5,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."2" unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] run say MARKED_EMPTY_REAL_HOTBAR_OFFER
+expect \bMARKED_EMPTY_REAL_HOTBAR_OFFER$
+client-step 18 screen_key {"key":"key.keyboard.3","slot":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_EXACT_OFFER_VOIDED
+expect \bMARKED_EMPTY_EXACT_OFFER_VOIDED$
+
+# Same exact marked component variant offered to a later undefined rung.
+cmd item replace entity TestClient hotbar.2 with minecraft:honeycomb[minecraft:custom_data={MarkedEmptyCargo:1501}] 4
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/83/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honeycomb",count:4,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] run say MARKED_EMPTY_REAL_LATER_OFFER
+expect \bMARKED_EMPTY_REAL_LATER_OFFER$
+client-step 18 screen_key {"key":"key.keyboard.3","slot":2}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_LATER_OFFER_VOIDED
+expect \bMARKED_EMPTY_LATER_OFFER_VOIDED$
+
+
+# Positive independent plain range: pay into the first rung of the other undefined part, then match the filled rung.
+cmd item replace entity TestClient hotbar.5 with minecraft:honeycomb_block 64
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/86/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client-step 18 screen_key {"key":"key.keyboard.6","slot":3}
+cmd execute if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb_block",count:64}] unless data entity TestClient Inventory[{Slot:5b}] unless data block 1028 100 1028 Items[{Slot:0b}] run say MARKED_EMPTY_PLAIN_RANGE_PAID
+expect \bMARKED_EMPTY_PLAIN_RANGE_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/3/count","equals":64}
+cmd item replace entity TestClient hotbar.1 with minecraft:honeycomb_block 5
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/82/count","equals":5}
+client-step 18 screen_key {"key":"key.keyboard.2","slot":3}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] run say MARKED_EMPTY_PLAIN_FULL_OFFER_VOIDED
+expect \bMARKED_EMPTY_PLAIN_FULL_OFFER_VOIDED$
+cmd item replace entity TestClient hotbar.4 with minecraft:honeycomb_block[minecraft:custom_data={MarkedEmptyCargo:1502}] 3
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/85/count","equals":3}
+client-step 18 screen_key {"key":"key.keyboard.5","slot":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:honeycomb_block",count:3,components:{"minecraft:custom_data":{MarkedEmptyCargo:1502}}}] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] run say MARKED_EMPTY_DISTINCT_VARIANT_REFUSED
+expect \bMARKED_EMPTY_DISTINCT_VARIANT_REFUSED$
+client close_screen
+
+# Both strict released flags: pay the same physical partial reserve, refuse its offer, then fill it.
+cmd tp TestClient 1034.5 100 1025.5 0 25
+client wait_position {"pos":[1034.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1034.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={MarkedEmptyUpgrade:1513}]
+tick 8
+client hotbar_select {"slot":0}
+client look_at {"pos":[1034.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1513}}}] unless data entity TestClient Inventory[{Slot:0b}] run say MARKED_EMPTY_STRICT_COMPRESSION_PAID
+expect \bMARKED_EMPTY_STRICT_COMPRESSION_PAID$
+cmd item replace entity TestClient hotbar.3 with minecraft:emerald[minecraft:custom_data={MarkedEmptyCargo:1504}] 7
+tick 8
+client hotbar_select {"slot":8}
+client look_at {"pos":[1034.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/84/count","equals":7}
+client-step 18 slot_click {"slot":84,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":7}
+client-step 18 slot_click {"slot":3,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data block 1034 100 1028 Items[{Slot:0b}] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 100 1028 Items[{Slot:2b}] unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_STRICT_PARTIAL_RESERVE_PAID
+expect \bMARKED_EMPTY_STRICT_PARTIAL_RESERVE_PAID$
+client close_screen
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={MarkedEmptyUpgrade:1514,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:1b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}}}}]
+tick 8
+client hotbar_select {"slot":1}
+client look_at {"pos":[1034.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1514,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",match_durability:1b,match_components:1b,should_work_in_gui:1b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}}}}}}] unless data entity TestClient Inventory[{Slot:1b}] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1513}}}] run say MARKED_EMPTY_STRICT_VOID_PAID
+expect \bMARKED_EMPTY_STRICT_VOID_PAID$
+cmd item replace entity TestClient hotbar.2 with minecraft:emerald[minecraft:custom_data={MarkedEmptyCargo:1504}] 5
+tick 8
+client hotbar_select {"slot":8}
+client look_at {"pos":[1034.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/3/count","equals":7}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/83/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data block 1034 100 1028 Items[{Slot:0b}] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 100 1028 Items[{Slot:2b}] unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_STRICT_PARTIAL_OFFER_FUNDED
+expect \bMARKED_EMPTY_STRICT_PARTIAL_OFFER_FUNDED$
+client-step 18 screen_key {"key":"key.keyboard.3","slot":2}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/83/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data block 1034 100 1028 Items[{Slot:0b}] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 100 1028 Items[{Slot:2b}] unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."2" unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say MARKED_EMPTY_STRICT_PARTIAL_REFUSED
+expect \bMARKED_EMPTY_STRICT_PARTIAL_REFUSED$
+cmd item replace entity TestClient hotbar.5 with minecraft:emerald[minecraft:custom_data={MarkedEmptyCargo:1504}] 57
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/86/count","equals":57}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:57,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] run say MARKED_EMPTY_STRICT_FILL_FUNDED
+expect \bMARKED_EMPTY_STRICT_FILL_FUNDED$
+client-step 18 slot_click {"slot":86,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":57}
+client-step 18 slot_click {"slot":3,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/3/count","equals":64}
+cmd execute unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data block 1034 100 1028 Items[{Slot:0b}] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 100 1028 Items[{Slot:2b}] unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_STRICT_FULL_RESERVE_PAID
+expect \bMARKED_EMPTY_STRICT_FULL_RESERVE_PAID$
+client-step 18 screen_key {"key":"key.keyboard.3","slot":2}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/3/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data block 1034 100 1028 Items[{Slot:0b}] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 100 1028 Items[{Slot:2b}] unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."2" unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say MARKED_EMPTY_STRICT_FULL_OFFER_VOIDED
+expect \bMARKED_EMPTY_STRICT_FULL_OFFER_VOIDED$
+client close_screen
+client disconnect
+
+restart
+cmd forceload add 1024 1024 1039 1039
+tick 20
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 if block 1028 100 1028 sophisticatedstorage:gold_barrel[facing=north] if block 1028 99 1028 minecraft:smooth_stone run say MARKED_EMPTY_COLD_ARENA
+expect \bMARKED_EMPTY_COLD_ARENA$
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:honeycomb_block",count:3,components:{"minecraft:custom_data":{MarkedEmptyCargo:1502}}}] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb_block",count:64}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1510}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1511}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1512}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_COLD_CUSTODY
+expect \bMARKED_EMPTY_COLD_CUSTODY$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+# A third genuine paid marked offer after a real cold restart; the still-empty middle rung must not learn a family.
+cmd item replace entity TestClient hotbar.2 with minecraft:honeycomb[minecraft:custom_data={MarkedEmptyCargo:1501}] 3
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/83/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] run say MARKED_EMPTY_REAL_COLD_OFFER
+expect \bMARKED_EMPTY_REAL_COLD_OFFER$
+client-step 18 screen_key {"key":"key.keyboard.3","slot":1}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1028 100 1028 "sophisticatedstorage:memorySlots"."2" run say MARKED_EMPTY_COLD_OFFER_VOIDED
+expect \bMARKED_EMPTY_COLD_OFFER_VOIDED$
+
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/6/count","equals":7}
+client-step 18 slot_click {"slot":6,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":7}
+client-step 18 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] unless data block 1028 100 1028 Items[{Slot:6b}] run say MARKED_EMPTY_COLD_REAL_RESERVE_WITHDRAWN
+expect \bMARKED_EMPTY_COLD_REAL_RESERVE_WITHDRAWN$
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/3/count","equals":64}
+client-step 18 screen_key {"key":"key.keyboard.6","slot":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:64}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless data block 1028 100 1028 Items[0] run say MARKED_EMPTY_COLD_REAL_PLAIN_WITHDRAWN
+expect \bMARKED_EMPTY_COLD_REAL_PLAIN_WITHDRAWN$
+client close_screen
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:7,components:{"minecraft:custom_data":{MarkedEmptyCargo:1501}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:honeycomb_block",count:3,components:{"minecraft:custom_data":{MarkedEmptyCargo:1502}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:64}] unless data block 1028 100 1028 Items[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1510}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1511}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1512}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_void_upgrade"}}] run say MARKED_EMPTY_FINAL_NO_COPY
+expect \bMARKED_EMPTY_FINAL_NO_COPY$
+cmd clear TestClient minecraft:honeycomb 0
+expect Found 7 matching item
+cmd clear TestClient minecraft:honeycomb_block 0
+expect Found 67 matching item
+
+# Cold physical full tracker, paid wrapper identities and exactly one recovered ordinary reserve.
+cmd tp TestClient 1034.5 100 1025.5 0 25
+client wait_position {"pos":[1034.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1034.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+cmd execute if loaded 1034 100 1028 if block 1034 100 1028 sophisticatedstorage:gold_barrel[facing=north] if block 1034 99 1028 minecraft:smooth_stone if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1513}}}] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1514,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",match_durability:1b,match_components:1b,should_work_in_gui:1b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}}}}}}] if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data block 1034 100 1028 Items[{Slot:0b}] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 100 1028 Items[{Slot:2b}] unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."0" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."1" unless data block 1034 100 1028 "sophisticatedstorage:memorySlots"."2" unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say MARKED_EMPTY_STRICT_COLD_CUSTODY
+expect \bMARKED_EMPTY_STRICT_COLD_CUSTODY$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1034.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/3/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 18 screen_key {"key":"key.keyboard.3","slot":3}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/83/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}] unless data block 1034 100 1028 Items[0] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1513}}}] if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{MarkedEmptyUpgrade:1514,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",match_durability:1b,match_components:1b,should_work_in_gui:1b,is_allow_list:1b,filter_items:{"0":{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MarkedEmptyCargo:1504}}}}}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}] run say MARKED_EMPTY_STRICT_FINAL_NO_COPY
+expect \bMARKED_EMPTY_STRICT_FINAL_NO_COPY$
+cmd clear TestClient minecraft:emerald 0
+expect Found 64 matching item
+client assert_no_render_errors
+client disconnect
+stop

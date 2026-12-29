@@ -67,6 +67,7 @@ pub mod mob_ai;
 pub mod mob_replacement;
 pub mod mobs;
 pub mod multi_entity_cas;
+pub mod named_actor_presentation;
 pub mod native_block_rules;
 pub mod native_entity;
 pub mod native_item_use;

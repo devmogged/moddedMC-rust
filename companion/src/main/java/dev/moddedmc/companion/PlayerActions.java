@@ -35,7 +35,7 @@ import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.InputWithModifiers;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.gui.screens.Screen;
@@ -950,11 +950,11 @@ public final class PlayerActions {
                 setTooltip(Tooltip.create(getMessage()));
             }
 
-            @Override public void extractContents(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
+            @Override public void extractContents(GuiGraphicsExtractor graphics) {
                 active = eligible();
                 if (!active) return;
-                graphics.blit(RenderPipelines.GUI_TEXTURED, CYCLE_TEXTURE, getX(), getY(),
-                        0, isHoveredOrFocused() ? 14 : 0, getWidth(), getHeight(), 32, 32);
+                graphics.blit(GuiPipeline.TEXTURED, CYCLE_TEXTURE, getX(), getY(),
+                        0, isHighlighted() ? 14 : 0, getWidth(), getHeight(), 32, 32);
             }
 
             @Override public void onPress(InputWithModifiers input) {
@@ -996,7 +996,7 @@ public final class PlayerActions {
                 || screen instanceof CreativeModeInventoryScreen) return false;
         var slot = ((InventoryWidgetPosition) (Object) container).moddedmc$hoveredSlot();
         int sync = container.getMenu().containerId;
-        int index = slot == null ? 65535 : slot.index;
+        int index = slot == null ? 65535 : slot.slot().index;
         if (sync < 0 || sync > 255 || index < 0 || index > 65535) return false;
         for (var binding : active.values()) {
             if (!binding.definition.hover || !binding.mapping.matches(event)

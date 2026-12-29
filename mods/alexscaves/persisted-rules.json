@@ -76,6 +76,24 @@
           "missing": "zero"
         }
       }
+    },
+    "volcanic_core": {
+      "owner": "com/github/alexmodguy/alexscaves/server/block/blockentity/VolcanicCoreBlockEntity",
+      "read": [
+        "m_142466_",
+        "(Lnet/minecraft/nbt/CompoundTag;)V"
+      ],
+      "write": [
+        "m_183515_",
+        "(Lnet/minecraft/nbt/CompoundTag;)V"
+      ],
+      "map": "HashMap",
+      "fields": {
+        "bossSpawnCooldown": {
+          "name": "cooldown",
+          "missing": "zero"
+        }
+      }
     }
   }
 }

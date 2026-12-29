@@ -6,6 +6,7 @@ import json
 import zipfile
 
 import port_egg_bindings as bindings
+import port_entity_bindings as entity_bindings
 import port_entities
 import port_goals
 import port_native
@@ -95,6 +96,100 @@ class EggTest(JavaFixture):
             bindings.select(jar, release, catalog, {"demo:decoy": "minecraft:parrot_spawn_egg"})
         with self.assertRaisesRegex(ValueError, "vanilla"):
             bindings.select(jar, release, catalog, {"demo:songbird": "demo:bird_egg"})
+
+    def test_direct_egg_supplier_shadow_refuses_bindings_and_palette_only(self):
+        source = SOURCES_WITH_EGGS["demo/Eggs"]
+        factory = """import net.minecraft.world.item.*;
+public class BirdFactory {
+    static SpawnEggItem bird() {
+        return new SpawnEggItem(Release.FIRST.get(), 0xff010203, 0x040506, new Item.Properties());
+    }
+}"""
+        source = source.replace("""() ->
+                new SpawnEggItem(Release.FIRST.get(), 0xff010203, 0x040506, new Item.Properties().rarity(Rarity.EPIC))""",
+                                "BirdFactory::bird")
+        self.assertIn("EGGS.register(\"bird_egg\", BirdFactory::bird)", source)
+        self.compile_fixture(SOURCES_WITH_EGGS | {"demo/Eggs": source, "demo/BirdFactory": factory,
+                                                 "demo/Unrelated": "class Unrelated {}",
+                                                 "demo/BirdFactory$Nested": "class BirdFactory$Nested {}"})
+        jar = self.root / "direct-shadow.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in (self.root / "demo").glob("*.class"):
+                archive.write(path, "demo/" + path.name)
+            archive.writestr("assets/demo/lang/en_us.json",
+                             '{"item.demo.bird_egg":"Finch Egg","item.demo.second":"Second Egg"}')
+            for name in ("bird_egg", "second"):
+                archive.writestr(f"assets/demo/models/item/{name}.json",
+                                 '{"parent":"minecraft:item/template_spawn_egg"}')
+        release, catalog = port_entities.scan(jar)
+        eggs = catalog["eggs"]
+        self.assertEqual(eggs, {
+            "demo:bird_egg": dict(entity="demo:songbird", colors=[0x010203, 0x040506], rarity="common"),
+            "demo:second": dict(entity="demo:rare", colors=[2, 3], rarity="common"),
+        })
+        egg_rule = {"demo:songbird": "minecraft:parrot_spawn_egg"}
+        sibling_rule = {"demo:rare": "minecraft:parrot_spawn_egg"}
+        entity_rule = {"demo:songbird": dict(egg="demo:bird_egg", carrier="minecraft:parrot", **{"class": "demo/Finch"})}
+        sibling_entity = {"demo:rare": dict(egg="demo:second", carrier="minecraft:parrot", **{"class": "demo/Finch"})}
+        egg_source = bindings.module(bindings.select(jar, release, catalog, egg_rule))
+        sibling_source = bindings.module(bindings.select(jar, release, catalog, sibling_rule))
+
+        def select_entity(current, report, policy):
+            return entity_bindings.module(entity_bindings.select(
+                jar, current, report["supported"], policy, report["eggs"]))
+
+        entity_source = select_entity(release, catalog, entity_rule)
+        sibling_entity_source = select_entity(release, catalog, sibling_entity)
+        palette = json.loads(bindings.colors(release, catalog))["colors"]
+        with zipfile.ZipFile(jar, "a") as archive:
+            for version, name in (("21", "Unrelated"), ("21", "BirdFactory$Nested"), ("review", "BirdFactory")):
+                archive.write(self.root / f"demo/{name}.class", f"META-INF/versions/{version}/demo/{name}.class")
+        clean, unchanged = port_entities.scan(jar)
+        self.assertEqual(unchanged, catalog)
+        self.assertEqual(bindings.module(bindings.select(jar, clean, unchanged, egg_rule)), egg_source)
+        self.assertEqual(select_entity(clean, unchanged, entity_rule), entity_source)
+        self.assertEqual(json.loads(bindings.colors(clean, unchanged))["colors"], palette)
+
+        # Real marker-free replacement class at the selected exact owner.
+        self.compile_fixture({"demo/BirdFactory": "class BirdFactory {}"})
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.write(self.root / "demo/BirdFactory.class", "META-INF/versions/21/demo/BirdFactory.class")
+        shadow, report = port_entities.scan(jar)
+        expected = catalog | {"eggs": eggs | {"demo:bird_egg": eggs["demo:bird_egg"] | {
+            "versioned_supplier": "demo/BirdFactory"}}}
+        self.assertEqual(report, expected)
+        shared, = port_goals.batch([dict(jar=jar)], with_sounds=True)["releases"]
+        self.assertEqual(shared["entities"]["eggs"], expected["eggs"])
+        refusal = "demo:bird_egg: review versioned spawn egg supplier demo/BirdFactory"
+        with self.assertRaisesRegex(ValueError, refusal):
+            bindings.select(jar, shadow, report, egg_rule)
+        with self.assertRaisesRegex(ValueError, refusal):
+            select_entity(shadow, report, entity_rule)
+        with self.assertRaisesRegex(ValueError, refusal):
+            bindings.colors(shadow, report)
+        self.assertEqual(bindings.module(bindings.select(jar, shadow, report, sibling_rule)), sibling_source)
+        self.assertEqual(select_entity(shadow, report, sibling_entity), sibling_entity_source)
+
+        port = self.root / "birds"
+        port.mkdir()
+        (port / "Cargo.toml").touch()
+        (port / "src").mkdir()
+        outputs = {port / bindings.COLORS: b"prior colors",
+                   port / "src/release_eggs.rs": b"prior eggs",
+                   port / "src/release_entities.rs": b"prior entities",
+                   port / "egg-rules.json": json.dumps(egg_rule).encode(),
+                   port / "entity-rules.json": json.dumps(entity_rule).encode()}
+        for path, raw in outputs.items():
+            path.write_bytes(raw)
+        plan = dict(shared, port=port, jar=jar)
+        row, = port_plan.generated(plan, shared, families={"colors"})
+        self.assertEqual((row["status"], row["reason"]), ("review", refusal))
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            for args in (["--eggs"], ["--eggs", str(port / "egg-rules.json")],
+                         ["--entities", str(port / "entity-rules.json")]):
+                with self.subTest(args=args), self.assertRaises(SystemExit):
+                    port_native.main([str(jar), *args, "--port", str(port), "--write"])
+                self.assertEqual({path: path.read_bytes() for path in outputs}, outputs)
 
     def test_forge_captured_holder_and_concatenated_name(self):
         self.compile_fixture(SOURCES_WITH_EGGS | {

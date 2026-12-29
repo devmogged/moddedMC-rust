@@ -177,9 +177,14 @@ public final class LogicalBlockShapes {
         return id != null && Companion.terrainOverrides().get(id) == carrier;
     }
 
+    private static boolean coversSupport(BlockState carrier) {
+        return carrier.is(Blocks.DAYLIGHT_DETECTOR) || carrier.is(Blocks.SCULK_SENSOR)
+                || carrier.is(Blocks.CALIBRATED_SCULK_SENSOR) || carrier.is(Blocks.FARMLAND);
+    }
+
     /** A partial logical block leaves part of the supporting face visible. */
     public static boolean exposesSupport(BlockAndTintGetter world, BlockPos pos, BlockState neighbor) {
-        if (!neighbor.is(Blocks.DAYLIGHT_DETECTOR)) return false;
+        if (!coversSupport(neighbor)) return false;
         var id = stateId(world, pos);
         return id != null && Companion.terrainOverrides().get(id) == neighbor;
     }
@@ -207,12 +212,25 @@ public final class LogicalBlockShapes {
     }
 
     /** Match the live logical supporting cell before overriding local landing restitution. */
-    public static double playerRestitution(BlockGetter world, BlockPos pos, double carrier) {
+    public static Double registeredPlayerRestitution(BlockGetter world, BlockPos pos) {
         var id = stateId(world, pos);
-        if (id == null) return carrier;
+        if (id == null) return null;
         var shape = Companion.logicalShape(id);
         return shape != null && shape.playerRestitution != null && world.getBlockState(pos) == shape.carrier
-                ? shape.playerRestitution : carrier;
+                ? shape.playerRestitution : null;
+    }
+
+    public static double playerRestitution(BlockGetter world, BlockPos pos, double carrier) {
+        Double registered = registeredPlayerRestitution(world, pos);
+        return registered == null ? carrier : registered;
+    }
+
+    /** Only an explicitly registered legacy rebound replaces the final vertical motion. */
+    public static double legacyPlayerLandingY(double incoming, double vanilla, boolean suppressing,
+            Double restitution) {
+        if (restitution == null) return vanilla;
+        if (suppressing) return 0.0;
+        return incoming < 0.0 ? -incoming * restitution : incoming;
     }
 
     private static Shape lookupShape(BlockState carrier, BlockGetter world, BlockPos pos) {
@@ -304,8 +322,10 @@ public final class LogicalBlockShapes {
                         restitution(definition.get("player_restitution")));
             }
             var mining = miningIds(catalog, "chest_mining", entries.size());
+            var woolMining = miningIds(catalog, "wool_mining", entries.size());
             var woodMining = miningWires(catalog, "dual_tool_wood_mining", entries.size());
             var dispenserMining = miningWires(catalog, "dispenser_mining", entries.size());
+            var brewingMining = miningWires(catalog, "brewing_stand_mining", entries.size());
             var result = new HashMap<Integer, Shape>();
             var miningCarriers = new HashSet<BlockState>();
             for (var indexed : entries.entrySet()) {
@@ -320,21 +340,23 @@ public final class LogicalBlockShapes {
                     throw new IOException("Invalid logical shape identity");
                 }
                 var shape = pairs[shapeIndex];
-                boolean minesAsChest = mining.remove(id);
-                if (minesAsChest && !chestCarrier(carrier)) throw new IOException("Invalid mining carrier");
-                Integer woodWire = woodMining.remove(id);
-                Integer dispenserWire = dispenserMining.remove(id);
-                if (woodWire != null && (minesAsChest || woodWire != carrierId || dispenserWire != null)
-                        || dispenserWire != null && (minesAsChest || dispenserWire != carrierId
-                        || carrier.is(Blocks.DISPENSER)))
-                    throw new IOException("Mismatched logical mining reservation");
-                Block material = minesAsChest ? Blocks.CHEST : woodWire != null ? Blocks.STRIPPED_SPRUCE_WOOD
-                        : dispenserWire != null ? Blocks.DISPENSER : null;
+                var reservation = MiningReservation.select(carrierId, mining.remove(id), woolMining.remove(id),
+                        chestCarrier(carrier), carrier.is(Blocks.DISPENSER), carrier.is(Blocks.TRIPWIRE),
+                        woodMining.remove(id), dispenserMining.remove(id), brewingMining.remove(id));
+                Block material = switch (reservation) {
+                    case CHEST -> Blocks.CHEST;
+                    case WOOL -> Blocks.WOOL.white();
+                    case WOOD -> Blocks.STRIPPED_SPRUCE_WOOD;
+                    case DISPENSER -> Blocks.DISPENSER;
+                    case BREWING_STAND -> Blocks.BREWING_STAND;
+                    case NONE -> null;
+                };
                 if (material != null) miningCarriers.add(carrier);
                 result.put(id, new Shape(carrier, shape.outline, shape.collision, shape.playerCollision,
                         material, shape.playerRestitution));
             }
-            if (!mining.isEmpty() || !woodMining.isEmpty() || !dispenserMining.isEmpty())
+            if (!mining.isEmpty() || !woolMining.isEmpty() || !woodMining.isEmpty()
+                    || !dispenserMining.isEmpty() || !brewingMining.isEmpty())
                 throw new IOException("Unknown logical mining state");
             var hidden = new HashMap<Integer, BlockState>();
             if (catalog.has("hidden_carriers")) {
@@ -350,9 +372,9 @@ public final class LogicalBlockShapes {
                 }
             }
             // Include support visibility in the same section invalidation as hidden walls.
-            // A genuine daylight detector has no logical ID and keeps its vanilla culling.
+            // Vanilla neighbors have no logical ID and keep their original culling.
             result.forEach((id, shape) -> {
-                if (shape.carrier.is(Blocks.DAYLIGHT_DETECTOR)
+                if (coversSupport(shape.carrier)
                         && !Block.isFaceFull(shape.outline, Direction.DOWN)) {
                     hidden.put(id, shape.carrier);
                 }

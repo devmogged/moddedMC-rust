@@ -13,9 +13,8 @@ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
-import dev.moddedmc.companion.mixin.RenderPipelinesAccessor;
 import dev.moddedmc.companion.mixin.RenderTypeAccessor;
 import java.util.HashMap;
 import java.util.List;
@@ -27,7 +26,8 @@ import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.PostChain;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.ShaderManager;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
@@ -63,7 +63,7 @@ public final class CustomEffectGlows {
     private CustomEffectGlows() {}
 
     static void register() {
-        maskPipeline = RenderPipelinesAccessor.moddedmc$register(RenderPipeline.builder()
+        maskPipeline = RenderPipeline.builder()
                 .withLocation(Identifier.parse("moddedmc:pipeline/effect_glow_mask"))
                 .withVertexShader(Identifier.parse("minecraft:core/rendertype_outline"))
                 .withFragmentShader(Identifier.parse("moddedmc:core/effect_glow_mask"))
@@ -75,16 +75,17 @@ public final class CustomEffectGlows {
                 .withPrimitiveTopology(PrimitiveTopology.QUADS)
                 .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
                 .withDepthStencilState(DepthStencilState.DEFAULT)
-                .withCull(false).build());
-        compositePipeline = RenderPipelinesAccessor.moddedmc$register(RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
+                .withCull(false).build();
+        compositePipeline = RenderPipeline.builder()
                 .withLocation(Identifier.parse("moddedmc:pipeline/effect_glow_composite"))
-                .withVertexShader(Identifier.parse("minecraft:core/screenquad"))
+                .withVertexShader(Identifier.parse("minecraft:core/screentriangle"))
                 .withFragmentShader(Identifier.parse("minecraft:core/blit_screen"))
+                .withBindGroupLayout(BindGroupLayouts.GLOBALS)
                 .withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
+                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                 .withColorTargetState(new ColorTargetState(Optional.of(new BlendFunction(
-                        BlendFactor.SRC_ALPHA, BlendFactor.ONE, BlendFactor.ONE, BlendFactor.ZERO)),
-                        GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_COLOR))
-                .withDepthStencilState(Optional.empty()).build());
+                        BlendFactor.SRC_ALPHA, BlendFactor.ONE, BlendFactor.ONE, BlendFactor.ZERO)), ColorTargetState.WRITE_COLOR))
+                .withDepthStencilState(Optional.empty()).build();
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
                 Identifier.parse("moddedmc:effect_glows"), (ResourceManagerReloadListener) CustomEffectGlows::reload);
     }
@@ -126,7 +127,7 @@ public final class CustomEffectGlows {
         if (pending == null) pending = new SubmitNodeStorage();
         if (MASK_TYPES.size() >= 512 && !MASK_TYPES.containsKey(texture)) MASK_TYPES.clear();
         var type = MASK_TYPES.computeIfAbsent(texture, id -> RenderTypeAccessor.moddedmc$create("moddedmc_effect_glow",
-                RenderSetup.builder(maskPipeline).withTexture("Sampler0", id).sortOnUpload().createRenderSetup()));
+                RenderSetup.nonOitBuilder(maskPipeline).withTexture("Sampler0", id).sortOnUpload().createRenderSetup()));
         pending.submitModel(model, state, pose, type, 0xF000F0, OverlayTexture.NO_OVERLAY, color, uv, 0);
     }
 
@@ -147,7 +148,7 @@ public final class CustomEffectGlows {
         modelView.mul(camera.viewRotationMatrix);
         try (var frame = dispatcher.prepareFrame(storage)) {
             var encoder = RenderSystem.getDevice().createCommandEncoder();
-            try (var pass = encoder.createRenderPass(() -> "custom effect glow mask", mask.getColorTextureView(),
+            try (var pass = encoder.createRenderPass(() -> "custom effect glow mask", RenderPassLayouts.COLOR_DEPTH, mask.getColorTextureView(),
                     Optional.of(new Vector4f()), mask.getDepthTextureView(), OptionalDouble.empty())) {
                 RenderSystem.bindDefaultUniforms(pass);
                 FeatureRenderDispatcher.renderAllFeatures(pass, frame);
@@ -157,8 +158,8 @@ public final class CustomEffectGlows {
         }
         chain.process(mask, allocator);
         try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "custom effect glow composite", main.getColorTextureView(), Optional.empty())) {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(compositePipeline));
+                () -> "custom effect glow composite", RenderPassLayouts.COLOR_ONLY, main.getColorTextureView(), Optional.empty())) {
+            pass.setPipeline(RenderSystem.getCompiledPipeline(compositePipeline, pass.activeSubpass()));
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("InSampler", mask.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
             pass.draw(3, 1, 0, 0);

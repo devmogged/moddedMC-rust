@@ -43,7 +43,7 @@ cmd kinetics 2580 98 2580 -15
 wait 0.95
 cmd kinetics 2580 98 2580 0
 wait 0.5
-bot expect block 2578 103 2580 minecraft:note_block
+bot expect block 2578 103 2580 minecraft:calibrated_sculk_sensor[facing=south,power=3,sculk_sensor_phase=inactive,waterlogged=true]
 bot expect block 2582 103 2580 minecraft:air
 await 10 ^\[bot\] expect block ok 2578 103 2580
 await 10 ^\[bot\] expect block ok 2582 103 2580

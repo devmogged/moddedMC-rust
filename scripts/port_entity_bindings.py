@@ -8,6 +8,7 @@ import zipfile
 
 import port_entities
 import port_jar
+from port_classfile import class_members
 from port_spawns import resource
 
 
@@ -45,6 +46,7 @@ def select(path, release, entities, policy, released_eggs=None):
         raise ValueError("expected a nonempty map of entity IDs to reviewed carriers")
     translations = labels(path, release, (v.get("egg") for v in policy.values() if isinstance(v, dict)))
     chosen, eggs = {}, set()
+    shadows = None
     for key, rule in policy.items():
         if (not resource(key) or not isinstance(rule, dict)
                 or rule.keys() - {"class", "carrier", "eyes", "egg", "extra_attributes"}
@@ -55,6 +57,13 @@ def select(path, release, entities, policy, released_eggs=None):
         row = entities[key]
         if any(op[0] == "immuneTo" for op in row["options"]):
             raise ValueError(f"{key}: block immunity requires native handling")
+        # The source visitor reads base classes only; refuse a selected builder
+        # whose exact bytecode owner may have a numeric version override.
+        if shadows is None:
+            shadows = class_members(release.hashes).numeric_shadows
+        owner = row["attribute_builder"].rpartition(".")[0]
+        if owner in shadows:
+            raise ValueError(f"{key}: review versioned attribute builder {owner}")
         if "eyes" in rule and "eyes" in row:
             raise ValueError(f"{key}: the release already specifies eye height")
         eyes = row.get("eyes", rule.get("eyes", row.get("default_eyes")))
@@ -78,6 +87,8 @@ def select(path, release, entities, policy, released_eggs=None):
                 binding = released_eggs[egg]
                 if binding["entity"] != key:
                     raise ValueError(f"{egg}: registered for {binding['entity']}, not {key}")
+                if owner := binding.get("versioned_supplier"):
+                    raise ValueError(f"{egg}: review versioned spawn egg supplier {owner}")
                 if binding["rarity"] != "common":
                     raise ValueError(f"{egg}: use --eggs for non-common eggs")
             eggs.add(egg)

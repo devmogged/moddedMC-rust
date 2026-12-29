@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -24,6 +25,7 @@ abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalIn
     @Shadow protected int leftPos;
     @Shadow protected int topPos;
     @Shadow @Final protected int imageWidth;
+    @Shadow protected abstract void updateSlotWidgets();
     @Unique private PhysicalInventorySearch moddedmc$physicalSearch;
 
     protected PhysicalInventorySearchMixin(Component title) {
@@ -32,7 +34,7 @@ abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalIn
 
     @Override public void moddedmc$attachPhysicalSearch(PhysicalInventorySearch.Open open) {
         if (moddedmc$physicalSearch != null || !(menu instanceof ChestMenu chest)) return;
-        var search = new PhysicalInventorySearch(chest, open);
+        var search = new PhysicalInventorySearch(chest, open, this::updateSlotWidgets);
         if (!search.supported()) return;
         moddedmc$physicalSearch = search;
         moddedmc$installSearch();
@@ -46,6 +48,14 @@ abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalIn
     @Inject(method = "init", at = @At("TAIL"))
     private void moddedmc$restoreSearch(CallbackInfo ci) {
         moddedmc$installSearch();
+    }
+
+    // The search box occupies the title row. In 26.4 labels draw after widgets.
+    @ModifyArg(method = "extractLabels", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)V"),
+            index = 1)
+    private Component moddedmc$physicalSearchTitle(Component title) {
+        return moddedmc$physicalSearch == null ? title : Component.empty();
     }
 
     @Inject(method = "containerTick", at = @At("TAIL"))

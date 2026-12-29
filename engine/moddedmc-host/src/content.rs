@@ -333,6 +333,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     entity_ticking,
     state_light_emission,
     bottle_full_beehive,
+    find_tagged_block,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -619,28 +620,21 @@ fn send_biome_sections(
     };
     use pumpkin_world::chunk::palette::NetworkPalette;
     let mut payload = Vec::new();
-    {
-        let sections = chunk
-            .section
-            .biome_sections
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        for section in sections.iter() {
-            let network = section.convert_network();
-            payload.write_u8(network.bits_per_entry)?;
-            match network.palette {
-                NetworkPalette::Single(id) => payload.write_var_int(&i32::from(id).into())?,
-                NetworkPalette::Indirect(ids) => {
-                    payload.write_var_int(&(ids.len() as i32).into())?;
-                    for id in ids {
-                        payload.write_var_int(&i32::from(id).into())?;
-                    }
+    for section in &world.level.biome_zoom().sections(chunk) {
+        let network = section.convert_network();
+        payload.write_u8(network.bits_per_entry)?;
+        match network.palette {
+            NetworkPalette::Single(id) => payload.write_var_int(&i32::from(id).into())?,
+            NetworkPalette::Indirect(ids) => {
+                payload.write_var_int(&(ids.len() as i32).into())?;
+                for id in ids {
+                    payload.write_var_int(&i32::from(id).into())?;
                 }
-                NetworkPalette::Direct => {}
             }
-            for word in network.packed_data {
-                payload.write_i64_be(word)?;
-            }
+            NetworkPalette::Direct => {}
+        }
+        for word in network.packed_data {
+            payload.write_i64_be(word)?;
         }
     }
     let entries = [ChunkBiomeEntry {
@@ -757,13 +751,12 @@ unsafe extern "C" fn structure_bounds_at(
     world
         .level
         .read_chunk_sync(&pos.chunk_position(), |chunk| {
-            match world.level.world_gen().as_ref() {
-                WorldGenerator::Noise(generator) if generator.enabled_structure_sets.is_empty() => {
-                    return -2;
-                }
-                WorldGenerator::Flat(_) => return -2,
-                WorldGenerator::Custom(_) => return -1,
-                WorldGenerator::Noise(_) => {}
+            let generator = world.level.world_gen();
+            match generator.structure_source() {
+                Some((_, sets)) if sets.is_empty() => return -2,
+                Some(_) => {}
+                None if matches!(generator.as_ref(), WorldGenerator::Flat(_)) => return -2,
+                None => return -1,
             }
             let tags = chunk
                 .preserved_tags
@@ -1052,7 +1045,7 @@ unsafe extern "C" fn block_movement_properties(
     };
     let state = BlockState::from_id(id);
     *out = abi::BlockMovementProperties {
-        piston_reaction: match state.piston_behavior {
+        piston_reaction: match state.id.to_block().piston_behavior {
             PistonBehavior::Normal => abi::PISTON_REACTION_NORMAL,
             PistonBehavior::Destroy => abi::PISTON_REACTION_DESTROY,
             PistonBehavior::Block => abi::PISTON_REACTION_BLOCK,
@@ -1272,9 +1265,7 @@ pub fn compare_transition_in_world(
         world.emit_game_event_with_context(
             kind.name(),
             Vector3::new(x, y, z),
-            &GameEventContext {
-                source_entity: source.as_deref(),
-            },
+            &GameEventContext::new(source.as_deref(), None),
         );
     }
     true
@@ -1610,14 +1601,16 @@ unsafe extern "C" fn in_biome(raw: WorldRef, pos: Pos, biomes: Str) -> i32 {
     // SAFETY: the string is borrowed for this call.
     let biomes = unsafe { biomes.str() };
     let pos = block_pos(pos);
-    if !world
-        .level
-        .loaded_chunks
-        .contains_key(&pos.chunk_position())
-    {
+    if !world.is_in_build_limit(pos) {
         return -1;
     }
-    i32::from(crate::mobs::in_biomes(biomes, world.get_biome(&pos)))
+    // The block_world ABI reads the raw quart. Only seeded_block_biome
+    // selects a neighboring cell with the world's biome zoom seed.
+    world
+        .level
+        .get_rough_biome_id(&pos)
+        .and_then(pumpkin_data::biome::Biome::from_id)
+        .map_or(-1, |biome| i32::from(crate::mobs::in_biomes(biomes, biome)))
 }
 
 pub static SEEDED_BLOCK_BIOME: abi::SeededBlockBiomeV1 = abi::SeededBlockBiomeV1 {
@@ -2241,7 +2234,7 @@ pub struct ItemRegistration {
     name: String,
     carrier: &'static Item,
     model: String,
-    use_animation: Option<u16>,
+    use_animation: Option<(u16, ConsumeAnimation)>,
     max_damage: Option<u16>,
     components: Vec<(DataComponent, Box<dyn DataComponentImpl>)>,
     removed_components: Vec<DataComponent>,
@@ -3601,7 +3594,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         return code::INVALID_DEFINITION;
     }
     if block_id_exists(staging, id) {
-        return code::DUPLICATE_ID;
+        return staging.duplicate_content_block.reject(id);
     }
     let mut registered: Vec<RegisteredState> = Vec::with_capacity(states.len());
     for state in states {
@@ -4655,11 +4648,11 @@ unsafe extern "C" fn set_sound_profile(
         name: "CUSTOM",
         volume,
         pitch,
-        break_sound,
-        step_sound,
-        place_sound,
-        hit_sound,
-        fall_sound,
+        break_sound: Some(break_sound),
+        step_sound: Some(step_sound),
+        place_sound: Some(place_sound),
+        hit_sound: Some(hit_sound),
+        fall_sound: Some(fall_sound),
     });
     code::OK
 }
@@ -5361,6 +5354,15 @@ unsafe extern "C" fn set_potted_plant(reg: Reg, id: Str, plant: Str) -> i32 {
     set_block_item_alias(&mut staging.content, id, plant, true)
 }
 
+fn flower_pot_eligible(block: &Registration) -> bool {
+    block.default_entity
+        && !block.states.is_empty()
+        && block
+            .states
+            .iter()
+            .all(|state| state.physical.id.to_block() == &Block::POTTED_POPPY)
+}
+
 fn set_block_item_alias(
     blocks: &mut [Registration],
     id: &str,
@@ -5392,9 +5394,7 @@ fn set_block_item_alias(
         return code::INVALID_DEFINITION;
     }
     if flower_pot {
-        if !matches!(block.states.as_slice(), [state] if state.physical.id.to_block() == &Block::POTTED_POPPY)
-            || !block.default_entity
-        {
+        if !flower_pot_eligible(block) {
             return code::INVALID_DEFINITION;
         }
         block.potted_plant = true;
@@ -7279,7 +7279,7 @@ unsafe fn stage_liquid_block(
     block.item_alias = Some(String::new());
     let template = Block::WATER.default_state;
     block.physics = Some(content::BlockPhysics {
-        hardness: template.hardness,
+        hardness: Block::WATER.hardness,
         blast_resistance: properties.base.blast_resistance,
         tool_required: false,
         sound_type: template.sound_type,
@@ -8172,13 +8172,13 @@ fn split_items(
                         }
                         components
                     },
-                    client_components: item.use_animation.map_or_else(Vec::new, |ticks| {
+                    client_components: item.use_animation.map_or_else(Vec::new, |(ticks, pose)| {
                         vec![(
                             DataComponent::Consumable,
                             Box::new(ConsumableImpl::new(
                                 f32::from(ticks) / 20.0,
-                                ConsumeAnimation::Eat,
-                                IdOr::Id(Sound::ItemBrushBrushingGeneric),
+                                pose,
+                                Some(IdOr::Id(Sound::ItemBrushBrushingGeneric)),
                                 false,
                                 Cow::Borrowed(&[]),
                             )) as Box<dyn DataComponentImpl>,
@@ -8413,6 +8413,7 @@ struct CarrierLookOwned {
     model: String,
     connected: Option<String>,
     is_static: bool,
+    waterlogged: bool,
     x: i16,
     y: i16,
     beacon: Option<u32>,
@@ -8425,6 +8426,7 @@ struct CarrierLookRef<'a> {
     model: &'a str,
     connected: Option<&'a str>,
     is_static: bool,
+    waterlogged: bool,
     x: i16,
     y: i16,
     beacon: Option<u32>,
@@ -8471,6 +8473,7 @@ impl<'a> CarrierLookRef<'a> {
             model: v.model.as_str(),
             connected: is_connected.then_some(block_id),
             is_static: v.rotating_model.is_empty(),
+            waterlogged: state.physical.id.is_waterlogged(),
             x: v.x.rem_euclid(360),
             y: v.y.rem_euclid(360),
             beacon: v.beacon_color,
@@ -8488,6 +8491,7 @@ impl<'a> CarrierLookRef<'a> {
         self.model.hash(&mut h);
         self.connected.hash(&mut h);
         self.is_static.hash(&mut h);
+        self.waterlogged.hash(&mut h);
         self.x.hash(&mut h);
         self.y.hash(&mut h);
         self.beacon.hash(&mut h);
@@ -8513,6 +8517,7 @@ impl<'a> CarrierLookRef<'a> {
         if self.x != o.x
             || self.y != o.y
             || self.is_static != o.is_static
+            || self.waterlogged != o.waterlogged
             || self.beacon != o.beacon
             || self.model != o.model
             || self.connected != o.connected.as_deref()
@@ -8537,6 +8542,7 @@ impl<'a> CarrierLookRef<'a> {
             model: self.model.to_owned(),
             connected: self.connected.map(str::to_owned),
             is_static: self.is_static,
+            waterlogged: self.waterlogged,
             x: self.x,
             y: self.y,
             beacon: self.beacon,
@@ -8612,6 +8618,9 @@ fn write_carrier_look_key(buf: &mut String, look: &CarrierLookRef<'_>) {
     use std::fmt::Write as _;
     buf.clear();
     let _ = write!(buf, "{}|{}|{}", look.model, look.x, look.y);
+    if look.waterlogged {
+        buf.push_str("|waterlogged");
+    }
     if look.connected.is_none()
         && look.is_static
         && look.beacon.is_none()
@@ -8803,7 +8812,13 @@ fn block_definitions_tracked(
 
     let mut dry_leaves = dry_leaves_list.into_iter();
     let mut full_cube_iter = full_cube.into_iter();
-    let mut non_cube_iter = non_cube.into_iter();
+    // The client renders the carrier's fluid independently of our logical model.
+    // A dry block must never inherit water from a free sculk sensor slot.
+    let (wet, dry): (Vec<_>, Vec<_>) = non_cube
+        .into_iter()
+        .partition(|(carrier, _)| carrier.is_waterlogged());
+    let mut non_cube_iter = dry.into_iter();
+    let mut wet_iter = wet.into_iter();
     let mut overflowed = 0usize;
     let mut logical_overflowed = 0usize;
     let mut pane_carriers = content_panes::CARRIERS.into_iter();
@@ -8971,7 +8986,7 @@ fn block_definitions_tracked(
                 let Some(candidate) = BlockStateId::new(saved_raw) else {
                     continue;
                 };
-                if claimed.contains(&candidate) {
+                if claimed.contains(&candidate) || candidate.is_waterlogged() != look.waterlogged {
                     continue;
                 }
                 let solid_cube = is_plain_solid_cube(state);
@@ -9171,7 +9186,9 @@ fn block_definitions_tracked(
                 if let Some(existing) = assigned.get_with_hash(hash, &look) {
                     existing
                 } else {
-                    let carrier = if solid_cube {
+                    let carrier = if look.waterlogged {
+                        next_unclaimed(&mut wet_iter, &mut claimed)
+                    } else if solid_cube {
                         if block_default_entity {
                             next_unclaimed(&mut dry_leaves, &mut claimed)
                                 .or_else(|| next_unclaimed(&mut full_cube_iter, &mut claimed))
@@ -9340,6 +9357,7 @@ const REGISTRY_IDS: &str = "moddedmc/registry.dat";
 
 fn open_registry(
     path: &Path,
+    save_assignments: bool,
     saved_ids: content::SavedIds,
     blocks: &mut [(usize, Registration)],
     items: &[ItemDefinition],
@@ -9349,7 +9367,7 @@ fn open_registry(
     let mut saved_carriers = read_saved_carriers(&carriers_path);
     let mut carriers_dirty = false;
     let definitions = block_definitions_tracked(blocks, &mut saved_carriers, &mut carriers_dirty)?;
-    if carriers_dirty {
+    if save_assignments && carriers_dirty {
         save_carriers(&carriers_path, &saved_carriers)?;
     }
     drop(saved_carriers);
@@ -9375,8 +9393,10 @@ fn open_registry(
     };
     let comparator_cursor = std::cell::Cell::new(0usize);
     let physics_cursor = std::cell::Cell::new(0usize);
-    let mut registry = content::Registry::open_with_saved_ids(
-        &path.join(REGISTRY_IDS),
+    let mut registry = content::Registry::from_saved_ids(
+        save_assignments
+            .then_some(path.join(REGISTRY_IDS))
+            .as_deref(),
         saved_ids,
         &definitions,
         items,
@@ -9504,10 +9524,11 @@ fn assign_block_display_carriers(
     Ok(())
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "install the registry, callbacks, and pack together"
-)]
+/// Validate the installed pack and resolve existing content ids before converting regions.
+pub fn open_world_for_conversion(path: &Path) -> io::Result<()> {
+    open_content(path, None)
+}
+
 pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result<()> {
     // Pumpkin's update check points at upstream Pumpkin releases, which cannot load moddedMC mods;
     // moddedMC servers update through the app or a new pack build instead.
@@ -9516,6 +9537,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let _ = pumpkin_core::server::install_world_recovery_hook(
         crate::menu_checkpoint::transfer::recover_startup,
     );
+    open_content(path, Some(config))
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "install the registry, callbacks, and pack together"
+)]
+fn open_content(path: &Path, config: Option<&mut AdvancedConfiguration>) -> io::Result<()> {
     let ids = path.join(REGISTRY_IDS);
     // Parsing the saved ids takes about 0.2 s with the full pack, so it overlaps mod loading.
     let saved_ids = std::thread::spawn(move || content::SavedIds::read(&ids));
@@ -9718,8 +9747,18 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
             .collect();
         crate::pack_lock::check_saved_names(path, saved_ids.names(), &live)?;
     }
+    let registry = open_registry(
+        path,
+        config.is_some(),
+        saved_ids,
+        &mut blocks,
+        &item_definitions,
+        &fluids,
+    )?;
+    let Some(config) = config else {
+        return registry.install();
+    };
     crate::world_mods::record(path, loaded_mods)?;
-    let registry = open_registry(path, saved_ids, &mut blocks, &item_definitions, &fluids)?;
     for item in &item_assets {
         tracing::info!("moddedmc: registered content item {}", item.id);
     }
@@ -9903,7 +9942,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                     return false;
                 }
                 should_observe_state(
-                    state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE,
+                    state.to_block().block_entity_type == content::CUSTOM_ENTITY_TYPE,
                     content::is_lazy_entity(state),
                     runtime.overlays.contains_key(state.as_u32()),
                     runtime.blocks.get(state.to_block().id.as_u16()),
@@ -10920,29 +10959,25 @@ impl BlockBehaviour for Behaviour {
         land_on_content(args, multiplier);
     }
 
-    fn update_entity_movement_after_fall_on(
-        &self,
-        args: pumpkin_core::block::UpdateEntityMovementAfterFallOnArgs<'_>,
-    ) {
-        let Some([living, nonliving]) =
-            runtime_block(args.block.id).and_then(|block| block.callbacks()?.landing_bounce)
-        else {
-            DefaultBlockBehaviour.update_entity_movement_after_fall_on(args);
-            return;
-        };
-        let entity = args.entity.get_entity();
-        let mut velocity = entity.velocity.load();
-        if entity.is_sneaking() {
-            velocity.y = 0.0;
-        } else if velocity.y < 0.0 {
-            let restitution = if args.entity.get_living_entity().is_some() {
-                living
-            } else {
-                nonliving
-            };
-            velocity.y *= -restitution;
+    fn bounce_restitution(&self, block: &Block, living: bool) -> f32 {
+        match runtime_block(block.id).and_then(|block| block.callbacks()?.landing_bounce) {
+            Some([living_restitution, _]) if living => living_restitution as f32,
+            // The engine scales non-living bounces by 0.8 afterwards.
+            Some([_, nonliving]) => (nonliving / 0.8) as f32,
+            None => DefaultBlockBehaviour.bounce_restitution(block, living),
         }
-        entity.velocity.store(velocity);
+    }
+
+    fn legacy_landing_restitution(&self, block: &Block, living: bool) -> Option<f64> {
+        runtime_block(block.id)
+            .and_then(|block| block.callbacks()?.landing_bounce)
+            .map(|[living_restitution, nonliving]| {
+                if living {
+                    living_restitution
+                } else {
+                    nonliving
+                }
+            })
     }
 
     fn is_pathfindable(&self, state: &BlockState, computation: PathComputationType) -> bool {
@@ -13194,15 +13229,258 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
     let Some(world) = (unsafe { world(raw) }) else {
         return false;
     };
-    for i in 0..count {
-        // SAFETY: i is in bounds of both caller-provided arrays.
-        unsafe {
-            *out.add(i) = world
-                .get_block_state_id_if_loaded(&block_pos(*pos.add(i)))
-                .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+    if count == 0 {
+        return true;
+    }
+    // SAFETY: Caller guarantees `pos` and `out` cover `count` valid elements.
+    let (positions, outputs) = unsafe {
+        (
+            std::slice::from_raw_parts(pos, count),
+            std::slice::from_raw_parts_mut(out, count),
+        )
+    };
+    if count == 1 {
+        outputs[0] = world
+            .get_block_state_id_if_loaded(&block_pos(positions[0]))
+            .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+        return true;
+    }
+    let mut i = 0;
+    while i < count {
+        let first = positions[i];
+        let chunk_coord = Vector2::new(first.x >> 4, first.z >> 4);
+        let mut run_end = i + 1;
+        while run_end < count
+            && (positions[run_end].x >> 4) == chunk_coord.x
+            && (positions[run_end].z >> 4) == chunk_coord.y
+        {
+            run_end += 1;
         }
+        let hit = world.level.read_chunk_sync(&chunk_coord, |chunk| {
+            let sections = chunk
+                .section
+                .block_sections
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
+            let min_y = chunk.section.min_y;
+            for j in i..run_end {
+                let p = positions[j];
+                let bpos = block_pos(p);
+                outputs[j] = if world.is_in_build_limit(bpos) {
+                    let rel_y = p.y - min_y;
+                    if rel_y < 0 {
+                        abi::UNLOADED_STATE
+                    } else {
+                        let rel_y = rel_y.cast_unsigned() as usize;
+                        sections.get(rel_y >> 4).map_or(abi::UNLOADED_STATE, |s| {
+                            s.get((p.x & 15) as usize, rel_y & 15, (p.z & 15) as usize)
+                                .as_u32()
+                        })
+                    }
+                } else {
+                    abi::UNLOADED_STATE
+                };
+            }
+        });
+        if hit.is_none() {
+            outputs[i..run_end].fill(abi::UNLOADED_STATE);
+        }
+        i = run_end;
     }
     true
+}
+
+#[inline]
+fn min_chunk_chebyshev(origin: Pos, cx: i32, cz: i32) -> i32 {
+    let min_x = cx << 4;
+    let max_x = min_x + 15;
+    let dx = if origin.x < min_x {
+        min_x - origin.x
+    } else if origin.x > max_x {
+        origin.x - max_x
+    } else {
+        0
+    };
+    let min_z = cz << 4;
+    let max_z = min_z + 15;
+    let dz = if origin.z < min_z {
+        min_z - origin.z
+    } else if origin.z > max_z {
+        origin.z - max_z
+    } else {
+        0
+    };
+    dx.max(dz)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn search_tagged_chunk(
+    world: &World,
+    origin: Pos,
+    offsets: &[i32],
+    ids: &crate::tags::BlockIdBitset,
+    cx: i32,
+    cz: i32,
+    bounds: (i32, i32, i32, i32),
+    section_matches: &mut [u8; 64],
+    best: &mut Option<(i32, usize, i32, i32, Pos)>,
+) {
+    let (min_x, max_x, min_z, max_z) = bounds;
+    let chunk_coord = Vector2::new(cx, cz);
+    let x_start = (cx << 4).max(min_x);
+    let x_end = ((cx << 4) + 15).min(max_x);
+    let z_start = (cz << 4).max(min_z);
+    let z_end = ((cz << 4) + 15).min(max_z);
+
+    world.level.read_chunk_sync(&chunk_coord, |chunk| {
+        let sections = chunk
+            .section
+            .block_sections
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        let min_y = chunk.section.min_y;
+        let section_count = sections.len().min(section_matches.len());
+        section_matches[..section_count].fill(0);
+
+        for (offset_idx, &dy) in offsets.iter().enumerate() {
+            let y = origin.y.saturating_add(dy);
+            let rel_y = y - min_y;
+            if rel_y < 0 {
+                continue;
+            }
+            let rel_y_usize = rel_y.cast_unsigned() as usize;
+            let sec_idx = rel_y_usize >> 4;
+            let Some(palette) = sections.get(sec_idx) else {
+                continue;
+            };
+            if sec_idx < section_count {
+                let cached = section_matches[sec_idx];
+                if cached == 1 {
+                    continue;
+                }
+                if cached == 0 {
+                    let any = palette
+                        .any_palette_entry(|state| ids.contains(state.to_block().id.as_u16()));
+                    section_matches[sec_idx] = if any { 2 } else { 1 };
+                    if !any {
+                        continue;
+                    }
+                }
+            } else if !palette.any_palette_entry(|state| ids.contains(state.to_block().id.as_u16()))
+            {
+                continue;
+            }
+            let ly = rel_y_usize & 15;
+            for x in x_start..=x_end {
+                let dx = x - origin.x;
+                let abs_dx = dx.abs();
+                if best.is_some_and(|b| abs_dx > b.0) {
+                    continue;
+                }
+                let lx = (x & 15) as usize;
+                for z in z_start..=z_end {
+                    let dz = z - origin.z;
+                    let cheb = abs_dx.max(dz.abs());
+                    let key = (cheb, offset_idx, dx, dz);
+                    if best.is_some_and(|b| key >= (b.0, b.1, b.2, b.3)) {
+                        continue;
+                    }
+                    let bpos = BlockPos(Vector3::new(x, y, z));
+                    if !world.is_in_build_limit(bpos) {
+                        continue;
+                    }
+                    let state = palette.get(lx, ly, (z & 15) as usize);
+                    if ids.contains(state.to_block().id.as_u16()) {
+                        *best = Some((cheb, offset_idx, dx, dz, Pos { x, y, z }));
+                    }
+                }
+            }
+        }
+    });
+}
+
+unsafe extern "C" fn find_tagged_block(
+    raw: WorldRef,
+    origin: Pos,
+    radius: i32,
+    y_offsets: *const i32,
+    y_offset_count: usize,
+    tag: Str,
+    out: *mut Pos,
+) -> i32 {
+    if !(0..=64).contains(&radius)
+        || !(-30_000_000..=30_000_000).contains(&origin.x)
+        || !(-30_000_000..=30_000_000).contains(&origin.z)
+        || y_offset_count == 0
+        || y_offset_count > 64
+        || y_offsets.is_null()
+        || tag.len == 0
+        || tag.len > 256
+        || tag.ptr.is_null()
+        || out.is_null()
+    {
+        return -1;
+    }
+    // SAFETY: world, y_offsets, tag, and out are live for this synchronous call.
+    let (Some(world), offsets, tag_str) = (
+        unsafe { world(raw) },
+        unsafe { std::slice::from_raw_parts(y_offsets, y_offset_count) },
+        unsafe { tag.str() },
+    ) else {
+        return -1;
+    };
+    let Some(ids) = crate::tags::resolve_block_ids(tag_str) else {
+        return 0;
+    };
+    if ids.is_empty() {
+        return 0;
+    }
+    let min_x = origin.x.saturating_sub(radius);
+    let max_x = origin.x.saturating_add(radius);
+    let min_z = origin.z.saturating_sub(radius);
+    let max_z = origin.z.saturating_add(radius);
+    let min_cx = min_x >> 4;
+    let max_cx = max_x >> 4;
+    let min_cz = min_z >> 4;
+    let max_cz = max_z >> 4;
+
+    let mut chunks = Vec::with_capacity(
+        ((max_cx - min_cx + 1) * (max_cz - min_cz + 1)).cast_unsigned() as usize,
+    );
+    for cx in min_cx..=max_cx {
+        for cz in min_cz..=max_cz {
+            chunks.push((min_chunk_chebyshev(origin, cx, cz), cx, cz));
+        }
+    }
+    chunks.sort_unstable_by_key(|&(dist, cx, cz)| (dist, cx, cz));
+
+    let mut best: Option<(i32, usize, i32, i32, Pos)> = None;
+    let mut section_matches = [0u8; 64]; // 0 = unchecked, 1 = no match, 2 = match
+
+    for (min_dist, cx, cz) in chunks {
+        if best.is_some_and(|b| min_dist > b.0) {
+            break;
+        }
+        search_tagged_chunk(
+            world,
+            origin,
+            offsets,
+            &ids,
+            cx,
+            cz,
+            (min_x, max_x, min_z, max_z),
+            &mut section_matches,
+            &mut best,
+        );
+    }
+
+    if let Some((_, _, _, _, found)) = best {
+        // SAFETY: `out` is non-null and writable for this call.
+        unsafe { *out = found };
+        1
+    } else {
+        0
+    }
 }
 
 /// The server's owning handle for a borrowed world, for engine calls that need an `Arc`.
@@ -14042,7 +14320,7 @@ unsafe extern "C" fn write_entity(raw: WorldRef, pos: Pos, nbt: Str) -> bool {
     entity.set_data(data);
     let mut saved = pumpkin_nbt::compound::NbtCompound::new();
     entity.write_internal(&mut saved);
-    world.add_block_entity_nbt(pos, &saved);
+    world.sync_live_block_entity_nbt(pos, saved);
     true
 }
 
@@ -14174,8 +14452,8 @@ unsafe extern "C" fn harvest_replant(
     if mature == replanted
         || crop != replanted.to_block()
         || crop.is_air()
-        || mature.to_state().block_entity_type != u16::MAX
-        || replanted.to_state().block_entity_type != u16::MAX
+        || mature.to_block().block_entity_type != u16::MAX
+        || replanted.to_block().block_entity_type != u16::MAX
         || pumpkin_core::world::is_protected_cell(mature)
         || !Arc::ptr_eq(&world, &player.world())
         || player.is_spectator()
@@ -14247,9 +14525,7 @@ unsafe extern "C" fn harvest_replant(
     world.emit_game_event_with_context(
         GameEvent::BlockDestroy.name(),
         pos.to_centered_f64(),
-        &GameEventContext {
-            source_entity: Some(player),
-        },
+        &GameEventContext::new(Some(player), None),
     );
     true
 }
@@ -14597,9 +14873,7 @@ unsafe extern "C" fn break_block_as_entity(
     world.emit_game_event_with_context(
         GameEvent::BlockDestroy.name(),
         pos.to_f64(),
-        &GameEventContext {
-            source_entity: Some(source),
-        },
+        &GameEventContext::new(Some(source), None),
     );
     1
 }
@@ -14835,7 +15109,7 @@ unsafe extern "C" fn destroy_speed(raw: WorldRef, pos: Pos, out: *mut f32) -> bo
     let Some(id) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
         return false;
     };
-    *out = BlockState::from_id(id).hardness;
+    *out = id.to_block().hardness;
     true
 }
 
@@ -15183,6 +15457,9 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     try_start_player_glide: crate::entities::try_start_player_glide,
     incoming_hit_region: crate::mob_ai::incoming_hit_region,
     hurt_by_disabling_shield: crate::entities::hurt_by_disabling_shield,
+    on_incoming_damage: crate::mob_ai::on_incoming_damage,
+    register_juvenile_geometry: crate::mobs::register_juvenile_geometry,
+    spawn_registered_juvenile: crate::mobs::spawn_registered_juvenile,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -15904,7 +16181,33 @@ unsafe fn register_item_use(reg: Reg, callback: ItemUseCallback) -> i32 {
     code::OK
 }
 
+pub static TIMED_USE_ANIMATION: abi::TimedUseAnimationV1 = abi::TimedUseAnimationV1 {
+    size: size_of::<abi::TimedUseAnimationV1>(),
+    register: register_timed_use_animation,
+};
+
+const fn client_use_pose(kind: u8) -> Option<ConsumeAnimation> {
+    match kind {
+        abi::TIMED_USE_EAT => Some(ConsumeAnimation::Eat),
+        abi::TIMED_USE_BOW => Some(ConsumeAnimation::Bow),
+        _ => None,
+    }
+}
+
 pub unsafe extern "C" fn item_use_animation(reg: Reg, item: Str, ticks: u16) -> i32 {
+    // SAFETY: this is the original borrowed registrar and item ID.
+    unsafe { register_timed_use_animation(reg, item, ticks, abi::TIMED_USE_EAT) }
+}
+
+unsafe extern "C" fn register_timed_use_animation(
+    reg: Reg,
+    item: Str,
+    ticks: u16,
+    kind: u8,
+) -> i32 {
+    let Some(pose) = client_use_pose(kind) else {
+        return code::INVALID_DEFINITION;
+    };
     if RUNTIME.get().is_some() || ticks == 0 {
         return code::INVALID_DEFINITION;
     }
@@ -15920,8 +16223,22 @@ pub unsafe extern "C" fn item_use_animation(reg: Reg, item: Str, ticks: u16) -> 
     if definition.use_animation.is_some() {
         return code::DUPLICATE_ID;
     }
-    definition.use_animation = Some(ticks);
+    definition.use_animation = Some((ticks, pose));
     code::OK
+}
+
+#[test]
+fn timed_use_animation_poses_are_explicit_and_bounded() {
+    assert_eq!(
+        client_use_pose(abi::TIMED_USE_EAT),
+        Some(ConsumeAnimation::Eat)
+    );
+    assert_eq!(
+        client_use_pose(abi::TIMED_USE_BOW),
+        Some(ConsumeAnimation::Bow)
+    );
+    assert!(client_use_pose(2).is_none());
+    assert!(client_use_pose(u8::MAX).is_none());
 }
 
 /// For a content item, call its owner. For a vanilla item, call the opt-in interceptors.
@@ -16048,555 +16365,4 @@ fn dispatch_bonemeal_callbacks(
 }
 
 #[cfg(test)]
-mod carrier_tests {
-    use super::*;
-
-    #[test]
-    fn retained_dry_state_resolves_after_boot_consumes_staging_properties() -> io::Result<()> {
-        let name = "testmod:source_container";
-        let mut blocks = [test_registration(
-            name,
-            Block::STONE.default_state,
-            3,
-            false,
-        )];
-        let states = &mut blocks[0].1.states;
-        states[2].retained_source = Some(RetainedSourceDefinition {
-            dry: Arc::clone(&states[1].properties),
-            source: "minecraft:water".into(),
-        });
-        let defs = block_definitions(&mut blocks, &mut BTreeMap::new())?;
-        assert!(blocks[0].1.states[1].properties.is_empty());
-
-        let dir = tempfile::tempdir()?;
-        let mut registry = content::Registry::open(&dir.path().join("registry.dat"), &defs, &[])?;
-        let installed = registry
-            .block(name)
-            .ok_or_else(|| io::Error::other("test block missing"))?
-            .states;
-        install_retained_sources(&mut registry, &blocks[0].1.states, installed)?;
-        Ok(())
-    }
-
-    #[test]
-    fn overlay_registration_wakes_after_idle_and_after_last_unload() {
-        use std::sync::atomic::Ordering::{AcqRel, Acquire};
-
-        let mut world = WorldState::default();
-        let pos = BlockPos(Vector3::new(0, 64, 0));
-        let state = Block::STONE.default_state.id;
-        let _ = HAS_OVERLAY_WORK.swap(false, AcqRel);
-        world.track_block(pos, state, false, false);
-        assert!(!HAS_OVERLAY_WORK.load(Acquire));
-
-        world.track_block(pos, state, true, false);
-        assert!(HAS_OVERLAY_WORK.swap(false, AcqRel));
-        assert_eq!(world.overlay_blocks.get(&pos), Some(&state));
-        world.track_block(pos, state, true, false);
-        assert!(!HAS_OVERLAY_WORK.load(Acquire));
-
-        world.unload_block(pos, state);
-        assert!(world.overlay_blocks.is_empty());
-        assert!(world.overlays_dirty);
-        world.track_block(pos, state, true, false);
-        assert!(HAS_OVERLAY_WORK.swap(false, AcqRel));
-    }
-
-    #[allow(clippy::too_many_lines)]
-    fn test_registration(
-        id: &str,
-        physical: &'static BlockState,
-        state_count: usize,
-        default_entity: bool,
-    ) -> (usize, Registration) {
-        let states = (0..state_count)
-            .map(|i| {
-                let mut props = BTreeMap::new();
-                if state_count > 1 {
-                    props.insert("variant".to_owned(), i.to_string());
-                }
-                RegisteredState {
-                    map_color: None,
-                    properties: Arc::new(props),
-                    comparator_output: None,
-                    luminance: None,
-                    face_support: None,
-                    connections: None,
-                    predicates: None,
-                    water_fill: None,
-                    retained_source: None,
-                    physical,
-                    shape: Vec::new(),
-                    outline_shape: None,
-                    collision_callback: None,
-                    landing: None,
-                    collision_envelope: None,
-                    visual: content_pack::StateAssets {
-                        model: format!("{id}_{i}"),
-                        rotating_model: String::new(),
-                        overflow_body: String::new(),
-                        x: 0,
-                        y: 0,
-                        orientation: [0.0, 0.0, 0.0, 1.0],
-                        bounded: false,
-                        logical_model: false,
-                        uvlock: false,
-                        straight_stair_display: false,
-                        block_display_carrier: None,
-                        scaffolding: None,
-                        trapdoor: false,
-                        wall: None,
-                        pane: false,
-                        multipart: false,
-                        beacon_color: None,
-                        glass_render: None,
-                        player_collision: None,
-                    },
-                }
-            })
-            .collect();
-        (
-            0,
-            Registration {
-                id: id.to_owned(),
-                name: id.to_owned(),
-                entity: if default_entity {
-                    id.to_owned()
-                } else {
-                    String::new()
-                },
-                default_entity,
-                item_model: format!("{id}_item"),
-                item_alias: None,
-                potted_plant: false,
-                stripped_to: None,
-                item_components: None,
-                dispense: None,
-                item_tick: None,
-                carried_item_tick: None,
-                nested_wearer: NestedWearerHooks::default(),
-                states,
-                material: None,
-                placement: None,
-                native_placement: None,
-                sign_wall: None,
-                sign_text_colors: [None; 2],
-                falling: false,
-                falling_landing: None,
-                stateless_falling: None,
-                native_rail_pass: None,
-                mining_experience: None,
-                random_tick: None,
-                active_entity_tick_end: None,
-                scheduled_tick: None,
-                comparator_output: None,
-                tooltip: None,
-                item_input: None,
-                hopper_transfer: None,
-                hopper_entity_output: None,
-                item_insert_plan: None,
-                item_extract_plan: None,
-                item_snapshot_view: None,
-                item_snapshot_capacity: None,
-                item_output: None,
-                item_output_candidates: None,
-                item_output_view: None,
-                item_stack_access: None,
-                dispense_target: None,
-                physics: None,
-                sound_profile: None,
-                landing_damage_multiplier: None,
-                step: None,
-                land: None,
-                landing_bounce: None,
-                allows_sneak_use: false,
-                skip_tick_events: false,
-                fire: None,
-                copper_stage: None,
-                copper_ids: None,
-                model_tints: BTreeMap::new(),
-            },
-        )
-    }
-
-    #[test]
-    fn carrier_pools_are_disjoint_and_never_reserve_replacements() -> io::Result<()> {
-        let full: Vec<_> = full_cube_carriers().collect();
-        let (non_cube, overflow_dry, overflow_wet) = non_cube_ordinary_carriers()?;
-        let dry_leaves: Vec<_> = reserve_dry_leaves().collect();
-        assert!(full.len() > 1300);
-        assert!(non_cube.len() > 500);
-
-        let mut reserved = HashSet::new();
-        let mut replacements = HashSet::new();
-        for (carrier, replacement) in full
-            .into_iter()
-            .chain(non_cube)
-            .chain(dry_leaves)
-            .chain([overflow_dry, overflow_wet])
-        {
-            assert_ne!(carrier, replacement);
-            assert!(reserved.insert(carrier), "duplicate carrier {carrier:?}");
-            replacements.insert(replacement);
-        }
-        assert!(
-            replacements.iter().all(|rep| !reserved.contains(rep)),
-            "a carrier replacement is itself reserved"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn terrain_cubes_beat_earlier_multi_state_blocks_and_overflow_uses_logical_models()
-    -> io::Result<()> {
-        let mut blocks = Vec::new();
-        // Alphabetically early mod with 200 multi-state blocks (2,000 looks -> exceeds stock pool).
-        for i in 0..200 {
-            blocks.push(test_registration(
-                &format!("aaaa:machine_{i:03}"),
-                Block::STONE.default_state,
-                10,
-                false,
-            ));
-        }
-        // Alphabetically late terrain cube (like quark:limestone, even with default_entity=true).
-        blocks.push(test_registration(
-            "zzzz:limestone",
-            Block::STONE.default_state,
-            1,
-            true,
-        ));
-        let mut saved = BTreeMap::new();
-        let defs = block_definitions(&mut blocks, &mut saved)?;
-        let limestone_idx = blocks
-            .iter()
-            .position(|(_, b)| b.id == "zzzz:limestone")
-            .ok_or_else(|| io::Error::other("missing limestone"))?;
-        let limestone = &blocks[limestone_idx].1.states[0];
-        assert!(
-            !limestone.visual.logical_model,
-            "single-state terrain cube should receive a dedicated stock carrier"
-        );
-        assert!(!limestone.visual.bounded);
-        assert!(limestone.visual.rotating_model.is_empty());
-
-        let logical_count = blocks
-            .iter()
-            .flat_map(|(_, b)| b.states.iter())
-            .filter(|s| s.visual.logical_model)
-            .count();
-        let bounded_count = blocks
-            .iter()
-            .flat_map(|(_, b)| b.states.iter())
-            .filter(|s| s.visual.bounded)
-            .count();
-        assert!(logical_count > 0, "excess looks should use logical models");
-        assert_eq!(
-            bounded_count, 0,
-            "static overflow must never spawn displays"
-        );
-        assert_eq!(defs.len(), blocks.len());
-        Ok(())
-    }
-
-    #[test]
-    fn saved_carriers_stay_stable_when_earlier_mods_are_added() -> io::Result<()> {
-        // First boot: only mod `zzzz` installed.
-        let mut first_blocks = vec![
-            test_registration("zzzz:limestone", Block::STONE.default_state, 1, false),
-            test_registration("zzzz:jasper", Block::STONE.default_state, 1, false),
-        ];
-        let mut saved = BTreeMap::new();
-        let first_defs = block_definitions(&mut first_blocks, &mut saved)?;
-        let first_carriers: HashMap<_, _> = first_defs
-            .iter()
-            .map(|d| (d.name.clone(), d.states[0].carrier))
-            .collect();
-
-        // Second boot: alphabetically earlier mod `aaaa` is added alongside `zzzz`.
-        let mut second_blocks = vec![
-            test_registration("aaaa:cave_stone", Block::STONE.default_state, 1, false),
-            test_registration("aaaa:radrock", Block::STONE.default_state, 1, false),
-            test_registration("zzzz:limestone", Block::STONE.default_state, 1, false),
-            test_registration("zzzz:jasper", Block::STONE.default_state, 1, false),
-        ];
-        let second_defs = block_definitions(&mut second_blocks, &mut saved)?;
-        for name in ["zzzz:limestone", "zzzz:jasper"] {
-            let second = second_defs
-                .iter()
-                .find(|d| d.name == name)
-                .ok_or_else(|| io::Error::other("missing block"))?
-                .states[0]
-                .carrier;
-            assert_eq!(
-                second, first_carriers[name],
-                "carrier shifted for {name} after adding an earlier mod"
-            );
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn stale_pending_block_entities_are_pruned_and_chunk_marked_dirty() {
-        use pumpkin_world::chunk::io::Dirtiable;
-
-        let chunk = pumpkin_world::chunk::ChunkData::empty(0, 0);
-        chunk.mark_dirty(false);
-        let vanilla_pos = BlockPos(Vector3::new(1, 64, 1));
-        let stale_pos = BlockPos(Vector3::new(2, 64, 2));
-        chunk
-            .section
-            .set_block_absolute_y(1, 64, 1, Block::CHEST.default_state.id);
-        chunk
-            .section
-            .set_block_absolute_y(2, 64, 2, Block::STONE.default_state.id);
-
-        let mut vanilla_nbt = NbtCompound::new();
-        vanilla_nbt.put_string("id", "minecraft:chest".into());
-        let mut stale_nbt = NbtCompound::new();
-        stale_nbt.put_string("id", "quark:limestone".into());
-        let mut pending = chunk
-            .pending_block_entities
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        pending.insert(vanilla_pos, vanilla_nbt);
-        pending.insert(stale_pos, stale_nbt);
-        drop(pending);
-
-        assert_eq!(super::prune_stale_pending_block_entities(&chunk), 1);
-        assert!(
-            chunk.is_dirty(),
-            "pruning stale entries must mark chunk dirty"
-        );
-        let pending = chunk
-            .pending_block_entities
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        assert!(pending.contains_key(&vanilla_pos));
-        assert!(!pending.contains_key(&stale_pos));
-        drop(pending);
-
-        chunk.mark_dirty(false);
-        assert_eq!(super::prune_stale_pending_block_entities(&chunk), 0);
-        assert!(!chunk.is_dirty());
-    }
-
-    fn base_block_entity_nbt(id: &str, pos: BlockPos) -> NbtCompound {
-        let mut nbt = NbtCompound::new();
-        nbt.put_string("id", id.into());
-        nbt.put_int("x", pos.0.x);
-        nbt.put_int("y", pos.0.y);
-        nbt.put_int("z", pos.0.z);
-        nbt
-    }
-
-    fn install_lazy_entity_test_blocks()
-    -> Result<(BlockStateId, BlockStateId, BlockStateId), Box<dyn std::error::Error>> {
-        let mut blocks = vec![
-            test_registration("testmod:lazy_stone", Block::STONE.default_state, 1, true),
-            test_registration(
-                "testmod:eager_machine",
-                Block::STONE.default_state,
-                1,
-                false,
-            ),
-            test_registration(
-                "testmod:entityless_stone",
-                Block::STONE.default_state,
-                1,
-                false,
-            ),
-        ];
-        blocks[1].1.entity = "testmod:eager_machine".into();
-
-        let mut saved_carriers = BTreeMap::new();
-        let defs = block_definitions(&mut blocks, &mut saved_carriers)?;
-        assert!(defs[0].lazy_entity && !defs[1].lazy_entity && !defs[2].lazy_entity);
-
-        let dir = tempfile::tempdir()?;
-        content::Registry::open(&dir.path().join("registry.json"), &defs, &[])?.install()?;
-        let state_of = |name: &str| -> Result<BlockStateId, io::Error> {
-            content::block(name)
-                .map(|b| b.default_state.id)
-                .ok_or_else(|| io::Error::other(format!("missing {name}")))
-        };
-        Ok((
-            state_of("testmod:lazy_stone")?,
-            state_of("testmod:eager_machine")?,
-            state_of("testmod:entityless_stone")?,
-        ))
-    }
-
-    #[test]
-    fn lazy_entity_with_custom_data_survives_save_reload_and_pruner()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use pumpkin_world::chunk::{ChunkData, io::Dirtiable};
-
-        let (lazy_state, eager_state, entityless_state) = install_lazy_entity_test_blocks()?;
-
-        let chunk = ChunkData::empty(0, 0);
-        let [
-            pos_lazy_custom,
-            pos_lazy_field,
-            pos_lazy_empty,
-            pos_eager_empty,
-            pos_entityless_stale,
-            pos_vanilla,
-        ] = [1, 2, 3, 4, 5, 6].map(|x| BlockPos(Vector3::new(x, 64, 1)));
-        for (pos, state) in [
-            (pos_lazy_custom, lazy_state),
-            (pos_lazy_field, lazy_state),
-            (pos_lazy_empty, lazy_state),
-            (pos_eager_empty, eager_state),
-            (pos_entityless_stale, entityless_state),
-            (pos_vanilla, Block::CHEST.default_state.id),
-        ] {
-            chunk
-                .section
-                .set_block_absolute_y(pos.0.x as usize, 64, 1, state);
-        }
-
-        let mut lazy_custom = base_block_entity_nbt("testmod:lazy_stone", pos_lazy_custom);
-        let mut custom_ns = NbtCompound::new();
-        custom_ns.put_int("energy", 99);
-        let mut custom_root = NbtCompound::new();
-        custom_root.put_compound("testmod", custom_ns);
-        lazy_custom.put_compound("PumpkinCustomData", custom_root);
-
-        let mut lazy_field = base_block_entity_nbt("testmod:lazy_stone", pos_lazy_field);
-        lazy_field.put_int("charge", 42);
-
-        let mut pending = chunk
-            .pending_block_entities
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        pending.insert(pos_lazy_custom, lazy_custom);
-        pending.insert(pos_lazy_field, lazy_field);
-        pending.insert(
-            pos_lazy_empty,
-            base_block_entity_nbt("testmod:lazy_stone", pos_lazy_empty),
-        );
-        pending.insert(
-            pos_eager_empty,
-            base_block_entity_nbt("testmod:eager_machine", pos_eager_empty),
-        );
-        pending.insert(
-            pos_entityless_stale,
-            base_block_entity_nbt("testmod:entityless_stone", pos_entityless_stale),
-        );
-        pending.insert(
-            pos_vanilla,
-            base_block_entity_nbt("minecraft:chest", pos_vanilla),
-        );
-        drop(pending);
-
-        let reloaded =
-            ChunkData::internal_from_bytes(&chunk.internal_to_bytes(), Vector2::new(0, 0))?;
-        reloaded.mark_dirty(false);
-        assert_eq!(super::prune_stale_pending_block_entities(&reloaded), 2);
-        assert!(reloaded.is_dirty());
-
-        let pending = reloaded
-            .pending_block_entities
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        assert_eq!(
-            pending
-                .get(&pos_lazy_custom)
-                .and_then(|c| c.get_compound("PumpkinCustomData"))
-                .and_then(|c| c.get_compound("testmod"))
-                .and_then(|c| c.get_int("energy")),
-            Some(99)
-        );
-        assert_eq!(
-            pending
-                .get(&pos_lazy_field)
-                .and_then(|c| c.get_int("charge")),
-            Some(42)
-        );
-        assert!(pending.contains_key(&pos_eager_empty) && pending.contains_key(&pos_vanilla));
-        assert!(
-            !pending.contains_key(&pos_lazy_empty) && !pending.contains_key(&pos_entityless_stale)
-        );
-        drop(pending);
-
-        let reloaded_again =
-            ChunkData::internal_from_bytes(&reloaded.internal_to_bytes(), Vector2::new(0, 0))?;
-        reloaded_again.mark_dirty(false);
-        assert_eq!(
-            super::prune_stale_pending_block_entities(&reloaded_again),
-            0
-        );
-        assert!(!reloaded_again.is_dirty());
-        Ok(())
-    }
-
-    #[test]
-    fn observable_states_bitset_handles_sparse_and_empty_ranges() {
-        let empty = ObservableStates::from_states([]);
-        assert!(empty.is_empty());
-        assert!(!empty.contains_id(0));
-        assert!(!empty.contains_id(30_000));
-        let set = ObservableStates::from_states([30_000, 30_063, 30_064, 31_200]);
-        assert!(!set.is_empty());
-        assert!(!set.contains_id(29_999));
-        assert!(set.contains_id(30_000));
-        assert!(!set.contains_id(30_001));
-        assert!(set.contains_id(30_063));
-        assert!(set.contains_id(30_064));
-        assert!(set.contains_id(31_200));
-        assert!(!set.contains_id(31_201));
-    }
-
-    #[test]
-    fn lazy_default_entity_blocks_respect_skip_tick_events() {
-        unsafe extern "C" fn noop_tick(
-            _: abi::WorldRef,
-            _: u64,
-            _: *const abi::ContentEvent,
-            _: usize,
-        ) {
-        }
-        let ticks = BTreeMap::from([(0usize, noop_tick as abi::ContentTick)]);
-        let mut skipped =
-            test_registration("create:zinc_ore", Block::GOLD_ORE.default_state, 1, true).1;
-        skipped.skip_tick_events = true;
-        let skipped_rt = RuntimeBlock::from_registration(0, &mut skipped);
-        let mut normal =
-            test_registration("create:brass_casing", Block::STONE.default_state, 1, true).1;
-        let normal_rt = RuntimeBlock::from_registration(0, &mut normal);
-
-        // Passive lazy default-entity block with skip_tick_events must not be observed.
-        assert!(!super::should_observe_state(
-            true,
-            true,
-            false,
-            Some(&skipped_rt),
-            &ticks
-        ));
-        // Still observed if it has an overlay.
-        assert!(super::should_observe_state(
-            true,
-            true,
-            true,
-            Some(&skipped_rt),
-            &ticks
-        ));
-        // Lazy default-entity block without skip_tick_events is still observed when mod ticks.
-        assert!(super::should_observe_state(
-            true,
-            true,
-            false,
-            Some(&normal_rt),
-            &ticks
-        ));
-        // Non-lazy custom block entities are tracked via block-entity load, never chunk scan.
-        assert!(!super::should_observe_state(
-            true,
-            false,
-            true,
-            Some(&normal_rt),
-            &ticks
-        ));
-    }
-}
+mod carrier_tests;

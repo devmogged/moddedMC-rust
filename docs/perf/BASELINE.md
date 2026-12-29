@@ -442,3 +442,98 @@ The six Create add-ons need Create and appear only in the all-mods sweep. alexs-
 | p1-create-shafts | 20.06 | 4.65 / 8.66 / 8.7 | 14.8 | 186 | — |
 | p1-create-train-10 | 20.0 | 2.55 / 4.10 / 4.5 | 10.2 | 216 | 858 |
 | p1-create-windmill-1000 | 20.0 | 3.32 / 5.54 / 14.4 | 11.7 | 186 | 12,113 |
+
+## Fixed-radius pregeneration receipt (Refs #2513)
+
+The [historical W5 record](https://github.com/devmogged/moddedMC-rust/blob/83c66c6ca4ba18024e92a07151b6e8d1dc39bdb1/docs/BACKLOG.md#L43)
+reports a laptop with 16 cores/32 threads, seed 12345, native compiled-in
+`pack` versus Fabric 26.3 + Chunky 1.5.66 with `-Xmx4G`. At radius 1000
+(16,129 chunks) it recorded 29.7 s / 589 MB peak versus 105.6 s / 2,263 MB,
+and at radius 500 (4,225 chunks) 7.4 s / 495 MB versus 32.8 s / 2,674 MB.
+A [later F6 record](https://github.com/devmogged/moddedMC-rust/blob/0abcf6816dfb4f01aefe1cecfb25b935e0b6e30d/docs/BACKLOG.md#L18)
+compares native compiled-in and drop-in forms only on Windows: three-run medians at
+radius 1000 were 28.55 s / 602 MiB and 26.30 s / 587 MiB (about 565 and
+613 selected chunks/s). The modern single-mod idle suite is not a pregen
+measurement. None of these historical summaries binds actual CPU time,
+current artifact hashes and retained same-selection stopped-save coverage.
+The existing feature-generation parity limitation remains. Do not turn
+these values into a new current #2513 baseline or a 3,000 chunks/s claim.
+
+`scripts/pregen-bench.ps1` and its Node driver are unchanged. That old
+driver times a completion message, samples peak memory, can acquire
+missing reference inputs and removes successful working directories.
+It does not produce a complete, independently checked #2513 receipt.
+Do not run it merely to validate this new opt-in format.
+
+When a matched benchmark is separately authorized, retain the exact local
+native server and `port-chunky` package, Java 26.3 server, matching original
+Chunky package, Fabric launcher and Java executable, without fetching
+missing files. Benchmark the same machine and permitted logical CPU set
+with one process at a time, record actual per-side generation worker caps,
+native app and engine revisions and `pack` build, Java/Fabric version and
+heap, seed-query and actual selection receipts, fresh worlds with no saved
+selected chunks before starting (use a center away from already prepared
+spawn terrain), completion count and independently measured wall time for
+generation and subsequent flush/clean stop separately. Keep process CPU
+time and peak RSS sampled over the **same generation window**, not process
+lifetime or machine-wide CPU. Record independently inspected complete
+selected Full chunk coverage after the clean stop, and retain both stopped
+saves and their manifests. Repeat paired measurements under the same
+conditions and compare the actual saved terrain, features/structures and
+biomes using the pinned engine worldgen guide and [harness](../HARNESS.md).
+A light or block/biome sample alone is not whole-world byte identity.
+
+The optional offline checker processes a caller-authored JSON receipt in
+one trusted private directory containing explicitly selected artifacts and
+retained evidence. Use lowercase SHA-256 values recorded independently
+when the bytes were measured; a manifest is not a build attestation.
+The schema is:
+
+- Top level: `schema: 1`, `machine`, `selection`, `native` and `java`.
+- `machine`: `cpu`, `os`, `architecture`, `conditions` (printable descriptions),
+  `logical_cpus`, `physical_cores`, `ram_bytes`, `cpu_ids` (sorted distinct logical IDs).
+- `selection`: signed 64-bit `seed`, `dimension: "minecraft:overworld"`,
+  `shape: "square"`, integer block `center: [x,z]`, one integer block
+  `radius` (1–10,000), `pattern: "ring"`, `rate_limit: 0`. This deliberately
+  limits the fixed-radius format to the square/ring case; the native
+  Selection rounds radius upward to 16-block chunks, giving
+  `(2 * ceil(radius / 16) + 1)^2` selected chunks.
+- Both sides: `game_version: "26.3"`, exact three-component `chunky_version`
+  (equal in both), separately observed `observed_selection` with all the
+  selection fields, actual `cpu_ids`, `worker_cap`, `fresh_world: true`,
+  `resumed: false`, `selected_saved_before: 0`, actual `completed` and
+  `selected_full_after` counts, `clean_stop: true`, `generation_ms`,
+  `flush_ms`, `generation_cpu_ms`, `generation_peak_rss_bytes`, `files`.
+  The latter two measurements can be null only to describe an incomplete
+  receipt; no CPU or RSS is inferred. CPU percentage is derived as
+  process CPU milliseconds divided by generation wall milliseconds,
+  multiplied by 100 (one logical CPU = 100%).
+- Native additionally: full `app_commit`, full `engine_commit`, `profile: "pack"`.
+  Java additionally: `java_version`, `fabric_version`, `heap_max_bytes`.
+- Each entry in `files` is exactly
+  `{"path": "native/server", "bytes": 123, "sha256": "<64 lowercase hex>"}`
+  with the actual file's size and digest; the path is relative to the
+  receipt directory. Both sides have `server`, `chunky`, `settings`
+  (record of the actual configuration/arguments), `console` (raw seed,
+  selection, completion, flush and stop), `monitor` (timed samples),
+  `coverage` (actual selected before/after count report), and
+  `saved_manifest` (retained stopped-save hash inventory). Java additionally
+  has `fabric_launcher` and `java_runtime`. No symlink/reparse redirects,
+  duplicate path or physical-file roles, missing files or fallback paths
+  are accepted. This is a trusted directory check, not an isolation
+  sandbox against concurrent writers or external hardlink aliases.
+
+```sh
+python scripts/pregen_receipt.py /approved/local/pair/receipt.json
+```
+
+The checker verifies exact metadata shape, paired selection/counts,
+CPU-set consistency and the size/SHA-256 of those selected existing
+files. Exit 0 reports **metadata and hashes match**; exit 2 is incomplete
+or refused. It preserves the input in the output and reports the derived
+chunks/s and one-logical-CPU percentage, without writing files, parsing
+arbitrary report semantics, inspecting the saved world or launching any
+benchmark. Logs, coverage, manifest contents, actual runtime identity,
+and measurement accuracy remain for independent review. This is a
+receipt integrity prerequisite, not qualification of either server or
+completion of #2513. The new checker has synthetic controls only.

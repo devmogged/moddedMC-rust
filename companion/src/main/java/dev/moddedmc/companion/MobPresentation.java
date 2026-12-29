@@ -1,5 +1,6 @@
 package dev.moddedmc.companion;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonObject;
 import java.nio.charset.StandardCharsets;
@@ -29,10 +30,27 @@ public final class MobPresentation {
 
     public record Fallback(int entity, UUID uuid) {}
 
+    public enum ActorOrientation { MOTION, UPRIGHT }
+    public enum ActorMaterial { CUTOUT, TRANSLUCENT }
+
+    /** Optional visual-only fields; an absent profile preserves the original flight renderer. */
+    public record ActorStyle(ActorOrientation orientation, ActorMaterial material, int argb) {
+        public static final ActorStyle LEGACY =
+                new ActorStyle(ActorOrientation.MOTION, ActorMaterial.CUTOUT, -1);
+    }
+
     public record State(int entity, UUID uuid, Identifier kind, String pose, String variant, String overlay,
                         long age, Fallback fallback, Map<String, PartTransform> parts,
                         Map<String, PartTransform> previousParts, long partElapsed,
-                        Scatter scatter, Scatter previousScatter) {
+                        Scatter scatter, Scatter previousScatter, ActorStyle actorStyle) {
+        public State(int entity, UUID uuid, Identifier kind, String pose, String variant, String overlay,
+                     long age, Fallback fallback, Map<String, PartTransform> parts,
+                     Map<String, PartTransform> previousParts, long partElapsed, Scatter scatter,
+                     Scatter previousScatter) {
+            this(entity, uuid, kind, pose, variant, overlay, age, fallback, parts, previousParts,
+                    partElapsed, scatter, previousScatter, ActorStyle.LEGACY);
+        }
+
         public State(int entity, UUID uuid, Identifier kind, String pose, String variant, String overlay,
                      long age, Fallback fallback, Map<String, PartTransform> parts,
                      Map<String, PartTransform> previousParts, long partElapsed) {
@@ -203,7 +221,7 @@ public final class MobPresentation {
         var state = timed.state();
         return new State(state.entity(), state.uuid(), state.kind(), state.pose(), state.variant(),
                 state.overlay(), state.age() + elapsed, state.fallback(), state.parts(),
-                timed.previousParts(), elapsed, state.scatter(), timed.previousScatter());
+                timed.previousParts(), elapsed, state.scatter(), timed.previousScatter(), state.actorStyle());
     }
 
     /** The server's logical entity identity, even when the wire uses a vanilla carrier. */
@@ -237,22 +255,21 @@ public final class MobPresentation {
         if (bytes.length == 0 || bytes.length > MAX_PACKET) return null;
         try {
             var data = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
-            if (data.get("version").getAsInt() != 1) return null;
-            int entity = data.get("entity").getAsInt();
+            if (unsigned(data, "version") != 1) return null;
+            int entity = networkId(data.get("entity"));
             var uuid = UUID.fromString(data.get("uuid").getAsString());
             var kind = Identifier.tryParse(data.get("kind").getAsString());
             var pose = data.get("pose").getAsString();
             var variant = data.get("variant").getAsString();
             var overlay = data.has("overlay") ? data.get("overlay").getAsString() : "";
-            long age = data.get("age").getAsLong();
-            if (entity < 0 || kind == null || !name(pose) || !name(variant) || !name(overlay)
-                    || age < 0 || age > 0xffffffffL) return null;
+            long age = unsigned(data, "age");
+            if (entity < 0 || kind == null || !name(pose) || !name(variant) || !name(overlay)) return null;
             Fallback fallback = null;
             var rawFallback = data.get("fallback");
             if (rawFallback != null && !rawFallback.isJsonNull()) {
                 var pair = rawFallback.getAsJsonArray();
                 if (pair.size() != 2) return null;
-                int id = pair.get(0).getAsInt();
+                int id = networkId(pair.get(0));
                 if (id < 0 || id == entity) return null;
                 fallback = new Fallback(id, UUID.fromString(pair.get(1).getAsString()));
             }
@@ -274,15 +291,46 @@ public final class MobPresentation {
                 }
             }
             var scatter = data.has("scatter") ? decodeScatter(data.getAsJsonObject("scatter")) : null;
+            var actorStyle = data.has("actor") ? decodeActorStyle(data.getAsJsonObject("actor")) : ActorStyle.LEGACY;
             return new State(entity, uuid, kind, pose, variant, overlay, age, fallback,
-                    Map.copyOf(parts), Map.of(), 1, scatter, null);
+                    Map.copyOf(parts), Map.of(), 1, scatter, null, actorStyle);
         } catch (RuntimeException ignored) {
             return null;
         }
     }
 
+    private static ActorStyle decodeActorStyle(JsonObject actor) {
+        if (unsigned(actor, "version") != 1)
+            throw new IllegalArgumentException("unsupported actor style version");
+        var orientationField = actor.get("orientation");
+        var materialField = actor.get("material");
+        if (!orientationField.isJsonPrimitive() || !orientationField.getAsJsonPrimitive().isString()
+                || !materialField.isJsonPrimitive() || !materialField.getAsJsonPrimitive().isString())
+            throw new IllegalArgumentException("actor style selector");
+        var orientation = switch (orientationField.getAsString()) {
+            case "motion" -> ActorOrientation.MOTION;
+            case "upright" -> ActorOrientation.UPRIGHT;
+            default -> throw new IllegalArgumentException("actor orientation");
+        };
+        var material = switch (materialField.getAsString()) {
+            case "cutout" -> ActorMaterial.CUTOUT;
+            case "translucent" -> ActorMaterial.TRANSLUCENT;
+            default -> throw new IllegalArgumentException("actor material");
+        };
+        int argb = (int) unsigned(actor, "argb");
+        if (material == ActorMaterial.CUTOUT && (argb >>> 24) != 255)
+            throw new IllegalArgumentException("cutout actor tint must be opaque");
+        return new ActorStyle(orientation, material, argb);
+    }
+
     private static boolean name(String name) {
         return name.matches("[A-Za-z0-9_.-]{0,64}");
+    }
+
+    private static int networkId(JsonElement raw) {
+        if (!raw.isJsonPrimitive() || !raw.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException("entity network id");
+        return raw.getAsBigDecimal().intValueExact();
     }
 
     private static long unsigned(JsonObject object, String key) {

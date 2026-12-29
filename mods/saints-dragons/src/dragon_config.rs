@@ -110,6 +110,14 @@ fn migrate_local_booleans(mut profile: Value) -> Option<Value> {
 // DragonAttributeConfig.merge keeps numeric and boolean extras in independent maps.
 fn merge_profile(base: &mut Value, mut overlay: Value) -> Option<()> {
     let overlay_fields = overlay.as_object_mut()?;
+    // DragonAttributeConfig.merge requires the abilities map and each
+    // override to be objects. Reject the entire malformed layer before it
+    // can replace inherited abilities or change unrelated fields.
+    if let Some(abilities) = overlay_fields.get("abilities")
+        && !abilities.as_object()?.values().all(Value::is_object)
+    {
+        return None;
+    }
     let mut booleans = base
         .get("extra_booleans")
         .and_then(Value::as_object)
@@ -190,6 +198,17 @@ pub fn extra(species: &str, key: &str, fallback: f64) -> f64 {
     with_profile(species, |root| {
         finite(root.and_then(|r| r.get("extra")?.get(key))).unwrap_or(fallback)
     })
+}
+
+/// Volitans.java#getRiderSwimSpeed: the finite configured total is bounded.
+pub fn volitans_rider_swim_speed() -> f64 {
+    with_profile("volitans", volitans_rider_swim_speed_from)
+}
+
+fn volitans_rider_swim_speed_from(root: Option<&Value>) -> f64 {
+    finite(root.and_then(|r| r.get("extra")?.get("rider_swim_speed")))
+        .unwrap_or(1.42)
+        .clamp(0.1, 5.0)
 }
 
 pub fn food_chance(species: &str, food: &str, fallback: f64) -> f64 {
@@ -461,5 +480,133 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
     }) && mob.set_data(APPLIED_KEY, &bytes)
     {
         applied.insert(uuid, values);
+    }
+}
+
+#[cfg(test)]
+mod volitans_rider_swim_tests {
+    use super::volitans_rider_swim_speed_from;
+    use serde_json::json;
+
+    #[test]
+    fn finite_rider_swim_config_preserves_default_and_release_bounds() {
+        assert_eq!(volitans_rider_swim_speed_from(None), 1.42);
+        for root in [
+            json!({}),
+            json!({"extra": {"other": 4}}),
+            json!({"extra": {"rider_swim_speed": null}}),
+            json!({"extra": {"rider_swim_speed": "0"}}),
+            json!({"extra": {"rider_swim_speed": true}}),
+        ] {
+            assert_eq!(volitans_rider_swim_speed_from(Some(&root)), 1.42);
+        }
+        for (configured, expected) in [
+            (-1e100, 0.1),
+            (-1.0, 0.1),
+            (0.0, 0.1),
+            (0.099, 0.1),
+            (0.1, 0.1),
+            (1.42, 1.42),
+            (2.5, 2.5),
+            (5.0, 5.0),
+            (5.001, 5.0),
+            (1e100, 5.0),
+        ] {
+            let root = json!({"extra": {"rider_swim_speed": configured}});
+            assert_eq!(volitans_rider_swim_speed_from(Some(&root)), expected);
+        }
+    }
+}
+
+#[cfg(test)]
+mod profile_shape_tests {
+    use super::merge_profile;
+    use serde_json::{Value, json};
+
+    fn base_profile() -> Value {
+        json!({
+            "max_health": 200,
+            "abilities": {
+                "bite": {"damage": 12, "enabled": false, "knockback": 2},
+                "slash": {"damage": 5}
+            },
+            "extra": {"speed": 1.5},
+            "extra_booleans": {"legacy_taming": true}
+        })
+    }
+
+    #[test]
+    fn malformed_ability_map_or_child_preserves_the_whole_prior_layer() {
+        for malformed in [
+            Value::Null,
+            json!(false),
+            json!(12),
+            json!("bite"),
+            json!([]),
+            json!({"bite": null}),
+            json!({"bite": false}),
+            json!({"bite": 12}),
+            json!({"bite": "damage"}),
+            json!({"bite": [], "slash": {"damage": 7}}),
+            json!({"bite": {"damage": 7}, "new": null}),
+        ] {
+            let original = base_profile();
+            let mut base = original.clone();
+            let overlay = json!({
+                "max_health": 5,
+                "abilities": malformed,
+                "extra": {"speed": 9.0, "legacy_taming": false},
+                "extra_booleans": {"different_flag": true}
+            });
+            assert_eq!(merge_profile(&mut base, overlay), None);
+            assert_eq!(base, original);
+        }
+    }
+
+    #[test]
+    fn valid_partial_and_empty_ability_objects_keep_inherited_fields() {
+        let mut base = base_profile();
+        assert_eq!(
+            merge_profile(
+                &mut base,
+                json!({
+                    "abilities": {"bite": {"damage": 9}, "new": {}},
+                    "extra": {"speed": 2.5, "legacy_taming": false}
+                }),
+            ),
+            Some(())
+        );
+        assert_eq!(
+            base,
+            json!({
+                "max_health": 200,
+                "abilities": {
+                    "bite": {"damage": 9, "enabled": false, "knockback": 2},
+                    "slash": {"damage": 5},
+                    "new": {}
+                },
+                "extra": {"speed": 2.5},
+                "extra_booleans": {"legacy_taming": false}
+            })
+        );
+        let expected = base.clone();
+        assert_eq!(merge_profile(&mut base, json!({"abilities": {}})), Some(()));
+        assert_eq!(base, expected);
+    }
+
+    #[test]
+    fn absent_abilities_still_allows_other_overrides() {
+        let mut base = base_profile();
+        let mut expected = base.clone();
+        expected["max_health"] = json!(170);
+        expected["extra"]["speed"] = json!(2.0);
+        assert_eq!(
+            merge_profile(
+                &mut base,
+                json!({"max_health": 170, "extra": {"speed": 2.0}})
+            ),
+            Some(())
+        );
+        assert_eq!(base, expected);
     }
 }

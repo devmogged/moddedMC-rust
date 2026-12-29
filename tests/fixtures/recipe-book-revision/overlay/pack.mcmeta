@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Recipe revision B: replace one synthetic cut without changing display count",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

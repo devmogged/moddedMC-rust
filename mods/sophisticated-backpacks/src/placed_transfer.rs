@@ -772,6 +772,22 @@ pub(super) fn pickup_observed(
     take(world, player, pos, &observed, selected, admin) == Some(true)
 }
 
+// Check the effective registered component, not a portable item's raw patch
+// or its logical name. Unknown entity-restricted equipment falls back to hand.
+fn chest_equippable(host: &Host, raw: &[u8]) -> bool {
+    let Some(data) = host.stacks.component(raw, "minecraft:equippable") else {
+        return false;
+    };
+    let Ok(fields) = fastnbt::from_bytes::<HashMap<String, Value>>(&data) else {
+        return false;
+    };
+    let Some(Value::Compound(equippable)) = fields.get("value") else {
+        return false;
+    };
+    matches!(equippable.get("slot"), Some(Value::String(slot)) if slot == "chest")
+        && !equippable.contains_key("allowed_entities")
+}
+
 fn pickup_hand(snapshot: &InventorySnapshot, clicked_slot: u8) -> Option<usize> {
     let selected = usize::from(snapshot.selected);
     (snapshot.selected == clicked_slot && selected < 9 && snapshot.slots.get(selected)?.is_empty())
@@ -1216,6 +1232,7 @@ pub(super) fn place(
         facing,
         waterlogged,
         stack,
+        pickup_return: None,
     };
     let (id, after) =
         store.plan_placement_mode(placement, &snapshot.slots, slot, &snapshot.cursor, creative)?;
@@ -1297,8 +1314,25 @@ pub(super) fn take(
     if carries_id(world, player, id) || !no_foreign_carrier(world, Some(player), id) {
         return None;
     }
+    let recipient = placed.pickup_return.and_then(|origin| {
+        let owner = Owner::capture(player)?;
+        Some(PickupRecipient {
+            uuid: owner.uuid,
+            chest_equippable: origin.owner == owner.uuid
+                && origin.slot == 38
+                && snapshot.slots.get(38).is_some_and(Vec::is_empty)
+                && chest_equippable(host, &placed.stack),
+        })
+    });
     let parts = sleeping::remove_with_carrier(world, &mut store, position)?;
-    let after = store.plan_pickup(&placed, &snapshot.slots, selected, &snapshot.cursor, admin)?;
+    let after = store.plan_pickup(
+        &placed,
+        &snapshot.slots,
+        selected,
+        &snapshot.cursor,
+        admin,
+        recipient,
+    )?;
     let item = item_id(&placed.stack)?;
     drop(views);
     let replacement_state = empty_state(content, placed.waterlogged)?;

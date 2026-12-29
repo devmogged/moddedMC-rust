@@ -1,0 +1,362 @@
+# Genuine graphical stock Java 26.3 paid Dazing Sweep break scope.
+# Same four independent real trial geometries, raw physical stack/actor/roster/cold gates as paired Native.
+# Compare every graphical pick UUID with its actual server primary UUID, all warm/cold actor UUID/healths, payer attack identity, actual cumulative roster sets and numeric clock differences.
+# The bounded natural random misses are not positive proof; the same real score enforces at least one successful primary.
+seed 12345
+area 1024 147 1024 1087 160 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1087 1039
+tick 35
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1031.5 150 1032.5 -90 0
+client wait_position {"pos":[1031.5,150,1032.5],"tolerance":0.25}
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 if loaded 1072 150 1024 run say dazing-break-real-arena-chunks-loaded
+expect dazing-break-real-arena-chunks-loaded$
+cmd fill 1028 149 1028 1086 149 1036 minecraft:smooth_stone
+cmd fill 1028 150 1028 1086 158 1036 minecraft:air
+client look_at {"pos":[1033.5,149.99,1032.5]}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd team add dazing_herd
+cmd team join dazing_herd TestClient
+cmd scoreboard objectives add dazing_actual dummy
+cmd scoreboard players set DazingPrimaryAccepted dazing_actual 0
+cmd execute if score DazingPrimaryAccepted dazing_actual matches 0 run say dazing-break-primary-witness-initial-zero
+expect dazing-break-primary-witness-initial-zero$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+
+# Independent paid final-hit trial 1; side +1.75, outside -2.25, ally +1 X.
+cmd tp TestClient 1031.5 150 1032.5 -90 0
+client wait_position {"pos":[1031.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+cmd summon minecraft:iron_golem 1034.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_primary_1","dazing_break_primary"]}
+cmd attribute @e[tag=dazing_break_primary_1,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=dazing_break_primary_1,limit=1] minecraft:max_health base set 400
+cmd data merge entity @e[tag=dazing_break_primary_1,limit=1] {Health:400f}
+cmd summon minecraft:cow 1034.5 150 1034.25 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_side_1","dazing_break_side"]}
+cmd attribute @e[tag=dazing_break_side_1,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:cow 1034.5 150 1030.25 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_outside_1","dazing_break_outside"]}
+cmd attribute @e[tag=dazing_break_outside_1,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:cow 1035.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_ally_1","dazing_break_ally"]}
+cmd attribute @e[tag=dazing_break_ally_1,limit=1] minecraft:knockback_resistance base set 1
+cmd team join dazing_herd @e[tag=dazing_break_ally_1,limit=1]
+cmd team list dazing_herd
+expect (?i)\bdazing_herd\b[^:\r\n]*\b2\b[^:\r\n]*:\s*(?:TestClient,\s*(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}TestClient$)
+cmd item replace entity TestClient hotbar.0 with alexscaves:primitive_club[minecraft:damage=119,minecraft:enchantments={"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},minecraft:custom_data={DazingFinalClub:896}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client entity_bounds {"entity":{"pos":[1034.5,150,1032.5],"type":"minecraft:iron_golem"},"expected":{"pickable":true,"carrier_type":"minecraft:iron_golem"}}
+cmd execute positioned 1031.5 150 1032.5 if entity @a[name=TestClient,gamemode=survival,distance=..0.25,nbt={SelectedItemSlot:0}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":119,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingFinalClub:896}}}] positioned 1034.5 150 1032.5 if entity @e[tag=dazing_break_primary_1,distance=..0.25,nbt={Health:400f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_primary_1,limit=1] active_effects[{id:"alexscaves:stunned"}] positioned 1034.5 150 1034.25 if entity @e[tag=dazing_break_side_1,distance=..0.25,nbt={Health:10f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_side_1,limit=1] active_effects[{id:"alexscaves:stunned"}] positioned 1034.5 150 1030.25 if entity @e[tag=dazing_break_outside_1,distance=..0.25,nbt={Health:10f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_outside_1,limit=1] active_effects[{id:"alexscaves:stunned"}] positioned 1035.5 150 1032.5 if entity @e[tag=dazing_break_ally_1,distance=..0.25,nbt={Health:10f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_ally_1,limit=1] active_effects[{id:"alexscaves:stunned"}] if block 1031 149 1032 minecraft:smooth_stone if block 1034 149 1032 minecraft:smooth_stone if block 1034 150 1032 minecraft:air if block 1034 149 1034 minecraft:smooth_stone if block 1034 149 1030 minecraft:smooth_stone unless data entity @e[tag=dazing_break_primary_1,limit=1] last_hurt_by_player if entity @a[name=TestClient,team=dazing_herd] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-real-marked-final-payer-1
+expect dazing-break-real-marked-final-payer-1$
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect following entity data: .*DazingFinalClub\s*:\s*896.*$
+cmd data get entity @e[tag=dazing_break_primary_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_side_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_outside_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_ally_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd attribute TestClient minecraft:attack_speed get
+expect is 0\.69[0-9]+$|is 0\.7[0-9]*$
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1034.5,151.6,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]}}
+client-step 6 attack {"ticks":1}
+cmd execute if entity @e[tag=dazing_break_primary_1,limit=1] unless entity @e[tag=dazing_break_primary_1,nbt={Health:400f},limit=1] if data entity @e[tag=dazing_break_primary_1,limit=1] last_hurt_by_player unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-real-hit-consumed-final-club-1
+expect dazing-break-real-hit-consumed-final-club-1$
+cmd data get entity @e[tag=dazing_break_primary_1,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_primary_1,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=dazing_break_side_1,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd execute if entity @e[tag=dazing_break_outside_1,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_outside_1,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_ally_1,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_ally_1,limit=1] active_effects[{id:"alexscaves:stunned"}] unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-no-ally-or-outside-hit-1
+expect dazing-break-no-ally-or-outside-hit-1$
+cmd execute if data entity @e[tag=dazing_break_primary_1,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_side_1,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_1,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-break-released-primary-only-1
+cmd execute if data entity @e[tag=dazing_break_primary_1,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_side_1,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_1,limit=1] active_effects[{id:"alexscaves:stunned"}] run scoreboard players add DazingPrimaryAccepted dazing_actual 1
+cmd execute unless data entity @e[tag=dazing_break_primary_1,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_side_1,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_1,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-break-primary-miss-1
+expect dazing-break-(?:released-primary-only|primary-miss)-1$
+
+# Independent paid final-hit trial 2; side +1.75, outside -2.25, ally +1 X.
+cmd tp TestClient 1047.5 150 1032.5 -90 0
+client wait_position {"pos":[1047.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+cmd summon minecraft:iron_golem 1050.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_primary_2","dazing_break_primary"]}
+cmd attribute @e[tag=dazing_break_primary_2,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=dazing_break_primary_2,limit=1] minecraft:max_health base set 400
+cmd data merge entity @e[tag=dazing_break_primary_2,limit=1] {Health:400f}
+cmd summon minecraft:cow 1050.5 150 1034.25 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_side_2","dazing_break_side"]}
+cmd attribute @e[tag=dazing_break_side_2,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:cow 1050.5 150 1030.25 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_outside_2","dazing_break_outside"]}
+cmd attribute @e[tag=dazing_break_outside_2,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:cow 1051.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_ally_2","dazing_break_ally"]}
+cmd attribute @e[tag=dazing_break_ally_2,limit=1] minecraft:knockback_resistance base set 1
+cmd team join dazing_herd @e[tag=dazing_break_ally_2,limit=1]
+cmd team list dazing_herd
+expect (?i)\bdazing_herd\b[^:\r\n]*\b3\b[^:\r\n]*:\s*(?:TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}TestClient,\s*(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}TestClient$)
+cmd item replace entity TestClient hotbar.0 with alexscaves:primitive_club[minecraft:damage=119,minecraft:enchantments={"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},minecraft:custom_data={DazingFinalClub:897}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client entity_bounds {"entity":{"pos":[1050.5,150,1032.5],"type":"minecraft:iron_golem"},"expected":{"pickable":true,"carrier_type":"minecraft:iron_golem"}}
+cmd execute positioned 1047.5 150 1032.5 if entity @a[name=TestClient,gamemode=survival,distance=..0.25,nbt={SelectedItemSlot:0}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":119,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingFinalClub:897}}}] positioned 1050.5 150 1032.5 if entity @e[tag=dazing_break_primary_2,distance=..0.25,nbt={Health:400f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_primary_2,limit=1] active_effects[{id:"alexscaves:stunned"}] positioned 1050.5 150 1034.25 if entity @e[tag=dazing_break_side_2,distance=..0.25,nbt={Health:10f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_side_2,limit=1] active_effects[{id:"alexscaves:stunned"}] positioned 1050.5 150 1030.25 if entity @e[tag=dazing_break_outside_2,distance=..0.25,nbt={Health:10f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_outside_2,limit=1] active_effects[{id:"alexscaves:stunned"}] positioned 1051.5 150 1032.5 if entity @e[tag=dazing_break_ally_2,distance=..0.25,nbt={Health:10f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_ally_2,limit=1] active_effects[{id:"alexscaves:stunned"}] if block 1047 149 1032 minecraft:smooth_stone if block 1050 149 1032 minecraft:smooth_stone if block 1050 150 1032 minecraft:air if block 1050 149 1034 minecraft:smooth_stone if block 1050 149 1030 minecraft:smooth_stone unless data entity @e[tag=dazing_break_primary_2,limit=1] last_hurt_by_player if entity @a[name=TestClient,team=dazing_herd] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-real-marked-final-payer-2
+expect dazing-break-real-marked-final-payer-2$
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect following entity data: .*DazingFinalClub\s*:\s*897.*$
+cmd data get entity @e[tag=dazing_break_primary_2,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_side_2,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_outside_2,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_ally_2,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd attribute TestClient minecraft:attack_speed get
+expect is 0\.69[0-9]+$|is 0\.7[0-9]*$
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1050.5,151.6,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]}}
+client-step 6 attack {"ticks":1}
+cmd execute if entity @e[tag=dazing_break_primary_2,limit=1] unless entity @e[tag=dazing_break_primary_2,nbt={Health:400f},limit=1] if data entity @e[tag=dazing_break_primary_2,limit=1] last_hurt_by_player unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-real-hit-consumed-final-club-2
+expect dazing-break-real-hit-consumed-final-club-2$
+cmd data get entity @e[tag=dazing_break_primary_2,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_primary_2,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=dazing_break_side_2,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd execute if entity @e[tag=dazing_break_outside_2,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_outside_2,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_ally_2,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_ally_2,limit=1] active_effects[{id:"alexscaves:stunned"}] unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-no-ally-or-outside-hit-2
+expect dazing-break-no-ally-or-outside-hit-2$
+cmd execute if data entity @e[tag=dazing_break_primary_2,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_side_2,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_2,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-break-released-primary-only-2
+cmd execute if data entity @e[tag=dazing_break_primary_2,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_side_2,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_2,limit=1] active_effects[{id:"alexscaves:stunned"}] run scoreboard players add DazingPrimaryAccepted dazing_actual 1
+cmd execute unless data entity @e[tag=dazing_break_primary_2,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_side_2,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_2,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-break-primary-miss-2
+expect dazing-break-(?:released-primary-only|primary-miss)-2$
+
+# Independent paid final-hit trial 3; side +1.75, outside -2.25, ally +1 X.
+cmd tp TestClient 1063.5 150 1032.5 -90 0
+client wait_position {"pos":[1063.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+cmd summon minecraft:iron_golem 1066.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_primary_3","dazing_break_primary"]}
+cmd attribute @e[tag=dazing_break_primary_3,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=dazing_break_primary_3,limit=1] minecraft:max_health base set 400
+cmd data merge entity @e[tag=dazing_break_primary_3,limit=1] {Health:400f}
+cmd summon minecraft:cow 1066.5 150 1034.25 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_side_3","dazing_break_side"]}
+cmd attribute @e[tag=dazing_break_side_3,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:cow 1066.5 150 1030.25 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_outside_3","dazing_break_outside"]}
+cmd attribute @e[tag=dazing_break_outside_3,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:cow 1067.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_ally_3","dazing_break_ally"]}
+cmd attribute @e[tag=dazing_break_ally_3,limit=1] minecraft:knockback_resistance base set 1
+cmd team join dazing_herd @e[tag=dazing_break_ally_3,limit=1]
+cmd team list dazing_herd
+expect (?i)\bdazing_herd\b[^:\r\n]*\b4\b[^:\r\n]*:\s*(?:TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}TestClient,\s*(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){3}TestClient$)
+cmd item replace entity TestClient hotbar.0 with alexscaves:primitive_club[minecraft:damage=119,minecraft:enchantments={"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},minecraft:custom_data={DazingFinalClub:898}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client entity_bounds {"entity":{"pos":[1066.5,150,1032.5],"type":"minecraft:iron_golem"},"expected":{"pickable":true,"carrier_type":"minecraft:iron_golem"}}
+cmd execute positioned 1063.5 150 1032.5 if entity @a[name=TestClient,gamemode=survival,distance=..0.25,nbt={SelectedItemSlot:0}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":119,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingFinalClub:898}}}] positioned 1066.5 150 1032.5 if entity @e[tag=dazing_break_primary_3,distance=..0.25,nbt={Health:400f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_primary_3,limit=1] active_effects[{id:"alexscaves:stunned"}] positioned 1066.5 150 1034.25 if entity @e[tag=dazing_break_side_3,distance=..0.25,nbt={Health:10f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_side_3,limit=1] active_effects[{id:"alexscaves:stunned"}] positioned 1066.5 150 1030.25 if entity @e[tag=dazing_break_outside_3,distance=..0.25,nbt={Health:10f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_outside_3,limit=1] active_effects[{id:"alexscaves:stunned"}] positioned 1067.5 150 1032.5 if entity @e[tag=dazing_break_ally_3,distance=..0.25,nbt={Health:10f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_ally_3,limit=1] active_effects[{id:"alexscaves:stunned"}] if block 1063 149 1032 minecraft:smooth_stone if block 1066 149 1032 minecraft:smooth_stone if block 1066 150 1032 minecraft:air if block 1066 149 1034 minecraft:smooth_stone if block 1066 149 1030 minecraft:smooth_stone unless data entity @e[tag=dazing_break_primary_3,limit=1] last_hurt_by_player if entity @a[name=TestClient,team=dazing_herd] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-real-marked-final-payer-3
+expect dazing-break-real-marked-final-payer-3$
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect following entity data: .*DazingFinalClub\s*:\s*898.*$
+cmd data get entity @e[tag=dazing_break_primary_3,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_side_3,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_outside_3,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_ally_3,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd attribute TestClient minecraft:attack_speed get
+expect is 0\.69[0-9]+$|is 0\.7[0-9]*$
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1066.5,151.6,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]}}
+client-step 6 attack {"ticks":1}
+cmd execute if entity @e[tag=dazing_break_primary_3,limit=1] unless entity @e[tag=dazing_break_primary_3,nbt={Health:400f},limit=1] if data entity @e[tag=dazing_break_primary_3,limit=1] last_hurt_by_player unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-real-hit-consumed-final-club-3
+expect dazing-break-real-hit-consumed-final-club-3$
+cmd data get entity @e[tag=dazing_break_primary_3,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_primary_3,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=dazing_break_side_3,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd execute if entity @e[tag=dazing_break_outside_3,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_outside_3,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_ally_3,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_ally_3,limit=1] active_effects[{id:"alexscaves:stunned"}] unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-no-ally-or-outside-hit-3
+expect dazing-break-no-ally-or-outside-hit-3$
+cmd execute if data entity @e[tag=dazing_break_primary_3,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_side_3,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_3,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-break-released-primary-only-3
+cmd execute if data entity @e[tag=dazing_break_primary_3,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_side_3,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_3,limit=1] active_effects[{id:"alexscaves:stunned"}] run scoreboard players add DazingPrimaryAccepted dazing_actual 1
+cmd execute unless data entity @e[tag=dazing_break_primary_3,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_side_3,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_3,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-break-primary-miss-3
+expect dazing-break-(?:released-primary-only|primary-miss)-3$
+
+# Independent paid final-hit trial 4; side +1.75, outside -2.25, ally +1 X.
+cmd tp TestClient 1079.5 150 1032.5 -90 0
+client wait_position {"pos":[1079.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+cmd summon minecraft:iron_golem 1082.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_primary_4","dazing_break_primary"]}
+cmd attribute @e[tag=dazing_break_primary_4,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=dazing_break_primary_4,limit=1] minecraft:max_health base set 400
+cmd data merge entity @e[tag=dazing_break_primary_4,limit=1] {Health:400f}
+cmd summon minecraft:cow 1082.5 150 1034.25 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_side_4","dazing_break_side"]}
+cmd attribute @e[tag=dazing_break_side_4,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:cow 1082.5 150 1030.25 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_outside_4","dazing_break_outside"]}
+cmd attribute @e[tag=dazing_break_outside_4,limit=1] minecraft:knockback_resistance base set 1
+cmd summon minecraft:cow 1083.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["dazing_break_ally_4","dazing_break_ally"]}
+cmd attribute @e[tag=dazing_break_ally_4,limit=1] minecraft:knockback_resistance base set 1
+cmd team join dazing_herd @e[tag=dazing_break_ally_4,limit=1]
+cmd team list dazing_herd
+expect (?i)\bdazing_herd\b[^:\r\n]*\b5\b[^:\r\n]*:\s*(?:TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){3}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){3}TestClient,\s*(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){4}TestClient$)
+cmd item replace entity TestClient hotbar.0 with alexscaves:primitive_club[minecraft:damage=119,minecraft:enchantments={"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},minecraft:custom_data={DazingFinalClub:899}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client entity_bounds {"entity":{"pos":[1082.5,150,1032.5],"type":"minecraft:iron_golem"},"expected":{"pickable":true,"carrier_type":"minecraft:iron_golem"}}
+cmd execute positioned 1079.5 150 1032.5 if entity @a[name=TestClient,gamemode=survival,distance=..0.25,nbt={SelectedItemSlot:0}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":119,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingFinalClub:899}}}] positioned 1082.5 150 1032.5 if entity @e[tag=dazing_break_primary_4,distance=..0.25,nbt={Health:400f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_primary_4,limit=1] active_effects[{id:"alexscaves:stunned"}] positioned 1082.5 150 1034.25 if entity @e[tag=dazing_break_side_4,distance=..0.25,nbt={Health:10f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_side_4,limit=1] active_effects[{id:"alexscaves:stunned"}] positioned 1082.5 150 1030.25 if entity @e[tag=dazing_break_outside_4,distance=..0.25,nbt={Health:10f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_outside_4,limit=1] active_effects[{id:"alexscaves:stunned"}] positioned 1083.5 150 1032.5 if entity @e[tag=dazing_break_ally_4,distance=..0.25,nbt={Health:10f,NoAI:1b},limit=1] unless data entity @e[tag=dazing_break_ally_4,limit=1] active_effects[{id:"alexscaves:stunned"}] if block 1079 149 1032 minecraft:smooth_stone if block 1082 149 1032 minecraft:smooth_stone if block 1082 150 1032 minecraft:air if block 1082 149 1034 minecraft:smooth_stone if block 1082 149 1030 minecraft:smooth_stone unless data entity @e[tag=dazing_break_primary_4,limit=1] last_hurt_by_player if entity @a[name=TestClient,team=dazing_herd] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-real-marked-final-payer-4
+expect dazing-break-real-marked-final-payer-4$
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect following entity data: .*DazingFinalClub\s*:\s*899.*$
+cmd data get entity @e[tag=dazing_break_primary_4,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_side_4,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_outside_4,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_ally_4,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd attribute TestClient minecraft:attack_speed get
+expect is 0\.69[0-9]+$|is 0\.7[0-9]*$
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1082.5,151.6,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]}}
+client-step 6 attack {"ticks":1}
+cmd execute if entity @e[tag=dazing_break_primary_4,limit=1] unless entity @e[tag=dazing_break_primary_4,nbt={Health:400f},limit=1] if data entity @e[tag=dazing_break_primary_4,limit=1] last_hurt_by_player unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-real-hit-consumed-final-club-4
+expect dazing-break-real-hit-consumed-final-club-4$
+cmd data get entity @e[tag=dazing_break_primary_4,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_primary_4,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=dazing_break_side_4,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd execute if entity @e[tag=dazing_break_outside_4,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_outside_4,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_ally_4,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_ally_4,limit=1] active_effects[{id:"alexscaves:stunned"}] unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-no-ally-or-outside-hit-4
+expect dazing-break-no-ally-or-outside-hit-4$
+cmd execute if data entity @e[tag=dazing_break_primary_4,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_side_4,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_4,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-break-released-primary-only-4
+cmd execute if data entity @e[tag=dazing_break_primary_4,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_side_4,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_4,limit=1] active_effects[{id:"alexscaves:stunned"}] run scoreboard players add DazingPrimaryAccepted dazing_actual 1
+cmd execute unless data entity @e[tag=dazing_break_primary_4,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_side_4,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_4,limit=1] active_effects[{id:"alexscaves:stunned"}] run say dazing-break-primary-miss-4
+expect dazing-break-(?:released-primary-only|primary-miss)-4$
+cmd execute if score DazingPrimaryAccepted dazing_actual matches 1..4 unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-released-at-least-one-paid-primary
+expect dazing-break-released-at-least-one-paid-primary$
+client assert_sound {"id":"alexscaves:primitive_club_hit","since_tick":0}
+client disconnect
+restart
+cmd forceload add 1024 1024 1087 1039
+tick 35
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1031.5 150 1032.5 -90 0
+client wait_position {"pos":[1031.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 if loaded 1072 150 1024 run say dazing-break-cold-real-arena-loaded
+expect dazing-break-cold-real-arena-loaded$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1031.5 150 1032.5 -90 0
+client wait_position {"pos":[1031.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[1034.5,150,1032.5],"type":"minecraft:iron_golem"},"expected":{"pickable":true,"carrier_type":"minecraft:iron_golem"}}
+cmd execute if entity @e[tag=dazing_break_primary_1,limit=1] unless entity @e[tag=dazing_break_primary_1,nbt={Health:400f},limit=1] if entity @e[tag=dazing_break_side_1,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_1,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_outside_1,nbt={Health:10f},limit=1] if entity @e[tag=dazing_break_ally_1,nbt={Health:10f},limit=1] unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-cold-real-lane-1
+expect dazing-break-cold-real-lane-1$
+cmd data get entity @e[tag=dazing_break_primary_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_primary_1,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=dazing_break_side_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_side_1,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd data get entity @e[tag=dazing_break_outside_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_ally_1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1047.5 150 1032.5 -90 0
+client wait_position {"pos":[1047.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[1050.5,150,1032.5],"type":"minecraft:iron_golem"},"expected":{"pickable":true,"carrier_type":"minecraft:iron_golem"}}
+cmd execute if entity @e[tag=dazing_break_primary_2,limit=1] unless entity @e[tag=dazing_break_primary_2,nbt={Health:400f},limit=1] if entity @e[tag=dazing_break_side_2,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_2,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_outside_2,nbt={Health:10f},limit=1] if entity @e[tag=dazing_break_ally_2,nbt={Health:10f},limit=1] unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-cold-real-lane-2
+expect dazing-break-cold-real-lane-2$
+cmd data get entity @e[tag=dazing_break_primary_2,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_primary_2,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=dazing_break_side_2,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_side_2,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd data get entity @e[tag=dazing_break_outside_2,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_ally_2,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1063.5 150 1032.5 -90 0
+client wait_position {"pos":[1063.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[1066.5,150,1032.5],"type":"minecraft:iron_golem"},"expected":{"pickable":true,"carrier_type":"minecraft:iron_golem"}}
+cmd execute if entity @e[tag=dazing_break_primary_3,limit=1] unless entity @e[tag=dazing_break_primary_3,nbt={Health:400f},limit=1] if entity @e[tag=dazing_break_side_3,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_3,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_outside_3,nbt={Health:10f},limit=1] if entity @e[tag=dazing_break_ally_3,nbt={Health:10f},limit=1] unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-cold-real-lane-3
+expect dazing-break-cold-real-lane-3$
+cmd data get entity @e[tag=dazing_break_primary_3,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_primary_3,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=dazing_break_side_3,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_side_3,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd data get entity @e[tag=dazing_break_outside_3,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_ally_3,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1079.5 150 1032.5 -90 0
+client wait_position {"pos":[1079.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[1082.5,150,1032.5],"type":"minecraft:iron_golem"},"expected":{"pickable":true,"carrier_type":"minecraft:iron_golem"}}
+cmd execute if entity @e[tag=dazing_break_primary_4,limit=1] unless entity @e[tag=dazing_break_primary_4,nbt={Health:400f},limit=1] if entity @e[tag=dazing_break_side_4,nbt={Health:10f},limit=1] unless data entity @e[tag=dazing_break_side_4,limit=1] active_effects[{id:"alexscaves:stunned"}] if entity @e[tag=dazing_break_outside_4,nbt={Health:10f},limit=1] if entity @e[tag=dazing_break_ally_4,nbt={Health:10f},limit=1] unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-cold-real-lane-4
+expect dazing-break-cold-real-lane-4$
+cmd data get entity @e[tag=dazing_break_primary_4,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_primary_4,limit=1] Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=dazing_break_side_4,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_side_4,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd data get entity @e[tag=dazing_break_outside_4,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=dazing_break_ally_4,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd team list dazing_herd
+expect (?i)\bdazing_herd\b[^:\r\n]*\b5\b[^:\r\n]*:\s*(?:TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){3}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){3}TestClient,\s*(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){4}TestClient$)
+cmd execute if score DazingPrimaryAccepted dazing_actual matches 1..4 unless data entity TestClient Inventory[{id:"alexscaves:primitive_club"}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-break-cold-actual-paid-primary-only-no-copy
+expect dazing-break-cold-actual-paid-primary-only-no-copy$
+# Retained full server/client reports must have no panic, failed registration, unknown entity or unexpected rejection.
+client assert_no_render_errors {}
+client disconnect
+stop

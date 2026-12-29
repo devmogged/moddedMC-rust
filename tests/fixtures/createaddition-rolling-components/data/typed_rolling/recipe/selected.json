@@ -1,0 +1,26 @@
+{
+  "type": "createaddition:rolling",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:echo_shard",
+      "components": {
+        "minecraft:custom_data": {
+          "RollingInput": 983
+        }
+      },
+      "strict": false
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:prismarine_shard",
+      "count": 1,
+      "components": {
+        "minecraft:custom_data": {
+          "RollingProduct": 992
+        }
+      }
+    }
+  ]
+}

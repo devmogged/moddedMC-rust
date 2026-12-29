@@ -1,0 +1,30 @@
+{
+  "type": "create:emptying",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:echo_shard",
+      "components": {
+        "minecraft:custom_data": {
+          "FluidInput": 923
+        }
+      },
+      "strict": false
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:water",
+      "amount": 125
+    },
+    {
+      "id": "minecraft:prismarine_shard",
+      "count": 1,
+      "components": {
+        "minecraft:custom_data": {
+          "FluidProduct": 933
+        }
+      }
+    }
+  ]
+}

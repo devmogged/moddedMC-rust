@@ -151,6 +151,12 @@ fn trigger_distance(kind: &str) -> f64 {
     }
 }
 
+// DragonOwnerFollowTarget and DragonFollowOwnerBehaviour use the horizontal
+// components of the anchor's actual look vector, including its pitch.
+fn horizontal_look(yaw: f32, pitch: f32) -> Point {
+    air::scale(air::forward(yaw), f64::from(pitch).to_radians().cos())
+}
+
 fn anchor_airborne(world: World<'_>, anchor: EntityView, wet: bool, id: i32) -> bool {
     !anchor.on_ground
         && !wet
@@ -407,7 +413,7 @@ pub(super) fn follow(
     {
         state.landing_setup = None;
     }
-    let heading = air::forward(owner.yaw);
+    let heading = horizontal_look(owner.yaw, owner.pitch);
     let destination = if taking_off {
         state.takeoff_target.unwrap_or(view.position)
     } else if state.owner_air {
@@ -453,4 +459,24 @@ pub(super) fn follow(
     }
     with(|all| all.insert(mob.id(), state));
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn owner_formation_uses_the_horizontal_projection_of_actual_look() {
+        for yaw in [0.0, 90.0, 180.0, -90.0] {
+            let level = air::forward(yaw);
+            assert!(air::length(offset(horizontal_look(yaw, 0.0), level)) < 1e-12);
+            for pitch in [-60.0, 60.0] {
+                let projected = horizontal_look(yaw, pitch);
+                assert!(air::length(offset(projected, air::scale(level, 0.5))) < 1e-12);
+            }
+            for pitch in [-90.0, 90.0] {
+                assert!(air::length(horizontal_look(yaw, pitch)) < 1e-12);
+            }
+        }
+    }
 }

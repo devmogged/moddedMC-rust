@@ -9,6 +9,9 @@ Then use `scripts/check_opaque_leaf_catalog.py RUN_DIR` to validate the **actual
 resource pack** against the allocator's persisted carrier assignments. Only the opaque
 stone wire should be listed. The conflicting dirt wire, ordinary leaf replacements
 (distance 7), and waterlogged variants must not inherit it.
+The checker also requires one matching pack offer before native readiness in each of
+the scenario's two independently successful normal-stop epochs. One warm/cold offer
+or two offers in one boot cannot qualify the generated pack after restart.
 
 The separate `tests/client/opaque-reserved-leaves.txt` scenario requires the matching
 real Minecraft Companion and testkit. It compares the isolated and adjoining cubes,

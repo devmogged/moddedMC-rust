@@ -1,0 +1,171 @@
+# -Seed 12345
+# Actual real paid Enveloping Bubble Staff and controlled ordinary horizontal motion with a Water Breathing comparator.
+# The attached enchantment is authored setup; the physical casts spend real durability and must actually apply Bubbled.
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd forceload add 3712 3712 3743 3743
+await-cmd 8 BUBBLED_MOTION_ARENA_LOADED$ && execute if loaded 3712 129 3712 if loaded 3712 129 3728 if loaded 3728 129 3712 if loaded 3728 129 3728 run say BUBBLED_MOTION_ARENA_LOADED
+cmd fill 3714 128 3714 3740 128 3737 minecraft:stone
+cmd fill 3714 129 3714 3740 138 3737 minecraft:air
+cmd fill 3714 129 3729 3740 138 3729 minecraft:stone
+cmd summon minecraft:cow 3720.5 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,attributes:[{id:"minecraft:max_health",base:100d}],Health:100f,Tags:["staff_subject"]}
+cmd summon minecraft:cow 3728.5 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["dry_control"]}
+botstart bubbled_caver
+await 25 \[bot\] joined as bubbled_caver
+bot physics manual
+cmd gamemode survival bubbled_caver
+cmd tp bubbled_caver 3720.5 129.0 3720.5 0 0
+await 15 \[bot\] teleported to .*3720\.5.*3720\.5
+cmd item replace entity bubbled_caver hotbar.0 with alexscaves:sea_staff[minecraft:enchantments={"alexscaves:soak_seeking":3,"alexscaves:enveloping_bubble":1},minecraft:custom_data={Marker:202}]
+bot hotbar 0
+await 8 \[bot\] did: hotbar 0$
+bot look 0 0
+await 8 \[bot\] did: look 0 0$
+await-cmd 8 BUBBLED_MOTION_STAFF_INITIAL$ && execute if entity @a[name=bubbled_caver,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity bubbled_caver Inventory[{Slot:0b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:custom_data":{Marker:202},"minecraft:enchantments":{"alexscaves:enveloping_bubble":1,"alexscaves:soak_seeking":3}}}] unless data entity bubbled_caver Inventory[{Slot:0b}].components."minecraft:damage" if entity @e[type=minecraft:cow,tag=staff_subject,nbt={Health:100f},limit=1] unless data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}] run say BUBBLED_MOTION_STAFF_INITIAL
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity bubbled_caver UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] UUID
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:water_bolt]
+await-cmd 8 BUBBLED_MOTION_REAL_CAST_1$ && execute if data entity bubbled_caver Inventory[{Slot:0b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{Marker:202}}}] run say BUBBLED_MOTION_REAL_CAST_1
+cmd tick sprint 22t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:water_bolt]
+await-cmd 8 BUBBLED_MOTION_REAL_CAST_2$ && execute if data entity bubbled_caver Inventory[{Slot:0b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{Marker:202}}}] run say BUBBLED_MOTION_REAL_CAST_2
+cmd tick sprint 22t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:water_bolt]
+await-cmd 8 BUBBLED_MOTION_REAL_CAST_3$ && execute if data entity bubbled_caver Inventory[{Slot:0b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{Marker:202}}}] run say BUBBLED_MOTION_REAL_CAST_3
+cmd tick sprint 22t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:water_bolt]
+await-cmd 8 BUBBLED_MOTION_REAL_CAST_4$ && execute if data entity bubbled_caver Inventory[{Slot:0b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":4,"minecraft:custom_data":{Marker:202}}}] run say BUBBLED_MOTION_REAL_CAST_4
+cmd tick sprint 22t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:water_bolt]
+await-cmd 8 BUBBLED_MOTION_REAL_CAST_5$ && execute if data entity bubbled_caver Inventory[{Slot:0b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":5,"minecraft:custom_data":{Marker:202}}}] run say BUBBLED_MOTION_REAL_CAST_5
+cmd tick sprint 22t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:water_bolt]
+await-cmd 8 BUBBLED_MOTION_REAL_CAST_6$ && execute if data entity bubbled_caver Inventory[{Slot:0b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":6,"minecraft:custom_data":{Marker:202}}}] run say BUBBLED_MOTION_REAL_CAST_6
+cmd tick sprint 22t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 BUBBLED_MOTION_STAFF_REAL_AFFLICTION$ && execute if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless entity @e[type=minecraft:cow,tag=staff_subject,nbt={Health:100f}] if entity @e[type=minecraft:cow,tag=dry_control,nbt={Health:10f},limit=1] unless entity @e[type=alexscaves:water_bolt] run say BUBBLED_MOTION_STAFF_REAL_AFFLICTION
+await-cmd 8 following entity data: [1-9][0-9](?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Health
+await-cmd 8 following entity data: .*alexscaves:bubbled && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}]
+# Three explicit same-body physical initial motion controls: the actual paid staff subject, untreated cow, and ordinary cow with real Bubbled plus Water Breathing. No after-state motion or health is authored. All three leave NoAI together; speed zero disables authored AI translation, but native travel/gravity continues.
+cmd summon minecraft:cow 3734.5 134.0 3733.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["motion_protected"]}
+cmd effect give @e[tag=motion_protected,limit=1] minecraft:water_breathing 60 0 true
+cmd effect give @e[tag=motion_protected,limit=1] alexscaves:bubbled 10 0 true
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=staff_subject]
+cmd tp @e[type=minecraft:cow,tag=staff_subject,limit=1] 3718.5 134.0 3733.5 0 0
+cmd attribute @e[type=minecraft:cow,tag=staff_subject,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[type=minecraft:cow,tag=staff_subject,limit=1] {Motion:[0.4d,0.35d,-0.25d],OnGround:0b,NoAI:0b}
+await-cmd 8 BUBBLED_MOTION_STAFF_SUBJECT_READY$ && execute if entity @e[type=minecraft:cow,tag=staff_subject,x=3718.5,y=134,z=3733.5,distance=..0.01,limit=1] if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] {Motion:[0.4d,0.35d,-0.25d],OnGround:0b} unless data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] {NoAI:1b} if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"minecraft:water_breathing"}] run say BUBBLED_MOTION_STAFF_SUBJECT_READY
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Pos
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Motion
+await-cmd 8 following entity data: [1-9][0-9]?(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Health
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=dry_control]
+cmd tp @e[type=minecraft:cow,tag=dry_control,limit=1] 3726.5 134.0 3733.5 0 0
+cmd attribute @e[type=minecraft:cow,tag=dry_control,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[type=minecraft:cow,tag=dry_control,limit=1] {Motion:[0.4d,0.35d,-0.25d],OnGround:0b,NoAI:0b}
+await-cmd 8 BUBBLED_MOTION_DRY_CONTROL_READY$ && execute if entity @e[type=minecraft:cow,tag=dry_control,x=3726.5,y=134,z=3733.5,distance=..0.01,limit=1] if data entity @e[type=minecraft:cow,tag=dry_control,limit=1] {Motion:[0.4d,0.35d,-0.25d],OnGround:0b} unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] {NoAI:1b} unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] active_effects[{id:"minecraft:water_breathing"}] run say BUBBLED_MOTION_DRY_CONTROL_READY
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Pos
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Motion
+await-cmd 8 following entity data: [1-9][0-9]?(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Health
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=motion_protected]
+cmd tp @e[type=minecraft:cow,tag=motion_protected,limit=1] 3734.5 134.0 3733.5 0 0
+cmd attribute @e[type=minecraft:cow,tag=motion_protected,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[type=minecraft:cow,tag=motion_protected,limit=1] {Motion:[0.4d,0.35d,-0.25d],OnGround:0b,NoAI:0b}
+await-cmd 8 BUBBLED_MOTION_MOTION_PROTECTED_READY$ && execute if entity @e[type=minecraft:cow,tag=motion_protected,x=3734.5,y=134,z=3733.5,distance=..0.01,limit=1] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] {Motion:[0.4d,0.35d,-0.25d],OnGround:0b} unless data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] {NoAI:1b} if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"alexscaves:bubbled"}] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"minecraft:water_breathing"}] run say BUBBLED_MOTION_MOTION_PROTECTED_READY
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Pos
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Motion
+await-cmd 8 following entity data: [1-9][0-9]?(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Health
+await-cmd 8 following entity data: (?:[1-9][0-9]|[12][0-9]{2}|300)s$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Air
+await-cmd 8 BUBBLED_MOTION_REAL_PAID_READY$ && execute if entity @a[name=bubbled_caver,gamemode=survival,limit=1] if data entity bubbled_caver Inventory[{Slot:0b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":6,"minecraft:custom_data":{Marker:202}}}] if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless entity @e[type=alexscaves:water_bolt] run say BUBBLED_MOTION_REAL_PAID_READY
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 BUBBLED_MOTION_STAFF_SUBJECT_LIVE$ && execute if entity @e[type=minecraft:cow,tag=staff_subject,limit=1] if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] {OnGround:0b} if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"minecraft:water_breathing"}] unless entity @e[type=minecraft:cow,tag=staff_subject,x=3718.5,y=134,z=3733.5,distance=..0.1,limit=1] run say BUBBLED_MOTION_STAFF_SUBJECT_LIVE
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Pos
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Motion
+await-cmd 8 following entity data: 0\.[0-9]*[1-9][0-9]*d$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Motion[0]
+await-cmd 8 following entity data: -0\.[0-9]*[1-9][0-9]*d$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Motion[2]
+await-cmd 8 following entity data: [1-9][0-9]?(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Health
+await-cmd 8 BUBBLED_MOTION_DRY_CONTROL_LIVE$ && execute if entity @e[type=minecraft:cow,tag=dry_control,limit=1] if data entity @e[type=minecraft:cow,tag=dry_control,limit=1] {OnGround:0b} unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] active_effects[{id:"minecraft:water_breathing"}] unless entity @e[type=minecraft:cow,tag=dry_control,x=3726.5,y=134,z=3733.5,distance=..0.1,limit=1] run say BUBBLED_MOTION_DRY_CONTROL_LIVE
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Pos
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Motion
+await-cmd 8 following entity data: 0\.[0-9]*[1-9][0-9]*d$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Motion[0]
+await-cmd 8 following entity data: -0\.[0-9]*[1-9][0-9]*d$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Motion[2]
+await-cmd 8 following entity data: [1-9][0-9]?(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Health
+await-cmd 8 BUBBLED_MOTION_MOTION_PROTECTED_LIVE$ && execute if entity @e[type=minecraft:cow,tag=motion_protected,limit=1] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] {OnGround:0b} if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"alexscaves:bubbled"}] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"minecraft:water_breathing"}] unless entity @e[type=minecraft:cow,tag=motion_protected,x=3734.5,y=134,z=3733.5,distance=..0.1,limit=1] run say BUBBLED_MOTION_MOTION_PROTECTED_LIVE
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Pos
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Motion
+await-cmd 8 following entity data: 0\.[0-9]*[1-9][0-9]*d$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Motion[0]
+await-cmd 8 following entity data: -0\.[0-9]*[1-9][0-9]*d$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Motion[2]
+await-cmd 8 following entity data: [1-9][0-9]?(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Health
+# The actual four-tick relative positions and raw velocities must show positive X and negative Z movement. Paid subject velocity/control ratios on each horizontal axis must be (0.8_f32 as f64)^4 within 1e-6; both horizontal displacements are strictly smaller. Their Y velocities/positions and both controls' relative positions/velocities must agree within 1e-6, with no health change during the movement sample. Compare actual values; a raw regex or controlled initial setup is not proof.
+await-cmd 8 BUBBLED_MOTION_WARM_REAL_CUSTODY$ && execute if entity @a[name=bubbled_caver,gamemode=survival,limit=1] if data entity bubbled_caver Inventory[{Slot:0b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":6,"minecraft:custom_data":{Marker:202}}}] if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] active_effects[{id:"alexscaves:bubbled"}] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"alexscaves:bubbled"}] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"minecraft:water_breathing"}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:202}}}}] unless entity @e[type=alexscaves:water_bolt] run say BUBBLED_MOTION_WARM_REAL_CUSTODY
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity bubbled_caver UUID
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 Saved the game && save-all flush
+bot quit
+stop
+start frozen
+botstart bubbled_caver
+await 25 \[bot\] joined as bubbled_caver
+await-cmd 8 BUBBLED_MOTION_COLD_REAL_CUSTODY$ && execute if entity @a[name=bubbled_caver,gamemode=survival,limit=1] if data entity bubbled_caver Inventory[{Slot:0b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":6,"minecraft:custom_data":{Marker:202}}}] if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] active_effects[{id:"alexscaves:bubbled"}] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"alexscaves:bubbled"}] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"minecraft:water_breathing"}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:202}}}}] unless entity @e[type=alexscaves:water_bolt] run say BUBBLED_MOTION_COLD_REAL_CUSTODY
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity bubbled_caver UUID
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=staff_subject]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Pos
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Motion
+await-cmd 8 following entity data: [1-9][0-9]?(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Health
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=dry_control]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Pos
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Motion
+await-cmd 8 following entity data: [1-9][0-9]?(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Health
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=motion_protected]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Pos
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Motion
+await-cmd 8 following entity data: [1-9][0-9]?(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Health
+reject-log (?i)panic|panicked|failed to register|\[bot\] error
+bot quit
+stop

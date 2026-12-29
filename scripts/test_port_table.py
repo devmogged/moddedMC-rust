@@ -8,6 +8,7 @@ from unittest.mock import patch
 import port_blocks
 import port_jar
 import port_table_blocks as families
+from port_classfile import IndexedReleaseHashes
 from port_table import Table
 from port_test_fixture import JavaFixture
 
@@ -108,6 +109,36 @@ class FamilyLoop(JavaFixture):
         self.assertEqual([row["hardness"] for row in blocks.values()], [2.5, 1.0])
         self.assertEqual(stone["hardness"], 1.5)
 
+        baseline = families.families(reg, release)
+        base_hashes = dict(release.hashes)
+        def indexed_members(extra):
+            return IndexedReleaseHashes(base_hashes | dict(extra))
+
+        for path, kind in (
+            ("META-INF/versions/21/demo/Unrelated.class", "class"),
+            ("META-INF/versions/21/demo/Loader$Nested.class", "class"),
+            ("META-INF/versions/21x/demo/Loader.class", "class"),
+            ("META-INF/versions/21/demo/Loader.class.bak", "class"),
+            ("META-INF/versions/21/demo/Loader.class", "other"),
+        ):
+            with self.subTest(path=path, kind=kind), patch.object(
+                    release, "hashes", indexed_members([((kind, path), "shadow")])):
+                self.assertEqual(families.families(reg, release), baseline)
+        for owner in ("demo/Loader", "demo/Init", "demo/Registry"):
+            for version in ("9", "21", "01", "0"):
+                with self.subTest(owner=owner, version=version), patch.object(
+                        release, "hashes", indexed_members([(
+                            ("class", f"META-INF/versions/{version}/{owner}.class"), "shadow")])):
+                    rejected, review = families.families(reg, release)
+                    self.assertEqual(rejected, {})
+                    self.assertEqual(review, {"demo:<registry>":
+                        "versioned shadow of direct registry entry owner: " + owner})
+        both = [(("class", f"META-INF/versions/21/{owner}.class"), "shadow")
+                for owner in ("demo/Loader", "demo/Registry")]
+        with patch.object(release, "hashes", indexed_members(both)):
+            self.assertEqual(families.families(reg, release), ({}, {"demo:<registry>":
+                "versioned shadow of direct registry entry owner: demo/Loader, demo/Registry"}))
+
         root = "demo/Registry", "register", "()V"
         body = methods[root]
         pair = body.index(families.PAIR)
@@ -127,6 +158,9 @@ class FamilyLoop(JavaFixture):
                      if owner == "demo/Loader"}
         with patch.dict(methods, duplicate):
             self.assertEqual(families.families(reg, release), ({}, {"demo:<registry>": "ambiguous registry entry point"}))
+            with patch.object(release, "hashes", indexed_members(both)):
+                self.assertEqual(families.families(reg, release),
+                                 ({}, {"demo:<registry>": "ambiguous registry entry point"}))
 
 
 class Limits(unittest.TestCase):

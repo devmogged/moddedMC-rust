@@ -16,3 +16,25 @@ pub(crate) fn read_backtank_air(data: &HashMap<String, Value>) -> Option<Option<
 pub(crate) fn write_backtank_air(data: &mut HashMap<String, Value>, value: i32) {
     data.insert(BACKTANK_AIR.into(), Value::Int(value));
 }
+
+/// Native custom-data write path: existing_only. Item identity and payment remain caller-owned.
+pub(crate) fn stack_custom_data_mut_backtank_air(
+    stack: &mut HashMap<String, Value>,
+) -> Option<&mut HashMap<String, Value>> {
+    let Value::Compound(components) = stack.get_mut("components")? else {
+        return None;
+    };
+    let Value::Compound(data) = components.get_mut("minecraft:custom_data")? else {
+        return None;
+    };
+    Some(data)
+}
+
+pub(crate) fn write_stack_backtank_air(
+    stack: &mut HashMap<String, Value>,
+    value: i32,
+) -> Option<&mut HashMap<String, Value>> {
+    let data = stack_custom_data_mut_backtank_air(stack)?;
+    write_backtank_air(data, value);
+    Some(data)
+}

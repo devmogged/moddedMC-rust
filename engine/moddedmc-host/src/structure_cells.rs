@@ -170,7 +170,7 @@ mod tests {
                 folder.path().to_owned(),
                 0,
                 dimension.clone(),
-            ),
+            )?,
             Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
             dimension,
             default_registry(),
