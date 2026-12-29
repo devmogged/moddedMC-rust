@@ -34,7 +34,7 @@ await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ &
 cmd save-all flush
 await 30 \b(?-i:Saved the game)$
 stop
-reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))
 reject-log (?i)panicked|trapped|failed to register|failed to commit|failed.*recovery|That position is not loaded|\[bot\] error
 
 start
@@ -52,5 +52,5 @@ await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ &
 cmd save-all flush
 await 30 \b(?-i:Saved the game)$
 stop
-reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))
 reject-log (?i)panicked|trapped|failed to register|failed to commit|failed.*recovery|That position is not loaded|\[bot\] error
