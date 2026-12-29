@@ -534,6 +534,7 @@ fn sample_click(event: GhostClick<'_>) {
         let presentation = Presentation {
             limited,
             compressed: view.compression,
+            sweep: ordinary_settings_sweep(&container, view, limited),
             filters: &filters,
         };
         let before = settings_stacks(page, &inventory, protect, presentation)?;
@@ -636,6 +637,7 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
     let presentation = Presentation {
         limited,
         compressed: view.compression,
+        sweep: ordinary_settings_sweep(&container, view, limited),
         filters: &filters,
     };
     let stacks = settings_stacks(page, &inv, protect, presentation)?;
@@ -699,21 +701,30 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
             || Some(stacks),
         )
         .then_some(())?;
-    if protect && can_sort {
+    let page_samples = (1_u64 << page.range().len()) - 1;
+    let samples = if protect && can_sort {
+        page_samples | (1 << MODE)
+    } else {
+        page_samples
+    };
+    let physical_samples = inventory_menu::require_managed_catalogue().is_ok_and(|gestures| {
+        gestures.allow(player, menu, editor_id(view, protect), samples, 0, false)
+    });
+    if (protect && can_sort) || (presentation.sweep && physical_samples) {
+        // The color swatch and management controls keep their old click routes.
+        // Only ordinary read-only physical sample rows can opt into a sweep.
+        let sweep_rows = if presentation.sweep && physical_samples {
+            page_samples
+        } else {
+            0
+        };
         moddedmc_api::native_screen::projected_slot_style(
             player,
             menu,
             editor_id(view, protect),
-            ((1_u64 << page.range().len()) - 1) | (1 << MODE),
-            0,
+            samples,
+            sweep_rows,
         );
-    }
-    if let Ok(gestures) = inventory_menu::require_managed_catalogue() {
-        let mut samples = (1_u64 << page.range().len()) - 1;
-        if protect && can_sort {
-            samples |= 1 << MODE;
-        }
-        gestures.allow(player, menu, editor_id(view, protect), samples, 0, false);
     }
     Some(())
 }
@@ -728,10 +739,47 @@ fn partition_samples(world: World<'_>, view: View, inv: &Inventory) -> Option<Pa
     }
 }
 
+fn ordinary_settings_sweep(container: &Container, view: View, limited: bool) -> bool {
+    !limited && !view.compression && container.other.is_none() && container.shared_bank().is_none()
+}
+
+// This marker belongs only to the ephemeral projected settings sample. Use
+// the managed style compound that other storage screens clear or replace,
+// never a marker from a real cargo item or a new generic click capability.
+fn sweep_sample(raw: &[u8], selected: bool, empty_after_clear: bool) -> Option<Vec<u8>> {
+    let mut sample = decode_stack(raw)?;
+    let Value::Compound(components) = sample
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(custom) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(style) = custom
+        .entry("moddedmc:managed_slot_style".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let state = match (selected, empty_after_clear) {
+        (false, _) => 1,
+        (true, false) => 2,
+        (true, true) => 3,
+    };
+    style.insert("settings_sweep".into(), Value::Int(state));
+    fastnbt::to_bytes(&sample).ok()
+}
+
 #[derive(Clone, Copy)]
 struct Presentation<'a> {
     limited: bool,
     compressed: bool,
+    sweep: bool,
     filters: &'a PartitionSamples,
 }
 
@@ -786,6 +834,11 @@ fn settings_stacks(
                     "Click to keep this empty slot in place",
                 )?)
             };
+            if presentation.sweep
+                && let Some(sample) = stacks[menu_slot].take()
+            {
+                stacks[menu_slot] = Some(sweep_sample(&sample, selected.contains(&slot), false)?);
+            }
             continue;
         }
         stacks[menu_slot] =
@@ -809,6 +862,17 @@ fn settings_stacks(
             } else {
                 None
             };
+        if presentation.sweep
+            && let Some(sample) = stacks[menu_slot].take()
+        {
+            let empty_after_clear =
+                inv.empty_slot(slot) && !presentation.filters.contains_key(&slot);
+            stacks[menu_slot] = Some(sweep_sample(
+                &sample,
+                reserved(inv.entity_data(), slot),
+                empty_after_clear,
+            )?);
+        }
     }
     stacks[REMEMBER_ALL] = Some(control_stack(
         "minecraft:book",
@@ -993,6 +1057,7 @@ pub(crate) fn action(
     let presentation = Presentation {
         limited,
         compressed: view.compression,
+        sweep: ordinary_settings_sweep(&container, view, limited),
         filters: &filters,
     };
     let match_components = limited || exact(&inv);
@@ -1172,6 +1237,45 @@ mod tests {
             ),
             ("count".into(), Value::Int(count)),
         ])
+    }
+
+    #[test]
+    fn sweep_tag_is_ephemeral_and_other_no_sort_samples_drop_it() {
+        use sophisticated_template_data::{SlotImage, no_sort_sample};
+        let source = stack("minecraft:diamond", "paid", 3);
+        let raw = fastnbt::to_bytes(&source).unwrap();
+        let styled = no_sort_sample(&raw, Some(Default::default()), SlotImage::Item).unwrap();
+        let tagged = sweep_sample(&styled, true, false).unwrap();
+        let other = sweep_sample(&raw, false, false).unwrap();
+        let empty = sweep_sample(&raw, true, true).unwrap();
+        let style = |raw: &[u8]| {
+            let sample = decode_stack(raw).unwrap();
+            let fields = crate::filters::compound(&sample, "components").unwrap();
+            let custom = crate::filters::compound(fields, "minecraft:custom_data").unwrap();
+            crate::filters::compound(custom, "moddedmc:managed_slot_style").cloned()
+        };
+        assert_eq!(
+            style(&tagged).unwrap().get("settings_sweep"),
+            Some(&Value::Int(2))
+        );
+        assert_eq!(
+            style(&other).unwrap().get("settings_sweep"),
+            Some(&Value::Int(1))
+        );
+        assert_eq!(
+            style(&empty).unwrap().get("settings_sweep"),
+            Some(&Value::Int(3))
+        );
+        let mut tagged_style = style(&tagged).unwrap();
+        tagged_style.remove("settings_sweep");
+        assert_eq!(Some(tagged_style), style(&styled));
+        assert_eq!(decode_stack(&raw).unwrap(), source);
+        assert!(style(&no_sort_sample(&tagged, None, SlotImage::Item).unwrap()).is_none());
+        assert!(
+            !style(&no_sort_sample(&tagged, Some(Default::default()), SlotImage::Item).unwrap())
+                .unwrap()
+                .contains_key("settings_sweep")
+        );
     }
 
     #[test]

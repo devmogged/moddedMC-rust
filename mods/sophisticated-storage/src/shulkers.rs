@@ -497,7 +497,7 @@ fn quick_stash(
     let carried_auxiliary =
         world.is_some() && inventory.admit_carried_iron_shulker_layout(storage, &data);
     let StashQuote::Admitted(rest) =
-        stash_offer_in(world, storage, &mut inventory, other, carried_auxiliary)?
+        stash_offer_in(world, storage, &mut inventory, other, carried_auxiliary, true)?
     else {
         return None;
     };
@@ -600,7 +600,7 @@ pub(crate) fn stash_offer(
     inventory: &mut Inventory,
     item: &[u8],
 ) -> Option<StashQuote> {
-    stash_offer_in(world, storage, inventory, item, false)
+    stash_offer_in(world, storage, inventory, item, false, false)
 }
 
 fn stash_offer_in(
@@ -609,6 +609,7 @@ fn stash_offer_in(
     inventory: &mut Inventory,
     item: &[u8],
     carried_auxiliary: bool,
+    local_carried: bool,
 ) -> Option<StashQuote> {
     if !accepts(storage, item) {
         return None;
@@ -655,7 +656,8 @@ fn stash_offer_in(
         }
         return Some(StashQuote::Admitted(rest));
     }
-    let (_, remaining) = crate::voiding::offer_stash(world, inventory, storage, item, limit)?;
+    let (_, remaining) =
+        crate::voiding::offer_stash(world, inventory, storage, item, limit, local_carried)?;
     if remaining == original {
         return Some(StashQuote::NoRoom);
     }
