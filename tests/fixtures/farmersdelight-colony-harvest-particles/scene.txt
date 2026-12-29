@@ -1,0 +1,68 @@
+# Packet-envelope check, not visual acceptance. Run only with the bot harness flag in isolation.
+mods target/mods/farmersdelight.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd fill 1024 104 1024 1029 104 1030 minecraft:stone
+cmd fill 1024 105 1024 1029 109 1030 minecraft:air
+cmd fill 1024 108 1024 1029 108 1030 minecraft:stone
+cmd setblock 1026 105 1027 farmersdelight:rich_soil
+cmd setblock 1026 106 1027 farmersdelight:brown_mushroom_colony[age=3]
+cmd tp tester 1025.5 105 1025.5
+cmd item replace entity tester hotbar.0 with minecraft:shears
+cmd item replace entity tester hotbar.1 with farmersdelight:flint_knife
+await-cmd 10 Test passed && execute if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=3]
+await-cmd 8 No items were found && clear tester minecraft:brown_mushroom 0
+wait 1
+
+# A full-quantity witness catches a second packet at this position even with the wrong spread.
+bot hotbar 0
+bot particles-clear
+bot use 1026 106 1027 north
+await 10 ^\[bot\] block ack 1$
+await-cmd 8 Test passed && execute if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=2]
+await-cmd 8 has the following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+bot expect particle minecraft:block near 1026.5 106.5 1027.5 within 0.0001 count 3 packets 1
+await 10 ^\[bot\] expect particle ok .*count 3 packets 1 \(1 packets\)$
+bot expect particle minecraft:block near 1026.5 106.5 1027.5 within 0.0001 count 3 offset 0.1 0.1 0.1 speed 0.001 0.001 0.001 within 0.000001 packets 1
+await 10 ^\[bot\] expect particle ok .*count 3 offset .*\(1 packets\)$
+bot expect particle minecraft:block near 1026.5 106.5 1027.5 within 0.0001 count 10 packets 0
+await 10 ^\[bot\] expect particle ok .*count 10 packets 0 \(0 packets\)$
+
+bot hotbar 1
+bot particles-clear
+bot use 1026 106 1027 north
+await 10 ^\[bot\] block ack 2$
+await-cmd 8 Test passed && execute if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=0]
+await-cmd 8 has the following entity data: 1$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:damage"
+bot expect particle minecraft:block near 1026.5 106.5 1027.5 within 0.0001 count 10 packets 1
+await 10 ^\[bot\] expect particle ok .*count 10 packets 1 \(1 packets\)$
+bot expect particle minecraft:block near 1026.5 106.5 1027.5 within 0.0001 count 10 offset 0.2 0.2 0.2 speed 0.1 0.1 0.1 within 0.000001 packets 1
+await 10 ^\[bot\] expect particle ok .*count 10 offset .*\(1 packets\)$
+bot expect particle minecraft:block near 1026.5 106.5 1027.5 within 0.0001 count 3 packets 0
+await 10 ^\[bot\] expect particle ok .*count 3 packets 0 \(0 packets\)$
+
+# Spent colony: the same knife must not pay again or emit either harvest packet.
+bot particles-clear
+bot use 1026 106 1027 north
+await 10 ^\[bot\] block ack 3$
+await-cmd 8 Test passed && execute if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=0]
+await-cmd 8 has the following entity data: 1$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:damage"
+bot expect particle minecraft:block near 1026.5 106.5 1027.5 within 0.0001 count 3 packets 0
+await 10 ^\[bot\] expect particle ok .*count 3 packets 0 \(0 packets\)$
+bot expect particle minecraft:block near 1026.5 106.5 1027.5 within 0.0001 count 10 packets 0
+await 10 ^\[bot\] expect particle ok .*count 10 packets 0 \(0 packets\)$
+cmd execute as @e[type=minecraft:item,x=1026.5,y=106,z=1027.5,distance=..5] run tp @s tester
+await-cmd 12 Found 3 matching item && clear tester minecraft:brown_mushroom 0
+cmd save-all flush
+await 15 Saved the game
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?i)panicked|trapped|failed to register|That position is not loaded|\[bot\] error|moddedmc: (?:using local |cannot read local asset JAR)

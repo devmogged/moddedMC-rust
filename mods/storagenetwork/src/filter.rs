@@ -4,6 +4,7 @@
 
 use crate::{
     release_layouts::{CABLE_UPGRADE_LIMIT, CABLE_UPGRADE_SLOTS},
+    release_saved_fields as saved_fields,
     stack::Stack,
 };
 use fastnbt::Value;
@@ -11,13 +12,30 @@ use moddedmc_api::{
     Pos,
     content::{EntitySnapshot, World},
 };
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
+
+const MAX_FILTER_CACHE: usize = 4096;
+
+struct CachedFilter {
+    block: String,
+    incarnation: u64,
+    nbt: Vec<u8>,
+    filter: Filter,
+}
+
+static FILTER_CACHE: LazyLock<Mutex<HashMap<(usize, Pos), CachedFilter>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 type Compound = HashMap<String, Value>;
 const KEY: &str = "storagenetwork_filter";
 pub(super) const MAX_FILTERS: usize = crate::release_layouts::CABLE_DEFAULT_FILTER_SLOTS;
 // A stackable rack needs different pickup and merge semantics.
 const _: () = assert!(CABLE_UPGRADE_LIMIT == 1 && CABLE_UPGRADE_SLOTS <= 6);
+// The native absent OperationRule derives zero; a changed shared release default needs review.
+const _: () = assert!(saved_fields::LIMIT_DEFAULT == 0);
 
 /// Only canonical NBT booleans are valid persisted cable policy. Accepting
 /// arbitrary nonzero bytes could silently turn a corrupted deny list into an
@@ -706,12 +724,11 @@ impl Filter {
             None => false,
             Some(value) => saved_flag(value)?,
         };
-        let operation = match saved.get("operation") {
+        let operation = match saved.get(saved_fields::CHILD_KEY) {
             None => OperationRule::default(),
             Some(Value::Compound(fields)) => {
-                let (Some(Value::Int(limit)), Some(Value::String(cmp))) =
-                    (fields.get("limit"), fields.get("compare"))
-                else {
+                let limit = saved_fields::read_limit(fields)?;
+                let Some(Value::String(cmp)) = fields.get("compare") else {
                     return None;
                 };
                 // Never mistake a damaged legacy restriction for an intentional clear.
@@ -724,7 +741,7 @@ impl Filter {
                 };
                 OperationRule {
                     item,
-                    limit: u32::try_from(*limit).ok()?,
+                    limit: u32::try_from(limit).ok()?,
                     comparison: Comparison::parse(cmp)?,
                 }
             }
@@ -1003,19 +1020,14 @@ impl Filter {
         self.filter_slots.save(&mut saved, "filterSlots");
         let operation = &self.operation;
         if operation.item.is_some()
-            || operation.limit != 0
+            || operation.limit != saved_fields::LIMIT_DEFAULT as u32
             || operation.comparison != Comparison::Less
         {
-            let mut fields = Compound::from([
-                (
-                    "limit".into(),
-                    Value::Int(i32::try_from(operation.limit).ok()?),
-                ),
-                (
-                    "compare".into(),
-                    Value::String(operation.comparison.id().into()),
-                ),
-            ]);
+            let mut fields = Compound::from([(
+                "compare".into(),
+                Value::String(operation.comparison.id().into()),
+            )]);
+            saved_fields::set_limit(&mut fields, i32::try_from(operation.limit).ok()?);
             if let Some(stack) = &operation.item {
                 let mut item = stack.key.clone();
                 item.insert("count".into(), Value::Int(i32::try_from(stack.count).ok()?));
@@ -1023,7 +1035,7 @@ impl Filter {
             } else {
                 fields.insert("empty".into(), Value::Byte(1));
             }
-            saved.insert("operation".into(), Value::Compound(fields));
+            saved.insert(saved_fields::CHILD_KEY.into(), Value::Compound(fields));
         }
         let outputs = self
             .process
@@ -1149,6 +1161,25 @@ pub fn load_snapshot(
         ));
         return None;
     };
+    let filter = decode_snapshot_cached(world.id(), cable, block, &snapshot)?;
+    Some((filter, snapshot))
+}
+
+pub fn decode_snapshot_cached(
+    world_id: usize,
+    cable: Pos,
+    block: &str,
+    snapshot: &EntitySnapshot,
+) -> Option<Filter> {
+    let key = (world_id, cable);
+    if let Ok(cache) = FILTER_CACHE.lock()
+        && let Some(entry) = cache.get(&key)
+        && entry.incarnation == snapshot.incarnation
+        && entry.block == block
+        && entry.nbt == snapshot.nbt
+    {
+        return Some(entry.filter.clone());
+    }
     let root: Compound = match fastnbt::from_bytes(&snapshot.nbt) {
         Ok(root) => root,
         Err(error) => {
@@ -1160,7 +1191,23 @@ pub fn load_snapshot(
         }
     };
     match Filter::decode(block, &root) {
-        Some(filter) => Some((filter, snapshot)),
+        Some(filter) => {
+            if let Ok(mut cache) = FILTER_CACHE.lock() {
+                if cache.len() >= MAX_FILTER_CACHE && !cache.contains_key(&key) {
+                    cache.clear();
+                }
+                cache.insert(
+                    key,
+                    CachedFilter {
+                        block: block.to_owned(),
+                        incarnation: snapshot.incarnation,
+                        nbt: snapshot.nbt.clone(),
+                        filter: filter.clone(),
+                    },
+                );
+            }
+            Some(filter)
+        }
         None => {
             moddedmc_api::info(&format!(
                 "storagenetwork diagnostic: filter state rejected block={block} at {},{},{}",
@@ -1407,6 +1454,31 @@ fn cleared_operation_and_truncated_restriction_are_distinct() {
     assert!(restored.operation_allows(2));
     assert_eq!(restored.operation.limit, 2);
     assert_eq!(restored.operation.comparison, Comparison::Greater);
+    let Value::Compound(saved) = root.get(KEY).unwrap() else {
+        unreachable!()
+    };
+    let Value::Compound(operation) = saved.get("operation").unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(operation.get("limit"), Some(&Value::Int(2)));
     assert!(load(fastnbt::nbt!({"compare":"greater","limit":2})).is_none());
     assert!(load(fastnbt::nbt!({"compare":"greater","limit":2,"item":item,"empty":1i8})).is_none());
+    assert!(load(fastnbt::nbt!({"compare":"less","empty":1i8})).is_none());
+    assert!(load(fastnbt::nbt!({"compare":"less","limit":2i8,"empty":1i8})).is_none());
+    assert!(load(fastnbt::nbt!({"compare":"less","limit":-1,"empty":1i8})).is_none());
+
+    // A physically absent operation keeps the old zero/default comparison;
+    // a present well-typed zero with no item is also still omitted on save.
+    let default = Filter::decode(BLOCK, &Compound::new()).unwrap();
+    assert_eq!(default.operation.limit, 0);
+    assert_eq!(default.operation.comparison, Comparison::Less);
+    let zero = load(fastnbt::nbt!({"compare":"less","limit":0,"empty":1i8})).unwrap();
+    let mut zero_root = Compound::new();
+    zero.encode(&mut zero_root).unwrap();
+    let Value::Compound(saved) = zero_root.get(KEY).unwrap() else {
+        unreachable!()
+    };
+    assert!(!saved.contains_key("operation"));
+    cable.operation.limit = i32::MAX as u32 + 1;
+    assert!(cable.encode(&mut Compound::new()).is_none());
 }

@@ -101,6 +101,15 @@ export function classify(paths) {
     // Changes to CI itself must exercise every workspace.
     if (/^\.github\/(scripts\/ci-changes\.|workflows\/ci\.yml$)/.test(path) ||
         path === '.github/scripts/engine-test-packages.sh') return full();
+    // These Rust cache inputs affect actual compilation, not only the Scripts check.
+    if (path === '.github/scripts/ci-cache-helper.py') {
+      Object.assign(gates, nativeFull());
+      continue;
+    }
+    if (path === '.github/scripts/prep-pumpkin-datapack.py' || path === '.github/scripts/test-ci-cache-helper.py') {
+      gates.engine = true;
+      continue;
+    }
     if (/\.md$/i.test(path) || /^(docs\/|\.github\/)/.test(path)) continue;
     if (importerOnly && importerScriptInputs.has(path)) continue;
     if (/^(companion\/|client-testkit\/|api\/|engine\/moddedmc-host\/src\/(?:companion|content_pack)(?:\/|\.rs$))/.test(path)) {

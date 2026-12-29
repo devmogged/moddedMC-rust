@@ -388,6 +388,7 @@ impl Train {
                     entry.properties.insert("open".into(), "true".into());
                 }
             }
+            blocks.invalidate_geometry();
             let next = index + 1 + usize::from(second_bogey);
             let seats = blocks
                 .seats()
