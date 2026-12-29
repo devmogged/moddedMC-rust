@@ -533,8 +533,55 @@ fn stash_linked(
             // gesture. Leave both physical items exact and publish no bank edit.
             return Some(ArchiveDecision::Pass);
         }
+        // Keep the new callback grant tied to the real carried secondary
+        // and one ordinary canonical primary of this same two-member bank.
+        // The quote still edits only the private archive trial and settles it
+        // together with the original physical cursor/slot below.
+        let ordinary_canonical_member = storage.id == "sophisticatedstorage:shulker_box"
+            && mark.member != mark.group
+            && bank.endpoints.len() == 2
+            && !crate::inventory::bank_payload(&bank.data).1
+            && world.is_some_and(|world| {
+                let Some(primary) = bank.endpoints.get(&mark.group) else {
+                    return false;
+                };
+                let [x, y, z] = primary.position;
+                let pos = Pos { x, y, z };
+                if primary.height != 1 || primary.partner.is_some()
+                    || !primary.admits(world, pos)
+                {
+                    return false;
+                }
+                let Some(cell) = world.entity_snapshot(pos) else {
+                    return false;
+                };
+                if !crate::blocks::storage(cell.state)
+                    .is_some_and(|profile| std::ptr::eq(profile, bank.profile))
+                {
+                    return false;
+                }
+                let Ok(shell) = fastnbt::from_bytes::<Compound>(&cell.nbt) else {
+                    return false;
+                };
+                Mark::read(&shell)
+                    == Some(Mark {
+                        group: mark.group,
+                        member: mark.group,
+                    })
+                    && body_is_empty(&shell)
+                    && !is_pair_primary(&shell)
+                    && !belongs_to_pair(&shell)
+                    && matches!(shell.get("locked"), None | Some(Value::Byte(0)))
+                    && matches!(shell.get(crate::packing::PACKED), None | Some(Value::Byte(0)))
+            });
         let mut inventory = bank.inventory()?;
-        let rest = match crate::shulkers::stash_offer(world, bank.profile, &mut inventory, cargo)? {
+        let rest = match crate::shulkers::stash_offer(
+            world,
+            bank.profile,
+            &mut inventory,
+            cargo,
+            ordinary_canonical_member,
+        )? {
             crate::shulkers::StashQuote::NoRoom if singleton => {
                 return Some(ArchiveDecision::Pass);
             }
