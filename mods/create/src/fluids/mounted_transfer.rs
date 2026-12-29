@@ -190,6 +190,7 @@ pub(super) fn prepare_hatch(
     kinetics: &mut Kinetics,
     port: Pos,
     port_state: u32,
+    allow_registered_dye: impl Fn(&str) -> bool,
 ) -> Option<HatchPlan> {
     if !crate::portable_interface::connected_standard_fluid(port_state)
         || kinetics.train_runtime.pending_native_dock_at(world, port)
@@ -214,7 +215,7 @@ pub(super) fn prepare_hatch(
         port,
         crate::bearing::HatchDock::Fluid,
     )?;
-    let (tank_index, tank) = ordinary_hatch_tank(data.mounted_blocks()?)?;
+    let (tank_index, tank) = ordinary_hatch_tank(data.mounted_blocks()?, allow_registered_dye)?;
     Some(HatchPlan {
         controller,
         expected,
@@ -225,7 +226,10 @@ pub(super) fn prepare_hatch(
     })
 }
 
-fn ordinary_hatch_tank(blocks: &Blocks) -> Option<(usize, TankInventory)> {
+fn ordinary_hatch_tank(
+    blocks: &Blocks,
+    allow_registered_dye: impl Fn(&str) -> bool,
+) -> Option<(usize, TankInventory)> {
     // This ordinary body is one native tank and its one standard collar.
     // Other carried providers or actor blocks retain their existing pipe route.
     if blocks.block_list.len() != 2 {
@@ -243,10 +247,14 @@ fn ordinary_hatch_tank(blocks: &Blocks) -> Option<(usize, TankInventory)> {
     }
     let tag = block.nbt.as_ref()?;
     let tank = mounted_tank::mounted_inventory(blocks, block, FluidPort::Standard)?;
-    canonical_hatch_tank(tag, &tank).then_some((index, tank))
+    canonical_hatch_tank(tag, &tank, allow_registered_dye).then_some((index, tank))
 }
 
-fn canonical_hatch_tank(tag: &HashMap<String, Value>, tank: &TankInventory) -> bool {
+fn canonical_hatch_tank(
+    tag: &HashMap<String, Value>,
+    tank: &TankInventory,
+    allow_registered_dye: impl Fn(&str) -> bool,
+) -> bool {
     tank.family() == super::tank_runtime::ID
         && !tank.is_creative()
         && tank.width() == 1
@@ -255,8 +263,9 @@ fn canonical_hatch_tank(tag: &HashMap<String, Value>, tank: &TankInventory) -> b
         && !tag.contains_key("Controller")
         && matches!(tag.get("id"), Some(Value::String(id)) if id == super::tank_runtime::ID)
         && tank.fluid().is_none_or(|fluid| {
-            matches!(fluid.id.as_str(), "minecraft:water" | "minecraft:lava")
-                && fluid.components.is_none()
+            fluid.components.is_none()
+                && (matches!(fluid.id.as_str(), "minecraft:water" | "minecraft:lava")
+                    || allow_registered_dye(&fluid.id))
         })
         && tank
             .write_controller_nbt()
@@ -413,7 +422,7 @@ mod hatch_tests {
             "id".into(),
             Value::String(super::super::tank_runtime::ID.into()),
         );
-        assert!(canonical_hatch_tank(&tag, &tank));
+        assert!(canonical_hatch_tank(&tag, &tank, |_| false));
         let water = FluidStack {
             id: "minecraft:water".into(),
             amount: 7_500,
@@ -421,19 +430,54 @@ mod hatch_tests {
         };
         assert_eq!(tank.fill(&water, false), 7_500);
         tag.extend(tank.write_controller_nbt());
-        assert!(canonical_hatch_tank(&tag, &tank));
+        assert!(canonical_hatch_tank(&tag, &tank, |_| false));
         tag.insert(
             "TankContent".into(),
             fastnbt::nbt!({
                 "Fluid": {"id": "minecraft:water", "amount": 7500_i32, "extra": 1_i32}
             }),
         );
-        assert!(!canonical_hatch_tank(&tag, &tank));
+        assert!(!canonical_hatch_tank(&tag, &tank, |_| false));
         tag.extend(tank.write_controller_nbt());
         tag.insert(
             "Controller".into(),
             Value::IntArray(fastnbt::IntArray::new(vec![0, 0, 0])),
         );
-        assert!(!canonical_hatch_tank(&tag, &tank));
+        assert!(!canonical_hatch_tank(&tag, &tank, |_| false));
+    }
+
+    #[test]
+    fn ordinary_mounted_tank_stored_dye_needs_the_explicit_source_classifier() {
+        let approved = |id: &str| id == "create_dragons_plus:blue_dye";
+        for (id, components, accepted) in [
+            ("create_dragons_plus:blue_dye", None, true),
+            ("create_dragons_plus:flowing_blue_dye", None, false),
+            ("other:blue_dye", None, false),
+            (
+                "create_dragons_plus:blue_dye",
+                Some(fastnbt::nbt!({"Marker": 7_i32})),
+                false,
+            ),
+        ] {
+            let mut tank = TankInventory::new(8_000, 32).unwrap();
+            let fluid = FluidStack {
+                id: id.into(),
+                amount: 6_500,
+                components,
+            };
+            assert_eq!(tank.fill(&fluid, false), 6_500);
+            let mut tag = tank.write_controller_nbt();
+            tag.insert(
+                "id".into(),
+                Value::String(super::super::tank_runtime::ID.into()),
+            );
+            assert!(!canonical_hatch_tank(&tag, &tank, |_| false));
+            assert_eq!(canonical_hatch_tank(&tag, &tank, approved), accepted);
+            tag.insert(
+                "Controller".into(),
+                Value::IntArray(fastnbt::IntArray::new(vec![0, 0, 0])),
+            );
+            assert!(!canonical_hatch_tank(&tag, &tank, approved));
+        }
     }
 }
