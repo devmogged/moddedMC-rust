@@ -1,5 +1,6 @@
-//! The released FrostmintExplosion. A spear's wave only pushes and freezes;
-//! reacting Soda uses the larger damaging wave and its own terrain profile.
+//! Frostmint wave and released ordinary freeze timing. The current spear wave
+//! still only pushes and freezes; its released living damage and source are separate.
+//! Reacting Soda uses the larger damaging wave and its own terrain profile.
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
@@ -15,7 +16,10 @@ use moddedmc_api::{
 const DIAMETER: f64 = 4.;
 const SODA_POWER: f32 = 4.;
 const TERRAIN_STOP: &str = "alexscaves:unmovable";
-const FREEZE_TICKS: i32 = 200;
+// The ordinary released Entity and current native owner both require 140 ticks.
+// Frostmint assigns the threshold plus its bonus, not the prior frozen value.
+const ORDINARY_FREEZE_THRESHOLD: i32 = 140;
+const FREEZE_TICKS: i32 = ORDINARY_FREEZE_THRESHOLD + 200;
 pub(crate) const ID: &str = "alexscaves:frostmint_spear";
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -25,8 +29,8 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn freeze(target: Entity<'_>) {
-    if let Some(before) = target.ticks_frozen() {
-        target.set_ticks_frozen(before.saturating_add(FREEZE_TICKS));
+    if target.ticks_frozen().is_some() {
+        target.set_ticks_frozen(FREEZE_TICKS);
     }
 }
 

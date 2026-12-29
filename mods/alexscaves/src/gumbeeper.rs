@@ -288,11 +288,12 @@ impl StatefulGoal for CatAvoid {
         let origin = view.position;
         let range = [10., 3., 10.];
         let nearest = entities
-            .entities_in(
+            .entities_matching(
                 world,
                 std::array::from_fn(|i| origin[i] - range[i]),
                 std::array::from_fn(|i| origin[i] + range[i]),
                 mob.id(),
+                moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
             )
             .into_iter()
             .filter_map(|id| {
