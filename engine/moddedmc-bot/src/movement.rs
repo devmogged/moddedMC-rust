@@ -87,13 +87,13 @@ pub struct Player {
 }
 
 fn explosion_impulse(
-    version: &JavaMinecraftVersion,
+    version: JavaMinecraftVersion,
     mut bytes: &[u8],
 ) -> Result<Option<Vector3<f64>>, ReadingError> {
     bytes.read_slice_borrowed(32)?;
     // Since 26.4 the explosion packet carries only effects after this header.
     // The controlling player's additive motion is a separate packet.
-    if *version >= JavaMinecraftVersion::V_26_4 || !bytes.get_bool()? {
+    if version >= JavaMinecraftVersion::V_26_4 || !bytes.get_bool()? {
         return Ok(None);
     }
     Ok(Some(Vector3::new(
@@ -150,7 +150,7 @@ impl Player {
             }
             self.velocity += impulse;
         } else if id == p::EXPLODE.0 {
-            if let Some(impulse) = explosion_impulse(&CURRENT_MC_VERSION, bytes)? {
+            if let Some(impulse) = explosion_impulse(CURRENT_MC_VERSION, bytes)? {
                 self.velocity += impulse;
             }
         } else if id == p::RESPAWN.0 {
@@ -903,9 +903,11 @@ mod tests {
             IdOr::Id(0),
         );
         let mut wire = Vec::new();
-        packet
-            .write_packet_data(&mut wire, &CURRENT_MC_VERSION)
-            .expect("current owner explosion encoding");
+        assert!(
+            packet
+                .write_packet_data(&mut wire, &CURRENT_MC_VERSION)
+                .is_ok()
+        );
         // This is the actual current writer, whose first effect-presence byte
         // is true but whose remaining payload is shorter than three doubles.
         assert_eq!(wire[32], 1);
@@ -915,9 +917,7 @@ mod tests {
             velocity: Vector3::new(2.0, 3.0, 4.0),
             ..Player::default()
         };
-        player
-            .observe_motion(p::EXPLODE.0, &wire)
-            .expect("effect-only explosion");
+        assert!(player.observe_motion(p::EXPLODE.0, &wire).is_ok());
         assert_eq!(player.velocity, Vector3::new(2.0, 3.0, 4.0));
         assert!(player.observe_motion(p::EXPLODE.0, &wire[..31]).is_err());
     }
@@ -934,25 +934,29 @@ mod tests {
             IdOr::Id(0),
         );
         let mut wire = Vec::new();
-        packet
-            .write_packet_data(&mut wire, &JavaMinecraftVersion::V_26_3)
-            .expect("older owner explosion encoding");
-        assert_eq!(
-            explosion_impulse(&JavaMinecraftVersion::V_26_3, &wire).expect("older inline impulse"),
-            Some(impulse)
+        assert!(
+            packet
+                .write_packet_data(&mut wire, &JavaMinecraftVersion::V_26_3)
+                .is_ok()
         );
-        assert!(explosion_impulse(&JavaMinecraftVersion::V_26_3, &wire[..40]).is_err());
+        assert_eq!(
+            explosion_impulse(JavaMinecraftVersion::V_26_3, &wire).ok(),
+            Some(Some(impulse))
+        );
+        assert!(explosion_impulse(JavaMinecraftVersion::V_26_3, &wire[..40]).is_err());
         wire.clear();
         let without_impulse = CExplosion {
             knockback: None,
             ..packet
         };
-        without_impulse
-            .write_packet_data(&mut wire, &JavaMinecraftVersion::V_26_3)
-            .expect("older owner explosion without impulse");
+        assert!(
+            without_impulse
+                .write_packet_data(&mut wire, &JavaMinecraftVersion::V_26_3)
+                .is_ok()
+        );
         assert_eq!(
-            explosion_impulse(&JavaMinecraftVersion::V_26_3, &wire).expect("older omitted impulse"),
-            None
+            explosion_impulse(JavaMinecraftVersion::V_26_3, &wire).ok(),
+            Some(None)
         );
     }
 
@@ -965,20 +969,20 @@ mod tests {
         };
         let impulse = Vector3::new(1.0, 0.0, -1.0);
         let mut wire = Vec::new();
-        CAddEntityMotion::new(VarInt(8), impulse)
-            .write_packet_data(&mut wire, &CURRENT_MC_VERSION)
-            .expect("foreign owner motion encoding");
-        player
-            .observe_motion(p::ADD_ENTITY_MOTION.0, &wire)
-            .expect("foreign motion");
+        assert!(
+            CAddEntityMotion::new(VarInt(8), impulse)
+                .write_packet_data(&mut wire, &CURRENT_MC_VERSION)
+                .is_ok()
+        );
+        assert!(player.observe_motion(p::ADD_ENTITY_MOTION.0, &wire).is_ok());
         assert_eq!(player.velocity, Vector3::new(2.0, 3.0, 4.0));
         wire.clear();
-        CAddEntityMotion::new(VarInt(7), impulse)
-            .write_packet_data(&mut wire, &CURRENT_MC_VERSION)
-            .expect("player owner motion encoding");
-        player
-            .observe_motion(p::ADD_ENTITY_MOTION.0, &wire)
-            .expect("player additive motion");
+        assert!(
+            CAddEntityMotion::new(VarInt(7), impulse)
+                .write_packet_data(&mut wire, &CURRENT_MC_VERSION)
+                .is_ok()
+        );
+        assert!(player.observe_motion(p::ADD_ENTITY_MOTION.0, &wire).is_ok());
         assert_eq!(player.velocity, Vector3::new(3.0, 3.0, 3.0));
         let mut trailing = wire.clone();
         trailing.push(0);
