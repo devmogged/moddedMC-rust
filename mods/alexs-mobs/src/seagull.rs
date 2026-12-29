@@ -312,28 +312,25 @@ fn closest_player(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [u8; 16])> 
         mob.view()?,
     );
     let radius = [10., 25., 10.];
-    es.entities_in(
-        world,
-        std::array::from_fn(|i| v.position[i] - radius[i]),
-        std::array::from_fn(|i| v.position[i] + radius[i]),
-        mob.id(),
-    )
-    .into_iter()
-    .filter_map(|id| {
-        es.with_entity(world, id, |e| {
-            if !valid_player(m, e) || hotbar(e).is_empty() {
-                return None;
-            }
-            Some((
-                id,
-                m.uuid(e)?,
-                items::distance(v.position, e.view()?.position),
-            ))
+    let self_id = mob.id();
+    es.players(world)
+        .into_iter()
+        .filter(|&id| id != self_id)
+        .filter_map(|id| {
+            es.with_entity(world, id, |e| {
+                let p = e.view()?.position;
+                if (0..3).any(|i| (p[i] - v.position[i]).abs() > radius[i]) {
+                    return None;
+                }
+                if !valid_player(m, e) || hotbar(e).is_empty() {
+                    return None;
+                }
+                Some((id, m.uuid(e)?, items::distance(v.position, p)))
+            })
+            .flatten()
         })
-        .flatten()
-    })
-    .min_by(|a, b| a.2.total_cmp(&b.2))
-    .map(|(id, uuid, _)| (id, uuid))
+        .min_by(|a, b| a.2.total_cmp(&b.2))
+        .map(|(id, uuid, _)| (id, uuid))
 }
 fn steal(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, s: &mut State) -> bool {
     let Ok(tx) = player_transactions::require() else {

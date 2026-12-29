@@ -155,11 +155,15 @@ fn nearby(world: World<'_>, mob: Entity<'_>, radius: f64) -> Vec<i32> {
     let (Ok(es), Some(v)) = (entities::require(), mob.view()) else {
         return Vec::new();
     };
-    es.entities_in(
+    es.entities_matching(
         world,
         v.position.map(|x| x - radius),
         v.position.map(|x| x + radius),
         mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
     )
 }
 fn leader(world: World<'_>, s: &State) -> Option<([f64; 3], Option<Circle>)> {

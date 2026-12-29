@@ -180,16 +180,22 @@ fn nearest(
 ) -> Option<(i32, [f64; 3])> {
     let es = entities::require().ok()?;
     let at = e.view()?.position;
-    es.entities_in(w, at.map(|x| x - radius), at.map(|x| x + radius), e.id())
-        .into_iter()
-        .filter_map(|id| {
-            es.with_entity(w, id, |other| {
-                let p = other.view()?.position;
-                (distance(at, p) <= radius && pred(other)).then_some((id, p))
-            })
-            .flatten()
+    es.entities_matching(
+        w,
+        at.map(|x| x - radius),
+        at.map(|x| x + radius),
+        e.id(),
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
+    )
+    .into_iter()
+    .filter_map(|id| {
+        es.with_entity(w, id, |other| {
+            let p = other.view()?.position;
+            (distance(at, p) <= radius && pred(other)).then_some((id, p))
         })
-        .min_by(|a, b| distance(at, a.1).total_cmp(&distance(at, b.1)))
+        .flatten()
+    })
+    .min_by(|a, b| distance(at, a.1).total_cmp(&distance(at, b.1)))
 }
 fn valid(m: mobs::Mobs, e: Entity<'_>, other: Entity<'_>, owner: Option<[u8; 16]>) -> bool {
     other.flags() & entities::ENTITY_ALIVE != 0

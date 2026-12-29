@@ -204,7 +204,13 @@ fn acquire(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     let min = std::array::from_fn(|i| body.min[i] - inflate[i]);
     let max = std::array::from_fn(|i| body.max[i] + inflate[i]);
     let candidate = es
-        .entities_in(world, min, max, mob.id())
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
+        )
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {

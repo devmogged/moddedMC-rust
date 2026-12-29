@@ -412,7 +412,7 @@ pub(super) fn hurt(world: World<'_>, mob: Entity<'_>, final_damage: f32) {
         {
             return;
         }
-        for e in es.entities_in(
+        for e in es.entities_matching(
             world,
             [
                 v.position[0] - 16.,
@@ -425,6 +425,10 @@ pub(super) fn hurt(world: World<'_>, mob: Entity<'_>, final_damage: f32) {
                 v.position[2] + 16.,
             ],
             mob.id(),
+            entities::ENTITY_HANGING
+                | entities::ENTITY_PUSH_IGNORED
+                | entities::ENTITY_NON_LIVING
+                | entities::ENTITY_IS_PLAYER,
         ) {
             es.with_entity(world, e, |other| {
                 if m.kind(other) == Some(super::bunfungus::KIND)

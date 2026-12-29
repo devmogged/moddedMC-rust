@@ -413,7 +413,15 @@ pub(super) fn fly_annoy_goal(phase: u32, world: World<'_>, fly: Entity<'_>) -> b
         let min = position.map(|coordinate| coordinate - 4.5);
         let max = position.map(|coordinate| coordinate + 5.5);
         let target = entities
-            .entities_in(world, min, max, fly.id())
+            .entities_matching(
+                world,
+                min,
+                max,
+                fly.id(),
+                entities::ENTITY_HANGING
+                    | entities::ENTITY_PUSH_IGNORED
+                    | entities::ENTITY_NON_LIVING,
+            )
             .into_iter()
             .filter_map(|id| {
                 entities.with_entity(world, id, |target| {
@@ -897,7 +905,15 @@ pub fn roach_food_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         let (min, max) = roach_food_bounds(view.position);
         let target = es
-            .entities_in(world, min, max, mob.id())
+            .entities_matching(
+                world,
+                min,
+                max,
+                mob.id(),
+                entities::ENTITY_HANGING
+                    | entities::ENTITY_PUSH_IGNORED
+                    | entities::ENTITY_IS_PLAYER,
+            )
             .into_iter()
             .filter_map(|id| {
                 es.with_entity(world, id, |e| {
@@ -1442,7 +1458,16 @@ fn feed_ant(click: &mut UseMob<'_>, mob: Entity<'_>, m: mobs::Mobs) -> UseResult
     ai.set_target(click.world, mob, None);
     let min = [v.position[0] - 20., v.position[1] - 6., v.position[2] - 20.];
     let max = [v.position[0] + 20., v.position[1] + 6., v.position[2] + 20.];
-    for id in es.entities_in(click.world, min, max, mob.id()) {
+    for id in es.entities_matching(
+        click.world,
+        min,
+        max,
+        mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
+    ) {
         es.with_entity(click.world, id, |other| {
             if m.kind(other) == Some(ANT) {
                 ai.set_target(click.world, other, None);
