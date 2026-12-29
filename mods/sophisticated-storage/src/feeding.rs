@@ -11,13 +11,12 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
-    content::{self, ContentEvent, World},
+    content::World,
     entities::{self, Entity},
     interaction, mobs, stacks,
 };
 
 use crate::{
-    blocks::storage,
     compression,
     double_chests::Container,
     filters,
@@ -91,7 +90,39 @@ fn is_feeding(upgrade: &Compound) -> bool {
 }
 
 pub(crate) fn changed(world: World<'_>, pos: Pos) {
-    let container = Container::load(world, pos).filter(Container::is_tick_owner);
+    let container = Container::load(world, pos);
+    let data = container
+        .as_ref()
+        .filter(|c| c.is_tick_owner())
+        .and_then(|c| fastnbt::from_bytes::<Compound>(c.data()).ok());
+    let slots = container.as_ref().zip(data.as_ref()).and_then(|(c, data)| {
+        stack_upgrades::read_slots(data, crate::upgrade_slots::count(c.storage, data))
+    });
+    reconcile_loaded(world, pos, container.as_ref(), slots.as_deref());
+}
+
+pub(crate) fn unload(world: World<'_>, pos: Pos) {
+    if !HAS_SCHEDULE.load(Ordering::Acquire) {
+        return;
+    }
+    if let Ok(mut schedule) = SCHEDULE.lock() {
+        if let Some(positions) = schedule.get_mut(&world.id()) {
+            positions.remove(&pos);
+        }
+        HAS_SCHEDULE.store(
+            schedule.values().any(|positions| !positions.is_empty()),
+            Ordering::Release,
+        );
+    }
+}
+
+pub(crate) fn reconcile_loaded(
+    world: World<'_>,
+    pos: Pos,
+    container: Option<&Container>,
+    slots: Option<&[Option<Compound>]>,
+) {
+    let container = container.filter(|c| c.is_tick_owner());
     let Some(mut all) = SCHEDULE.lock().ok() else {
         return;
     };
@@ -101,21 +132,13 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
         if owner != pos {
             schedule.remove(&pos);
         }
-        let slots = fastnbt::from_bytes(container.data())
-            .ok()
-            .and_then(|data| {
-                stack_upgrades::read_slots(
-                    &data,
-                    crate::upgrade_slots::count(container.storage, &data),
-                )
-            })
-            .unwrap_or_default();
+        let slots = slots.unwrap_or_default();
         if !slots.iter().flatten().any(is_feeding) {
             schedule.remove(&owner);
         } else {
             let due = schedule.entry(owner).or_default();
             due.resize(slots.len(), None);
-            for (next, upgrade) in due.iter_mut().zip(&slots) {
+            for (next, upgrade) in due.iter_mut().zip(slots) {
                 *next = upgrade
                     .as_ref()
                     .filter(|upgrade| is_feeding(upgrade))
@@ -131,24 +154,7 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
     );
 }
 
-pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
-    for event in events {
-        if event.reason == content::UNLOADED {
-            if HAS_SCHEDULE.load(Ordering::Acquire)
-                && let Ok(mut schedule) = SCHEDULE.lock()
-            {
-                if let Some(positions) = schedule.get_mut(&world.id()) {
-                    positions.remove(&event.position);
-                }
-                HAS_SCHEDULE.store(
-                    schedule.values().any(|positions| !positions.is_empty()),
-                    Ordering::Release,
-                );
-            }
-        } else if storage(event.state).is_some() || storage(event.previous).is_some() {
-            changed(world, event.position);
-        }
-    }
+pub(crate) fn tick_scheduled(world: World<'_>, now: u64) {
     if !HAS_SCHEDULE.load(Ordering::Acquire) {
         return;
     }
