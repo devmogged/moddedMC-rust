@@ -1,0 +1,28 @@
+{
+  "type": "create:pressing",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:recovery_compass",
+      "components": {
+        "minecraft:custom_data": {
+          "TypedMachineInput": 7101
+        }
+      },
+      "strict": true
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:paper",
+      "count": 1,
+      "components": {
+        "minecraft:custom_data": {
+          "TypedMachineOutput": 7111
+        },
+        "minecraft:enchantment_glint_override": false,
+        "!minecraft:rarity": {}
+      }
+    }
+  ]
+}

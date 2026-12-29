@@ -170,23 +170,22 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
             Some(changed)
         })
         .flatten();
+    let (message, status) = transfer_feedback(transferred);
+    command.reply(message);
+    status
+}
+
+fn transfer_feedback(transferred: Option<bool>) -> (&'static str, i32) {
     match transferred {
-        Some(true) => {
-            command.reply("Recruit transferred");
-            1
-        }
-        Some(false) => {
-            command.reply(
-                "Recruit transfer failed. Check the recipient's recruit limit or try again.",
-            );
-            0
-        }
-        None => {
-            command.reply(
-                "Select your own loaded recruit within 64 blocks and another player in this dimension",
-            );
-            0
-        }
+        Some(true) => ("Recruit transferred", 1),
+        Some(false) => (
+            "Recruit transfer failed. Check the recipient's recruit limit or try again.",
+            0,
+        ),
+        None => (
+            "Select your own loaded recruit within 64 blocks and another player in this dimension",
+            0,
+        ),
     }
 }
 
@@ -1316,7 +1315,16 @@ pub(crate) fn eligible_villager(
         pos[2] + radius,
     ];
     let candidates: Vec<_> = entities
-        .entities_in(world, min, max, exclude)
+        .entities_matching(
+            world,
+            min,
+            max,
+            exclude,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING
+                | moddedmc_api::entities::ENTITY_IS_PLAYER,
+        )
         .into_iter()
         .filter_map(|id| {
             entities
@@ -3093,6 +3101,30 @@ pub(crate) fn formation_command(
         ));
     }
     1
+}
+
+#[cfg(test)]
+mod transfer_feedback_tests {
+    use super::transfer_feedback;
+
+    #[test]
+    fn valid_refused_transfer_is_distinct_from_invalid_selection() {
+        assert_eq!(transfer_feedback(Some(true)), ("Recruit transferred", 1));
+        assert_eq!(
+            transfer_feedback(Some(false)),
+            (
+                "Recruit transfer failed. Check the recipient's recruit limit or try again.",
+                0,
+            )
+        );
+        assert_eq!(
+            transfer_feedback(None),
+            (
+                "Select your own loaded recruit within 64 blocks and another player in this dimension",
+                0,
+            )
+        );
+    }
 }
 
 #[cfg(test)]

@@ -307,10 +307,9 @@ pub(crate) fn grid_display_state(
 /// Each state's properties, face and powered or active flag.
 fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
     if def.role == Role::Interface {
-        let initial = crate::release_block_defaults::INTERFACE_ACTIVE;
-        return [initial, !initial]
+        return crate::release_block_defaults::INTERFACE_NATIVE_VARIANTS
             .into_iter()
-            .map(|active| (format!("active={active}"), 0, active))
+            .map(|([active], properties)| (properties.into(), 0, active))
             .collect();
     }
     let detector = def.role == Role::Detector;
@@ -331,29 +330,11 @@ fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
         })
         .collect();
     if oriented_grid(def.role) {
-        for horizontal in ["north", "east", "south", "west"] {
-            for direction in [
-                horizontal.to_owned(),
-                format!("up_{horizontal}"),
-                format!("down_{horizontal}"),
-            ] {
-                let face = match direction.split('_').next() {
-                    Some("up") => 1,
-                    Some("down") => 0,
-                    Some("north") => 2,
-                    Some("south") => 3,
-                    Some("west") => 4,
-                    _ => 5,
-                };
-                for active in [false, true] {
-                    states.push((
-                        format!("active={active},direction={direction}"),
-                        face,
-                        active,
-                    ));
-                }
-            }
-        }
+        states.extend(
+            crate::release_models::GRID_NATIVE_POSE_ROWS
+                .into_iter()
+                .map(|(face, active, properties)| (properties.into(), face, active)),
+        );
     }
     // Keep the exact old property maps registered for existing saved chunks.
     // The released Transmitter is not directional; its live states use only
@@ -692,6 +673,50 @@ mod grid_rotation_tests {
                 ("active=true".into(), 0, true),
             ]
         );
+    }
+
+    #[test]
+    fn generated_grid_pose_rows_preserve_native_registration_order() -> Result<(), &'static str> {
+        let mut ids = 0;
+        for def in definitions().filter(|def| oriented_grid(def.role)) {
+            ids += 1;
+            let mut old: Vec<_> = FACING
+                .into_iter()
+                .zip(0u8..)
+                .map(|(name, face)| (format!("facing={name}"), face, false))
+                .collect();
+            for (horizontal, horizontal_face) in
+                [("north", 2), ("east", 5), ("south", 3), ("west", 4)]
+            {
+                for (direction, face) in [
+                    (horizontal.to_owned(), horizontal_face),
+                    (format!("up_{horizontal}"), 1),
+                    (format!("down_{horizontal}"), 0),
+                ] {
+                    for active in [false, true] {
+                        old.push((
+                            format!("active={active},direction={direction}"),
+                            face,
+                            active,
+                        ));
+                    }
+                }
+            }
+            let current = variants(&def);
+            assert_eq!(current, old);
+            for ((selector, _, _), (old_selector, _, _)) in
+                current.iter().skip(6).zip(old.iter().skip(6))
+            {
+                let actual =
+                    crate::release_models::pose(def.id, selector).ok_or("generated pose")?;
+                assert_eq!(
+                    Some(actual),
+                    crate::release_models::pose(def.id, old_selector)
+                );
+            }
+        }
+        assert_eq!(ids, 3 * 16);
+        Ok(())
     }
 
     #[test]

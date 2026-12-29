@@ -3,6 +3,7 @@
 //! of truth for player/automation callbacks; writes compare its incarnation,
 //! state and NBT so they cannot overwrite another callback's update.
 use std::{
+    borrow::Cow,
     collections::{HashMap, hash_map::RandomState},
     hash::BuildHasher,
     sync::{Arc, Mutex, OnceLock, PoisonError},
@@ -25,6 +26,7 @@ use moddedmc_api::{
     stacks::{self, ItemStacks},
     tags,
 };
+use moddedmc_processing_results::{BankFillPolicy, fill_ordered_bank, set_compound_count};
 use serde_json::Value as Json;
 
 use crate::{
@@ -256,27 +258,104 @@ struct Product {
 }
 #[derive(Default)]
 pub(crate) struct Book {
-    by_item: HashMap<String, Product>,
+    by_item: moddedmc_processing_ingredients::Candidates<Product>,
 }
 
-fn item_ids(
-    ingredient: &Json,
-    tag: &mut (impl FnMut(&str) -> Vec<String> + ?Sized),
-) -> Vec<String> {
-    match ingredient {
-        Json::String(id) => id.strip_prefix('#').map_or_else(|| vec![id.clone()], tag),
-        Json::Array(list) => list.iter().flat_map(|entry| item_ids(entry, tag)).collect(),
-        Json::Object(_) => {
-            if let Some(id) = ingredient.get("item").and_then(Json::as_str) {
-                vec![id.to_owned()]
-            } else if let Some(id) = ingredient.get("tag").and_then(Json::as_str) {
-                tag(id)
+/// Retain the Rolling Mill's previously admitted plain string identifiers only
+/// within an entirely untyped, valid plain operand. Other machine families
+/// continue to use the strict object-only decoder, and typed operands are
+/// handed to their existing component compiler without any conversion.
+fn valid_rolling_id(id: &str) -> bool {
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    let valid = |byte: u8| {
+        byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'-' | b'.')
+    };
+    !namespace.is_empty()
+        && !path.is_empty()
+        && namespace.bytes().all(valid)
+        && path.bytes().all(|byte| valid(byte) || byte == b'/')
+}
+
+fn normalize_rolling_plain(raw: &Json) -> Option<Cow<'_, Json>> {
+    match raw {
+        Json::String(value) => {
+            if let Some(tag) = value.strip_prefix('#') {
+                valid_rolling_id(tag).then(|| Cow::Owned(serde_json::json!({"tag": tag})))
             } else {
-                vec![]
+                valid_rolling_id(value).then(|| Cow::Owned(serde_json::json!({"item": value})))
             }
         }
-        _ => vec![],
+        Json::Array(entries) => {
+            let normalized = entries
+                .iter()
+                .map(normalize_rolling_plain)
+                .collect::<Option<Vec<_>>>()?;
+            if normalized
+                .iter()
+                .all(|entry| matches!(entry, Cow::Borrowed(_)))
+            {
+                Some(Cow::Borrowed(raw))
+            } else {
+                Some(Cow::Owned(Json::Array(
+                    normalized.into_iter().map(Cow::into_owned).collect(),
+                )))
+            }
+        }
+        Json::Object(fields) => {
+            let (key, value) = fields.iter().next()?;
+            (fields.len() == 1
+                && matches!(key.as_str(), "item" | "tag")
+                && value.as_str().is_some_and(valid_rolling_id))
+            .then_some(Cow::Borrowed(raw))
+        }
+        _ => None,
     }
+}
+
+fn rolling_input_source(raw: &Json) -> Cow<'_, Json> {
+    // Never partially normalize a mixed typed, invalid, or unknown operand:
+    // the original shared compiler stays solely responsible for that syntax.
+    normalize_rolling_plain(raw).unwrap_or(Cow::Borrowed(raw))
+}
+
+fn rolling_recipe_input(
+    raw: &Json,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+) -> Option<moddedmc_processing_ingredients::RecipeInput> {
+    crate::release_machine_recipes::recipe_input(&rolling_input_source(raw), tags)
+}
+
+/// The released RollingRecipe.getResultStack copies the first processing
+/// output rather than rolling it. Preserve the old plain result and admit
+/// the deterministic component-bearing subset of the shared item codec.
+fn product_stack(result: &Json) -> Option<(Value, bool)> {
+    let id = result.get("id")?.as_str()?;
+    if result
+        .as_object()?
+        .keys()
+        .any(|key| !matches!(key.as_str(), "id" | "count" | "components"))
+    {
+        return None;
+    }
+    let amount = match result.get("count") {
+        Some(value) => i32::try_from(value.as_i64()?).ok()?,
+        None => 1,
+    };
+    if !(1..=64).contains(&amount) {
+        return None;
+    }
+    let Some(patch) = result.get("components") else {
+        return Some((
+            Value::Compound(HashMap::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(amount)),
+            ])),
+            false,
+        ));
+    };
+    let stack = crate::release_machine_recipes::result_template(id, Some(patch))?;
+    let bytes = moddedmc_processing_results::stack_bytes(stack, amount)?;
+    Some((fastnbt::from_bytes(&bytes).ok()?, true))
 }
 
 impl Book {
@@ -284,55 +363,43 @@ impl Book {
         &mut self,
         _id: String,
         bytes: &[u8],
-        tags: &mut dyn FnMut(&str) -> Vec<String>,
-        _valid: &dyn Fn(&[u8]) -> bool,
+        mut tags: &mut dyn FnMut(&str) -> Vec<String>,
+        valid: &dyn Fn(&[u8]) -> bool,
     ) -> Option<()> {
         let raw: Json = serde_json::from_slice(bytes).ok()?;
-        if raw.get("type")?.as_str()? != rolling::RECIPE_TYPE {
-            return None;
+        let (ingredient, result) =
+            crate::release_machine_recipes::native_enabled_single_pair(&raw)?;
+        let (item, patched) = product_stack(result)?;
+        if patched {
+            let bytes = fastnbt::to_bytes(&item).ok()?;
+            // A parsed but normalized output is not the declared physical
+            // result. The existing pure native zero-wear roundtrip must
+            // retain the complete saved component image.
+            if !valid(&bytes)
+                || STACKS
+                    .get()?
+                    .damage(&bytes, 0)
+                    .and_then(|native| fastnbt::from_bytes::<Value>(&native).ok())
+                    .as_ref()
+                    != Some(&item)
+            {
+                return None;
+            }
         }
-        let [ingredient] = raw.get("ingredients")?.as_array()?.as_slice() else {
-            return None;
-        };
-        let [result] = raw.get("results")?.as_array()?.as_slice() else {
-            return None;
-        };
-        let id = result.get("id")?.as_str()?;
-        // The published 1.7.2 rolling outputs have only id/count. Do not silently
-        // discard components or interpret custom conditions as unconditional.
-        if result
-            .as_object()?
-            .keys()
-            .any(|key| !matches!(key.as_str(), "id" | "count"))
-            || !moddedmc_recipe_conditions::enabled(&raw)
-        {
-            return None;
-        }
-        let amount = match result.get("count") {
-            Some(value) => i32::try_from(value.as_i64()?).ok()?,
-            None => 1,
-        };
-        if !(1..=64).contains(&amount) {
-            return None;
-        }
-        let item = Value::Compound(HashMap::from([
-            ("id".into(), Value::String(id.into())),
-            ("count".into(), Value::Int(amount)),
-        ]));
         let limit = max_count(&item);
         if limit <= 0 {
             return None;
         }
-        for input in item_ids(ingredient, tags) {
-            self.by_item.entry(input).or_insert_with(|| Product {
-                item: item.clone(),
-                limit,
-            });
-        }
+        let input = rolling_recipe_input(ingredient, &mut tags)?;
+        self.by_item.insert(input, Product { item, limit });
         Some(())
     }
     fn find(&self, item: &Value) -> Option<&Product> {
-        self.by_item.get(item_id(item)?)
+        self.by_item
+            .matching(item_id(item)?, || {
+                fastnbt::to_bytes(item).ok().map(Into::into)
+            })
+            .next()
     }
 }
 
@@ -387,23 +454,16 @@ impl Mill {
         accepted
     }
     fn insert_product(&mut self, product: &Product) -> i32 {
-        let mut rest = count(&product.item);
-        for stack in self.output.iter_mut().flatten() {
-            if same_item(stack, &product.item) {
-                let amount = rest.min((product.limit - count(stack)).max(0));
-                *stack = with_count(stack, count(stack) + amount);
-                rest -= amount;
-            }
-        }
-        for slot in self.output.iter_mut().filter(|slot| slot.is_none()) {
-            if rest <= 0 {
-                break;
-            }
-            let amount = rest.min(product.limit);
-            *slot = Some(with_count(&product.item, amount));
-            rest -= amount;
-        }
-        rest
+        fill_ordered_bank(
+            &mut self.output,
+            &product.item,
+            product.limit,
+            count,
+            same_item,
+            set_compound_count,
+            BankFillPolicy::CompleteScan,
+        )
+        .remaining
     }
     fn can_process(&self, rpm: f32) -> bool {
         rpm != 0.0 && !self.output.iter().flatten().any(|item| count(item) == 64)
@@ -645,11 +705,14 @@ fn landed(world: World<'_>, pos: Pos, book: &Book) {
         return;
     };
     let [x, y, z] = [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5);
-    for id in entities.entities_in(
+    for id in entities.entities_matching(
         world,
         [x - 0.5, y - 0.125, z - 0.5],
         [x + 0.5, y + 0.55, z + 0.5],
         0,
+        moddedmc_api::abi::ENTITY_HANGING
+            | moddedmc_api::abi::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
         entities.with_entity(world, id, |entity| {
             let Some(view) = entity.view() else { return };
@@ -879,6 +942,183 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent], kinetics: Kine
             }
         } else {
             node.upper_shaft.clear(world);
+        }
+    }
+}
+
+#[cfg(test)]
+mod typed_recipe_tests {
+    use super::*;
+
+    fn fixture_tags(tag: &str) -> Vec<String> {
+        match tag {
+            "c:ingots/iron" => vec!["minecraft:iron_ingot".into()],
+            "c:ingots/copper" => vec!["minecraft:copper_ingot".into()],
+            _ => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn rolling_legacy_plain_strings_tags_and_nested_unions_keep_first_candidate() {
+        let json = serde_json::json!([
+            "minecraft:iron_ingot",
+            ["#c:ingots/copper", {"item": "minecraft:gold_ingot"}],
+            {"tag": "c:ingots/iron"}
+        ]);
+        let from_legacy = rolling_recipe_input(&json, &mut fixture_tags).unwrap();
+        let objects = serde_json::json!([
+            {"item": "minecraft:iron_ingot"},
+            [{"tag": "c:ingots/copper"}, {"item": "minecraft:gold_ingot"}],
+            {"tag": "c:ingots/iron"}
+        ]);
+        let from_objects = rolling_recipe_input(&objects, &mut fixture_tags).unwrap();
+        assert_eq!(from_legacy.ordinary_items(), from_objects.ordinary_items());
+        let ids = from_legacy.ordinary_items().unwrap();
+        assert_eq!(
+            ids,
+            [
+                "minecraft:copper_ingot",
+                "minecraft:gold_ingot",
+                "minecraft:iron_ingot"
+            ]
+        );
+
+        let direct = rolling_recipe_input(
+            &serde_json::json!("minecraft:iron_ingot"),
+            &mut fixture_tags,
+        )
+        .unwrap();
+        let tag =
+            rolling_recipe_input(&serde_json::json!("#c:ingots/iron"), &mut fixture_tags).unwrap();
+        assert_eq!(direct.ordinary_items(), tag.ordinary_items());
+        let mut book = moddedmc_processing_ingredients::Candidates::default();
+        book.insert(from_legacy, 1);
+        book.insert(direct, 2);
+        book.insert(tag, 3);
+        let encoded = std::cell::Cell::new(false);
+        assert_eq!(
+            book.matching("minecraft:iron_ingot", || {
+                encoded.set(true);
+                None
+            })
+            .next(),
+            Some(&1)
+        );
+        assert!(!encoded.get());
+    }
+
+    #[test]
+    fn rolling_never_partially_converts_malformed_or_typed_operands() {
+        for raw in [
+            serde_json::json!(""),
+            serde_json::json!("#"),
+            serde_json::json!("##c:ingots/iron"),
+            serde_json::json!("Minecraft:iron_ingot"),
+            serde_json::json!("minecraft:"),
+            serde_json::json!("minecraft:a:b"),
+            serde_json::json!("minecraft:iron ingot"),
+            serde_json::json!(["minecraft:iron_ingot", null]),
+            serde_json::json!(["minecraft:iron_ingot", {"unknown": "minecraft:gold_ingot"}]),
+            serde_json::json!([
+                "minecraft:iron_ingot",
+                {"item": "minecraft:gold_ingot", "components": {}}
+            ]),
+            serde_json::json!(["minecraft:iron_ingot", {"item": "minecraft:"}]),
+        ] {
+            assert!(matches!(rolling_input_source(&raw), Cow::Borrowed(_)));
+            assert!(rolling_recipe_input(&raw, &mut fixture_tags).is_none());
+        }
+
+        let typed = serde_json::json!({
+            "type": "neoforge:components",
+            "items": "minecraft:recovery_compass",
+            "components": {"minecraft:custom_data": {"RollingInput": 981}},
+            "strict": true
+        });
+        let unknown = serde_json::json!({"type": "unknown:item", "item": "minecraft:iron_ingot"});
+        let mixed = serde_json::json!(["minecraft:iron_ingot", [typed.clone()]]);
+        for raw in [&typed, &unknown, &mixed] {
+            assert!(matches!(
+                rolling_input_source(raw),
+                Cow::Borrowed(original) if std::ptr::eq(original, raw)
+            ));
+        }
+    }
+
+    #[test]
+    fn rolling_product_keeps_the_deterministic_component_patch_and_plain_result() {
+        let raw: Json = serde_json::from_slice(include_bytes!(
+            "../../../tests/fixtures/createaddition-rolling-components/data/typed_rolling/recipe/exact.json"
+        ))
+        .unwrap();
+        let output = raw["results"].as_array().unwrap().first().unwrap();
+        let (item, patched) = product_stack(output).unwrap();
+        assert!(patched);
+        assert_eq!(
+            item,
+            fastnbt::nbt!({"id": "minecraft:amethyst_shard", "count": 2_i32,
+                "components": {"minecraft:custom_data": {"RollingProduct": 991_i32}}})
+        );
+        let (plain, patched) = product_stack(&serde_json::json!({
+            "id": "createaddition:copper_rod", "count": 2
+        }))
+        .unwrap();
+        assert!(!patched);
+        assert_eq!(
+            plain,
+            fastnbt::nbt!({"id": "createaddition:copper_rod", "count": 2_i32})
+        );
+        let mut uncertain = output.clone();
+        uncertain["chance"] = serde_json::json!(0.5);
+        assert!(product_stack(&uncertain).is_none());
+        let mut invalid = output.clone();
+        invalid["count"] = serde_json::json!(0);
+        assert!(product_stack(&invalid).is_none());
+    }
+
+    #[test]
+    fn generated_native_recipe_envelope_preserves_single_pair_admission() {
+        fn previous(raw: &Json) -> Option<(&Json, &Json)> {
+            if raw.get("type")?.as_str()? != rolling::RECIPE_TYPE
+                || !moddedmc_recipe_conditions::enabled(raw)
+            {
+                return None;
+            }
+            let [ingredient] = raw.get("ingredients")?.as_array()?.as_slice() else {
+                return None;
+            };
+            let [result] = raw.get("results")?.as_array()?.as_slice() else {
+                return None;
+            };
+            Some((ingredient, result))
+        }
+
+        let valid: Json = serde_json::from_slice(include_bytes!(
+            "../../../tests/fixtures/createaddition-rolling-components/data/typed_rolling/recipe/exact.json"
+        ))
+        .unwrap();
+        let mut wrong_type = valid.clone();
+        wrong_type["type"] = serde_json::json!("createaddition:charging");
+        let mut wrong_condition = valid.clone();
+        wrong_condition["neoforge:conditions"] = serde_json::json!({"invalid": true});
+        let mut extra_input = valid.clone();
+        extra_input["ingredients"]
+            .as_array_mut()
+            .unwrap()
+            .push(Json::Null);
+        let mut empty_result = valid.clone();
+        empty_result["results"] = serde_json::json!([]);
+        for raw in [
+            valid,
+            wrong_type,
+            wrong_condition,
+            extra_input,
+            empty_result,
+        ] {
+            assert_eq!(
+                crate::release_machine_recipes::native_enabled_single_pair(&raw),
+                previous(&raw)
+            );
         }
     }
 }

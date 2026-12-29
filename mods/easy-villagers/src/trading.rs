@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{Pos, content::World};
+use moddedmc_processing_results::{BankFillPolicy, fill_ordered_bank};
 
 type Compound = HashMap<String, Value>;
 const MAX_STACK: i32 = 99;
@@ -661,30 +662,17 @@ fn subtract(input: &mut [Option<Stack>], needed: &Stack) -> bool {
 }
 
 fn insert(output: &mut [Option<Stack>; SLOTS], incoming: &Stack, maximum: i32) -> bool {
-    let mut left = incoming.count;
     let limit = incoming.stack_limit().min(maximum);
-    for slot in output.iter_mut().flatten() {
-        if slot.identical(incoming) {
-            let fitted = (limit - slot.count).max(0).min(left);
-            slot.count += fitted;
-            left -= fitted;
-            if left == 0 {
-                return true;
-            }
-        }
-    }
-    for slot in output.iter_mut().filter(|slot| slot.is_none()) {
-        let fitted = left.min(limit);
-        *slot = Some(Stack {
-            count: fitted,
-            ..incoming.clone()
-        });
-        left -= fitted;
-        if left == 0 {
-            return true;
-        }
-    }
-    false
+    fill_ordered_bank(
+        output,
+        incoming,
+        limit,
+        |stack| stack.count,
+        Stack::identical,
+        |stack, n| stack.count = n,
+        BankFillPolicy::StopAtZero,
+    )
+    .completed
 }
 
 impl Machine {

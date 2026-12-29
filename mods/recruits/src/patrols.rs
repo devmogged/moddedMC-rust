@@ -92,7 +92,7 @@ pub(crate) fn register_caravan_ai(
                 kind,
                 key: CARAVAN_FOLLOW,
                 priority: 0,
-                controls: goal_control::MOVE,
+                controls: goal_control::MOVE | goal_control::CHECK_DORMANT,
             },
         )?;
     }
@@ -111,6 +111,9 @@ pub(crate) fn caravan_goal(
 ) -> Option<bool> {
     if key != CARAVAN_FOLLOW {
         return None;
+    }
+    if phase == goal_phase::IS_DORMANT {
+        return Some(!caravan_member(mob));
     }
     let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
         return Some(false);

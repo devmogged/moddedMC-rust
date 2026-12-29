@@ -223,6 +223,74 @@ impl Registry {
     }
 }
 
+// Keep only one unambiguous, bounded observed rejected Content.add_block ID.
+// A mod may handle a duplicate itself; never report it as a failed registration
+// unless that module's register callback actually returns DUPLICATE_ID.
+#[derive(Default)]
+struct DuplicateContentBlock {
+    observed: Option<String>,
+    ambiguous: bool,
+}
+
+impl DuplicateContentBlock {
+    fn reject(&mut self, id: &str) -> i32 {
+        if id.len() > 120 || !valid_id(id) {
+            self.ambiguous = true;
+        } else if let Some(first) = self.observed.as_deref() {
+            self.ambiguous |= first != id;
+        } else if !self.ambiguous {
+            self.observed = Some(id.to_owned());
+        }
+        code::DUPLICATE_ID
+    }
+
+    fn failed_id(&self, result: i32) -> Option<&str> {
+        if result != code::DUPLICATE_ID || self.ambiguous {
+            return None;
+        }
+        self.observed.as_deref()
+    }
+}
+
+#[test]
+fn duplicate_content_block_diagnostic_requires_one_exact_id_and_failed_registration() {
+    let mut duplicate = DuplicateContentBlock::default();
+    assert_eq!(duplicate.failed_id(code::DUPLICATE_ID), None);
+    let id = "alexscaves:geothermal_vent";
+    assert_eq!(duplicate.reject(id), code::DUPLICATE_ID);
+    assert_eq!(duplicate.failed_id(code::DUPLICATE_ID), Some(id));
+    assert_eq!(duplicate.failed_id(code::OK), None);
+    assert_eq!(duplicate.failed_id(code::INVALID_DEFINITION), None);
+    assert_eq!(duplicate.reject(id), code::DUPLICATE_ID);
+    assert_eq!(duplicate.failed_id(code::DUPLICATE_ID), Some(id));
+    assert_eq!(
+        duplicate.reject("alexscaves:geothermal_vent_thin"),
+        code::DUPLICATE_ID
+    );
+    assert_eq!(duplicate.failed_id(code::DUPLICATE_ID), None);
+
+    let longest = format!("alexscaves:{}", "x".repeat(109));
+    let mut bounded = DuplicateContentBlock::default();
+    assert_eq!(longest.len(), 120);
+    assert_eq!(bounded.reject(&longest), code::DUPLICATE_ID);
+    assert_eq!(
+        bounded.failed_id(code::DUPLICATE_ID),
+        Some(longest.as_str())
+    );
+
+    for invalid in [
+        "minecraft:stone".to_owned(),
+        "alexscaves:bad id".to_owned(),
+        format!("alexscaves:{}", "x".repeat(121)),
+    ] {
+        let mut refused = DuplicateContentBlock::default();
+        assert_eq!(refused.reject(&invalid), code::DUPLICATE_ID);
+        assert_eq!(refused.failed_id(code::DUPLICATE_ID), None);
+        assert_eq!(refused.reject(id), code::DUPLICATE_ID);
+        assert_eq!(refused.failed_id(code::DUPLICATE_ID), None);
+    }
+}
+
 /// Definitions a mod adds during its `register` call, committed only if it succeeds.
 pub struct Staging<'a> {
     registry: &'a Registry,
@@ -239,6 +307,7 @@ pub struct Staging<'a> {
     on_config_reload: Option<abi::ConfigReloadCallback>,
     on_first_strike: Option<abi::FirstStrikeFn>,
     content: Vec<content::Registration>,
+    duplicate_content_block: DuplicateContentBlock,
     content_index: std::collections::HashMap<String, usize>,
     content_items: Vec<content::ItemRegistration>,
     content_item_index: std::collections::HashMap<String, usize>,
@@ -257,6 +326,7 @@ pub struct Staging<'a> {
     player_death_with_kept_inventory: Option<abi::PlayerDeathWithKeptInventoryCallback>,
     player_damage: Option<player_damage::Veto>,
     living_knockback: Option<abi::LivingKnockbackFn>,
+    living_knockback_source: Option<abi::LivingKnockbackWithSourceFn>,
     armor_fire_immunity: Option<worn_armor::Rule>,
     worn_fluid_motion: Option<abi::WornFluidMotionFn>,
     brewed_potion: Option<abi::BrewedPotionFn>,
@@ -877,6 +947,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         player_death_with_kept_inventory_callback,
         player_damage_callback,
         living_knockback_callback,
+        living_knockback_source,
         armor_fire_immunity,
         worn_fluid_motion,
         brewed_potion_callback,
@@ -951,6 +1022,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             on_config_reload: None,
             on_first_strike: None,
             content: Vec::new(),
+            duplicate_content_block: DuplicateContentBlock::default(),
             content_index: std::collections::HashMap::new(),
             content_items: Vec::new(),
             content_item_index: std::collections::HashMap::new(),
@@ -969,6 +1041,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             player_death_with_kept_inventory: None,
             player_damage: None,
             living_knockback: None,
+            living_knockback_source: None,
             armor_fire_immunity: None,
             worn_fluid_motion: None,
             brewed_potion: None,
@@ -1029,6 +1102,12 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             enchantment_support: Vec::new(),
         };
         let result = module.register(&mut staging);
+        if let Some(id) = staging.duplicate_content_block.failed_id(result) {
+            tracing::error!(
+                "moddedmc: {} observed duplicate Content.add_block id={id}",
+                module.id
+            );
+        }
         (
             result,
             staging.entity_types,
@@ -1056,6 +1135,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.player_death_with_kept_inventory,
             staging.player_damage,
             staging.living_knockback,
+            staging.living_knockback_source,
             staging.armor_fire_immunity,
             staging.worn_fluid_motion,
             staging.brewed_potion,
@@ -1174,6 +1254,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     player_death::register_kept_inventory(player_death_with_kept_inventory_callback);
     player_damage::register(player_damage_callback);
     living_knockback::register(living_knockback_callback);
+    living_knockback::register_source(living_knockback_source);
     worn_armor::register(armor_fire_immunity);
     worn_armor::register_motion(worn_fluid_motion);
     interaction::register_brewed_potion(brewed_potion_callback);
@@ -1277,7 +1358,7 @@ fn install_commands(server: &Server) {
     native::install_commands(server, &nodes);
 }
 
-pub use content::open_world;
+pub use content::{open_world, open_world_for_conversion};
 
 /// Tags a freshly placed stand-in with its custom block identity and indexes it.
 fn adopt_placed(world: &Arc<World>, pos: BlockPos, block_idx: usize) -> bool {

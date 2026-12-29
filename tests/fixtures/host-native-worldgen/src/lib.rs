@@ -309,14 +309,14 @@ fn probe_fluid(
         (
             2,
             "minecraft:water[level=1]",
-            "minecraft:flowing_water",
+            "minecraft:water",
             false,
             false,
         ),
         (
             3,
             "minecraft:water[level=8]",
-            "minecraft:flowing_water",
+            "minecraft:water",
             false,
             true,
         ),

@@ -38,5 +38,12 @@
         "SIDEWAYS"
       ]
     }
-  }
+  },
+  "native_boolean_variants": {
+    "depot": "rows"
+  },
+  "native_domain_fragments": [
+    "belt_part",
+    "belt_slope"
+  ]
 }

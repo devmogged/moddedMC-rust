@@ -42,6 +42,7 @@ pub(crate) use crate::release_models::State as Status;
 /// re-read from the authoritative world on every graph query, never cached.
 type ObservedDimensions = Vec<(String, HashSet<Pos>)>;
 static SITES: LazyLock<Mutex<ObservedDimensions>> = LazyLock::new(|| Mutex::new(Vec::new()));
+static HAS_TRANSMITTERS: AtomicBool = AtomicBool::new(false);
 
 /// An index into dimensions actually observed by the host, never a name
 /// supplied by a stack. Entries stay stable while wireless menus are live.
@@ -93,9 +94,16 @@ pub fn index(api: Runtime, dimension: &str, events: &[ContentEvent]) {
             sites.insert(event.position);
         }
     }
+    HAS_TRANSMITTERS.store(
+        all.iter().any(|(_, positions)| !positions.is_empty()),
+        Ordering::Release,
+    );
 }
 
 pub fn links(api: Runtime, world: World<'_>) -> Vec<(Pos, Pos)> {
+    if !HAS_TRANSMITTERS.load(Ordering::Acquire) {
+        return Vec::new();
+    }
     let Some(dimension) = world.dimension_id() else {
         return Vec::new();
     };
@@ -204,6 +212,9 @@ fn receiver_leaf(
 }
 
 fn find_sender(api: Runtime, target: &Location) -> Option<(WorldKey, Pos)> {
+    if !HAS_TRANSMITTERS.load(Ordering::Acquire) {
+        return None;
+    }
     let worlds = moddedmc_api::content::loaded_worlds::require().ok()?;
     let sources = SITES.lock().ok()?.clone();
     let mut found = None;
@@ -226,6 +237,9 @@ fn find_sender(api: Runtime, target: &Location) -> Option<(WorldKey, Pos)> {
 }
 
 fn only_sender(api: Runtime, source: &Location, target: &Location) -> bool {
+    if !HAS_TRANSMITTERS.load(Ordering::Acquire) {
+        return true;
+    }
     let Some(worlds) = moddedmc_api::content::loaded_worlds::require().ok() else {
         return false;
     };
@@ -429,6 +443,11 @@ impl WirelessOrders {
     }
 }
 
+/// Two exact loaded route cells on one side of an ordinary item pair.
+pub(crate) type ItemPairSideWitnesses = [(Pos, EntitySnapshot); 2];
+/// The local and far two-cell route images, in that order.
+pub(crate) type ItemPairRouteWitnesses = (ItemPairSideWitnesses, ItemPairSideWitnesses);
+
 /// A wired view is bound to the actual transmitter/receiver pair, not just
 /// two coordinates that happen to exist in the same or another dimension.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -552,6 +571,101 @@ impl WiredGrid {
             return None;
         }
         receiver_leaf(api, local, self.receiver, self.leaf_storage)
+    }
+
+    /// One deliberately direct ordinary Grid, Receiver and same-kind owned bank on
+    /// this side, with one directly attached Controller, Transmitter and Bank
+    /// at the source. No relays, extra cables, tasks or external providers can
+    /// silently participate in this first item-pair settlement.
+    pub(crate) fn direct_item_pair(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        source: World<'_>,
+        net: &crate::Network,
+        [grid, near, far]: [Pos; 3],
+        bank_role: Role,
+    ) -> Option<bool> {
+        let role = |nodes: &HashMap<Pos, crate::network::Node>, at, role| {
+            nodes.get(&at).is_some_and(|node| node.role == role)
+        };
+        let adjacent = |a, b| (0..6).any(|side| crate::network::neighbor(a, side) == Some(b));
+        if !matches!(bank_role, Role::Storage | Role::Drive)
+            || self.device_role != Role::Grid
+            || self.secured()
+            || net.controller != self.controller
+            || net.nodes.len() != 3
+            || !role(&net.nodes, self.controller, Role::Controller)
+            || !role(&net.nodes, self.sender, Role::NetworkTransmitter)
+            || !role(&net.nodes, far, bank_role)
+            || !adjacent(self.sender, self.controller)
+            || !adjacent(self.controller, far)
+            || !net.bridges.is_empty()
+            || !net.external.is_empty()
+        {
+            return Some(false);
+        }
+        let transmitter = settings::load::<Transmitter>(source, self.sender)?;
+        if transmitter.redstone != Redstone::Ignore {
+            return Some(false);
+        }
+        let leaf = self.receiver_nodes(api, local)?;
+        if leaf.len() != 3
+            || !role(&leaf, grid, Role::Grid)
+            || !role(&leaf, self.receiver, Role::NetworkReceiver)
+            || !role(&leaf, near, bank_role)
+            || !adjacent(grid, self.receiver)
+            || !adjacent(self.receiver, near)
+        {
+            return Some(false);
+        }
+        let raw = crate::raw_graph(api, source, self.controller).ok()?;
+        let active = crate::graph(api, source, self.sender).ok()?;
+        (raw.nodes == net.nodes
+            && raw.bridges.is_empty()
+            && raw.external.is_empty()
+            && active.controller == net.controller
+            && active.nodes == net.nodes)
+            .then_some(true)
+    }
+
+    pub(crate) fn item_pair_route_witnesses(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        source: World<'_>,
+        grid: Pos,
+    ) -> Option<ItemPairRouteWitnesses> {
+        if !self.receiver_world.matches(local.dimension_id()?)
+            || !self.source.matches(source.dimension_id()?)
+        {
+            return None;
+        }
+        let local = route_witnesses(local, [grid, self.receiver])?;
+        let remote = route_witnesses(source, self.source_guards())?;
+        let transmitter = Transmitter::decode(&fastnbt::from_bytes(&remote[0].1.nbt).ok()?)?;
+        let expected = Location {
+            dimension: self.receiver_world.name()?,
+            position: self.receiver,
+        };
+        let sender = Location {
+            dimension: self.source.name()?,
+            position: self.sender,
+        };
+        let role = |saved: &(Pos, EntitySnapshot), role| {
+            blocks::node(api.content, saved.1.state).is_some_and(|node| node.role == role)
+        };
+        (role(&local[0], Role::Grid)
+            && role(&local[1], Role::NetworkReceiver)
+            && role(&remote[0], Role::NetworkTransmitter)
+            && role(&remote[1], Role::Controller)
+            && local[1].1.incarnation == self.receiver_incarnation
+            && remote[0].1.incarnation == self.sender_incarnation
+            && remote[1].1.incarnation == self.controller_incarnation
+            && transmitter.redstone == Redstone::Ignore
+            && transmitter.target().as_ref() == Some(&expected)
+            && only_sender(api, &sender, &expected))
+        .then_some((local, remote))
     }
 
     /// The first paid wireless fluid path selects far owned banks only.

@@ -486,6 +486,27 @@ fn treaty_key(a: &str, b: &str) -> String {
     }
 }
 
+fn diplomacy_line(state: &Factions, id: &str, other: &str, now: u64) -> String {
+    let remaining = state
+        .treaties
+        .get(&treaty_key(id, other))
+        .copied()
+        .unwrap_or_default()
+        .saturating_sub(now);
+    let offer = state
+        .treaty_offers
+        .get(other)
+        .and_then(|offers| offers.get(id))
+        .map_or_else(
+            || "no incoming offer".to_owned(),
+            |hours| format!("incoming offer {hours}h"),
+        );
+    format!(
+        "{other}: {:?}; treaty {remaining}s; {offer}",
+        state.relation(id, other)
+    )
+}
+
 pub(crate) fn now_seconds() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1310,10 +1331,7 @@ fn execute_action(
                     let id = state.team_of(uuid).ok_or("You have no faction")?;
                     let mut lines = Vec::new();
                     for other in state.teams.keys().filter(|other| other.as_str() != id) {
-                        let remaining = state.treaties.get(&treaty_key(id, other)).copied().unwrap_or_default().saturating_sub(now);
-                        let offer = state.treaty_offers.get(other).and_then(|offers| offers.get(id))
-                            .map_or_else(|| "no incoming offer".to_owned(), |hours| format!("incoming offer {hours}h"));
-                        lines.push(format!("{other}: {:?}; treaty {remaining}s; {offer}", state.relation(id, other)));
+                        lines.push(diplomacy_line(&state, id, other, now));
                     }
                     return Ok(if lines.is_empty() { "No other factions".to_owned() } else { lines.join("\n") });
                 }
@@ -2120,6 +2138,41 @@ mod tests {
             uuid: [n; 16],
             name: format!("Player{n}"),
         }
+    }
+
+    #[test]
+    fn diplomacy_line_shows_incoming_offer_without_debug_wrappers() {
+        let mut state = Factions::default();
+        state.create("red", member(1)).unwrap();
+        state.create("blue", member(2)).unwrap();
+        assert_eq!(
+            diplomacy_line(&state, "red", "blue", 100),
+            "blue: Neutral; treaty 0s; no incoming offer"
+        );
+
+        // The fixture has a red-to-blue offer in hours and a shared expiry
+        // in seconds. The formatter must not reverse those directions or
+        // change any saved data.
+        state
+            .treaty_offers
+            .entry("red".to_owned())
+            .or_default()
+            .insert("blue".to_owned(), 3);
+        state.treaties.insert(treaty_key("red", "blue"), 400);
+        let before = serde_json::to_vec(&state).unwrap();
+        assert_eq!(
+            diplomacy_line(&state, "blue", "red", 100),
+            "red: Neutral; treaty 300s; incoming offer 3h"
+        );
+        assert_eq!(
+            diplomacy_line(&state, "red", "blue", 100),
+            "blue: Neutral; treaty 300s; no incoming offer"
+        );
+        assert_eq!(
+            diplomacy_line(&state, "blue", "red", 401),
+            "red: Neutral; treaty 0s; incoming offer 3h"
+        );
+        assert_eq!(serde_json::to_vec(&state).unwrap(), before);
     }
 
     #[test]

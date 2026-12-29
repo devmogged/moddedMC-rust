@@ -18,13 +18,20 @@ pub(crate) fn bank_payload(bytes: &[u8]) -> (&[u8], bool) {
 
 pub(crate) type Compound = HashMap<String, Value>;
 
+#[derive(Clone, Copy)]
+enum AuxiliaryLayout {
+    PlacedBarrel(usize),
+    PlacedIronShulker,
+    CarriedIronShulker,
+}
+
 #[derive(Clone)]
 pub(crate) struct Inventory {
     entity: Compound,
     slots: Vec<Option<Compound>>,
-    // Non-persistent authority: only the real unpaired, unlinked placed
-    // Barrel caller may decode its paid ordinary workstation layout.
-    ordinary_workstation_slots: Option<usize>,
+    // Non-persistent authority belongs to the observed real placed holder,
+    // or the exact physical Iron Shulker being stashed by its own callback.
+    ordinary_auxiliary_slots: Option<AuxiliaryLayout>,
 }
 
 impl Inventory {
@@ -50,29 +57,63 @@ impl Inventory {
         Some(Self {
             entity,
             slots,
-            ordinary_workstation_slots: None,
+            ordinary_auxiliary_slots: None,
         })
     }
 
     /// The caller must already hold the actual ordinary block image. Read
     /// the observed slot declaration before Inventory's legacy recovery ever
-    /// expands it, and never grant this authority to a portable or archive.
-    pub(crate) fn admit_ordinary_workstation_layout(&mut self, storage: &Storage, observed: &[u8]) {
-        self.ordinary_workstation_slots = fastnbt::from_bytes::<Compound>(observed)
+    /// expands it; the distinct carried stash path is below.
+    pub(crate) fn admit_ordinary_auxiliary_layout(&mut self, storage: &Storage, observed: &[u8]) {
+        self.ordinary_auxiliary_slots = fastnbt::from_bytes::<Compound>(observed)
             .ok()
-            .and_then(|data| crate::compression::ordinary_workstation_slot_bound(storage, &data));
+            .and_then(|data| crate::compression::ordinary_auxiliary_slot_bound(storage, &data))
+            .map(|bound| {
+                if crate::compression::passive_shulker::is_holder(storage) {
+                    AuxiliaryLayout::PlacedIronShulker
+                } else {
+                    AuxiliaryLayout::PlacedBarrel(bound)
+                }
+            });
     }
 
-    pub(crate) fn ordinary_workstation_slots(&self) -> Option<usize> {
-        self.ordinary_workstation_slots.filter(|&bound| {
-            crate::compression::ordinary_workstation_data(&self.entity)
-                && crate::compression::paid_workstation_slots(&self.entity, bound)
-                && crate::stack_upgrades::read_slots(&self.entity, bound).is_some()
-        })
+    /// Only quick_stash calls this after decoding the actual singleton shell
+    /// and its inline portable body, never from a linked or reconstructed bank.
+    pub(crate) fn admit_carried_iron_shulker_layout(
+        &mut self,
+        storage: &Storage,
+        observed: &Compound,
+    ) -> bool {
+        if crate::compression::passive_shulker::paid_pair(storage, observed)
+            && self.capacity() == crate::compression::passive_shulker::CARGO
+        {
+            self.ordinary_auxiliary_slots = Some(AuxiliaryLayout::CarriedIronShulker);
+            true
+        } else {
+            false
+        }
     }
 
-    pub(crate) fn ordinary_workstation_layout(&self) -> bool {
-        self.ordinary_workstation_slots().is_some()
+    pub(crate) fn ordinary_auxiliary_slots(&self) -> Option<usize> {
+        use crate::compression::passive_shulker;
+        match self.ordinary_auxiliary_slots? {
+            AuxiliaryLayout::PlacedBarrel(bound) => {
+                (crate::compression::ordinary_auxiliary_data(&self.entity)
+                    && crate::compression::paid_auxiliary_slots(&self.entity, bound)
+                    && crate::stack_upgrades::read_slots(&self.entity, bound).is_some())
+                .then_some(bound)
+            }
+            AuxiliaryLayout::PlacedIronShulker => (self.capacity() == passive_shulker::CARGO
+                && passive_shulker::valid_data(&self.entity))
+            .then_some(passive_shulker::UPGRADES),
+            AuxiliaryLayout::CarriedIronShulker => (self.capacity() == passive_shulker::CARGO
+                && passive_shulker::paid_pair_data(&self.entity))
+            .then_some(passive_shulker::UPGRADES),
+        }
+    }
+
+    pub(crate) fn ordinary_auxiliary_layout(&self) -> bool {
+        self.ordinary_auxiliary_slots().is_some()
     }
 
     /// A wide bank is two bounded byte-indexed lists, not one physical cell
@@ -201,7 +242,7 @@ impl Inventory {
 
     pub(crate) fn append(&mut self, other: Self) {
         // Pair formation never inherits ordinary-cell decode authority.
-        self.ordinary_workstation_slots = None;
+        self.ordinary_auxiliary_slots = None;
         crate::memory::append(&mut self.entity, &other.entity, self.slots.len());
         crate::memory::append_no_sort(&mut self.entity, &other.entity, self.slots.len());
         self.slots.extend(other.slots);
@@ -619,7 +660,7 @@ impl Inventory {
                 && !crate::memory::reserved(&self.entity, index)
                 && !no_sort.contains(&index)
         };
-        let mut groups: Vec<Group> = Vec::new();
+        let mut groups = moddedmc_block_components::stack_images::ItemGroups::<Group>::default();
         for (index, saved) in self.slots.iter().enumerate() {
             let Some(stack) = saved.as_ref().filter(|_| sortable(index)) else {
                 continue;
@@ -630,20 +671,23 @@ impl Inventory {
             let count = u64::try_from(count).ok().filter(|&count| count > 0)?;
             let mut template = stack.clone();
             template.insert("count".into(), Value::Int(1));
-            if let Some(group) = groups.iter_mut().find(|group| group.template == template) {
-                group.total += count;
-            } else {
-                let Value::String(id) = stack.get("id")? else {
-                    return None;
-                };
-                groups.push(Group {
+            let Value::String(id) = stack.get("id")? else {
+                return None;
+            };
+            groups.merge_or_insert(
+                (id, template, count),
+                |(id, _, _)| id.as_str(),
+                |group, (_, template, _)| group.template == *template,
+                |(id, template, count)| Group {
                     id: id.clone(),
                     template,
                     total: count,
-                });
-            }
+                },
+                |group, (_, _, count)| group.total += count,
+            );
         }
         let mut sorted = groups
+            .into_groups()
             .into_iter()
             .map(|group| {
                 let bytes = fastnbt::to_bytes(&group.template).ok()?;
@@ -1092,6 +1136,88 @@ mod atomic_pages {
         assert_eq!(ordinary.offer_ranked_peer(&encode(7, 7)?, 2, true), Some(6));
         assert_eq!(ordinary.slots, vec![Some(item(2, 7)); 3]);
         Ok(())
+    }
+
+    #[test]
+    fn indexed_sort_keeps_reserved_slots_and_rejects_invalid_late_templates() {
+        let item = |id: &str, count, mark| {
+            Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+                ("saved_mark".into(), Value::Int(mark)),
+            ])
+        };
+        let entity = Compound::from([
+            (
+                "lockedSlots".into(),
+                Value::Compound(Compound::from([(
+                    "0".into(),
+                    Value::String("demo:locked".into()),
+                )])),
+            ),
+            (
+                "sophisticatedstorage:memorySlots".into(),
+                Value::Compound(Compound::from([(
+                    "2".into(),
+                    Value::String("demo:memory".into()),
+                )])),
+            ),
+            (
+                "sophisticatedstorage:noSortSlots".into(),
+                Value::IntArray(fastnbt::IntArray::new(vec![4])),
+            ),
+        ]);
+        let mut inv = Inventory::from_entity(entity.clone(), 8).unwrap();
+        let malformed = Compound::from([("count".into(), Value::Int(1))]);
+        inv.slots = vec![
+            Some(item("demo:locked", 3, 5)),
+            Some(item("demo:z", 2, 7)),
+            Some(item("demo:memory", 4, 6)),
+            Some(item("demo:a", 1, 8)),
+            Some(malformed.clone()), // Not sortable, so never admitted as a group.
+            Some(item("demo:z", 3, 7)),
+            Some(item("demo:z", 1, 9)),
+            Some(malformed),
+        ];
+        let evaluated = std::cell::RefCell::new(Vec::new());
+        let evaluate = |id: &str, raw: &[u8], total| {
+            evaluated.borrow_mut().push((
+                id.to_owned(),
+                fastnbt::from_bytes::<Compound>(raw).unwrap(),
+                total,
+            ));
+            Some((0, 4))
+        };
+        let before = inv.slots.clone();
+        assert_eq!(inv.sort(evaluate), None);
+        assert_eq!(inv.slots, before);
+        assert_eq!(inv.entity, entity);
+        assert!(evaluated.borrow().is_empty());
+
+        inv.slots[7] = None;
+        assert_eq!(inv.sort(evaluate), Some(()));
+        assert_eq!(
+            evaluated.into_inner(),
+            vec![
+                ("demo:z".into(), item("demo:z", 1, 7), 5),
+                ("demo:a".into(), item("demo:a", 1, 8), 1),
+                ("demo:z".into(), item("demo:z", 1, 9), 1),
+            ]
+        );
+        assert_eq!(
+            inv.slots,
+            vec![
+                before[0].clone(),
+                Some(item("demo:z", 4, 7)),
+                before[2].clone(),
+                Some(item("demo:z", 1, 7)),
+                before[4].clone(),
+                Some(item("demo:a", 1, 8)),
+                Some(item("demo:z", 1, 9)),
+                None,
+            ]
+        );
+        assert_eq!(inv.entity, entity);
     }
 
     #[test]

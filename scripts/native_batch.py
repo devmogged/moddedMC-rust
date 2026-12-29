@@ -163,13 +163,71 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
         data = preview[path] if folder is None else (folder / path).read_bytes()
         return data.decode("utf-8-sig").splitlines()
 
+    def datapack_members(source):
+        raw = git(repo, "ls-tree", "-rlz", rev, "--", ":(literal)" + source)
+        members = []
+        for line in raw.split(b"\0"):
+            if not line:
+                continue
+            meta, found = line.split(b"\t", 1)
+            mode, kind, oid, size = meta.decode("ascii").split()
+            member = found.decode()
+            need(kind == "blob" and mode in ("100644", "100755") and member.startswith(source + "/"),
+                 f"not a regular tracked datapack file: {member}")
+            members.append(member)
+            need(len(members) <= 256, "too many tracked datapack files; use ordinary runner")
+        return members
+
     # Keep literal path lists below the Windows process command-line limit.
     inputs = [runner, *(f"tests/scenarios/{row['name']}.txt" for row in cases)]
     for first in range(0, len(inputs), 64):
         stage(*inputs[first:first + 64])
+    inspect_inputs(cases, packages, lines, stage, profile=profile, infer_seeds=folder is None,
+                   datapack_members=datapack_members if runner == FAST_RUNNER else None)
+    return seen
+
+
+def check_uuid_assertion(line, path, number):
+    """An entity UUID is exactly four signed NBT ints. Leave general regexes to the runner."""
+    if " UUID" not in line or "await-cmd" not in line:
+        return
+    pattern, _, query = line.strip().partition(" && ")
+    if not re.fullmatch(r"(?:minecraft:)?data get entity \S+ UUID", query):
+        return
+    prefix, start, body = pattern.partition(r"following entity data: \[I;")
+    if not start or not re.fullmatch(r"await-cmd \d+(?:\.\d+)? ", prefix) or not body.endswith(r"\]$"):
+        # The reviewed Armor Stand scalar reply has a literal display-name
+        # prefix. Share the strict runner's exact new matcher without changing
+        # the original direct-cardinality diagnostic or arbitrary NBT paths.
+        match = re.fullmatch(r"await-cmd \d+(?:\.\d+)? (.+)", pattern)
+        if match:
+            from fast_scenario import named_three_word_uuid_matcher
+            if named_three_word_uuid_matcher(match[1]):
+                raise ValueError(f"{path}:{number}: entity UUID needs 4 signed integers, assertion expects 3")
+        return
+    fields = body[:-3].split(",")
+    if len(fields) != 4 and all(f.strip() in (r"\s*-?\d+", r"-?\d+") for f in fields):
+        raise ValueError(f"{path}:{number}: entity UUID needs 4 signed integers, assertion expects {len(fields)}")
+
+
+def check_literal_botstart_name(line, path, number):
+    """Check the same literal name in both reviewed Native capsule profiles."""
+    parts = line.strip().split(None, 1)
+    # Do not reinterpret shell quoting or ambiguous legacy multi-argument
+    # syntax. The strict Python reader checks its complete literal argument.
+    if (len(parts) != 2 or parts[0].lower() != "botstart"
+            or not re.fullmatch(r"""[^\s'"]+""", parts[1])):
+        return
+    from fast_scenario import bot_name_issue
+    if issue := bot_name_issue(parts[1]):
+        raise ValueError(f"{path}:{number}: {issue}")
+
+
+def inspect_inputs(cases, packages, lines, stage, *, profile, infer_seeds, datapack_members=None):
+    """Check capsule inputs with either the Git blob loader or a read-only checkout preview."""
     for row in cases:
         path = f"tests/scenarios/{row['name']}.txt"
-        configs, declared = {}, set()
+        configs, declared, datapacks = {}, set(), set()
         booted = running = False
         authored_seed = None
         for number, line in enumerate(lines(path), 1):
@@ -181,12 +239,20 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
             if not words or words[0].startswith("#"):
                 continue
             op = words[0].lower()
+            if op == "await-cmd":
+                check_uuid_assertion(line, path, number)
+            elif op == "botstart":
+                check_literal_botstart_name(line, path, number)
             if op == "steps":
                 need(len(words) == 2 and re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", words[1]), f"bad steps: {line}")
                 helper = f"tests/fixtures/scenario-steps/{words[1]}.txt"
                 stage(helper)
-                for step in lines(helper):
+                for helper_number, step in enumerate(lines(helper), 1):
                     step = step.strip()
+                    if step.startswith("await-cmd "):
+                        check_uuid_assertion(step, helper, helper_number)
+                    else:
+                        check_literal_botstart_name(step, helper, helper_number)
                     if step and not step.startswith("#"):
                         need(step.split()[0] in {"cmd", "wait", "expect", "expect-all", "await", "await-all",
                              "await-cmd", "reject", "reject-log", "botstart", "botselect", "bot"},
@@ -221,14 +287,45 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
                     need(m and m[1] in packages, f"package not in immutable kit: {value}")
                     declared.add(m[1])
             elif op == "datapack":
-                raise ValueError("datapack directories are not portable in v1; use ordinary scenario.ps1")
+                need(datapack_members is not None, "datapack directories require strict fast v3; use ordinary scenario.ps1")
+                need(not booted and len(words) == 3, "late or malformed datapack; use ordinary runner")
+                source, dest = words[1:]
+                part = r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*"
+                device = re.compile(r"(?:con|prn|aux|nul|com[1-9]|lpt[1-9])", re.IGNORECASE)
+
+                def reserved(parts):
+                    return any(device.fullmatch(p.split(".", 1)[0]) for p in parts)
+
+                need(re.fullmatch(r"tests/fixtures/(?:" + part + r"/)*" + part, source)
+                     and re.fullmatch(r"[a-z0-9_-]{1,80}", dest)
+                     and not reserved(source.split("/") + [dest]), "unsafe datapack source or destination")
+                need(dest not in datapacks and len(datapacks) < 16, "duplicate or excessive datapack destination")
+                datapacks.add(dest)
+                members = datapack_members(source)
+                prefix = source + "/"
+                need(0 < len(members) <= 256 and len(set(members)) == len(members)
+                     and prefix + "pack.mcmeta" in members, "missing or ambiguous tracked datapack members")
+                directories = set()
+                for member in members:
+                    need(member.startswith(prefix) and allowed(member), "unreviewed datapack member")
+                    relative = member[len(prefix):]
+                    parts = relative.split("/")
+                    need(not reserved(parts) and all(re.fullmatch(part, p) for p in parts) and
+                         (relative == "pack.mcmeta" or relative.startswith("data/") and relative.endswith(".json")),
+                         f"nonportable datapack member: {member}")
+                    directories.update("/".join(parts[:i]) for i in range(1, len(parts)))
+                need(len(members) + len(directories) <= 512, "datapack exceeds portable member count")
+                for first in range(0, len(members), 64):
+                    stage(*members[first:first + 64])
+                for member in members:
+                    lines(member)  # The actual frozen/preview bytes must be UTF-8 before admission.
             else:
                 need(op in NO_FILES, f"{path}:{number}: unsupported capsule operation: {op}")
                 if op in {"start", "start-crash", "recover-crash"}:
                     booted = running = True
                 elif op in {"stop", "crash", "await-crash"}:
                     running = False
-        if folder is None:
+        if infer_seeds:
             row["seed"] = DEFAULT_SEED if authored_seed is None else authored_seed
         elif authored_seed is not None:
             need(authored_seed == row["seed"], f"{path}: plan seed differs from authored {authored_seed}")
@@ -236,7 +333,6 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
             need(row["seed"] == DEFAULT_SEED, f"{path}: importer default seed is {DEFAULT_SEED}")
         need(booted and declared == set(packages),
              f"{path}: declare the exact kit before boot; use ordinary runner for implicit dependencies")
-    return seen
 
 
 def put(path, data):

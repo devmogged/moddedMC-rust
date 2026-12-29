@@ -3,5 +3,16 @@
   "initializers": {
     "minimumColumns": ["usize", 1, 8],
     "maxSlotsPerPage": ["usize", 1, 48]
-  }
+  },
+  "json_groups": [
+    {
+      "name": "Menu",
+      "fields": [
+        "minimumColumns",
+        "maxSlotsPerPage"
+      ],
+      "copy": false,
+      "deny_unknown": true
+    }
+  ]
 }

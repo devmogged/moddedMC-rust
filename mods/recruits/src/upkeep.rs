@@ -201,7 +201,7 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 fn within_visit_radius(distance_squared: f64, mobile: bool) -> bool {
     if mobile {
-        // RecruitUpkeepEntityGoal.tick uses a strict squared radius.
+        // RecruitUpkeepEntityGoal.tick uses a strict squared cutoff.
         distance_squared < 50.0
     } else {
         distance_squared <= 9.0
@@ -1160,11 +1160,21 @@ mod tests {
             true
         ));
         assert!(!within_visit_radius(
+            distance(origin, [7.0, 1.0, 0.0]),
+            true
+        ));
+        assert!(!within_visit_radius(
             distance(origin, [7.0, 1.0, 1.0]),
             true
         ));
+        assert!(!within_visit_radius(f64::NAN, true));
+        assert!(!within_visit_radius(f64::INFINITY, true));
         assert!(within_visit_radius(
             distance(origin, [3.0, 0.0, 0.0]),
+            false
+        ));
+        assert!(!within_visit_radius(
+            distance(origin, [3.0, 1.0, 0.0]),
             false
         ));
     }

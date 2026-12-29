@@ -232,6 +232,40 @@ pub fn targets_door(
             == Some(ID)
 }
 
+/// Released SuperGlueItem cancels the clicked block's use, not the item use,
+/// unless the selected face is glueable Chassis. Restrict the native ordinary
+/// route to a real selected singleton with no offhand Glue; other modes and
+/// unavailable or immovable cells retain the existing dispatch.
+pub(crate) fn pre_use(context: &UseOnBlock<'_>) -> Option<UseResult> {
+    let player = context.player?;
+    if context.item != ID
+        || context.creative
+        || context.sneaking
+        || context.stack.count() != 1
+        || !player.may_build()
+    {
+        return None;
+    }
+    let selected = player.player_selected_slot().filter(|&slot| slot < 9)?;
+    let borrowed = context.stack.read()?;
+    if player.player_inventory_item(40).as_deref() == Some(ID)
+        || player.player_inventory_stack(selected)? != borrowed
+    {
+        return None;
+    }
+    if crate::chassis::glueable_face(context.world, context.position, context.face)?
+        || !matches!(
+            states()?
+                .contraption_blocks
+                .classify(context.world, context.position),
+            Some(BlockMovement::Movable(_))
+        )
+    {
+        return None;
+    }
+    Some(UseResult::SkipBlockUse)
+}
+
 pub fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     if !context.player.is_some_and(|player| player.may_build()) {
         return UseResult::Fail;
@@ -303,4 +337,292 @@ pub fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
         context.stack.set_data(&[]);
     }
     UseResult::Success
+}
+
+// Ordinary committed main-hand block placement only. The released hook
+// removes the newly placed cell from the player's outline ray before gluing.
+// A committed native observer cannot cancel placements. Admit only a ray
+// whose preceding cells are actual loaded dry air and whose two adjacent
+// cells have exact, ordinary full-unit outlines and colliders. No placement
+// helper, partial outline, arbitrary entity NBT or invalid-ray cancellation
+// is reconstructed.
+struct AutomaticRay {
+    approach: Vec<Pos>,
+    entry_face: u8,
+    support: Pos,
+    support_face: u8,
+}
+
+// Reject voxel-edge/corner ties, eye-inside and reach-end ambiguity. The
+// interior margin also separates admitted geometry from native and released
+// floating-point ray rounding. This is not an approximate nearest-cell ray.
+fn automatic_ray(
+    eye: [f64; 3],
+    direction: [f64; 3],
+    reach: f64,
+    placed: Pos,
+) -> Option<AutomaticRay> {
+    const MARGIN: f64 = 1.0 / 64.0;
+    if !(0.0 < reach && reach <= 8.0)
+        || !eye.iter().all(|v| v.is_finite() && v.abs() < 30_000_000.0)
+        || !direction.iter().all(|v| v.is_finite())
+    {
+        return None;
+    }
+    if eye.iter().any(|v| {
+        let fraction = *v - v.floor();
+        fraction <= MARGIN || fraction >= 1.0 - MARGIN
+    }) {
+        return None;
+    }
+    let mut cell = eye.map(|v| v.floor() as i32);
+    let pos = |[x, y, z]: [i32; 3]| Pos { x, y, z };
+    if pos(cell) == placed {
+        return None;
+    }
+    let mut approach = Vec::new();
+    let mut entry = None;
+    let mut last = 0.0;
+    for _ in 0..32 {
+        let current = pos(cell);
+        let crossing: [f64; 3] = std::array::from_fn(|axis| {
+            let speed = direction[axis];
+            if speed.abs() < 1.0e-12 {
+                f64::INFINITY
+            } else {
+                (f64::from(cell[axis] + i32::from(speed > 0.0)) - eye[axis]) / speed
+            }
+        });
+        let axis = (0..3).min_by(|&a, &b| crossing[a].total_cmp(&crossing[b]))?;
+        let t = crossing[axis];
+        if !t.is_finite() || t <= last || direction[axis].abs() * (reach - t) <= MARGIN {
+            return None;
+        }
+        for other in (0..3).filter(|&other| other != axis) {
+            let at = eye[other] + direction[other] * t;
+            let fraction = at - at.floor();
+            if fraction <= MARGIN || fraction >= 1.0 - MARGIN {
+                return None;
+            }
+        }
+        let positive = direction[axis] > 0.0;
+        cell[axis] += if positive { 1 } else { -1 };
+        // Face on the cell entered by the ray, in native direction order.
+        let face = match (axis, positive) {
+            (0, true) => 4,
+            (0, false) => 5,
+            (1, true) => 0,
+            (1, false) => 1,
+            (2, true) => 2,
+            (2, false) => 3,
+            _ => return None,
+        };
+        if current == placed {
+            return Some(AutomaticRay {
+                approach,
+                entry_face: entry?,
+                support: pos(cell),
+                support_face: face,
+            });
+        }
+        approach.push(current);
+        entry = Some(face);
+        last = t;
+    }
+    None
+}
+
+fn full_dry_movable(
+    world: World<'_>,
+    pos: Pos,
+    face: u8,
+    selection: moddedmc_api::content::SelectionShape,
+) -> Option<()> {
+    let unit = moddedmc_api::abi::CollisionBox {
+        min: [0.0; 3],
+        max: [1.0; 3],
+    };
+    let properties = world.block_movement_properties(pos)?;
+    if properties.replaceable
+        || properties.has_block_entity
+        || properties.piston_reaction != moddedmc_api::abi::PISTON_REACTION_NORMAL
+        || world.fluid_id(pos)?.as_str() != "minecraft:empty"
+        || world.block_entity(pos).is_some()
+        || !matches!(selection.read(world, pos)?.as_slice(), [shape] if *shape == unit)
+        || !matches!(world.collision_shape(pos)?.as_slice(), [shape] if *shape == unit)
+        || !world.face_sturdy(pos, face)
+    {
+        return None;
+    }
+    let BlockMovement::Movable(entry) = states()?.contraption_blocks.classify(world, pos)? else {
+        return None;
+    };
+    (entry.name.starts_with("minecraft:") && !entry.is_not_supportive(face)).then_some(())
+}
+
+pub(crate) fn automatic_placement(
+    world: World<'_>,
+    actor: moddedmc_api::entities::Entity<'_>,
+    placed: Pos,
+    state: u32,
+    main_hand: bool,
+) {
+    let _ = automatic_placement_inner(world, actor, placed, state, main_hand);
+}
+
+fn automatic_placement_inner(
+    world: World<'_>,
+    actor: moddedmc_api::entities::Entity<'_>,
+    placed: Pos,
+    state: u32,
+    main_hand: bool,
+) -> Option<()> {
+    if !main_hand
+        || !actor.may_build()
+        || moddedmc_api::mobs::require().ok()?.game_mode(actor)? != 0
+        || actor.player_inventory_item(40).as_deref() != Some(ID)
+        || (0..9).any(|slot| {
+            actor.player_inventory_item(slot).as_deref() == Some("create:wand_of_symmetry")
+        })
+        || world.block_state(placed)? != state
+    {
+        return None;
+    }
+    let content = *crate::CONTENT.get()?;
+    let selected = actor.player_selected_slot().filter(|&slot| slot < 9)?;
+    let main_id = actor.player_inventory_item(selected)?;
+    let main = actor.player_inventory_stack(selected)?;
+    let stacks = *crate::STACKS.get()?;
+    // The post-placement main hand still contains this ordinary block item.
+    // Exhausted or replaced hands cannot establish this narrow preimage.
+    if !main_id.starts_with("minecraft:")
+        || content.block_item(state)? != main_id
+        || !stacks.info(&main)?.block
+    {
+        return None;
+    }
+    let expected = actor.player_inventory_stack(40)?;
+    let stack = fastnbt::from_bytes::<fastnbt::Value>(&expected).ok()?;
+    let fastnbt::Value::Compound(root) = &stack else {
+        return None;
+    };
+    let custom_data = match root.get("components") {
+        None => false,
+        Some(fastnbt::Value::Compound(components)) => {
+            components.contains_key("minecraft:custom_data")
+        }
+        _ => return None,
+    };
+    if custom_data
+        || crate::processing_recipes::item_id(&stack) != Some(ID)
+        || stacks.info(&expected)?.count != 1
+    {
+        return None;
+    }
+    let view = actor.view()?;
+    let mut eye = view.position;
+    eye[1] += actor.eye_height()?;
+    let (pitch, yaw) = (
+        f64::from(view.pitch).to_radians(),
+        -f64::from(view.yaw).to_radians(),
+    );
+    let direction = [
+        yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    ];
+    let reach = actor.attribute_value("minecraft:block_interaction_range")?;
+    let ray = automatic_ray(eye, direction, reach, placed)?;
+    let selection = moddedmc_api::content::require_selection_shape().ok()?;
+    for pos in ray.approach {
+        let name = content.describe_state(world.block_state(pos)?)?;
+        if !matches!(
+            name.as_str(),
+            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+        ) || world.fluid_id(pos)?.as_str() != "minecraft:empty"
+        {
+            return None;
+        }
+    }
+    // Both the real outline hit in the post-placement world and the masked
+    // ray's exact next cell must agree. A full-unit adjacent outline has no
+    // closer interaction override or context-dependent partial to infer.
+    let end = std::array::from_fn(|axis| eye[axis] + direction[axis] * reach);
+    let hit = world.outline(eye, end)?;
+    if !hit.hit || hit.inside || hit.block != placed || hit.face != ray.entry_face {
+        return None;
+    }
+    full_dry_movable(world, placed, ray.support_face ^ 1, selection)?;
+    full_dry_movable(world, ray.support, ray.support_face, selection)?;
+    if GlueScan::default().is_glued(Some(world), ray.support, placed) {
+        return None;
+    }
+    let payment = stacks.damage(&expected, 1)?;
+    let transactions = moddedmc_api::player_transactions::require().ok()?;
+    let id = GlueBox::span(ray.support, placed).spawn(world)?;
+    // Same existing marker/real item ownership discipline as manual glue:
+    // discard the new marker when the canonical slot compare refuses.
+    let edits = [
+        moddedmc_api::player_transactions::SlotEdit {
+            slot: selected,
+            expected: &main,
+            replacement: &main,
+        },
+        moddedmc_api::player_transactions::SlotEdit {
+            slot: 40,
+            expected: &expected,
+            replacement: &payment,
+        },
+    ];
+    if !transactions.compare(world, actor, &edits, None) {
+        discard(world, id);
+        return None;
+    }
+    Some(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod automatic_tests {
+    use super::*;
+
+    #[test]
+    fn full_interior_rays_recover_the_exact_adjacent_support_face() {
+        let placed = Pos { x: 4, y: 151, z: 5 };
+        for (eye, direction, support, face) in [
+            (
+                [4.5, 151.62, 8.5],
+                [0.0, 0.0, -1.0],
+                Pos { x: 4, y: 151, z: 4 },
+                3,
+            ),
+            (
+                [1.5, 151.62, 5.5],
+                [1.0, 0.0, 0.0],
+                Pos { x: 5, y: 151, z: 5 },
+                4,
+            ),
+            (
+                [4.5, 155.5, 5.5],
+                [0.0, -1.0, 0.0],
+                Pos { x: 4, y: 150, z: 5 },
+                1,
+            ),
+        ] {
+            let ray = automatic_ray(eye, direction, 5.0, placed).unwrap();
+            assert_eq!(ray.support, support);
+            assert_eq!(ray.support_face, face);
+            assert_eq!(ray.entry_face, face);
+            assert!(!ray.approach.contains(&placed));
+        }
+    }
+
+    #[test]
+    fn unsupported_edge_inside_and_short_rays_never_select_a_support() {
+        let placed = Pos { x: 4, y: 151, z: 5 };
+        assert!(automatic_ray([4.0, 151.62, 8.5], [0.0, 0.0, -1.0], 5.0, placed).is_none());
+        assert!(automatic_ray([4.5, 151.62, 5.5], [0.0, 0.0, -1.0], 5.0, placed).is_none());
+        assert!(automatic_ray([4.5, 151.62, 8.5], [0.0, 0.0, -1.0], 3.5, placed).is_none());
+        assert!(automatic_ray([4.5, 151.62, 8.5], [0.0, 0.0, 1.0], 5.0, placed).is_none());
+    }
 }

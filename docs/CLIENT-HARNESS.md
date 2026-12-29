@@ -128,7 +128,11 @@ EGL/DRI, libX11 and Openbox. An extracted Openbox runtime
 can be supplied using `MMC_CLIENT_OPENBOX_HOME`; otherwise the launcher uses
 the installed commands. The launcher does not install packages itself.
 
-Minecraft 26.3 requires a forward-compatible OpenGL core window with an sRGB
+For Linux software rendering, the harness sets `LIBGL_ALWAYS_SOFTWARE=1`.
+The testkit requests OpenGL at launch because Minecraft 26.4.1 skips CPU
+Vulkan devices. The render checks still report backend initialization errors.
+
+The client requires a forward-compatible OpenGL core window with an sRGB
 framebuffer. A plain Xvfb GLX display may reject that visual. The launcher uses
 the SDL3 X11/EGL software path, which still creates and renders a real window.
 Before Java starts, the launcher reads the actual X11 root and owner-window EWMH
@@ -235,7 +239,7 @@ game ticks. An example exchange (fake token):
 
 ```json
 {"id":"1","command":"hello","args":{"protocol":1,"token":"example-only"},"timeout_ms":3000}
-{"id":"1","status":"PASS","result":{"protocol":1,"minecraft":"26.3","adapter":"fabric","capabilities":["hello","join","screenshot"]}}
+{"id":"1","status":"PASS","result":{"protocol":1,"minecraft":"26.4.1","adapter":"fabric","capabilities":["hello","join","screenshot"]}}
 {"id":"2","command":"join","args":{"host":"127.0.0.1","port":25720},"timeout_ms":60000}
 {"id":"2","status":"PASS","result":{"username":"TestClient","dimension":"minecraft:overworld"}}
 ```
@@ -297,15 +301,15 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `wait_chunks` | none | ready, terrain_complete, compile_queue, active_compiles, visible_sections, pending_sections, missing_nearby_chunks, unlit_nearby_chunks, light_work, overlay; stable terrain readiness |
 | `move` | `direction` (forward/back/left/right), `ticks` | actual pos; hold then release real mapping |
 | `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1), `phase` (`tap` default, `hold`, `release`), and `sneaking` (boolean, for `use` and `attack` taps) | Uses normal client input. Hold preserves the mapping across steps until release or disconnect. A sneaking tap lets the player's sneak state settle for two client ticks, then presses the action with Sneak still down and releases both mappings on completion or cancellation. For server-observed effects, use `client-step` or a live window. |
-| `hotbar_select` | `slot` (0–8) | selected slot |
+| `hotbar_select` | `slot` (0–8) | selected slot; native stock also waits for the authenticated player's exact server-selected slot within the action budget (read-only, no game step) |
 | `key_press` | `mapping` (translation key), optional `ticks` (default 1), `phase` as above | resolved mapping; real input |
 | `bind_key` | `mapping` (translation key), `key` (vanilla key ID), optional `expected` (previous key ID) | changes and saves the mapping in the isolated client. With `expected`, asserts the previous binding before changing it. Release held mappings first. |
-| `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title |
+| `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title. For advancements, `advancement_tab` gives the selected root ID. A requested tab must be selected after the screen opens. |
 | `close_screen` | none | screen=null |
 | `assert_chat` | `text` (nonempty substring) | most recent matching message in the client chat history |
 | `read_action_bar` | none | the current, unexpired vanilla action-bar message, with localized `message`, `span_count`, and ordered `spans` (`text` and `rgb`, null for default color). An empty or expired message returns an empty string. |
 | `read_tag` | `registry` (`item` or `block`), `tag` ID, optional `entry` ID | reads the connected client's received registry tag; returns the sorted `members` and, when requested, `contains` for the entry. A missing tag fails. |
-| `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`), `advancement` ID, `creative_tab` ID, `include_damage`, `include_item_properties`, `include_tooltips`, `include_experience` (booleans), `expected_class` (class name or null), `button_label` (exact label) | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen. An entry with a display also reports the client-resolved `advancement_title` and `advancement_description`. With the Creative inventory open, `creative_tab` reports the named tab's display item `count` and ordered item `models`. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). `include_damage` adds the exact damage of each client-side slot stack. `include_tooltips` reads the tooltip lines for every occupied slot. With `include_item_properties`, occupied slots and a nonempty carried cursor also report the received `properties` (model ID, hover name and translation key, stack limit, maximum durability and repair tag if named). `include_experience` reports the local player's received XP level and progress. Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. `button_label` reports `button` with the actual widget's `label`, `active`, `clickable` (its center is reachable through the screen's nested hit test), and `tooltip` (received text or null); absent labels return null and ambiguous labels fail. With `expected_class`, asserts the screen class. Pass null to assert the screen is closed. |
+| `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`), `advancement` ID, `creative_tab` ID, `include_damage`, `include_item_properties`, `include_tooltips`, `include_experience` (booleans), `expected_class` (class name or null), `button_label` (exact label) | class/title, inventory slots and cursor when applicable, and the selected `advancement_tab` on the advancements screen. `advancement_done` reports progress for the requested entry independently of the visible tab. An entry with a display also reports the client-resolved `advancement_title` and `advancement_description`. With the Creative inventory open, `creative_tab` reports the named tab's display item `count` and ordered item `models`. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). `include_damage` adds the exact damage of each client-side slot stack. `include_tooltips` reads the tooltip lines for every occupied slot. With `include_item_properties`, occupied slots and a nonempty carried cursor also report the received `properties` (model ID, hover name and translation key, stack limit, maximum durability and repair tag if named). `include_experience` reports the local player's received XP level and progress. Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. `button_label` reports `button` with the actual widget's `label`, `active`, `clickable` (its center is reachable through the screen's nested hit test), and `tooltip` (received text or null); absent labels return null and ambiguous labels fail. With `expected_class`, asserts the screen class. Pass null to assert the screen is closed. |
 | `screen_key` | `key` (`tab`, `enter`, `escape`, `select_all`, or a vanilla `key.keyboard.*` identifier); optional `slot` for keyboard identifiers | legacy names dispatch to the active screen; keyboard identifiers use its real keyboard handler, optionally targeting the specified visible inventory slot first. Returns current class and title |
 | `screen_click` | `dx` and `dy` in GUI pixels from screen center, or `label` for one visible active widget with exact text (including nested dialog buttons) and optional `above_slot` index, or `managed_recipe` with a recipe ID on an open native managed crafting menu; optional `drag_to: [dx,dy]` ends a drag at the given center-relative point on the same screen; optional `button` (0 left/default, 1 right) and `shift` (false/default) | dispatches the corresponding mouse click and modifiers to the current screen and reports `handled`; label clicks reject clipped or ambiguous targets. The managed recipe option uses the companion's existing sender and the current live menu without requiring JEI |
 | `screen_move` | `dx` and `dy` in GUI pixels from screen center; optional `rendered` (false/default) | dispatches the active screen's mouse-move event without focusing or moving the OS pointer; with `rendered: true`, also updates the in-client render pointer for hover captures; returns current screen |
@@ -489,6 +493,47 @@ sides. A camera command never changes the player's local position.
 
 ## Evidence and launch constraints
 
+Stock scenarios may add `reject-log REGEX` as a negative server-console
+assertion. A reached guard remains pending until every authored normal stop,
+then checks the complete owned per-boot server console files before the
+report can pass or a warm client can be reused. Missing, linked, unreadable,
+empty, unexpected or matching logs fail. This does not replace a gameplay
+assertion. The optional JSON form
+`reject-log {"pattern":"...","ignore_registered_info":["moddedmc: registered content block example:trapped_chest (24 states)"]}`
+accepts only unique literal registered-block INFO messages with the exact
+owned plaintext timestamp/INFO envelope; other severities, IDs, counts or
+extra text are still checked. It does not accept an arbitrary ignore regex.
+
+For asynchronous read-only native goal logs, an exact `cmd moddedmc goals
+namespace:kind` immediately followed by `await-console 5000 REGEX` may
+wait for the current request's own INFO output (milliseconds, 1–30000).
+The harness first drains the actual FIFO goal queue with one unique
+read-only unknown-kind sentinel, then issues the authored query once
+and waits only on its fresh scoped console cursor. It verifies the
+unchanged frozen raw game age before and after. Ordinary `expect` stays
+synchronous; there is no command reissue, implicit retry, sleep or game tick.
+
+For an ordinary one-tap paid Stock interaction whose authoritative post-state
+may arrive after the graphical key acknowledgement, use this explicit bounded
+read-only receipt immediately before its unchanged exact paid aggregate:
+
+    client use {"phase":"tap"}
+    await-state 5000
+    cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ExactPaidMarker
+    expect \bExactPaidMarker$
+
+The original actual use (or existing one-tap client-step) and marker command
+are still executed exactly once. A single explicit existing closed-screen
+read after the tap is allowed. The receipt derives only the identical
+condition chain from the adjacent unique marker, checks a strict compact
+read-only entity/block/data/loaded grammar and waits on fresh uniquely fenced
+native console predicates within the stated absolute deadline (milliseconds,
+1–30000). Unsupported redirects, ambiguous replies and missing fences fail;
+the actual paid marker still must pass. No new game tick, repeated gesture,
+mutable command or generic ordinary expect retry. Both typed completed and
+raw frozen ages must agree before and after the receipt. Keep the preceding
+paid offer, actual physical target and all post-action/cold custody assertions.
+
 1280x720 framebuffer, render distance 6, 60 FPS default or uncapped, no shaders,
 no pause on lost focus. Do not bring the window to the foreground, move the
 owner's cursor, send global input, or manipulate the owner's launcher/profile.
@@ -522,7 +567,7 @@ pose, texture and placement.
 For other optional companion renderers, set
 `MODDEDMC_TESTKIT_EXTRA_MODS` to the absolute paths of the client JARs separated
 by the platform path separator. Ivy's rig sound fixture uses GeckoLib 5.5.7
-and the Fabric API for 26.3.
+and the Fabric API for 26.4.
 Frame percentiles use sorted frame intervals and nearest-rank p50/p95/p99;
 FPS is frames divided by summed interval seconds. B collects process CPU/RAM
 and optional GPU/VRAM separately. Request `frame_stats` and `jvm_stats` during

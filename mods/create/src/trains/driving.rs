@@ -698,6 +698,24 @@ impl TrainRuntime {
         })
     }
 
+    /// An unresolved carriage archive is excluded from the admitted pipe
+    /// owner map. It still fences a hand transaction at its live dock.
+    pub(crate) fn pending_native_dock_at(&self, world: World<'_>, target: Pos) -> bool {
+        let Some(now) = world.game_time() else {
+            return true;
+        };
+        self.trains
+            .iter()
+            .flatten()
+            .filter(|train| self.dock_cargo_pending.contains(&train.id))
+            .flat_map(|train| &train.carriages)
+            .flat_map(|carriage| carriage.blocks.docks.values())
+            .any(|dock| {
+                dock.native_target(world, now)
+                    .is_some_and(|(pos, _)| pos == target)
+            })
+    }
+
     pub(crate) fn dock_bodies(
         &mut self,
     ) -> impl Iterator<Item = (i32, &mut crate::contraption::Blocks)> {

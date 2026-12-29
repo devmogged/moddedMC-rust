@@ -32,20 +32,8 @@ fn item_use(
 const BIOMASS_PELLET: &str = "createaddition:biomass_pellet";
 
 fn pellet_defaults() -> Result<Vec<u8>, RegistrationError> {
-    use fastnbt::Value;
-    let burn_time = crate::release_item_maps::item_fuel(BIOMASS_PELLET)
-        .ok_or(RegistrationError::InvalidDefinition)?;
-    fastnbt::to_bytes(&HashMap::from([
-        ("id", Value::String("minecraft:paper".into())),
-        (
-            "components",
-            Value::Compound(HashMap::from([(
-                "minecraft:cooking_fuel".into(),
-                Value::Compound(HashMap::from([("burn_time".into(), Value::Int(burn_time))])),
-            )])),
-        ),
-    ]))
-    .map_err(|_| RegistrationError::InvalidDefinition)
+    crate::release_item_maps::item_fuel_defaults(BIOMASS_PELLET, "minecraft:paper")?
+        .ok_or(RegistrationError::InvalidDefinition)
 }
 
 pub struct CreateAddition;
@@ -85,12 +73,7 @@ impl Mod for CreateAddition {
         let items = ITEM_API.get().ok_or(RegistrationError::InvalidDefinition)?;
         crate::release_item_catalog::register(registry, *items)?;
         // Both release fluids have native world levels and distinct bucket identities.
-        let native_fluids = moddedmc_api::fluid_world::require_native()
-            .map_err(|_| RegistrationError::InvalidDefinition)?;
-        crate::release_fluids::register_bucket_items(registry)?;
-        for fluid in crate::release_fluids::RELEASE_FLUIDS {
-            native_fluids.register(registry, fluid)?;
-        }
+        crate::release_fluids::register_native_fluids(registry)?;
         let sandpaper_defaults = fastnbt::to_bytes(&HashMap::from([
             ("id", fastnbt::Value::String("minecraft:paper".into())),
             (
@@ -296,5 +279,37 @@ impl Mod for CreateAddition {
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
         crate::machines::command(tag, command)
+    }
+}
+
+#[cfg(test)]
+mod fuel_default_tests {
+    use super::*;
+    use crate::release_item_maps::{item_fuel, item_fuel_component, item_fuel_defaults};
+    use fastnbt::{Value, nbt};
+
+    #[test]
+    fn generated_fuel_defaults_preserve_required_pellet_registration() -> Result<(), &'static str> {
+        assert_eq!(item_fuel(BIOMASS_PELLET), Some(6400));
+        assert_eq!(
+            item_fuel_component(BIOMASS_PELLET),
+            Some(("minecraft:cooking_fuel", nbt!({"burn_time": 6400_i32}))),
+        );
+        let bytes = pellet_defaults().map_err(|_| "pellet encode")?;
+        let actual: Value = fastnbt::from_bytes(&bytes).map_err(|_| "pellet decode")?;
+        let expected = nbt!({"id": "minecraft:paper", "components": {
+            "minecraft:cooking_fuel": {"burn_time": 6400_i32}
+        }});
+        assert_eq!(actual, expected);
+        assert_eq!(
+            item_fuel_component("createaddition:biomass_pellet_block"),
+            None
+        );
+        assert!(
+            item_fuel_defaults("createaddition:biomass_pellet_block", "minecraft:paper")
+                .map_err(|_| "nonitem encode")?
+                .is_none()
+        );
+        Ok(())
     }
 }

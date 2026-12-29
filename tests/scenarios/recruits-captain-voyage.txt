@@ -52,6 +52,52 @@ cmd clear alice minecraft:emerald 0
 await 10 No items were found on player alice
 bot cmd recruits hold
 await 15 Order hold: updated 1/1
+# A second paid purchase produces Alice's ordinary recruit. The same
+# route command must reject a genuinely owned but ineligible class.
+cmd summon minecraft:villager 1033.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+bot cmd recruits admin nobleVillagerManager addNobleTrade recruit 1 @e[tag=merchant,limit=1]
+await 15 Noble trades updated
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot cmd recruits noble @e[tag=merchant,limit=1] select recruit blue
+await 15 Offer selected
+cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+bot use-entity villager 1025.5 101 1025.5 main
+await 20 Noble hired recruits:recruit for 4 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add ordinary
+await 15 Added tag 'ordinary'
+cmd clear alice minecraft:emerald 0
+await 10 No items were found on player alice
+bot cmd recruits hold
+await 15 Order hold: updated 2/2
+bot cmd recruits route create classcontrol
+await 15 Route saved
+bot cmd recruits route import classcontrol 1 "1025,300,1052,12"
+await 15 Route saved
+bot cmd recruits route assign classcontrol @e[tag=ordinary,limit=1]
+await 15 Select your own living patrol leader
+# Bob has his own saved route but cannot control Alice's living Captain.
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op bob
+cmd gamemode survival bob
+cmd tp bob 1024.5 101 1024.5
+await 15 \[bot\] teleported to .*1024\.5.*101\.0.*1024\.5
+bot cmd recruits route create ownercontrol
+await 15 Route saved
+bot cmd recruits route import ownercontrol 1 "1025,300,1052,12"
+await 15 Route saved
+bot cmd recruits route assign ownercontrol @e[tag=skipper,limit=1]
+await 15 Select your own living patrol leader
+bot quit
+botselect alice
 # A flat waterway above the hiring site, oriented along positive Z.
 cmd forceload add 1016 1016 1035 1063
 await-cmd 60 ^Test passed$ && execute if loaded 1016 299 1016 if loaded 1016 299 1024 if loaded 1016 299 1040 if loaded 1016 299 1056 if loaded 1024 299 1016 if loaded 1024 299 1024 if loaded 1024 299 1040 if loaded 1024 299 1056
@@ -118,5 +164,5 @@ await-cmd 20 Test passed && execute as @e[tag=skipper,limit=1] on vehicle if ent
 cmd execute if entity @e[type=minecraft:interaction]
 await 15 ^Test passed\. Count: 1$
 bot quit
-reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
 stop
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error

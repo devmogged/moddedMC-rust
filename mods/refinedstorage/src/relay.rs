@@ -65,7 +65,14 @@ pub(crate) fn action(ctx: &Action<'_>, site: Pos) -> bool {
         })
 }
 
-pub(crate) fn refresh_active(api: Runtime, world: World<'_>, site: Pos, state: u32, id: &str) {
+pub(crate) fn refresh_active_cached(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    state: u32,
+    id: &str,
+    networks: &mut Vec<crate::network::Network>,
+) {
     if world.entity_snapshot(site).is_none()
         && let Ok(bytes) = fastnbt::to_bytes(&fastnbt::nbt!({
             "id": id, "x": site.x, "y": site.y, "z": site.z
@@ -73,7 +80,15 @@ pub(crate) fn refresh_active(api: Runtime, world: World<'_>, site: Pos, state: u
     {
         world.restore_block_entity(site, &bytes);
     }
-    let active = open(world, site) && graph(api, world, site).is_ok();
+    let active = open(world, site)
+        && (networks.iter().any(|net| net.nodes.contains_key(&site))
+            || match graph(api, world, site) {
+                Ok(net) => {
+                    networks.push(net);
+                    true
+                }
+                Err(_) => false,
+            });
     if let Some(next) = release_catalog::active_state(api.content, state, active)
         && state != next
     {

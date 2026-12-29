@@ -1,7 +1,8 @@
 # Future stock recipe-book revision receipt (#4781 / engine #616)
 
-**Not qualified or executed.** This fixture is outside the ordinary `tests/scenarios`
-dispatch. The current app engine gitlink at preparation (`876ed03c`) predates
+**Not qualified.** One explicitly approved partial attempt is recorded below. This
+fixture is outside the ordinary `tests/scenarios` dispatch. The app engine gitlink
+at preparation (`876ed03c`) predates
 engine #605 and #616. Do not run this against that pin or use it to change the
 production pin. A future explicitly approved test must use a separately qualified
 app engine gitlink containing **both** merged commits:
@@ -16,6 +17,38 @@ mixed-selection attempt in #3790 remained red before selection; it is not replay
 here. This neutral test uses synthetic vanilla items, no Legendary package,
 original JAR, model, media, GUI, brewing or performance workload. It does not
 claim the broad #4781 checklist is complete.
+
+## Retained partial attempt (not acceptance)
+
+The single approved [#5245 proof](https://github.com/devmogged/moddedMC-rust/actions/runs/52038025229/job/160900006146)
+ran from app source `7d766cbeb222cb4e66aba181742dbf99a8633c6f` (synthetic
+checkout `9abb83d865701751598f0f8871dfe6e5ba421611`) at engine pin
+`5a0f20840def9c1ab13fd3bcf5dbe5e09b854b4c`, using the exact restored
+owner `88f0fd701872a546fa4397f1c32cd177595d2f78` host/bot pair. Ordinary engine
+tests and the five synthetic reader tests passed.
+
+There were **35 positive scenario acknowledgements** before the first failure:
+initial A and its two real joins, wildcard/named command responses, warm-A
+fence, the exact Survival inventory preimage, and actual stonecutter ACK/menu.
+Both wildcard commands reported 1,353 unlocked recipes; that is not a decoded
+wire-book count. The native inventory assertion succeeded and printed
+`[bot] expect inventory ok slot 29 crying_obsidian 2`, but the scenario's next
+anchored await required `minecraft:crying_obsidian 2` and timed out. This
+identifies the fixture's printed-receipt spelling mismatch, not a native recipe
+diagnosis or a successful paid output.
+
+Raw scenario log SHA-256:
+`89ea80a1ea537167c6cba21697b1b08a51449887b6ceba5a76c402bdd8b12d3c`.
+Only warm-A produced a packet capture (SHA-256
+`9bda3f107ce8384d3dfe54180b6dddf7e53e76ea3d9ae35cc4294eda90db2dcd`);
+it was not decoded. Paid stonecutting/crafting, revision B, warm-B and cold
+restart, and the complete four-capture verifier were **not reached**. No
+successful full receipt or actual post-run isolation check is claimed.
+
+The temporary workflow was removed. The source-only matcher correction accepts
+only the same full vanilla item ID with or without the literal `minecraft:`
+formatter prefix, retaining all exact bot inventory requests and quantities.
+No runtime replay is authorized by this correction.
 
 ## Observable gates
 
@@ -108,6 +141,5 @@ python3 -m unittest discover -s tests/fixtures/recipe-book-revision -p 'test_ver
 ```
 
 No new instrumentation/endpoints, engine changes, default gate modification
-or actual matching runtime result is asserted by this source-only readiness
-fixture. Retain any future exact failure and determine its cause; do not
+or complete matching runtime acceptance is asserted by this readiness fixture. Retain any future exact failure and determine its cause; do not
 silently filter extra command frames or retry a held test.

@@ -64,3 +64,90 @@ fn legacy_json_book<T: Default>(
     }
     Some(book)
 }
+
+use serde_json::Value as NativeRecipeValue;
+
+pub(crate) struct NativeLegacyFluidRecipe<'a> {
+    pub(crate) input: &'a NativeRecipeValue,
+    pub(crate) droplets: u64,
+    raw: &'a NativeRecipeValue,
+}
+
+impl NativeLegacyFluidRecipe<'_> {
+    pub(crate) fn duration(&self) -> Option<i32> {
+        match self.raw.get("processingTime") {
+            Some(value) => i32::try_from(value.as_u64()?).ok(),
+            None => Some(0),
+        }
+    }
+}
+
+pub(crate) fn native_legacy_fluid_recipe(
+    raw: &NativeRecipeValue,
+) -> Option<NativeLegacyFluidRecipe<'_>> {
+    if raw.get("type")?.as_str()? != grinding::RECIPE_TYPE
+        || raw.get("fabric:load_conditions").is_some()
+    {
+        return None;
+    }
+    let [input] = raw.get("ingredients")?.as_array()?.as_slice() else {
+        return None;
+    };
+    let [result] = raw.get("results")?.as_array()?.as_slice() else {
+        return None;
+    };
+    if result.get("fluid")?.as_str()? != "create_enchantment_industry:experience"
+        || result.as_object()?.len() != 2
+    {
+        return None;
+    }
+    let droplets = result.get("amount")?.as_u64()?;
+    Some(NativeLegacyFluidRecipe {
+        input,
+        droplets,
+        raw,
+    })
+}
+
+pub(crate) fn native_legacy_nbt_empty(value: Option<&NativeRecipeValue>) -> bool {
+    value.is_none_or(|value| {
+        value.as_object().is_some_and(|obj| obj.is_empty())
+            || value.as_str().is_some_and(|s| s.trim() == "{}")
+    })
+}
+
+pub(crate) struct NativeLegacyPrinting<'a> {
+    raw: &'a NativeRecipeValue,
+}
+
+impl<'a> NativeLegacyPrinting<'a> {
+    pub(crate) fn ingredients(&self) -> Option<&'a [NativeRecipeValue]> {
+        Some(self.raw.get("ingredients")?.as_array()?.as_slice())
+    }
+
+    pub(crate) fn result(&self) -> Option<(&'a str, i32)> {
+        let [result] = self.raw.get("results")?.as_array()?.as_slice() else {
+            return None;
+        };
+        if !native_legacy_nbt_empty(result.get("nbt")) || result.get("components").is_some() {
+            return None;
+        }
+        let id = result.get("item")?.as_str()?;
+        let count = match result.get("count") {
+            Some(value) => i32::try_from(value.as_i64()?).ok()?,
+            None => 1,
+        };
+        (1..=99).contains(&count).then_some((id, count))
+    }
+}
+
+pub(crate) fn native_legacy_printing(raw: &NativeRecipeValue) -> Option<NativeLegacyPrinting<'_>> {
+    if raw.get("type")?.as_str()? != RECIPE_TYPE
+        || raw.get("fabric:load_conditions").is_some()
+        || raw.get("neoforge:conditions").is_some()
+        || raw.get("conditions").is_some()
+    {
+        return None;
+    }
+    Some(NativeLegacyPrinting { raw })
+}

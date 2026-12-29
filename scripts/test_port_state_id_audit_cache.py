@@ -63,6 +63,40 @@ class StateIdAuditCacheTest(unittest.TestCase):
         self.assertEqual(self.jar.read_bytes(), self.pinned)
         self.assertEqual(list(self.cache.iterdir()), [self.jar])
 
+    def test_estimate_uses_verified_snapshot_even_if_cache_path_changes(self):
+        self.jar.write_bytes(self.pinned)
+        # Keep the direct path API usable for callers that estimate a file.
+        self.assertEqual(AUDIT.estimate(self.jar), (1, 2))
+
+        fixture = io.BytesIO()
+        with ZipFile(fixture, "w") as replacement:
+            replacement.writestr("assets/demo/blockstates/block.json", '{"variants":{"":{}}}')
+        other_bytes = fixture.getvalue()
+        self.assertNotEqual(other_bytes, self.pinned)
+        real_estimate = AUDIT.estimate
+
+        def replace_then_estimate(source):
+            # Simulate another writer changing the disposable path at the
+            # exact boundary after hash verification and before ZIP parsing.
+            self.jar.write_bytes(other_bytes)
+            return real_estimate(source)
+
+        with patch.object(AUDIT, "estimate", side_effect=replace_then_estimate) as estimate:
+            self.assertIn("1 blockstate files, 2 visible combinations", self.audit())
+            estimate.assert_called_once()
+        self.assertEqual(self.jar.read_bytes(), other_bytes)
+        self.assertEqual(AUDIT.estimate(self.jar), (1, 1))
+
+        # The prior result was about its verified snapshot, not a freshly
+        # checked path. A later audit must reject the changed cache without
+        # reopening it as a ZIP or replacing it, even in download mode.
+        with (
+            patch.object(AUDIT, "estimate", side_effect=AssertionError("unverified bytes parsed")),
+            self.assertRaisesRegex(ValueError, "Checksum mismatch"),
+        ):
+            self.audit("--download")
+        self.assertEqual(self.jar.read_bytes(), other_bytes)
+
     def test_bad_existing_cache_is_rejected_but_not_replaced(self):
         invalid = b"previous bad cache"
         self.jar.write_bytes(invalid)

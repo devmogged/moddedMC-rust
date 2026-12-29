@@ -500,6 +500,16 @@ fn clear_breakthrough(
     }
 }
 
+// A failed carrier query has no collision witness for the requested move,
+// including the proposed water-entry offset from which that query started.
+fn settle_carrier_motion(observed: Option<[f64; 3]>, entry: f64) -> ([f64; 3], f64) {
+    let Some(mut allowed) = observed else {
+        return ([0.; 3], 0.);
+    };
+    allowed[1] += entry;
+    (allowed, entry)
+}
+
 fn clear_hull(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
     placement::clear(world, ship, p) == Some(true)
 }
@@ -1186,15 +1196,16 @@ fn actor_event(event: Event<'_>) -> bool {
                 };
                 let [x, y, z] = view.position;
                 allowed[1] = motion[1];
-                allowed = placement::carrier_motion(
-                    event.world,
-                    actor.entity,
-                    &ship,
-                    [x, y + entry, z],
-                    allowed,
-                )
-                .unwrap_or([0.; 3]);
-                allowed[1] += entry;
+                let (allowed, entry) = settle_carrier_motion(
+                    placement::carrier_motion(
+                        event.world,
+                        actor.entity,
+                        &ship,
+                        [x, y + entry, z],
+                        allowed,
+                    ),
+                    entry,
+                );
                 let blocked =
                     (allowed[0] - motion[0]).abs() > 1e-5 || (allowed[2] - motion[2]).abs() > 1e-5;
                 motion[1] += entry;
@@ -2405,6 +2416,40 @@ fn living_hit_allowed(
     pvp_allows: impl FnOnce() -> bool,
 ) -> bool {
     teams_allow && (!target_is_player || pvp_allows())
+}
+
+#[cfg(test)]
+mod carrier_motion_tests {
+    use super::settle_carrier_motion;
+
+    #[test]
+    fn unavailable_collision_admits_no_movement_or_entry_offset() {
+        for entry in [0., 0.75, -0.5] {
+            assert_eq!(settle_carrier_motion(None, entry), ([0.; 3], 0.));
+        }
+    }
+
+    #[test]
+    fn observed_collision_preserves_clipped_motion_and_water_entry() {
+        // A successful query may allow none of the collision-tested movement.
+        // Preserve the previous composition of its result and the entry offset.
+        assert_eq!(
+            settle_carrier_motion(Some([0.; 3]), 0.75),
+            ([0., 0.75, 0.], 0.75)
+        );
+        assert_eq!(
+            settle_carrier_motion(Some([0., -0.25, 0.125]), 0.5),
+            ([0., 0.25, 0.125], 0.5)
+        );
+        assert_eq!(
+            settle_carrier_motion(Some([0.25, 0., -0.5]), 0.),
+            ([0.25, 0., -0.5], 0.)
+        );
+        assert_eq!(
+            settle_carrier_motion(Some([0.125, 0.25, 0.]), -0.5),
+            ([0.125, -0.25, 0.], -0.5)
+        );
+    }
 }
 
 moddedmc_api::export_mod!(SmallShips);

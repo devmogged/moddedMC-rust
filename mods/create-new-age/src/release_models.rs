@@ -124,3 +124,13 @@ pub(crate) mod light_level_domain {
         })
     }
 }
+
+#[rustfmt::skip]
+pub(crate) const MOTOR_NATIVE_POSE_ROWS: [(u8, &str); 6] = [
+    (2, "facing=north"),
+    (3, "facing=south"),
+    (4, "facing=west"),
+    (5, "facing=east"),
+    (1, "facing=up"),
+    (0, "facing=down"),
+];

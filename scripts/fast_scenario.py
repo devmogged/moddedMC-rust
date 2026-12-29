@@ -39,12 +39,20 @@ BOT_EXPECT_RE = re.compile(r"^expect(?:\s|$)")
 BOOT_PACKAGE_RE = re.compile(r"moddedmc: loaded \S+ \S+ from (.+)$", re.IGNORECASE)
 BOOT_COUNT_RE = re.compile(r"moddedmc: loaded (\d+) mods in ", re.IGNORECASE)
 REGISTRATION_FAILURE_RE = re.compile(r"moddedmc: \S+(?:: registration failed| failed to register)", re.IGNORECASE)
+REGISTRATION_BOOT_ERROR_RE = re.compile(
+    r"moddedmc: ([a-z0-9][a-z0-9_.-]{0,63}) failed to register "
+    r"\(code (-?[0-9]{1,10})\); its content is disabled$"
+)
+DUPLICATE_CONTENT_BLOCK_RE = re.compile(
+    r"moddedmc: ([a-z0-9][a-z0-9_.-]{0,63}) observed duplicate "
+    r"Content\.add_block id=([a-z0-9_.-]+:[a-z0-9_./-]+)$"
+)
 STRICT_VERBS = frozenset({
     "mods", "start", "cmd", "botstart", "botselect", "bot", "wait", "probe",
     "expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log", "stop",
-    "config-file", "config-update",
+    "config-file", "config-update", "datapack",
 })
-STRICT_HELPER_VERBS = STRICT_VERBS - {"mods", "start", "stop", "config-file", "config-update", "probe"}
+STRICT_HELPER_VERBS = STRICT_VERBS - {"mods", "start", "stop", "config-file", "config-update", "probe", "datapack"}
 STRICT_PROOF_MARKER = "strict fast proof v3 self-test passed"
 
 
@@ -243,11 +251,94 @@ def strict_config_fixture(scenario_path: Path, arg: str) -> tuple[Path, str]:
     if relative.is_absolute() or ":" in source or not re.fullmatch(
             r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*", dest):
         raise ValueError("unsafe strict config fixture")
+    dest_parts = dest.split("/")
+    if _datapack_reserved(dest_parts) or any(part.endswith(".") for part in dest_parts):
+        raise ValueError("unsafe strict config fixture")
     source_path = no_symlink_path(scenario_path.parent / relative)
     if (not source_path.is_relative_to(ROOT / "tests" / "fixtures") or not source_path.is_file()
             or source_path.stat().st_size > 64 << 20):
         raise ValueError("reviewed config fixture must exist under tests/fixtures and fit 64 MiB")
     return source_path, dest
+
+
+class OtherProfile(ValueError):
+    """A recognized directive needs a different runner. The rest is still unvalidated."""
+
+    def __init__(self, directive, message):
+        self.directive = directive
+        super().__init__(message)
+
+
+# Initial text-only datapacks are a deliberately narrow portable fixture class.
+_DATAPACK_PART = r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*"
+_DATAPACK_SOURCE = re.compile(r"tests/fixtures/(?:" + _DATAPACK_PART + r"/)*" + _DATAPACK_PART)
+_DATAPACK_DEST = re.compile(r"[a-z0-9_-]{1,80}")
+_DATAPACK_DEVICE = re.compile(r"(?:con|prn|aux|nul|com[1-9]|lpt[1-9])", re.IGNORECASE)
+
+
+def _datapack_reserved(parts) -> bool:
+    return any(_DATAPACK_DEVICE.fullmatch(p.split(".", 1)[0]) for p in parts)
+
+
+def strict_datapack_members(root: Path, relative: str) -> tuple[Path, tuple[Path, ...]]:
+    if not _DATAPACK_SOURCE.fullmatch(relative) or _datapack_reserved(relative.split("/")):
+        raise ValueError("unsafe strict datapack source")
+    source = no_symlink_path(root / relative)
+    if not source.is_dir():
+        raise OtherProfile("datapack", "missing strict datapack directory; review with scenario.ps1")
+    files, dirs = [], []
+    total = 0
+    for entry in source.rglob("*"):
+        if len(files) + len(dirs) >= 512:
+            raise OtherProfile("datapack", "datapack exceeds portable member count; use scenario.ps1")
+        member = no_symlink_path(entry)
+        parts = member.relative_to(source).parts
+        if _datapack_reserved(parts):
+            raise ValueError("reserved strict datapack member name")
+        if not all(re.fullmatch(_DATAPACK_PART, p) for p in parts):
+            raise OtherProfile("datapack", "nonportable datapack member; use scenario.ps1")
+        if member.is_dir():
+            dirs.append(member)
+            continue
+        if not member.is_file():
+            raise ValueError("strict datapack member is not a regular file")
+        if member != source / "pack.mcmeta" and not (
+                parts[0] == "data" and member.suffix == ".json"):
+            raise OtherProfile("datapack", "non-JSON datapack member; use scenario.ps1")
+        size = member.stat().st_size
+        total += size
+        if size > 8 << 20 or total > 32 << 20 or len(files) >= 256:
+            raise OtherProfile("datapack", "datapack exceeds portable text-fixture size; use scenario.ps1")
+        raw = member.read_bytes()
+        if len(raw) != size or b"\0" in raw:
+            raise ValueError("strict datapack member must be complete text")
+        raw.decode("utf-8-sig")
+        files.append(member)
+    if source / "pack.mcmeta" not in files:
+        raise ValueError("strict datapack requires pack.mcmeta")
+    if any(not any(d in f.parents for f in files) for d in dirs):
+        raise OtherProfile("datapack", "empty datapack directory is not portable; use scenario.ps1")
+    return source, tuple(sorted(files))
+
+
+def strict_datapack_fixture(arg: str) -> tuple[Path, str, tuple[Path, ...]]:
+    parts = arg.split()
+    if len(parts) != 2 or not _DATAPACK_DEST.fullmatch(parts[1]) or _datapack_reserved(parts[1:]):
+        raise ValueError("strict datapack requires a source and simple destination")
+    source, members = strict_datapack_members(ROOT, parts[0])
+    return source, parts[1], members
+
+
+def bot_name_issue(name: str) -> str | None:
+    """Mirror the owner's literal Java login name transport and name checks."""
+    # SLoginStart writes a 16-byte bounded UTF-8 string (Rust str::len).
+    # The owner login validator also refuses ASCII space and Unicode Cc.
+    size = len(name.encode("utf-8"))
+    if not 1 <= size <= 16:
+        return f"botstart name has {size} UTF-8 bytes; Java login requires 1..16"
+    if re.search(r"[ \x00-\x1f\x7f-\x9f]", name):
+        return "botstart name contains a space or control character"
+    return None
 
 
 def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
@@ -270,14 +361,18 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
                 continue
             expanded.append((f"scenario-steps/{helper.name}", j, step))
     booted, first_boot = False, False
-    configs, bots = set(), set()
-    for source, n, line in expanded:
+    bot_started_this_boot = False
+    configs, bots, datapacks = set(), set(), set()
+    for index, (source, n, line) in enumerate(expanded):
         parts = line.split(None, 1)
         verb, arg = parts[0], parts[1] if len(parts) == 2 else ""
         if verb == "bot-await":
             raise ValueError(f"{source}:{n}: unknown bot-await; use await SECONDS PATTERN for bot output")
         if source != path.name and verb not in STRICT_HELPER_VERBS:
-            raise ValueError(f"{source}:{n}: unsupported strict helper operation: {verb}")
+            hint = " (move this include into the parent scenario in the same order)" if verb == "steps" else ""
+            raise ValueError(f"{source}:{n}: unsupported strict helper operation: {verb}{hint}")
+        if verb in {"start-crash", "recover-crash", "await-crash", "crash"}:
+            raise OtherProfile(verb, f"{source}:{n}: unsupported strict fast verb: {verb}")
         if verb not in STRICT_VERBS:
             raise ValueError(f"{source}:{n}: unsupported strict fast verb: {verb}")
         if verb == "mods":
@@ -289,12 +384,26 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
             if (verb == "config-file" and (first_boot or key in configs or len(configs) >= 16)
                     or verb == "config-update" and (not booted or key not in configs)):
                 raise ValueError("invalid strict config staging")
+            if verb == "config-file" and any(
+                    key.startswith(other + os.sep) or other.startswith(key + os.sep)
+                    for other in configs):
+                raise ValueError("overlapping strict config destinations")
             configs.add(key)
+        elif verb == "datapack":
+            if first_boot:
+                raise OtherProfile("datapack", "late datapack requires scenario.ps1")
+            _, dest, _ = strict_datapack_fixture(arg)
+            if dest in datapacks or len(datapacks) >= 16:
+                raise ValueError("duplicate or excessive strict datapack destination")
+            datapacks.add(dest)
         elif verb == "start":
             if booted or arg not in ("", "frozen"):
                 raise ValueError("unsupported strict fast boot sequence; use scenario.ps1")
             booted, first_boot = True, True
+            bot_started_this_boot = False
         elif verb == "stop":
+            if booted and arg == "keep":
+                raise OtherProfile("stop keep", "unsupported strict fast stop sequence; use scenario.ps1")
             if not booted or arg:
                 raise ValueError("unsupported strict fast stop sequence; use scenario.ps1")
             booted = False
@@ -302,7 +411,22 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
             raise ValueError("strict fast operation outside a running server; use scenario.ps1")
         if verb in {"expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log"}:
             try:
-                parse_assertion(verb, arg)
+                _, _, command, patterns, _ = parse_assertion(verb, arg)
+                if verb == "await-cmd":
+                    issue = (item_replace_feedback_issue(command, patterns[0])
+                             or uuid_cardinality_feedback_issue(command, patterns[0]))
+                    if issue:
+                        raise ValueError(issue)
+                # The owner sends the completed sprint report only to connected
+                # players. Before the first botstart in this boot, its immediate
+                # console ACK is distinct from completion. Recognize only the two
+                # observed literal wait forms after a direct positive sprint command.
+                if (verb == "await" and not bot_started_this_boot and index
+                        and re.fullmatch(r"cmd tick sprint [1-9][0-9]*t", expanded[index - 1][2])
+                        and patterns[0] in (r"commands\.tick\.sprint\.report",
+                                            r"(?:commands\.tick\.sprint\.report|Sprint completed with )")):
+                    raise ValueError("actorless sprint completion report is player-only; wait for "
+                                     "'The game is sprinting' ACK and verify completed game time separately")
             except ValueError as error:
                 raise ValueError(f"{source}:{n}: {error}") from error
         elif verb == "probe":
@@ -316,7 +440,10 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
         elif verb in {"cmd", "bot", "botstart", "botselect"} and not arg:
             raise ValueError(f"{source}:{n}: {verb} needs an argument")
         elif verb == "botstart":
+            if issue := bot_name_issue(arg):
+                raise ValueError(f"{source}:{n}: {issue}")
             bots.add(arg)
+            bot_started_this_boot = True
         elif (verb == "botselect" and arg not in bots) or (verb == "bot" and not bots):
             raise ValueError(f"{source}:{n}: {line[:120]} requires an earlier botstart for this bot")
     if not first_boot or booted:
@@ -333,6 +460,51 @@ def validate_scenarios(paths):
             errors.append(f"{path}: {exc}")
     if errors:
         raise ValueError("\n".join(errors))
+
+
+def item_replace_feedback_issue(command: str | None, pattern: str) -> str | None:
+    """One impossible literal assertion, not a general command or display-name parser."""
+    # Owner item.rs COMMANDS_ITEM_ENTITY_SET_SUCCESS_SINGLE always supplies
+    # the target display name and a bracketed item name. Its en_us_java.json
+    # translation is "Replaced a slot on %s with %s".
+    match = re.fullmatch(r"\^?Replaced a slot on ([A-Za-z0-9_]{1,16})\$", pattern)
+    if match is None or command is None:
+        return None
+    words = command.split(None, 6)
+    if (len(words) == 7 and words[:3] == ["item", "replace", "entity"]
+            and words[3] == match[1] and words[5] == "with"):
+        return "item replace entity success includes ' with [item name]'; matcher ends at the player name"
+    return None
+
+
+def named_three_word_uuid_matcher(pattern: str) -> bool:
+    """Recognize only the observed literal display prefix and exact three UUID words."""
+    suffix = r" has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$"
+    return (pattern.endswith(suffix)
+            and re.fullmatch(r"\^?[A-Za-z0-9_](?:[A-Za-z0-9_ ]{0,62}[A-Za-z0-9_])?",
+                             pattern[:-len(suffix)]) is not None)
+
+
+def uuid_cardinality_feedback_issue(command: str | None, pattern: str) -> str | None:
+    """The observed exact three-word matchers cannot match entity UUIDs."""
+    if command is None or (pattern not in (
+            r"following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$",
+            r"\[I; -?[0-9]+, -?[0-9]+, -?[0-9]+\]") and not named_three_word_uuid_matcher(pattern)):
+        return None
+    words = command.split(None, 3)
+    if len(words) != 4 or words[:3] != ["data", "get", "entity"]:
+        return None
+    query = words[3].rsplit(None, 1)
+    if len(query) != 2:
+        return None
+    target, field = query
+    # Entity::write_nbt and ItemEntity::write_custom_nbt use put_uuid, whose
+    # IntArray encoding has exactly four signed i32 words. Thrower is
+    # optional; recognize only a direct item selector, not arbitrary NBT.
+    if ((field == "UUID" and re.fullmatch(r"(?:[A-Za-z0-9_]{1,16}|@e\[.+\])", target))
+            or (field == "Thrower" and re.fullmatch(r"@e\[type=minecraft:item(?:,.+)?\]", target))):
+        return f"entity {field} needs 4 signed integer UUID IntArray entries; matcher requires three"
+    return None
 
 
 def parse_assertion(verb: str, arg: str):
@@ -527,26 +699,57 @@ def missing_bot_expects(expected: list[str], lines: list[str]) -> list[str]:
     return pending
 
 
+def registration_boot_failure(reason: str, lines: list[str]) -> str:
+    """Annotate an existing failed boot from this boot's actual registration output."""
+    for index, line in enumerate(lines):
+        failed = REGISTRATION_BOOT_ERROR_RE.search(line.rstrip().removesuffix("\x1b[0m"))
+        if not failed:
+            continue
+        module, code = failed.groups()
+        detail = f"moddedmc: {module} failed to register (code {code})"
+        if code == "2":
+            observed = None
+            for earlier in range(index):
+                duplicate = DUPLICATE_CONTENT_BLOCK_RE.search(lines[earlier].rstrip().removesuffix("\x1b[0m"))
+                if not duplicate or duplicate[1] != module:
+                    continue
+                block_id = duplicate[2]
+                if len(block_id) > 120 or block_id.startswith("minecraft:"):
+                    continue
+                if observed is not None:
+                    observed = None  # repeated or multiple records cannot identify a single observation
+                    break
+                observed = block_id
+            if observed is not None:
+                detail += f"; observed duplicate Content.add_block id={observed}"
+        # Keep the exact ID before the old failure reason's bounded receipt tail.
+        return f"{detail}; {reason}"
+    return reason
+
+
 def assert_loaded_packages(archives: list[Path], lines: list[str], required: int) -> str:
+    def failure(reason):
+        return RuntimeError(registration_boot_failure(reason, lines))
+
     pending = {archive.name for archive in archives if archive.suffix.lower() == ".mmc"}
     if len(pending) != required:
-        raise RuntimeError(f"Expected {required} staged .mmc packages, found {len(pending)}")
+        raise failure(f"Expected {required} staged .mmc packages, found {len(pending)}")
     summary = None
     for line in lines:
         match = BOOT_PACKAGE_RE.search(line)
         if match:
             name = match[1].replace("\\", "/").rsplit("/", 1)[-1]
             if name not in pending:
-                raise RuntimeError(f"Unexpected or repeated package: {name}")
+                raise failure(f"Unexpected or repeated package: {name}")
             pending.remove(name)
         elif match := BOOT_COUNT_RE.search(line):
             if summary is not None or int(match[1]) != required:
-                raise RuntimeError(f"Expected {required} loaded mods this boot; observed: {line}")
+                raise failure(f"Expected {required} loaded mods this boot; observed: {line}")
             summary = line
     if summary is None:
-        raise RuntimeError("No package load summary this boot")
+        raise failure("No package load summary this boot")
     if pending:
-        raise RuntimeError("Missing packages: " + ", ".join(sorted(pending)))
+        raise failure("Missing packages: " + ", ".join(sorted(pending)))
     return summary
 
 
@@ -687,22 +890,56 @@ class LineStream:
             return len(self._lines)
 
 
-def observed_replies(lines: list[str]) -> list[str]:
-    """Keep distinct replies from the assertion window, even amid repeated sound packets."""
-    recent, relevant, bot_errors = [], [], []
+def _wait_assertion_window(
+    stream: LineStream, cursor: int, seconds: float, compiled: list[re.Pattern[str]],
+    probe_cmd: str | None, *, probe_interval_s: float, strict_proof: bool,
+    send_probe, server_exited, clock=None,
+) -> None:
+    # Preserve the reviewed strict polling cadence. Generic console replies
+    # are not command-correlated; faster retries can leave a successful reply
+    # from the preceding query in the next assertion's window. This floor
+    # mitigates the newly shortened interval, not arbitrary delayed replies.
+    interval = max(0.25, probe_interval_s) if strict_proof else probe_interval_s
+    clock = time.monotonic if clock is None else clock
+    deadline = clock() + seconds
+    next_probe = clock()
+    while True:
+        now = clock()
+        if probe_cmd is not None and now >= next_probe:
+            send_probe(probe_cmd)
+            next_probe = now + interval
+        new_lines = stream.slice_from(cursor)
+        if all(any(rx.search(l) for l in new_lines) for rx in compiled):
+            break
+        if server_exited():
+            break
+        now = clock()
+        if now >= deadline:
+            break
+        wait_s = deadline - now
+        if probe_cmd is not None:
+            wait_s = min(wait_s, max(0.005, next_probe - now))
+        stream.wait_for_update(cursor + len(new_lines), wait_s)
+
+
+def observed_replies(lines: list[str], *, limit: int = 6) -> list[str]:
+    """Keep distinct replies from the assertion window, surfacing bot/mod errors and data replies first."""
+    recent, relevant, errors = [], [], []
     for line in reversed(lines):
         reply = line.strip()[:240]
-        if not reply or reply in recent or reply in relevant or reply in bot_errors:
+        if not reply or reply in recent or reply in relevant or reply in errors:
             continue
-        if reply.startswith("[bot] error:"):
-            bot_errors.append(reply)
-            if len(bot_errors) == 3:
-                break
-        elif len(relevant) < 3 and ("following entity data:" in reply or "following block data:" in reply):
+        low = reply.lower()
+        if reply.startswith("[bot] error:") or ("moddedmc" in low and ("error" in low or "panic" in low or "failed" in low)):
+            if len(errors) < limit:
+                errors.append(reply)
+        elif len(relevant) < limit and ("following entity data:" in reply or "following block data:" in reply):
             relevant.append(reply)
-        elif len(recent) < 3:
+        elif len(recent) < limit:
             recent.append(reply)
-    return (bot_errors + relevant + recent)[:3]
+        if len(errors) >= limit:
+            break
+    return (errors + relevant + recent)[:limit]
 
 
 def _pump_stream(stream, sink: LineStream) -> None:
@@ -819,7 +1056,7 @@ def run_scenario(
     default_seed: str | None = None, default_simulation_distance: int | None = None,
     required_mmc_count: int | None = None, compression: bool = False,
     keep_run_dir: bool = False, fail_fast: bool = False, quiet: bool = False,
-    probe_interval_s: float = 0.25, strict_proof: bool = False, no_cache: bool = False,
+    probe_interval_s: float = 0.10, strict_proof: bool = False, no_cache: bool = False,
 ) -> ScenarioResult:
     t0 = time.monotonic()
     actual_port = None
@@ -938,7 +1175,7 @@ def run_scenario(
                 for line in lines:
                     if READY_RE.search(line):
                         if strict_proof and server_proc.poll() is not None:
-                            raise RuntimeError("server exited during boot")
+                            raise RuntimeError(registration_boot_failure("server exited during boot", stream.slice_from(first)))
                         if strict_proof or expected:
                             summary = assert_loaded_packages(archives, stream.slice_from(first), expected)
                             emit(f"  ok: {summary}")
@@ -959,7 +1196,10 @@ def run_scenario(
                             return
                 break
             stream.wait_for_update(scanned, min(0.25, max(0.0, deadline - time.monotonic())))
-        raise RuntimeError("server did not start")
+        reason = "server did not start"
+        if strict_proof or expected:
+            reason = registration_boot_failure(reason, stream.slice_from(first))
+        raise RuntimeError(reason)
 
     def stop_server(timeout_s: float = 60.0, *, normal: bool = False, fast_disposable: bool = False) -> None:
         nonlocal server_proc, disposable
@@ -1000,10 +1240,13 @@ def run_scenario(
                         b.stdin.flush()
                 except OSError:
                     pass
+        # Wait across all bots against a shared 3s deadline instead of serializing 3s per bot.
+        bot_deadline = time.monotonic() + 3.0
         for b in bots.values():
             if b.poll() is None:
+                rem = max(0.0, bot_deadline - time.monotonic())
                 try:
-                    b.wait(timeout=3.0)
+                    b.wait(timeout=rem)
                 except subprocess.TimeoutExpired:
                     b.kill()
                     b.wait(timeout=2.0)
@@ -1154,27 +1397,17 @@ def run_scenario(
             elif verb in ("expect", "expect-all", "await", "await-all", "await-cmd"):
                 waiting, seconds, probe_cmd, raw_patterns, compiled = parse_assertion(verb, arg)
                 if waiting:
-                    deadline = time.monotonic() + seconds
-                    next_probe = time.monotonic()
-                    while True:
-                        now = time.monotonic()
-                        if probe_cmd is not None and now >= next_probe:
-                            assert server_proc is not None and server_proc.stdin is not None
-                            server_proc.stdin.write(probe_cmd + "\n")
-                            server_proc.stdin.flush()
-                            next_probe = now + probe_interval_s
-                        new_lines = stream.slice_from(cursor)
-                        if all(any(rx.search(l) for l in new_lines) for rx in compiled):
-                            break
-                        if server_proc is not None and server_proc.poll() is not None:
-                            break
-                        now = time.monotonic()
-                        if now >= deadline:
-                            break
-                        wait_s = deadline - now
-                        if probe_cmd is not None:
-                            wait_s = min(wait_s, max(0.005, next_probe - now))
-                        stream.wait_for_update(cursor + len(new_lines), wait_s)
+                    def send_probe(command):
+                        assert server_proc is not None and server_proc.stdin is not None
+                        server_proc.stdin.write(command + "\n")
+                        server_proc.stdin.flush()
+
+                    _wait_assertion_window(
+                        stream, cursor, seconds, compiled, probe_cmd,
+                        probe_interval_s=probe_interval_s, strict_proof=strict_proof,
+                        send_probe=send_probe,
+                        server_exited=lambda: server_proc is not None and server_proc.poll() is not None,
+                    )
                 new_lines = stream.slice_from(cursor)
                 consumed = 0
                 step_failed = False
@@ -1228,14 +1461,26 @@ def run_scenario(
                     elif not (run_dir / "mods" / rel.name).is_file():
                         raise FileNotFoundError(f"scenario mod not found: {tok}")
             elif verb == "datapack":
-                dp_parts = arg.split(None, 1)
-                dp_src = Path(dp_parts[0].replace("\\", "/"))
-                if not dp_src.is_absolute():
-                    dp_src = ROOT / dp_src
-                dp_dst = run_dir / "world" / "datapacks" / dp_parts[1]
-                if dp_dst.exists():
-                    shutil.rmtree(dp_dst)
-                shutil.copytree(dp_src, dp_dst)
+                if strict_proof:
+                    dp_src, dest, members = strict_datapack_fixture(arg)
+                    dp_dst = no_symlink_path(run_dir / "world" / "datapacks" / dest)
+                    if server_proc is not None or dp_dst.exists():
+                        raise RuntimeError("strict datapack destination is not fresh")
+                    dp_dst.mkdir(parents=True)
+                    for member in members:
+                        target = no_symlink_path(dp_dst / member.relative_to(dp_src))
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        with member.open("rb") as source, target.open("xb") as out:
+                            shutil.copyfileobj(source, out)
+                else:
+                    dp_parts = arg.split(None, 1)
+                    dp_src = Path(dp_parts[0].replace("\\", "/"))
+                    if not dp_src.is_absolute():
+                        dp_src = ROOT / dp_src
+                    dp_dst = run_dir / "world" / "datapacks" / dp_parts[1]
+                    if dp_dst.exists():
+                        shutil.rmtree(dp_dst)
+                    shutil.copytree(dp_src, dp_dst)
             elif verb == "reject-log":
                 rx = _compile_rx(arg)
                 if step_idx >= final_reject_start:
@@ -1273,9 +1518,11 @@ def run_scenario(
                         raise RuntimeError("config-update requires the live server and its staged regular target")
                     dst_p.parent.mkdir(parents=True, exist_ok=True)
                     fd, tmp = tempfile.mkstemp(prefix=".config-", dir=dst_p.parent)
-                    os.close(fd)
                     try:
-                        shutil.copy2(src_p, tmp)
+                        # Frozen inputs are read-only. Preserve the temporary file's own
+                        # mode so a later atomic update can replace it on Windows.
+                        with os.fdopen(fd, "wb") as staged, src_p.open("rb") as source:
+                            shutil.copyfileobj(source, staged)
                         os.replace(tmp, dst_p)
                     finally:
                         Path(tmp).unlink(missing_ok=True)
@@ -1379,6 +1626,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--strict-proof", action="store_true")
     parser.add_argument("--validate-only", action="store_true")
+    parser.add_argument("--warm", action="store_true",
+                        help="use Tier 1 persistent warm server pool when scenario is warm-eligible (Tier 2 cold otherwise)")
+    parser.add_argument("--tier", choices=("auto", "warm", "cold"), default=None,
+                        help="execution tier: auto (warm pool for isolated probes, cold for boot/persistence), warm, or cold")
+    parser.add_argument("--warm-pool-dir", default=None,
+                        help="optional warm server pool directory (defaults to shared queue warm-pool)")
     parser.add_argument("-j", "--jobs", type=int, default=1)
     parser.add_argument("-q", "--quiet", action="store_true")
     args = parser.parse_args(argv)
@@ -1426,6 +1679,70 @@ def main(argv: list[str] | None = None) -> int:
         keep_run_dir=args.keep_run_dir, fail_fast=args.fail_fast, quiet=quiet,
         required_mmc_count=args.required_mmc_count, strict_proof=args.strict_proof, no_cache=args.no_cache,
     )
+    use_warm = (args.warm or args.tier in ("auto", "warm")) and not args.strict_proof and args.tier != "cold"
+    if use_warm:
+        import port_warm_pool as wp
+        pool_dir = Path(args.warm_pool_dir) if args.warm_pool_dir else None
+        forced_tier = "warm" if args.tier == "warm" else None
+        # Prefer the persistent daemon when running; otherwise run a batch-local warm pool.
+        daemon_live = False
+        if pool_dir is not None or os.environ.get("MMC_WARM_POOL_DIR") or os.environ.get("MMC_PORT_QUEUE_DIR"):
+            try:
+                daemon_live = bool(wp.rpc_call(pool_dir, {"op": "status"}, timeout=2.0).get("ok"))
+            except (OSError, ValueError, RuntimeError):
+                daemon_live = False
+        warm_results: list[ScenarioResult] = []
+        warm_hits = 0
+        cold_runs = 0
+        local_pool = None if daemon_live else wp.WarmServerPool(pool_dir, enable_watchdog=False)
+        try:
+            for sp in scenario_paths:
+                if daemon_live:
+                    res = wp.rpc_call(pool_dir, {
+                        "op": "run_native_scenario",
+                        "scenario": str(sp.resolve()),
+                        "server_exe": str(server_exe.resolve()),
+                        "bot_exe": str(bot_exe.resolve()),
+                        "mods": [str(m.resolve()) for m in mods],
+                        "mods_dir": str(mods_dir.resolve()) if mods_dir else None,
+                        "seed": args.seed,
+                        "view_distance": args.view_distance,
+                        "simulation_distance": args.simulation_distance,
+                        "compression": args.compression,
+                        "strict_proof": args.strict_proof,
+                        "tier": forced_tier,
+                    })
+                else:
+                    assert local_pool is not None
+                    res = local_pool.run_native_scenario(
+                        sp, server_exe=server_exe, bot_exe=bot_exe, mods=mods, mods_dir=mods_dir,
+                        seed=args.seed, view_distance=args.view_distance,
+                        simulation_distance=args.simulation_distance, compression=args.compression,
+                        strict_proof=args.strict_proof, forced_tier=forced_tier,
+                        fail_fast=args.fail_fast, quiet=quiet,
+                    )
+                if res.get("warm_hit"):
+                    warm_hits += 1
+                if res.get("tier") == "cold":
+                    cold_runs += 1
+                warm_results.append(ScenarioResult(
+                    str(sp), bool(res.get("ok")), float(res.get("elapsed_s", 0.0)),
+                    list(res.get("failures") or ([] if res.get("ok") else [res.get("error", "warm run failed")])),
+                    res.get("log_path"),
+                ))
+        finally:
+            if local_pool is not None:
+                local_pool.shutdown()
+        total_s = time.monotonic() - t_start
+        failed = [r for r in warm_results if not r.passed]
+        for r in sorted(warm_results, key=lambda x: x.scenario):
+            state = "PASS" if r.passed else "FAIL"
+            print(f"[{state}] {Path(r.scenario).name} ({r.elapsed_s:.2f}s)")
+            for fmsg in r.failures:
+                print(f"  - {fmsg}")
+        print(f"Summary: {len(warm_results) - len(failed)}/{len(warm_results)} passed in {total_s:.2f}s "
+              f"(warm_hits={warm_hits}, cold_runs={cold_runs})")
+        return 1 if failed else 0
     if jobs == 1:
         results = [run_scenario(sp, **kwargs) for sp in scenario_paths]
     else:

@@ -1,0 +1,416 @@
+# Ordinary paid Iron Shulker + passive Stonecutter, actual carried fine/marked stash and cold return.
+# packages: sophisticated-storage.mmc
+properties save-player-data=true
+seed 2131
+area 0 148 0 15 159 15
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+cmd execute if loaded 4 150 4 if loaded 9 150 4 if block 4 149 4 minecraft:smooth_stone if block 9 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 9 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_ARENA_LOADED
+expect \bPSH_ARENA_LOADED$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:iron_shulker_box 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={PassiveCarry:6801}] 1
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:stonecutter_upgrade[minecraft:custom_data={PassiveCarry:6802}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_block 1
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={PassiveCarry:6803}] 3
+cmd item replace entity TestClient hotbar.5 with minecraft:iron_ingot 10
+cmd item replace entity TestClient hotbar.6 with minecraft:diamond[minecraft:custom_data={PassiveCarry:6804}] 2
+cmd item replace entity TestClient hotbar.7 with minecraft:netherite_pickaxe 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_block",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:10}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_REAL_FUNDING
+expect \bPSH_REAL_FUNDING$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data entity TestClient Inventory[{Slot:0b}] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_REAL_SHELL_PLACED
+expect \bPSH_REAL_SHELL_PLACED$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Iron Shulker Box (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"sophisticatedstorage:stonecutter_upgrade"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/45/count","equals":0}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedstorage:stonecutter_upgrade"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/properties/model","equals":"sophisticatedstorage:stonecutter_upgrade"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] unless data block 4 150 4 UpgradeItems[1] unless data entity TestClient Inventory[{Slot:2b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_STONE_FIRST_PAID
+expect \bPSH_STONE_FIRST_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 20 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/85/count","equals":3}
+client-step 20 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 20 slot_click {"slot":6,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 4 150 4 Items[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] unless data block 4 150 4 Items[2] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_REAL_PLACED_CARGO_PAID
+expect \bPSH_REAL_PLACED_CARGO_PAID$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedstorage:compression_upgrade"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedstorage:compression_upgrade"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":9}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 4 150 4 Items[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] unless data block 4 150 4 Items[2] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {storageInventorySlots:54,storageUpgradeSlots:2b} run say PSH_COMPRESSION_SECOND_PAID
+expect \bPSH_COMPRESSION_SECOND_PAID$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+client close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":7}
+client look_at {"pos":[4.5,150.9,4.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 70 attack {"ticks":65}
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:item,x=4.5,y=150.5,z=4.5,distance=..2,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",storageInventorySlots:54,storageUpgradeSlots:2b,"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,Items:[{Slot:0b,id:"minecraft:iron_block",count:1},{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}},{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}]}}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if entity @e[type=minecraft:item,x=4.5,y=150.5,z=4.5,distance=..2,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",storageInventorySlots:54,storageUpgradeSlots:2b,"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,Items:[{Slot:0b,id:"minecraft:iron_block",count:1},{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}},{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}]}}}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:iron_shulker_box"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"sophisticatedstorage:stonecutter_upgrade"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:iron_block"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:emerald"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] run say PSH_EXACT_REAL_DROP
+expect \bPSH_EXACT_REAL_DROP$
+cmd tp TestClient 4.5 150 4.5 0 25
+client wait_position {"pos":[4.5,150,4.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+tick 30
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",storageInventorySlots:54,storageUpgradeSlots:2b,"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,Items:[{Slot:0b,id:"minecraft:iron_block",count:1},{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}},{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}]}}}}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[2] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[2] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".controllerPos unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:10}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[4] run say PSH_REAL_PICKUP
+expect \bPSH_REAL_PICKUP$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client-step 12 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client assert_result {"pointer":"/slots/45/index","equals":45}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/properties/model","equals":"sophisticatedstorage:iron_shulker_box"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/41/count","equals":10}
+client-step 20 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":10}
+client-step 20 slot_click {"slot":36,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/properties/model","equals":"sophisticatedstorage:iron_shulker_box"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",storageInventorySlots:54,storageUpgradeSlots:2b,"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,Items:[{Slot:0b,id:"minecraft:iron_block",count:2},{Slot:1b,id:"minecraft:iron_ingot",count:1},{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}},{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}]}}}}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[3] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[2] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".controllerPos unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[3] run say PSH_CARRIED_FINE_PAID
+expect \bPSH_CARRIED_FINE_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/properties/model","equals":"sophisticatedstorage:iron_shulker_box"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 20 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedstorage:iron_shulker_box"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/42/count","equals":2}
+client-step 20 slot_click {"slot":42,"button":1,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedstorage:iron_shulker_box"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/42/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client-step 20 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/properties/model","equals":"sophisticatedstorage:iron_shulker_box"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",storageInventorySlots:54,storageUpgradeSlots:2b,"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,Items:[{Slot:0b,id:"minecraft:iron_block",count:2},{Slot:1b,id:"minecraft:iron_ingot",count:1},{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}},{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}},{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}]}}}}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[4] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[2] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".controllerPos unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[2] run say PSH_CARRIED_MARKED_PAID
+expect \bPSH_CARRIED_MARKED_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 4 150 4 if loaded 9 150 4
+expect ^Test passed$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if block 9 150 4 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",storageInventorySlots:54,storageUpgradeSlots:2b,"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,Items:[{Slot:0b,id:"minecraft:iron_block",count:2},{Slot:1b,id:"minecraft:iron_ingot",count:1},{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}},{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}},{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}]}}}}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[4] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[2] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".controllerPos unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[2] run say PSH_COLD_CARRIED_NO_COPY
+expect \bPSH_COLD_CARRIED_NO_COPY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 9.5 150 1.5 0 25
+client wait_position {"pos":[9.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[9.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:2}] if data block 9 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] if data block 9 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] unless data block 9 150 4 Items[4] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[1] run say PSH_COLD_REAL_REPLACEMENT
+expect \bPSH_COLD_REAL_REPLACEMENT$
+cmd data get block 9 150 4
+expect \b9, 150, 4 has the following block data: \{.*\}$
+client hotbar_select {"slot":8}
+client look_at {"pos":[9.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":19}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/5/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":19}
+client-step 20 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/84/count","equals":19}
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+client-step 20 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":86,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/86/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client-step 20 slot_click {"slot":6,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 20 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/87/count","equals":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] unless data block 9 150 4 Items[0] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:19}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_COLD_REAL_CARGO_RETURN
+expect \bPSH_COLD_REAL_CARGO_RETURN$
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 20 screen_key {"key":"key.keyboard.3","slot":45}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"sophisticatedstorage:stonecutter_upgrade"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] unless data block 9 150 4 UpgradeItems[{Slot:0b}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] unless data block 9 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_PASSIVE_WRAPPER_REAL_RETURN
+expect \bPSH_PASSIVE_WRAPPER_REAL_RETURN$
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/45/count","equals":0}
+client-step 20 screen_key {"key":"key.keyboard.3","slot":45}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/properties/model","equals":"sophisticatedstorage:stonecutter_upgrade"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] unless data block 9 150 4 UpgradeItems[2] unless data entity TestClient Inventory[{Slot:2b}] unless data block 9 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PSH_COMPRESSION_FIRST_STONE_SECOND_PAID
+expect \bPSH_COMPRESSION_FIRST_STONE_SECOND_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 20 screen_key {"key":"key.keyboard.3","slot":45}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"sophisticatedstorage:stonecutter_upgrade"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client-step 20 screen_key {"key":"key.keyboard.2","slot":46}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Iron Shulker Box (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos unless data block 9 150 4 "sophisticatedstorage:compression_physical_v1" unless data block 9 150 4 "sophisticatedstorage:compression_bank_size" unless data block 9 150 4 UpgradeItems[0] unless data block 9 150 4 Items[0] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:19}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[6] unless data entity TestClient Inventory[{id:"sophisticatedstorage:iron_shulker_box"}] unless data entity TestClient Inventory[{id:"minecraft:iron_block"}] unless data entity TestClient Inventory[{id:"minecraft:iron_nugget"}] run say PSH_FINAL_WRAPPERS_RETURN
+expect \bPSH_FINAL_WRAPPERS_RETURN$
+cmd data get block 9 150 4
+expect \b9, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 4 150 4 if loaded 9 150 4
+expect ^Test passed$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 minecraft:air if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:compression_physical_v1" unless data block 9 150 4 "sophisticatedstorage:compression_bank_size" unless data block 9 150 4 UpgradeItems[0] unless data block 9 150 4 Items[0] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6801}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{PassiveCarry:6802}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:19}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PassiveCarry:6804}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PassiveCarry:6803}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[6] unless data entity TestClient Inventory[{id:"sophisticatedstorage:iron_shulker_box"}] unless data entity TestClient Inventory[{id:"minecraft:iron_block"}] unless data entity TestClient Inventory[{id:"minecraft:iron_nugget"}] run say PSH_FINAL_COLD_NO_COPY
+expect \bPSH_FINAL_COLD_NO_COPY$
+cmd data get block 9 150 4
+expect \b9, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+stop
