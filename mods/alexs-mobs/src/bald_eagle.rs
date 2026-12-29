@@ -341,11 +341,12 @@ fn aimed_target(
     let entities = entities::require().ok()?;
     let end: [f64; 3] = std::array::from_fn(|axis| origin[axis] + motion[axis]);
     entities
-        .entities_in(
+        .entities_matching(
             world,
             std::array::from_fn(|axis| origin[axis].min(end[axis]) - 1.),
             std::array::from_fn(|axis| origin[axis].max(end[axis]) + 1.),
             player.id(),
+            entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter_map(|id| {

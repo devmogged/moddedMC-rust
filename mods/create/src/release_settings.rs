@@ -59,11 +59,23 @@ pub(crate) const HOSE_PULLEY_RANGE: StartupScalar<i32> = StartupScalar {
     default: 128,
     bounds: Some((1, 2147483647)),
 };
+pub(crate) const MAX_ASSEMBLY_LENGTH: StartupScalar<i32> = StartupScalar {
+    section: &["trains"],
+    key: "maxAssemblyLength",
+    default: 128,
+    bounds: Some((5, 512)),
+};
 pub(crate) const MAX_BLOCKS_MOVED: StartupScalar<i32> = StartupScalar {
     section: &["kinetics", "contraptions"],
     key: "maxBlocksMoved",
     default: 2048,
     bounds: Some((1, 2147483647)),
+};
+pub(crate) const MAX_BOGEY_COUNT: StartupScalar<i32> = StartupScalar {
+    section: &["trains"],
+    key: "maxBogeyCount",
+    default: 20,
+    bounds: Some((1, 200)),
 };
 pub(crate) const MAX_CART_COUPLING_LENGTH: StartupScalar<i32> = StartupScalar {
     section: &["kinetics", "contraptions"],
@@ -107,6 +119,12 @@ pub(crate) const MAX_SYMMETRY_WAND_RANGE: StartupScalar<i32> = StartupScalar {
     default: 50,
     bounds: Some((10, 2147483647)),
 };
+pub(crate) const MAX_TRACK_PLACEMENT_LENGTH: StartupScalar<i32> = StartupScalar {
+    section: &["trains"],
+    key: "maxTrackPlacementLength",
+    default: 32,
+    bounds: Some((16, 128)),
+};
 pub(crate) const MECHANICAL_ARM_RANGE: StartupScalar<i32> = StartupScalar {
     section: &["logistics"],
     key: "mechanicalArmRange",
@@ -131,9 +149,21 @@ pub(crate) const MOVE_ITEMS_TO_STORAGE: StartupScalar<bool> = StartupScalar {
     default: true,
     bounds: None,
 };
+pub(crate) const PLACEMENT_ASSIST_RANGE: StartupScalar<i32> = StartupScalar {
+    section: &["equipment"],
+    key: "placementAssistRange",
+    default: 12,
+    bounds: Some((3, 2147483647)),
+};
 pub(crate) const SURVIVAL_CONTRAPTION_PICKUP: StartupScalar<bool> = StartupScalar {
     section: &["kinetics", "contraptions"],
     key: "survivalContraptionPickup",
+    default: true,
+    bounds: None,
+};
+pub(crate) const TRAINS_CAUSE_DAMAGE: StartupScalar<bool> = StartupScalar {
+    section: &["trains"],
+    key: "trainsCauseDamage",
     default: true,
     bounds: None,
 };
@@ -153,6 +183,7 @@ pub(crate) struct StartupSettings {
     pub(crate) enchanted_backtank_capacity: i32,
     pub(crate) max_extendo_grip_actions: i32,
     pub(crate) max_potato_cannon_shots: i32,
+    pub(crate) placement_assist_range: i32,
 }
 
 #[rustfmt::skip]
@@ -171,6 +202,7 @@ impl StartupSettings {
         enchanted_backtank_capacity: ENCHANTED_BACKTANK_CAPACITY.default,
         max_extendo_grip_actions: MAX_EXTENDO_GRIP_ACTIONS.default,
         max_potato_cannon_shots: MAX_POTATO_CANNON_SHOTS.default,
+        placement_assist_range: PLACEMENT_ASSIST_RANGE.default,
     };
 
     pub(crate) fn read(root: &toml::Table) -> Self {
@@ -188,6 +220,7 @@ impl StartupSettings {
             enchanted_backtank_capacity: ENCHANTED_BACKTANK_CAPACITY.or_default(root),
             max_extendo_grip_actions: MAX_EXTENDO_GRIP_ACTIONS.or_default(root),
             max_potato_cannon_shots: MAX_POTATO_CANNON_SHOTS.or_default(root),
+            placement_assist_range: PLACEMENT_ASSIST_RANGE.or_default(root),
         }
     }
 }

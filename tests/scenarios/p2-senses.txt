@@ -79,7 +79,7 @@ await 30 Successfully filled
 await-cmd 10 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=husk && cindervane find 1025 100 1025
 # Invisibility is a native vision exclusion, even after recognition.
 cmd effect give @e[tag=sense_target,limit=1] minecraft:invisibility 30 0 true
-await 30 Applied effect Invisibility to Husk
+await 30 Applied 1 effect\(s\) to Husk
 await-cmd 10 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=none && cindervane find 1025 100 1025
 cmd effect clear @e[tag=sense_target,limit=1] minecraft:invisibility
 await-cmd 20 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=husk && cindervane find 1025 100 1025

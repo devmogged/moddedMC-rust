@@ -13,10 +13,7 @@ use crate::{
 
 const ID: &str = "alexscaves:tube_worm";
 const TUBE: &str = "tube_worm";
-const STRAIGHT: CollisionBox = CollisionBox {
-    min: [0.25, 0.0, 0.25],
-    max: [0.75, 1.0, 0.75],
-};
+const STRAIGHT: CollisionBox = crate::release_block_shapes::TUBE_STRAIGHT;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Shape {
@@ -96,17 +93,23 @@ impl Tube {
             return vec![STRAIGHT];
         }
         let (_, direction, _, _) = FACES[self.face];
-        let turn = CollisionBox {
-            min: [
-                if direction[0] < 0 { 0.0 } else { 0.25 },
-                0.0,
-                if direction[2] < 0 { 0.0 } else { 0.25 },
-            ],
-            max: [
-                if direction[0] > 0 { 1.0 } else { 0.75 },
-                0.5,
-                if direction[2] > 0 { 1.0 } else { 0.75 },
-            ],
+        let turn = match (direction[0], direction[2]) {
+            (0, -1) => crate::release_block_shapes::TUBE_TURN_NORTH,
+            (1, 0) => crate::release_block_shapes::TUBE_TURN_EAST,
+            (0, 1) => crate::release_block_shapes::TUBE_TURN_SOUTH,
+            (-1, 0) => crate::release_block_shapes::TUBE_TURN_WEST,
+            _ => CollisionBox {
+                min: [
+                    if direction[0] < 0 { 0.0 } else { 0.25 },
+                    0.0,
+                    if direction[2] < 0 { 0.0 } else { 0.25 },
+                ],
+                max: [
+                    if direction[0] > 0 { 1.0 } else { 0.75 },
+                    0.5,
+                    if direction[2] > 0 { 1.0 } else { 0.75 },
+                ],
+            },
         };
         if self.shape == Shape::Turn {
             vec![turn]
@@ -221,4 +224,49 @@ pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
         Shape::Elbow
     };
     tube.state()
+}
+
+#[cfg(test)]
+mod released_geometry_tests {
+    use super::*;
+
+    #[test]
+    fn released_tube_boxes_keep_every_existing_route_and_order() {
+        let old_straight = CollisionBox {
+            min: [0.25, 0.0, 0.25],
+            max: [0.75, 1.0, 0.75],
+        };
+        for (face, &(_, direction, _, _)) in FACES.iter().enumerate() {
+            let old_turn = CollisionBox {
+                min: [
+                    if direction[0] < 0 { 0.0 } else { 0.25 },
+                    0.0,
+                    if direction[2] < 0 { 0.0 } else { 0.25 },
+                ],
+                max: [
+                    if direction[0] > 0 { 1.0 } else { 0.75 },
+                    0.5,
+                    if direction[2] > 0 { 1.0 } else { 0.75 },
+                ],
+            };
+            for shape in [Shape::Straight, Shape::Turn, Shape::Elbow] {
+                let old = match shape {
+                    Shape::Straight => vec![old_straight],
+                    Shape::Turn => vec![old_turn],
+                    Shape::Elbow => vec![old_turn, old_straight],
+                };
+                let actual = Tube {
+                    face,
+                    shape,
+                    wet: false,
+                }
+                .shape_boxes();
+                assert_eq!(actual.len(), old.len());
+                for (now, expected) in actual.iter().zip(old) {
+                    assert_eq!(now.min.map(f64::to_bits), expected.min.map(f64::to_bits));
+                    assert_eq!(now.max.map(f64::to_bits), expected.max.map(f64::to_bits));
+                }
+            }
+        }
+    }
 }

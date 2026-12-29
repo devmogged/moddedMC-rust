@@ -61,11 +61,15 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::hullbreaker::ID) => crate::hullbreaker::tick(world, mob),
         Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(world, mob),
         Some(crate::atlatitan::ID) => crate::atlatitan::tick(world, mob),
-        Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
+        // Both released ordinary dinosaurs restore two health every 100 lifetime ticks.
+        // The Vallumraptor's separate hiding cadence is not selected here.
+        Some(crate::grottoceratops::ID | "alexscaves:vallumraptor") => {
+            crate::grottoceratops::tick(mob)
+        }
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::tick(world, mob),
         Some(crate::gummy_bear::ID) => crate::gummy_bear::tick(world, mob),
-        Some(crate::confection_oven::MAN) => crate::confection_oven::tick_man(mob),
+        Some(crate::confection_oven::MAN) => crate::confection_oven::tick_man(world, mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         Some(crate::deep_one_knight::ID) => crate::deep_one_knight::idle_retrieval(world, mob),
         Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),
@@ -154,6 +158,8 @@ pub(crate) fn turn(yaw: f32, target: f32, limit: f32) -> f32 {
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
     crate::atlatitan::require(content)?;
+    moddedmc_api::entities::require()?
+        .require_extension(moddedmc_api::entities::EntitiesExtension::JuvenileGeometry)?;
     crate::dinosaur_breeding::require(content)?;
     crate::tremorsaurus_hunt::require()?;
     crate::tremorsaurus_taming::require()?;
@@ -187,6 +193,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::release_entities::register(registry)?;
     crate::atlatitan::register(registry)?;
     crate::dinosaur_breeding::register(registry)?;
+    crate::cave_eggs::register_juvenile_geometry(registry)?;
     crate::tremorsaurus_hunt::register(registry)?;
     crate::tremorsaurus_taming::register(registry)?;
     crate::pet_commands::register(registry)?;
@@ -194,6 +201,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::deep_one_combat::register(registry)?;
     crate::deep_one_knight::register(registry)?;
     crate::grottoceratops::register(registry)?;
+    mobs::require_lifecycle()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .configure(registry, "alexscaves:vallumraptor", 0, Some(tick), None)?;
     crate::deep_one_mage::register(registry)?;
     crate::forsaken::register(registry)?;
     crate::watcher::register(registry)?;
@@ -274,6 +284,7 @@ pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32
         crate::ferrouslime::ID | crate::notor::ID => effect != crate::magnet::MAGNETIZING,
         crate::gammaroach::ID => crate::gammaroach::effect_allowed(effect),
         crate::caramel_cube::ID => crate::caramel_cube::effect_allowed(effect),
+        crate::licowitch::ID => crate::licowitch::effect_allowed(effect),
         _ => true,
     }
 }

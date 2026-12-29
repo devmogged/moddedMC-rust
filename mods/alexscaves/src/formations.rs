@@ -4,7 +4,7 @@ use moddedmc_api::{
     block_light::BlockLight,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     block_ticks::{self, ScheduledBlock},
-    content::{Content, World, placement},
+    content::{Content, World, WorldExtension, placement},
     effects, fluid_world,
     interaction::{self, InteractionExtension, PreUseRay},
     items, loaded_volume, tags,
@@ -216,6 +216,9 @@ fn register_vents(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    content
+        .require_extension(WorldExtension::BlockSolid)
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
     let placement = placement::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let ticks = block_ticks::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     ticks
@@ -339,6 +342,27 @@ fn property<'a>(properties: &'a str, name: &str) -> Option<&'a str> {
         .find_map(|(key, value)| (key == name).then_some(value))
 }
 
+// Both the released vanilla blocksMotion and current owner's blocks_movement
+// predicate use legacy isSolid, except for cobweb and bamboo sapling. Air and
+// the two ordinary vanilla liquids are explicitly open. Do not derive this
+// predicate from collision shapes, occlusion, or fluid presence.
+fn vanilla_cap_open(cap: &str, solid: Option<bool>) -> Option<bool> {
+    if matches!(
+        cap,
+        "minecraft:air"
+            | "minecraft:cave_air"
+            | "minecraft:void_air"
+            | "minecraft:water"
+            | "minecraft:lava"
+            | "minecraft:cobweb"
+            | "minecraft:bamboo_sapling"
+    ) {
+        Some(true)
+    } else {
+        solid.map(|solid| !solid)
+    }
+}
+
 fn vent_state(
     content: Content,
     world: World<'_>,
@@ -387,23 +411,61 @@ fn vent_state(
     let cap = above_state
         .split_once('[')
         .map_or(above_state.as_str(), |(id, _)| id);
-    // A waterlogged solid still caps the vent. Compare the actual block to
-    // the registered fluid block rather than accepting any fluid-bearing state.
-    let open = matches!(
-        cap,
-        "minecraft:air"
-            | "minecraft:cave_air"
-            | "minecraft:void_air"
-            | "minecraft:water"
-            | "minecraft:lava"
-    ) || world.fluid_id(above).is_some_and(|fluid| {
-        fluid_world::require_placement()
-            .ok()
-            .and_then(|registry| registry.definition(&fluid))
-            .is_some_and(|info| info.block == cap)
-    });
+    let open = if cap.starts_with("minecraft:") {
+        // The current Host reads the actual generated legacy solid flag,
+        // not a per-state premerge asset fragment. An unavailable solidity
+        // read refuses this new classification; it does not alter prior state.
+        vanilla_cap_open(cap, world.block_solid(above))?
+    } else if vent_properties(&above_state).is_some() {
+        // All three released vent shapes have a full block of vertical
+        // extent and their legacy solid predicate blocks the vent below.
+        false
+    } else {
+        // Preserve the existing registered-fluid block and waterlogged-cap
+        // distinction. A dry logical nonfluid cap now uses the authoritative
+        // loaded material predicate, not the old assumption that every logical
+        // nonfluid block blocks motion. Refuse an unavailable or changed cell.
+        let registered_fluid = world.fluid_id(above).is_some_and(|fluid| {
+            fluid_world::require_placement()
+                .ok()
+                .and_then(|registry| registry.definition(&fluid))
+                .is_some_and(|info| info.block == cap)
+        });
+        if registered_fluid {
+            true
+        } else {
+            let cell = fluid_world::require().ok()?.inspect(world, above)?;
+            if cell.state != states[1] {
+                return None;
+            }
+            cell.fluid.is_none() && !cell.liquid_block && !cell.blocks_motion
+        }
+    };
     let waterlogged = wet.map_or_else(String::new, |wet| format!(",waterlogged={wet}"));
     content.state(&format!(
         "{id}[smoke_type={smoke},spawning_particles={open}{waterlogged}]"
     ))
+}
+
+#[cfg(test)]
+mod vent_tests {
+    use super::vanilla_cap_open;
+
+    #[test]
+    fn released_known_vanilla_vent_caps_do_not_confuse_solid_with_air() {
+        assert_eq!(vanilla_cap_open("minecraft:torch", Some(false)), Some(true));
+        assert_eq!(
+            vanilla_cap_open("minecraft:smooth_stone", Some(true)),
+            Some(false)
+        );
+        assert_eq!(vanilla_cap_open("minecraft:water", Some(false)), Some(true));
+        assert_eq!(vanilla_cap_open("minecraft:lava", Some(false)), Some(true));
+        assert_eq!(vanilla_cap_open("minecraft:cobweb", Some(true)), Some(true));
+        assert_eq!(
+            vanilla_cap_open("minecraft:bamboo_sapling", Some(true)),
+            Some(true)
+        );
+        assert_eq!(vanilla_cap_open("minecraft:air", None), Some(true));
+        assert_eq!(vanilla_cap_open("minecraft:stone", None), None);
+    }
 }

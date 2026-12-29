@@ -1,4 +1,5 @@
 //! Engineer's Goggles and Create's read-only machine information.
+use crate::release_item_stack_limits::GOGGLES_STACK_LIMIT;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, abi,
     block_tooltips::{self, BlockTooltips, Context},
@@ -87,7 +88,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let defaults = fastnbt::to_bytes(&fastnbt::nbt!({
         "id": "minecraft:paper",
         "components": {
-            "minecraft:max_stack_size": 1i32,
+            "minecraft:max_stack_size": GOGGLES_STACK_LIMIT,
             "minecraft:equippable": {"slot": "head", "equip_sound": "minecraft:item.armor.equip_generic"}
         }
     })).map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -551,4 +552,17 @@ unsafe extern "C" fn read(context: *const Context, sink: abi::Sink) -> bool {
         unsafe { block_tooltips::emit(sink, &bytes) }
     }))
     .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod stack_limit_tests {
+    use super::*;
+
+    #[test]
+    fn released_goggles_stack_component_keeps_the_existing_value() {
+        assert_eq!(
+            fastnbt::nbt!({"minecraft:max_stack_size": GOGGLES_STACK_LIMIT}),
+            fastnbt::nbt!({"minecraft:max_stack_size": 1i32})
+        );
+    }
 }

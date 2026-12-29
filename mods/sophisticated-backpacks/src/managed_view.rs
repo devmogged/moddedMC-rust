@@ -261,7 +261,12 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
     let Ok(_lock) = STORE_LOCK.lock() else {
         return;
     };
-    if !active(ctx) {
+    if !active(ctx) || (ctx.direct_linked_primary_redraw() && pending_upgrade_redraw(ctx).is_some())
+    {
+        // The existing paid linked upgrade removal already owns the real
+        // cursor. Player-only returns bypass this callback in the managed
+        // host. Retire old upgrade edits as well as old dynamic controls
+        // until that cursor is empty and the same context is rebuilt.
         return;
     }
     let world = event.change.world;

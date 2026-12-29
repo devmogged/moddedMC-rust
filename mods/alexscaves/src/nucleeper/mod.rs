@@ -28,7 +28,9 @@ const CUE: &str = "alexscaves:nucleeper_charge";
 const IGNITERS: &str = "minecraft:creeper_igniters";
 const LIGHTNING: &str = "minecraft:lightning_bolt";
 
-type Key = (&'static str, i32);
+// Keep the native session ID and exact physical UUID. A reused ID or a cold
+// replacement must not inherit an earlier Nucleeper's live trigger.
+type Key = (&'static str, i32, [u8; 16]);
 static LIVE: LazyLock<Mutex<HashMap<Key, (i64, Live)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static FUSE_TICKS: OnceLock<u32> = OnceLock::new();
@@ -129,7 +131,11 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 }
 
 fn key(world: World<'_>, mob: Entity<'_>) -> Option<Key> {
-    Some((world.dimension_id()?, mob.id()))
+    Some((
+        world.dimension_id()?,
+        mob.id(),
+        mobs::require().ok()?.uuid(mob)?,
+    ))
 }
 
 fn with_live(world: World<'_>, mob: Entity<'_>, update: impl FnOnce(&mut Live)) {
@@ -282,12 +288,15 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub(crate) fn is_sounding(world: World<'_>, mob: Entity<'_>) -> bool {
+    let Some(now) = world.game_time() else {
+        return false;
+    };
     mob.flags() & ENTITY_ALIVE != 0
         && key(world, mob).is_some_and(|key| {
             LIVE.lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .get(&key)
-                .is_some_and(|(_, state)| state.active())
+                .is_some_and(|(last, state)| now.saturating_sub(*last) <= 2 && state.active())
         })
 }
 

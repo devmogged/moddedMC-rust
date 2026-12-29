@@ -124,6 +124,77 @@ class CandidateTest(unittest.TestCase):
                 self.verify()
             self.manifest["files"][0][key] = previous
 
+    def test_runtime_manifest_body_limit_matches_installed_app(self):
+        raw = json.dumps(self.manifest).encode("utf-8")
+        padded = raw + b" " * (candidate.MAX_RUNTIME_MANIFEST - len(raw))
+        self.assertEqual(len(padded), 64 * 1024)
+        self.write("runtime.json", padded, self.out)
+        self.assertEqual(set(self.verify()), set(self.paths))
+        # Remote metadata is freshly rehashed, so this is an app-body
+        # compatibility refusal rather than a stale-asset hash refusal.
+        self.write("runtime.json", padded + b" ", self.out)
+        with self.assertRaisesRegex(ValueError, "Runtime manifest exceeds app body limit"):
+            self.verify()
+
+    def test_runtime_manifest_duplicate_or_nonfinite_json_cannot_be_verified(self):
+        raw = json.dumps(self.manifest)
+        for ambiguous in [
+            '{"version": "v0.0.0", ' + raw[1:],
+            '{"files": [], ' + raw[1:],
+            raw.replace('"size":', '"size": 0, "size":', 1),
+        ]:
+            with self.subTest(ambiguous=ambiguous):
+                self.write("runtime.json", ambiguous.encode("utf-8"), self.out)
+                with self.assertRaisesRegex(ValueError, "Duplicate runtime manifest field"):
+                    self.verify()
+        for token in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(token=token):
+                self.write("runtime.json", ('{"ignored": ' + token + ', ' + raw[1:]).encode("utf-8"),
+                           self.out)
+                with self.assertRaisesRegex(ValueError, "Invalid runtime manifest number"):
+                    self.verify()
+        self.write_manifest()
+        self.assertEqual(set(self.verify()), set(self.paths))
+
+    def test_runtime_sizes_must_be_exact_unsigned_integers(self):
+        self.assertTrue(candidate.runtime_size_matches(0, 0))
+        self.assertTrue(candidate.runtime_size_matches(2**64 - 1, 2**64 - 1))
+        self.assertFalse(candidate.runtime_size_matches(2**64, 2**64))
+        self.assertFalse(candidate.runtime_size_matches(-1, -1))
+        self.assertFalse(candidate.runtime_size_matches(True, 1))
+        self.assertFalse(candidate.runtime_size_matches(1.0, 1))
+        for key, message in [("size", "Runtime mismatch"), ("gz_size", "Compressed size mismatch")]:
+            previous = self.manifest["files"][0][key]
+            for value in (float(previous), True, -1, 2**64, None, str(previous)):
+                with self.subTest(field=key, value=value):
+                    self.manifest["files"][0][key] = value
+                    self.write_manifest()
+                    with self.assertRaisesRegex(ValueError, message):
+                        self.verify()
+            self.manifest["files"][0][key] = previous
+        self.write_manifest()
+        self.assertEqual(set(self.verify()), set(self.paths))
+
+    def test_runtime_patch_size_is_typed_before_delta_reconstruction(self):
+        exe = "moddedmc-agent-windows-x86_64.exe"
+        old_hash = hashlib.sha256(b"synthetic old executable").hexdigest()
+        name = f"{exe}.{old_hash[:12]}.zst"
+        # Intentionally inert bytes: malformed typed metadata must fail
+        # before even invoking the existing verified-delta routine.
+        self.write(name, b"unexecuted test wrapper", self.out)
+        size = self.paths[name].stat().st_size
+        for value in (float(size), True, -1, 2**64, None, str(size)):
+            with self.subTest(value=value):
+                self.manifest["files"][1]["patches"] = [
+                    {"from_sha256": old_hash, "size": value,
+                     "url": f"https://github.com/{REPO}/releases/download/{TAG}/{name}"}
+                ]
+                self.write_manifest()
+                with patch.object(candidate, "verify_delta",
+                                  side_effect=AssertionError("invalid size reached delta decoding")):
+                    with self.assertRaisesRegex(ValueError, "Wrong patch size"):
+                        self.verify()
+
     def test_gzip_must_reproduce_runtime_bytes(self):
         name = "moddedmc-server-windows-x86_64.exe.gz"
         compressed = gzip.compress(b"wrong")

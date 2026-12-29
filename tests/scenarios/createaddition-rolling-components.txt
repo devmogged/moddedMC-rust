@@ -1,0 +1,285 @@
+# Real paid Rolling Mill exact and selected-component input matching, deterministic component-bearing result, ordinary released rod control.
+# -Seed 20261214
+mods target/mods/create.mmc target/mods/createaddition.mmc
+datapack tests/fixtures/createaddition-rolling-components rolling-components
+start
+cmd datapack enable "file/rolling-components" last
+await 20 Loaded datapack 'rolling-components'
+stop
+start
+cmd forceload add 0 0 15 14
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamemode survival tester
+cmd tp tester 8.5 149 7.5 0 0
+await 8 \[bot\] teleported to .*
+await-cmd 25 TypedRollingArena$ && execute if entity @a[name=tester,gamemode=survival] if loaded 3 150 5 if loaded 12 151 10 run say TypedRollingArena
+cmd fill 0 148 0 15 148 14 minecraft:smooth_stone
+cmd fill 0 149 0 15 156 14 minecraft:air
+cmd setblock 3 150 10 createaddition:rolling_mill[facing=east]
+cmd setblock 3 151 10 minecraft:hopper[facing=down]
+cmd setblock 3 149 10 minecraft:hopper[facing=south]
+cmd setblock 3 149 11 minecraft:barrel
+cmd setblock 2 150 10 create:creative_motor[facing=east]
+cmd setblock 6 150 10 createaddition:rolling_mill[facing=east]
+cmd setblock 6 151 10 minecraft:hopper[facing=down]
+cmd setblock 6 149 10 minecraft:hopper[facing=south]
+cmd setblock 6 149 11 minecraft:barrel
+cmd setblock 5 150 10 create:creative_motor[facing=east]
+cmd setblock 9 150 10 createaddition:rolling_mill[facing=east]
+cmd setblock 9 151 10 minecraft:hopper[facing=down]
+cmd setblock 9 149 10 minecraft:hopper[facing=south]
+cmd setblock 9 149 11 minecraft:barrel
+cmd setblock 8 150 10 create:creative_motor[facing=east]
+cmd setblock 12 150 10 createaddition:rolling_mill[facing=east]
+cmd setblock 12 151 10 minecraft:hopper[facing=down]
+cmd setblock 12 149 10 minecraft:hopper[facing=south]
+cmd setblock 12 149 11 minecraft:barrel
+cmd setblock 11 150 10 create:creative_motor[facing=east]
+cmd setblock 3 150 5 createaddition:rolling_mill[facing=east]
+cmd setblock 3 151 5 minecraft:hopper[facing=down]
+cmd setblock 3 149 5 minecraft:hopper[facing=south]
+cmd setblock 3 149 6 minecraft:barrel
+cmd setblock 2 150 5 create:creative_motor[facing=east]
+await-cmd 20 ^create:creative_motor.*2 150 10 Speed=-?0(?:\.0)? Stress= && kinetics 2 150 10 0
+await-cmd 20 ^create:creative_motor.*5 150 10 Speed=-?0(?:\.0)? Stress= && kinetics 5 150 10 0
+await-cmd 20 ^create:creative_motor.*8 150 10 Speed=-?0(?:\.0)? Stress= && kinetics 8 150 10 0
+await-cmd 20 ^create:creative_motor.*11 150 10 Speed=-?0(?:\.0)? Stress= && kinetics 11 150 10 0
+await-cmd 20 ^create:creative_motor.*2 150 5 Speed=-?0(?:\.0)? Stress= && kinetics 2 150 5 0
+await-cmd 25 TypedRollingSetup$ && execute if entity @a[name=tester,gamemode=survival] if block 3 150 10 createaddition:rolling_mill[facing=east] unless data block 3 150 10 InputInventory.Items[0] unless data block 3 151 10 Items[0] unless data block 3 150 10 OutputInventory.Items[0] unless data block 3 149 10 Items[0] unless data block 3 149 11 Items[0] if block 6 150 10 createaddition:rolling_mill[facing=east] unless data block 6 150 10 InputInventory.Items[0] unless data block 6 151 10 Items[0] unless data block 6 150 10 OutputInventory.Items[0] unless data block 6 149 10 Items[0] unless data block 6 149 11 Items[0] if block 9 150 10 createaddition:rolling_mill[facing=east] unless data block 9 150 10 InputInventory.Items[0] unless data block 9 151 10 Items[0] unless data block 9 150 10 OutputInventory.Items[0] unless data block 9 149 10 Items[0] unless data block 9 149 11 Items[0] if block 12 150 10 createaddition:rolling_mill[facing=east] unless data block 12 150 10 InputInventory.Items[0] unless data block 12 151 10 Items[0] unless data block 12 150 10 OutputInventory.Items[0] unless data block 12 149 10 Items[0] unless data block 12 149 11 Items[0] if block 3 150 5 createaddition:rolling_mill[facing=east] unless data block 3 150 5 InputInventory.Items[0] unless data block 3 151 5 Items[0] unless data block 3 150 5 OutputInventory.Items[0] unless data block 3 149 5 Items[0] unless data block 3 149 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingSetup
+cmd item replace entity tester hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={RollingInput:981},minecraft:enchantment_glint_override=true] 1
+await 10 Replaced a slot on tester
+await-cmd 25 TypedRollingOffer0$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981},"minecraft:enchantment_glint_override":1b}}] unless data block 3 151 10 Items[0] unless data block 3 150 10 InputInventory.Items[0] unless data block 3 149 11 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingOffer0
+cmd tp tester 3.5 149 8.5 0 -20
+await 8 \[bot\] teleported to .*
+bot look-at 3.5 151.8125 10
+await 8 ^\[bot\] did: look-at
+bot use 3 151 10 north main 0.5 0.8125 0
+await 8 ^\[bot\] did: use
+bot expect inventory-within 12 menu 41
+await 15 ^\[bot\] expect inventory ok
+bot inventory-click 32 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-click 0 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close
+await-cmd 25 TypedRollingPaid0$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:0b}] if data block 3 151 10 Items[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981},"minecraft:enchantment_glint_override":1b}}] unless data block 3 150 10 InputInventory.Items[0] unless data block 3 150 10 OutputInventory.Items[0] unless data block 3 149 10 Items[0] unless data block 3 149 11 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingPaid0
+cmd item replace entity tester hotbar.1 with minecraft:recovery_compass[minecraft:custom_data={RollingInput:981}] 1
+await 10 Replaced a slot on tester
+await-cmd 25 TypedRollingOffer1$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:1b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981}}}] unless data block 6 151 10 Items[0] unless data block 6 150 10 InputInventory.Items[0] unless data block 6 149 11 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingOffer1
+cmd tp tester 6.5 149 8.5 0 -20
+await 8 \[bot\] teleported to .*
+bot look-at 6.5 151.8125 10
+await 8 ^\[bot\] did: look-at
+bot use 6 151 10 north main 0.5 0.8125 0
+await 8 ^\[bot\] did: use
+bot expect inventory-within 12 menu 41
+await 15 ^\[bot\] expect inventory ok
+bot inventory-click 33 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-click 0 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close
+await-cmd 25 TypedRollingPaid1$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:1b}] if data block 6 150 10 InputInventory.Items[{Slot:0,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981}}}] unless data block 6 151 10 Items[0] unless data block 6 150 10 OutputInventory.Items[0] unless data block 6 149 10 Items[0] unless data block 6 149 11 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingPaid1
+cmd item replace entity tester hotbar.2 with minecraft:echo_shard[minecraft:custom_data={RollingInput:984},minecraft:enchantment_glint_override=true] 1
+await 10 Replaced a slot on tester
+await-cmd 25 TypedRollingOffer2$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:2b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:984},"minecraft:enchantment_glint_override":1b}}] unless data block 9 151 10 Items[0] unless data block 9 150 10 InputInventory.Items[0] unless data block 9 149 11 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingOffer2
+cmd tp tester 9.5 149 8.5 0 -20
+await 8 \[bot\] teleported to .*
+bot look-at 9.5 151.8125 10
+await 8 ^\[bot\] did: look-at
+bot use 9 151 10 north main 0.5 0.8125 0
+await 8 ^\[bot\] did: use
+bot expect inventory-within 12 menu 41
+await 15 ^\[bot\] expect inventory ok
+bot inventory-click 34 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-click 0 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close
+await-cmd 25 TypedRollingPaid2$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:2b}] if data block 9 151 10 Items[{Slot:0b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:984},"minecraft:enchantment_glint_override":1b}}] unless data block 9 150 10 InputInventory.Items[0] unless data block 9 150 10 OutputInventory.Items[0] unless data block 9 149 10 Items[0] unless data block 9 149 11 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingPaid2
+cmd item replace entity tester hotbar.3 with minecraft:echo_shard[minecraft:custom_data={RollingInput:983},minecraft:enchantment_glint_override=true] 1
+await 10 Replaced a slot on tester
+await-cmd 25 TypedRollingOffer3$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:3b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:983},"minecraft:enchantment_glint_override":1b}}] unless data block 12 151 10 Items[0] unless data block 12 150 10 InputInventory.Items[0] unless data block 12 149 11 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingOffer3
+cmd tp tester 12.5 149 8.5 0 -20
+await 8 \[bot\] teleported to .*
+bot look-at 12.5 151.8125 10
+await 8 ^\[bot\] did: look-at
+bot use 12 151 10 north main 0.5 0.8125 0
+await 8 ^\[bot\] did: use
+bot expect inventory-within 12 menu 41
+await 15 ^\[bot\] expect inventory ok
+bot inventory-click 35 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-click 0 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close
+await-cmd 25 TypedRollingPaid3$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:3b}] if data block 12 150 10 InputInventory.Items[{Slot:0,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:983},"minecraft:enchantment_glint_override":1b}}] unless data block 12 151 10 Items[0] unless data block 12 150 10 OutputInventory.Items[0] unless data block 12 149 10 Items[0] unless data block 12 149 11 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingPaid3
+cmd item replace entity tester hotbar.4 with minecraft:copper_ingot[minecraft:custom_data={RollingInput:985}] 1
+await 10 Replaced a slot on tester
+await-cmd 25 TypedRollingOffer4$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:4b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{RollingInput:985}}}] unless data block 3 151 5 Items[0] unless data block 3 150 5 InputInventory.Items[0] unless data block 3 149 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingOffer4
+cmd tp tester 3.5 149 3.5 0 -20
+await 8 \[bot\] teleported to .*
+bot look-at 3.5 151.8125 5
+await 8 ^\[bot\] did: look-at
+bot use 3 151 5 north main 0.5 0.8125 0
+await 8 ^\[bot\] did: use
+bot expect inventory-within 12 menu 41
+await 15 ^\[bot\] expect inventory ok
+bot inventory-click 36 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-click 0 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close
+await-cmd 25 TypedRollingPaid4$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:4b}] if data block 3 150 5 InputInventory.Items[{Slot:0,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{RollingInput:985}}}] unless data block 3 151 5 Items[0] unless data block 3 150 5 OutputInventory.Items[0] unless data block 3 149 5 Items[0] unless data block 3 149 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingPaid4
+await-cmd 25 TypedRollingWarmStop$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:0b}] if data block 3 151 10 Items[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981},"minecraft:enchantment_glint_override":1b}}] unless data block 3 150 10 InputInventory.Items[0] unless data block 3 150 10 OutputInventory.Items[0] unless data block 3 149 10 Items[0] unless data block 3 149 11 Items[0] unless data entity tester Inventory[{Slot:1b}] if data block 6 150 10 InputInventory.Items[{Slot:0,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981}}}] unless data block 6 151 10 Items[0] unless data block 6 150 10 OutputInventory.Items[0] unless data block 6 149 10 Items[0] unless data block 6 149 11 Items[0] unless data entity tester Inventory[{Slot:2b}] if data block 9 151 10 Items[{Slot:0b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:984},"minecraft:enchantment_glint_override":1b}}] unless data block 9 150 10 InputInventory.Items[0] unless data block 9 150 10 OutputInventory.Items[0] unless data block 9 149 10 Items[0] unless data block 9 149 11 Items[0] unless data entity tester Inventory[{Slot:3b}] if data block 12 150 10 InputInventory.Items[{Slot:0,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:983},"minecraft:enchantment_glint_override":1b}}] unless data block 12 151 10 Items[0] unless data block 12 150 10 OutputInventory.Items[0] unless data block 12 149 10 Items[0] unless data block 12 149 11 Items[0] unless data entity tester Inventory[{Slot:4b}] if data block 3 150 5 InputInventory.Items[{Slot:0,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{RollingInput:985}}}] unless data block 3 151 5 Items[0] unless data block 3 150 5 OutputInventory.Items[0] unless data block 3 149 5 Items[0] unless data block 3 149 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingWarmStop
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 15 14
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+cmd tp tester 8.5 149 7.5 0 0
+await 8 \[bot\] teleported to .*
+await-cmd 25 TypedRollingColdStopped$ && execute if entity @a[name=tester,gamemode=survival] if loaded 3 150 5 if loaded 12 151 10 unless data entity tester Inventory[{Slot:0b}] if data block 3 151 10 Items[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981},"minecraft:enchantment_glint_override":1b}}] unless data block 3 150 10 InputInventory.Items[0] unless data block 3 150 10 OutputInventory.Items[0] unless data block 3 149 10 Items[0] unless data block 3 149 11 Items[0] unless data entity tester Inventory[{Slot:1b}] if data block 6 150 10 InputInventory.Items[{Slot:0,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981}}}] unless data block 6 151 10 Items[0] unless data block 6 150 10 OutputInventory.Items[0] unless data block 6 149 10 Items[0] unless data block 6 149 11 Items[0] unless data entity tester Inventory[{Slot:2b}] if data block 9 151 10 Items[{Slot:0b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:984},"minecraft:enchantment_glint_override":1b}}] unless data block 9 150 10 InputInventory.Items[0] unless data block 9 150 10 OutputInventory.Items[0] unless data block 9 149 10 Items[0] unless data block 9 149 11 Items[0] unless data entity tester Inventory[{Slot:3b}] if data block 12 150 10 InputInventory.Items[{Slot:0,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:983},"minecraft:enchantment_glint_override":1b}}] unless data block 12 151 10 Items[0] unless data block 12 150 10 OutputInventory.Items[0] unless data block 12 149 10 Items[0] unless data block 12 149 11 Items[0] unless data entity tester Inventory[{Slot:4b}] if data block 3 150 5 InputInventory.Items[{Slot:0,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{RollingInput:985}}}] unless data block 3 151 5 Items[0] unless data block 3 150 5 OutputInventory.Items[0] unless data block 3 149 5 Items[0] unless data block 3 149 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingColdStopped
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+cmd tick unfreeze
+await 8 The game is running normally
+await-cmd 20 ^create:creative_motor.*2 150 10 Speed=-?0(?:\.0)? Stress= && kinetics 2 150 10
+await-cmd 20 ^create:creative_motor.*2 150 10 Speed=-?128(?:\.0)? Stress= && kinetics 2 150 10 128
+await-cmd 20 ^create:creative_motor.*5 150 10 Speed=-?0(?:\.0)? Stress= && kinetics 5 150 10
+await-cmd 20 ^create:creative_motor.*5 150 10 Speed=-?128(?:\.0)? Stress= && kinetics 5 150 10 128
+await-cmd 20 ^create:creative_motor.*8 150 10 Speed=-?0(?:\.0)? Stress= && kinetics 8 150 10
+await-cmd 20 ^create:creative_motor.*8 150 10 Speed=-?128(?:\.0)? Stress= && kinetics 8 150 10 128
+await-cmd 20 ^create:creative_motor.*11 150 10 Speed=-?0(?:\.0)? Stress= && kinetics 11 150 10
+await-cmd 20 ^create:creative_motor.*11 150 10 Speed=-?128(?:\.0)? Stress= && kinetics 11 150 10 128
+await-cmd 20 ^create:creative_motor.*2 150 5 Speed=-?0(?:\.0)? Stress= && kinetics 2 150 5
+await-cmd 20 ^create:creative_motor.*2 150 5 Speed=-?128(?:\.0)? Stress= && kinetics 2 150 5 128
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 100t
+await 90 commands\.tick\.sprint\.report
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 TypedRollingAllPaidOrRefused$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:0b}] if data block 3 151 10 Items[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981},"minecraft:enchantment_glint_override":1b}}] unless data block 3 150 10 InputInventory.Items[0] unless data block 3 150 10 OutputInventory.Items[0] unless data block 3 149 10 Items[0] unless data block 3 149 11 Items[0] unless data entity tester Inventory[{Slot:1b}] unless data block 6 151 10 Items[0] unless data block 6 150 10 InputInventory.Items[0] unless data block 6 150 10 OutputInventory.Items[0] unless data block 6 149 10 Items[0] if data block 6 149 11 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{RollingProduct:991}}}] unless data block 6 149 11 Items[1] unless data entity tester Inventory[{Slot:2b}] if data block 9 151 10 Items[{Slot:0b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:984},"minecraft:enchantment_glint_override":1b}}] unless data block 9 150 10 InputInventory.Items[0] unless data block 9 150 10 OutputInventory.Items[0] unless data block 9 149 10 Items[0] unless data block 9 149 11 Items[0] unless data entity tester Inventory[{Slot:3b}] unless data block 12 151 10 Items[0] unless data block 12 150 10 InputInventory.Items[0] unless data block 12 150 10 OutputInventory.Items[0] unless data block 12 149 10 Items[0] if data block 12 149 11 Items[{Slot:0b,id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{RollingProduct:992}}}] unless data block 12 149 11 Items[1] unless data entity tester Inventory[{Slot:4b}] unless data block 3 151 5 Items[0] unless data block 3 150 5 InputInventory.Items[0] unless data block 3 150 5 OutputInventory.Items[0] unless data block 3 149 5 Items[0] if data block 3 149 6 Items[{Slot:0b,id:"createaddition:copper_rod",count:2}] if data block 3 149 6 Items[{Slot:0b}].components unless data block 3 149 6 Items[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingAllPaidOrRefused
+await-cmd 8 following block data: \{\}$ && data get block 3 149 6 Items[0].components
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 15 14
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+cmd tp tester 8.5 149 7.5 0 0
+await 8 \[bot\] teleported to .*
+await-cmd 25 TypedRollingColdProducts$ && execute if entity @a[name=tester,gamemode=survival] if loaded 3 150 5 if loaded 12 151 10 unless data entity tester Inventory[{Slot:0b}] if data block 3 151 10 Items[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981},"minecraft:enchantment_glint_override":1b}}] unless data block 3 150 10 InputInventory.Items[0] unless data block 3 150 10 OutputInventory.Items[0] unless data block 3 149 10 Items[0] unless data block 3 149 11 Items[0] unless data entity tester Inventory[{Slot:1b}] unless data block 6 151 10 Items[0] unless data block 6 150 10 InputInventory.Items[0] unless data block 6 150 10 OutputInventory.Items[0] unless data block 6 149 10 Items[0] if data block 6 149 11 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{RollingProduct:991}}}] unless data block 6 149 11 Items[1] unless data entity tester Inventory[{Slot:2b}] if data block 9 151 10 Items[{Slot:0b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:984},"minecraft:enchantment_glint_override":1b}}] unless data block 9 150 10 InputInventory.Items[0] unless data block 9 150 10 OutputInventory.Items[0] unless data block 9 149 10 Items[0] unless data block 9 149 11 Items[0] unless data entity tester Inventory[{Slot:3b}] unless data block 12 151 10 Items[0] unless data block 12 150 10 InputInventory.Items[0] unless data block 12 150 10 OutputInventory.Items[0] unless data block 12 149 10 Items[0] if data block 12 149 11 Items[{Slot:0b,id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{RollingProduct:992}}}] unless data block 12 149 11 Items[1] unless data entity tester Inventory[{Slot:4b}] unless data block 3 151 5 Items[0] unless data block 3 150 5 InputInventory.Items[0] unless data block 3 150 5 OutputInventory.Items[0] unless data block 3 149 5 Items[0] if data block 3 149 6 Items[{Slot:0b,id:"createaddition:copper_rod",count:2}] if data block 3 149 6 Items[{Slot:0b}].components unless data block 3 149 6 Items[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingColdProducts
+await-cmd 8 following block data: \{\}$ && data get block 3 149 6 Items[0].components
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+cmd tp tester 3.5 149 8.5 0 -20
+await 8 \[bot\] teleported to .*
+bot look-at 3.5 151.8125 10
+await 8 ^\[bot\] did: look-at
+bot use 3 151 10 north main 0.5 0.8125 0
+await 8 ^\[bot\] did: use
+bot expect inventory-within 12 menu 41
+await 15 ^\[bot\] expect inventory ok
+bot inventory-click 0 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-click 32 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close
+await-cmd 25 TypedRollingReturned0$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981},"minecraft:enchantment_glint_override":1b}}] unless data block 3 151 10 Items[0] unless data block 3 150 10 InputInventory.Items[0] unless data block 3 150 10 OutputInventory.Items[0] unless data block 3 149 10 Items[0] unless data block 3 149 11 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingReturned0
+cmd tp tester 6.5 149 13.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 6.5 149.5 12
+await 8 ^\[bot\] did: look-at
+bot use 6 149 11 south main 0.5 0.5 1
+await 8 ^\[bot\] did: use
+bot expect inventory-within 12 menu 63
+await 15 ^\[bot\] expect inventory ok
+bot inventory-click 0 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-click 55 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close
+await-cmd 25 TypedRollingReturned1$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{RollingProduct:991}}}] unless data block 6 151 10 Items[0] unless data block 6 150 10 InputInventory.Items[0] unless data block 6 150 10 OutputInventory.Items[0] unless data block 6 149 10 Items[0] unless data block 6 149 11 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingReturned1
+cmd tp tester 9.5 149 8.5 0 -20
+await 8 \[bot\] teleported to .*
+bot look-at 9.5 151.8125 10
+await 8 ^\[bot\] did: look-at
+bot use 9 151 10 north main 0.5 0.8125 0
+await 8 ^\[bot\] did: use
+bot expect inventory-within 12 menu 41
+await 15 ^\[bot\] expect inventory ok
+bot inventory-click 0 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-click 34 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close
+await-cmd 25 TypedRollingReturned2$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:2b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:984},"minecraft:enchantment_glint_override":1b}}] unless data block 9 151 10 Items[0] unless data block 9 150 10 InputInventory.Items[0] unless data block 9 150 10 OutputInventory.Items[0] unless data block 9 149 10 Items[0] unless data block 9 149 11 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingReturned2
+cmd tp tester 12.5 149 13.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 12.5 149.5 12
+await 8 ^\[bot\] did: look-at
+bot use 12 149 11 south main 0.5 0.5 1
+await 8 ^\[bot\] did: use
+bot expect inventory-within 12 menu 63
+await 15 ^\[bot\] expect inventory ok
+bot inventory-click 0 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-click 57 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close
+await-cmd 25 TypedRollingReturned3$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:3b,id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{RollingProduct:992}}}] unless data block 12 151 10 Items[0] unless data block 12 150 10 InputInventory.Items[0] unless data block 12 150 10 OutputInventory.Items[0] unless data block 12 149 10 Items[0] unless data block 12 149 11 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingReturned3
+cmd tp tester 3.5 149 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 3.5 149.5 7
+await 8 ^\[bot\] did: look-at
+bot use 3 149 6 south main 0.5 0.5 1
+await 8 ^\[bot\] did: use
+bot expect inventory-within 12 menu 63
+await 15 ^\[bot\] expect inventory ok
+bot inventory-click 0 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-click 58 left
+await 8 ^\[bot\] did: inventory-click
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close
+await-cmd 25 TypedRollingReturned4$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:4b,id:"createaddition:copper_rod",count:2}] unless data block 3 151 5 Items[0] unless data block 3 150 5 InputInventory.Items[0] unless data block 3 150 5 OutputInventory.Items[0] unless data block 3 149 5 Items[0] unless data block 3 149 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingReturned4
+await-cmd 25 TypedRollingAllReturned$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981},"minecraft:enchantment_glint_override":1b}}] unless data block 3 151 10 Items[0] unless data block 3 150 10 InputInventory.Items[0] unless data block 3 150 10 OutputInventory.Items[0] unless data block 3 149 10 Items[0] unless data block 3 149 11 Items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{RollingProduct:991}}}] unless data block 6 151 10 Items[0] unless data block 6 150 10 InputInventory.Items[0] unless data block 6 150 10 OutputInventory.Items[0] unless data block 6 149 10 Items[0] unless data block 6 149 11 Items[0] if data entity tester Inventory[{Slot:2b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:984},"minecraft:enchantment_glint_override":1b}}] unless data block 9 151 10 Items[0] unless data block 9 150 10 InputInventory.Items[0] unless data block 9 150 10 OutputInventory.Items[0] unless data block 9 149 10 Items[0] unless data block 9 149 11 Items[0] if data entity tester Inventory[{Slot:3b,id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{RollingProduct:992}}}] unless data block 12 151 10 Items[0] unless data block 12 150 10 InputInventory.Items[0] unless data block 12 150 10 OutputInventory.Items[0] unless data block 12 149 10 Items[0] unless data block 12 149 11 Items[0] if data entity tester Inventory[{Slot:4b,id:"createaddition:copper_rod",count:2}] unless data block 3 151 5 Items[0] unless data block 3 150 5 InputInventory.Items[0] unless data block 3 150 5 OutputInventory.Items[0] unless data block 3 149 5 Items[0] unless data block 3 149 6 Items[0] unless data entity tester Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingAllReturned
+await-cmd 8 following entity data: \{\}$ && data get entity tester Inventory[{id:"createaddition:copper_rod",count:2}].components
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 15 14
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 25 TypedRollingFinalCold$ && execute if entity @a[name=tester,gamemode=survival] if loaded 3 150 5 if loaded 12 151 10 if data entity tester Inventory[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{RollingInput:981},"minecraft:enchantment_glint_override":1b}}] unless data block 3 151 10 Items[0] unless data block 3 150 10 InputInventory.Items[0] unless data block 3 150 10 OutputInventory.Items[0] unless data block 3 149 10 Items[0] unless data block 3 149 11 Items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{RollingProduct:991}}}] unless data block 6 151 10 Items[0] unless data block 6 150 10 InputInventory.Items[0] unless data block 6 150 10 OutputInventory.Items[0] unless data block 6 149 10 Items[0] unless data block 6 149 11 Items[0] if data entity tester Inventory[{Slot:2b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{RollingInput:984},"minecraft:enchantment_glint_override":1b}}] unless data block 9 151 10 Items[0] unless data block 9 150 10 InputInventory.Items[0] unless data block 9 150 10 OutputInventory.Items[0] unless data block 9 149 10 Items[0] unless data block 9 149 11 Items[0] if data entity tester Inventory[{Slot:3b,id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{RollingProduct:992}}}] unless data block 12 151 10 Items[0] unless data block 12 150 10 InputInventory.Items[0] unless data block 12 150 10 OutputInventory.Items[0] unless data block 12 149 10 Items[0] unless data block 12 149 11 Items[0] if data entity tester Inventory[{Slot:4b,id:"createaddition:copper_rod",count:2}] unless data block 3 151 5 Items[0] unless data block 3 150 5 InputInventory.Items[0] unless data block 3 150 5 OutputInventory.Items[0] unless data block 3 149 5 Items[0] unless data block 3 149 6 Items[0] unless data entity tester Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say TypedRollingFinalCold
+await-cmd 8 following entity data: \{\}$ && data get entity tester Inventory[{id:"createaddition:copper_rod",count:2}].components
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+bot quit
+stop

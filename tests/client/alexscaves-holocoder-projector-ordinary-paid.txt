@@ -1,0 +1,391 @@
+# packages: alexscaves.mmc
+# Alex's Caves 2.0.2 ordinary Holocoder capture, paid projector selection, rotation and cold custody.
+# Admin actors/projectors establish targets only. All funded item uses actual; no rendered hologram or overflow claim.
+seed 12345
+area 1027 149 1027 1050 156 1048
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1055 1055
+tick 20
+cmd execute if loaded 1032 149 1032 if loaded 1044 150 1040 run say HOLO_SETUP_LOADED
+expect \bHOLO_SETUP_LOADED$
+cmd fill 1027 149 1027 1050 149 1048 minecraft:bedrock
+cmd fill 1027 150 1027 1050 156 1048 minecraft:air
+cmd setworldspawn 1032 150 1029
+cmd summon minecraft:cow 1032.5 150 1032.5
+cmd tag @e[type=minecraft:cow,x=1032.5,y=150,z=1032.5,distance=..0.5,limit=1] add holo_cow
+cmd data merge entity @e[type=minecraft:cow,tag=holo_cow,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd summon alexscaves:gummy_bear 1038.5 150 1032.5
+cmd tag @e[type=alexscaves:gummy_bear,x=1038.5,y=150,z=1032.5,distance=..0.5,limit=1] add holo_bear
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=holo_bear,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:armor_stand 1044.5 150 1032.5 {ShowArms:0b,DisabledSlots:4144959,Tags:["holo_stand"]}
+cmd setblock 1032 150 1040 alexscaves:hologram_projector[waterlogged=false]
+cmd setblock 1038 150 1040 alexscaves:hologram_projector[waterlogged=false]
+cmd setblock 1044 150 1040 alexscaves:hologram_projector[waterlogged=false]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1032.5,150,1029.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:holocoder[minecraft:custom_data={HoloPaid:6728101}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:holocoder[minecraft:custom_data={HoloPaid:6728102}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:holocoder[minecraft:custom_data={HoloPaid:6728103}]
+cmd item replace entity TestClient hotbar.3 with alexscaves:holocoder[minecraft:custom_data={HoloPaid:6728104}]
+cmd item replace entity TestClient hotbar.4 with minecraft:stick[minecraft:custom_data={HoloControl:6728105}]
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={HoloActor:6728199}]
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728101}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728102}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728103}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728104}}}] run say HOLO_FUND_AND_TARGETS
+expect \bHOLO_FUND_AND_TARGETS$
+cmd execute if entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1044.5 150 1029.5 0 0
+client wait_position {"pos":[1044.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1044.5,150,1029.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1044.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1044\.5d,\s*150d,\s*1029\.5d\]$
+client hotbar_select {"slot":3}
+client look_at {"pos":[1044.5,150.9,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728104}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityTag if data entity TestClient {SelectedItemSlot:3} run say HOLO_ARMOR_STAND_PRE
+expect \bHOLO_ARMOR_STAND_PRE$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728104}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityTag run say HOLO_ARMOR_STAND_REFUSES_BINDING
+expect \bHOLO_ARMOR_STAND_REFUSES_BINDING$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1032.5,150,1029.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,150.8,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728101}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntityTag if data entity TestClient {SelectedItemSlot:0} run say HOLO_COW_PAID_PRE
+expect \bHOLO_COW_PAID_PRE$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728101,BoundEntityTag:{id:"minecraft:cow",Health:10f}}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntityUUID run say HOLO_COW_CAPTURE_REAL
+expect \bHOLO_COW_CAPTURE_REAL$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd execute if entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1038.5 150 1029.5 0 0
+client wait_position {"pos":[1038.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1038.5,150,1029.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1038.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1038\.5d,\s*150d,\s*1029\.5d\]$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1038.5,150.7,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728101,BoundEntityTag:{id:"minecraft:cow",Health:10f}}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728102}}}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".BoundEntityTag if data entity TestClient {SelectedItemSlot:1} run say HOLO_MOD_PAID_PRE
+expect \bHOLO_MOD_PAID_PRE$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728101,BoundEntityTag:{id:"minecraft:cow",Health:10f}}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728102,BoundEntityTag:{id:"alexscaves:gummy_bear",Health:36f}}}}] if data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".BoundEntityUUID run say HOLO_MOD_CAPTURE_REAL
+expect \bHOLO_MOD_CAPTURE_REAL$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd execute if entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+cmd execute if loaded 1032 149 1032 if loaded 1044 150 1040 run say HOLO_COLD_1_ARENA_LOADED
+expect \bHOLO_COLD_1_ARENA_LOADED$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} run say HOLO_COLD_BOUND_BOTH_CUSTODY
+expect \bHOLO_COLD_BOUND_BOTH_CUSTODY$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728101,BoundEntityTag:{id:"minecraft:cow",Health:10f}}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728102,BoundEntityTag:{id:"alexscaves:gummy_bear",Health:36f}}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728103}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityTag if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728104}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityTag run say HOLO_COLD_BOUND_BOTH
+expect \bHOLO_COLD_BOUND_BOTH$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd execute if entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1032.5 150 1037.5 0 0
+client wait_position {"pos":[1032.5,150,1037.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1032.5,150,1037.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1037.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1037\.5d\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,150.24,1040.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,150,1040],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728101,BoundEntityTag:{id:"minecraft:cow",Health:10f}}}}] if block 1032 150 1040 alexscaves:hologram_projector[waterlogged=false] unless data block 1032 150 1040 EntityType run say HOLO_PROJECT_COW_PRE
+expect \bHOLO_PROJECT_COW_PRE$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HoloPaid:6728101}}}] if data block 1032 150 1040 {EntityType:"minecraft:cow",EntityTag:{id:"minecraft:cow",Health:10f}} run say HOLO_PROJECT_COW_PAID
+expect \bHOLO_PROJECT_COW_PAID$
+cmd data get block 1032 150 1040 EntityTag.UUID
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1032 150 1040 EntityTag
+expect following block data: \{.*\}$
+cmd tp TestClient 1038.5 150 1037.5 0 0
+client wait_position {"pos":[1038.5,150,1037.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1038.5,150,1037.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1038.5,y=150,z=1037.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1038\.5d,\s*150d,\s*1037\.5d\]$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1038.5,150.24,1040.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1038,150,1040],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728102,BoundEntityTag:{id:"alexscaves:gummy_bear",Health:36f}}}}] if block 1038 150 1040 alexscaves:hologram_projector[waterlogged=false] unless data block 1038 150 1040 EntityType run say HOLO_PROJECT_MOD_PRE
+expect \bHOLO_PROJECT_MOD_PRE$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HoloPaid:6728101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HoloPaid:6728102}}}] if data block 1038 150 1040 {EntityType:"alexscaves:gummy_bear",EntityTag:{id:"alexscaves:gummy_bear",Health:36f}} if data block 1032 150 1040 {EntityType:"minecraft:cow",EntityTag:{id:"minecraft:cow",Health:10f}} run say HOLO_PROJECT_MOD_PAID
+expect \bHOLO_PROJECT_MOD_PAID$
+cmd data get block 1038 150 1040 EntityTag.UUID
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1038 150 1040 EntityTag
+expect following block data: \{.*\}$
+cmd tp TestClient 1044.5 150 1037.5 0 0
+client wait_position {"pos":[1044.5,150,1037.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1044.5,150,1037.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1044.5,y=150,z=1037.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1044\.5d,\s*150d,\s*1037\.5d\]$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1044.5,150.24,1040.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1044,150,1040],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728103}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityTag unless data block 1044 150 1040 EntityType run say HOLO_SNEAK_PRE
+expect \bHOLO_SNEAK_PRE$
+client-step 3 use {"phase":"tap","sneaking":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728103}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityTag unless data block 1044 150 1040 EntityType run say HOLO_SNEAK_REFUSES
+expect \bHOLO_SNEAK_REFUSES$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1044.5 150 1037.5 0 0
+client wait_position {"pos":[1044.5,150,1037.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1044.5,150,1037.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1044.5,y=150,z=1037.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1044\.5d,\s*150d,\s*1037\.5d\]$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1044.5,150.24,1040.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1044,150,1040],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728103}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".BoundEntityTag unless data block 1044 150 1040 EntityType run say HOLO_UNBOUND_PAID_PRE
+expect \bHOLO_UNBOUND_PAID_PRE$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HoloPaid:6728101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HoloPaid:6728102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HoloPaid:6728103}}}] if data block 1044 150 1040 {EntityType:"minecraft:player"} if data block 1044 150 1040 EntityTag.UUID if data block 1044 150 1040 LastPlayerUUID if data block 1044 150 1040 {Rotation:0f} run say HOLO_PLAYER_PROJECT_REAL
+expect \bHOLO_PLAYER_PROJECT_REAL$
+cmd data get block 1044 150 1040 EntityTag.UUID
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1044 150 1040 EntityTag
+expect following block data: \{.*\}$
+cmd data get block 1044 150 1040 LastPlayerUUID
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1032.5 150 1037.5 0 0
+client wait_position {"pos":[1032.5,150,1037.5],"tolerance":0.05}
+client wait_chunks
+client camera {"pos":[1032.5,150,1037.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1037.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1037\.5d\]$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1032.5,150.24,1040.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,150,1040],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{HoloControl:6728105}}}] if data block 1032 150 1040 {EntityType:"minecraft:cow",EntityTag:{id:"minecraft:cow",Health:10f}} run say HOLO_NONCODER_PRE
+expect \bHOLO_NONCODER_PRE$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{HoloControl:6728105}}}] if data block 1032 150 1040 {EntityType:"minecraft:cow",EntityTag:{id:"minecraft:cow",Health:10f}} run say HOLO_NONCODER_KEEPS_SELECTION
+expect \bHOLO_NONCODER_KEEPS_SELECTION$
+cmd data get block 1032 150 1040 EntityTag.UUID
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1032 150 1040 EntityTag
+expect following block data: \{.*\}$
+cmd setblock 1045 150 1040 minecraft:redstone_block
+cmd execute if block 1045 150 1040 minecraft:redstone_block if data block 1044 150 1040 {Rotation:0f} run say HOLO_ROTATION_POWERED_PRE
+expect \bHOLO_ROTATION_POWERED_PRE$
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1045 150 1040 minecraft:redstone_block if data block 1044 150 1040 {Rotation:30f} run say HOLO_ROTATION_EXACT_30
+expect \bHOLO_ROTATION_EXACT_30$
+cmd setblock 1045 150 1040 minecraft:air
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1045 150 1040 minecraft:air if data block 1044 150 1040 {Rotation:30f} run say HOLO_NO_POWER_STOPS_ROTATION
+expect \bHOLO_NO_POWER_STOPS_ROTATION$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HoloPaid:6728101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HoloPaid:6728102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HoloPaid:6728103}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728104}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityTag if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{HoloControl:6728105}}}] run say HOLO_WARM_EXACT_THREE_PROJECTIONS_CUSTODY
+expect \bHOLO_WARM_EXACT_THREE_PROJECTIONS_CUSTODY$
+cmd execute if data block 1032 150 1040 {EntityType:"minecraft:cow",EntityTag:{id:"minecraft:cow",Health:10f}} if data block 1038 150 1040 {EntityType:"alexscaves:gummy_bear",EntityTag:{id:"alexscaves:gummy_bear",Health:36f}} if data block 1044 150 1040 {EntityType:"minecraft:player"} if data block 1044 150 1040 {Rotation:30f} if data block 1044 150 1040 EntityTag.UUID if data block 1044 150 1040 LastPlayerUUID if block 1032 150 1040 alexscaves:hologram_projector[waterlogged=false] if block 1038 150 1040 alexscaves:hologram_projector[waterlogged=false] if block 1044 150 1040 alexscaves:hologram_projector[waterlogged=false] if block 1045 150 1040 minecraft:air run say HOLO_WARM_EXACT_THREE_PROJECTIONS
+expect \bHOLO_WARM_EXACT_THREE_PROJECTIONS$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd execute if entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1032 150 1040 EntityTag.UUID
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1032 150 1040 EntityTag
+expect following block data: \{.*\}$
+cmd data get block 1038 150 1040 EntityTag.UUID
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1038 150 1040 EntityTag
+expect following block data: \{.*\}$
+cmd data get block 1044 150 1040 EntityTag.UUID
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1044 150 1040 EntityTag
+expect following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+cmd execute if loaded 1032 149 1032 if loaded 1044 150 1040 run say HOLO_COLD_2_ARENA_LOADED
+expect \bHOLO_COLD_2_ARENA_LOADED$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HoloActor:6728199}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=31,dy=8,dz=31] if data entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:10f,DeathTime:0s,NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {Health:36f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] {ShowArms:0b,DisabledSlots:4144959} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HoloPaid:6728101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HoloPaid:6728102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{HoloPaid:6728103}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:holocoder",count:1,components:{"minecraft:custom_data":{HoloPaid:6728104}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityUUID unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityTag if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{HoloControl:6728105}}}] run say HOLO_COLD_EXACT_THREE_PROJECTIONS_CUSTODY
+expect \bHOLO_COLD_EXACT_THREE_PROJECTIONS_CUSTODY$
+cmd execute if data block 1032 150 1040 {EntityType:"minecraft:cow",EntityTag:{id:"minecraft:cow",Health:10f}} if data block 1038 150 1040 {EntityType:"alexscaves:gummy_bear",EntityTag:{id:"alexscaves:gummy_bear",Health:36f}} if data block 1044 150 1040 {EntityType:"minecraft:player"} if data block 1044 150 1040 {Rotation:30f} if data block 1044 150 1040 EntityTag.UUID if data block 1044 150 1040 LastPlayerUUID if block 1032 150 1040 alexscaves:hologram_projector[waterlogged=false] if block 1038 150 1040 alexscaves:hologram_projector[waterlogged=false] if block 1044 150 1040 alexscaves:hologram_projector[waterlogged=false] if block 1045 150 1040 minecraft:air run say HOLO_COLD_EXACT_THREE_PROJECTIONS
+expect \bHOLO_COLD_EXACT_THREE_PROJECTIONS$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd execute if entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=holo_cow,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=holo_bear,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:armor_stand,tag=holo_stand,x=1024,y=149,z=1024,dx=31,dy=8,dz=31,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1032 150 1040 EntityTag.UUID
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1032 150 1040 EntityTag
+expect following block data: \{.*\}$
+cmd data get block 1038 150 1040 EntityTag.UUID
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1038 150 1040 EntityTag
+expect following block data: \{.*\}$
+cmd data get block 1044 150 1040 EntityTag.UUID
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1044 150 1040 EntityTag
+expect following block data: \{.*\}$
+cmd data get block 1044 150 1040 LastPlayerUUID
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop

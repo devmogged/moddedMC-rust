@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{
         LazyLock, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -8,7 +8,10 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{LOADED, MOVED_STATE_CHANGED, NEIGHBOR_CHANGED, STATE_CHANGED, ShapeBox, UNLOADED},
+    abi::{
+        EXTERNAL_NBT_CHANGED, LOADED, MOVED_STATE_CHANGED, NEIGHBOR_CHANGED, STATE_CHANGED,
+        ShapeBox, UNLOADED,
+    },
     block_physics,
     containers::{self, GroundBlockEntityInsert},
     content::{Block, Content, ContentEvent, Placement, State, World, WorldExtension},
@@ -37,10 +40,54 @@ struct Host {
     insert: GroundBlockEntityInsert,
     fluids: FluidWorld,
 }
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct BasketTrack {
+    state: u32,
+    incarnation: u64,
+    cooldown: i32,
+    awaiting_loot: bool,
+    synced: bool,
+}
+
 static HOST: OnceLock<Host> = OnceLock::new();
-type Baskets = HashMap<&'static str, HashSet<Pos>>;
+type Baskets = HashMap<&'static str, HashMap<Pos, BasketTrack>>;
 static LOADED_BASKETS: LazyLock<Mutex<Baskets>> = LazyLock::new(Mutex::default);
 static HAS_LOADED_BASKETS: AtomicBool = AtomicBool::new(false);
+
+fn mark_dirty(positions: &mut HashMap<Pos, BasketTrack>, pos: Pos) {
+    if let Some(track) = positions.get_mut(&pos) {
+        track.synced = false;
+    }
+}
+
+pub(super) fn note_dirty(world: World<'_>, pos: Pos) {
+    if !HAS_LOADED_BASKETS.load(Ordering::Acquire) {
+        return;
+    }
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    if let Some(positions) = LOADED_BASKETS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_mut(&dimension)
+    {
+        mark_dirty(positions, pos);
+    }
+}
+
+fn external_basket_position(
+    event: &ContentEvent,
+    is_basket: impl FnOnce(u32) -> bool,
+) -> Option<Pos> {
+    (event.reason == EXTERNAL_NBT_CHANGED && is_basket(event.state)).then_some(event.position)
+}
+
+pub(crate) fn note_external_change(world: World<'_>, event: &ContentEvent) {
+    if let Some(pos) = external_basket_position(event, |state| variant(state).is_some()) {
+        note_dirty(world, pos);
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct Basket {
@@ -242,30 +289,62 @@ fn insert(slots: &mut Slots, item: &Stack, limit: u32) -> u32 {
     item.count - remaining
 }
 
-fn collect(world: World<'_>, pos: Pos, host: &Host) -> Option<()> {
+fn collect(world: World<'_>, pos: Pos, host: &Host, track: &mut BasketTrack) -> Option<()> {
     let storage = STORAGE.get()?;
-    let snapshot = world.entity_snapshot(pos)?;
-    let basket = variant(snapshot.state)?;
-    let (mut data, slots) = Saved::decode(&snapshot.nbt)?;
-    let cooldown = data.cooldown.unwrap_or_default();
-    let awaiting_loot = data.table.is_some();
-    if cooldown > 0 {
-        data.cooldown = Some(cooldown - 1);
-        if !world.compare_entity(pos, &snapshot, &data.encode(&slots)?) || cooldown > 1 {
+    let basket = if !track.synced || track.cooldown > 0 {
+        let snapshot = world.entity_snapshot(pos)?;
+        let basket = variant(snapshot.state)?;
+        let (mut data, slots) = Saved::decode(&snapshot.nbt)?;
+        let cooldown = data.cooldown.unwrap_or_default();
+        let awaiting_loot = data.table.is_some();
+        track.state = snapshot.state;
+        track.incarnation = snapshot.incarnation;
+        track.awaiting_loot = awaiting_loot;
+        track.synced = true;
+        if cooldown > 0 {
+            data.cooldown = Some(cooldown - 1);
+            if !world.compare_entity(pos, &snapshot, &data.encode(&slots)?) {
+                track.synced = false;
+                return Some(());
+            }
+            track.cooldown = cooldown - 1;
+            if cooldown > 1 {
+                return Some(());
+            }
+        } else {
+            track.cooldown = 0;
+        }
+        if !basket.enabled || awaiting_loot {
             return Some(());
         }
-    }
-    if !basket.enabled || awaiting_loot {
+        basket
+    } else {
+        let basket = variant(track.state)?;
+        if !basket.enabled || track.awaiting_loot {
+            return Some(());
+        }
+        basket
+    };
+    let (min, max) = basket.collection_box(pos);
+    let items = host.ground.query(world, min, max, false);
+    if items.is_empty() {
         return Some(());
     }
-    let (min, max) = basket.collection_box(pos);
-    for id in host.ground.query(world, min, max, false) {
-        if storage.entities.with_entity(world, id, |entity| {
+    let expected_state = track.state;
+    let expected_incarnation = track.incarnation;
+    for id in items {
+        let mut stale = false;
+        let result = storage.entities.with_entity(world, id, |entity| {
             let current = world.entity_snapshot(pos)?;
-            if current.state != snapshot.state || current.incarnation != snapshot.incarnation {
+            if current.state != expected_state || current.incarnation != expected_incarnation {
+                stale = true;
                 return None;
             }
             let (mut data, mut slots) = Saved::decode(&current.nbt)?;
+            if data.cooldown.unwrap_or_default() > 0 || data.table.is_some() {
+                stale = true;
+                return None;
+            }
             let stack = storage.stacks.entity_stack(entity)?;
             let item = Stack::read(&stack)?;
             let limit = storage.stacks.info(&stack)?.max_count;
@@ -292,8 +371,13 @@ fn collect(world: World<'_>, pos: Pos, host: &Host) -> Option<()> {
                 )
             })?;
             Some(full)
-        }) == Some(Some(true))
-        {
+        });
+        if stale {
+            track.synced = false;
+            break;
+        }
+        if result == Some(Some(true)) {
+            track.cooldown = TRANSFER_COOLDOWN;
             break;
         }
     }
@@ -307,38 +391,7 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Some((host, dimension)) = HOST.get().zip(world.dimension_id()) else {
         return;
     };
-    let positions: Vec<_> = {
-        let mut active = LOADED_BASKETS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if events.is_empty() {
-            let Some(positions) = active.get(&dimension) else {
-                return;
-            };
-            if positions.is_empty() {
-                return;
-            }
-            positions.iter().copied().collect()
-        } else {
-            let positions = active.entry(dimension).or_default();
-            for event in events {
-                if variant(event.state).is_none() && variant(event.previous).is_none() {
-                    continue;
-                }
-                if event.reason == UNLOADED || variant(event.state).is_none() {
-                    positions.remove(&event.position);
-                } else if matches!(event.reason, LOADED | STATE_CHANGED | MOVED_STATE_CHANGED) {
-                    positions.insert(event.position);
-                }
-            }
-            let collected: Vec<_> = positions.iter().copied().collect();
-            HAS_LOADED_BASKETS.store(
-                active.values().any(|positions| !positions.is_empty()),
-                Ordering::Release,
-            );
-            collected
-        }
-    };
+    let mut redstone_updates = Vec::new();
     for event in events {
         if !matches!(
             event.reason,
@@ -363,11 +416,129 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             && let Some(next) = crate::CONTENT
                 .get()
                 .and_then(|&content| Basket { enabled, ..basket }.state(content))
+            && world.compare_state(event.position, state, next)
         {
-            world.compare_state(event.position, state, next);
+            redstone_updates.push((event.position, next));
         }
     }
-    for pos in positions {
-        collect(world, pos, host);
+    let mut positions: Vec<(Pos, BasketTrack)> = {
+        let mut active = LOADED_BASKETS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if events.is_empty() {
+            let Some(positions) = active.get(&dimension) else {
+                return;
+            };
+            if positions.is_empty() {
+                return;
+            }
+            positions
+                .iter()
+                .map(|(&pos, &track)| (pos, track))
+                .collect()
+        } else {
+            let positions = active.entry(dimension).or_default();
+            for event in events {
+                if variant(event.state).is_none() && variant(event.previous).is_none() {
+                    continue;
+                }
+                if event.reason == UNLOADED || variant(event.state).is_none() {
+                    positions.remove(&event.position);
+                } else if matches!(event.reason, LOADED | STATE_CHANGED | MOVED_STATE_CHANGED) {
+                    positions.insert(
+                        event.position,
+                        BasketTrack {
+                            state: event.state,
+                            ..BasketTrack::default()
+                        },
+                    );
+                }
+            }
+            for (pos, next_state) in redstone_updates {
+                if let Some(track) = positions.get_mut(&pos) {
+                    track.state = next_state;
+                }
+            }
+            let collected: Vec<_> = positions
+                .iter()
+                .map(|(&pos, &track)| (pos, track))
+                .collect();
+            HAS_LOADED_BASKETS.store(
+                active.values().any(|positions| !positions.is_empty()),
+                Ordering::Release,
+            );
+            collected
+        }
+    };
+    let mut changed = Vec::new();
+    for (pos, track) in &mut positions {
+        let before = *track;
+        collect(world, *pos, host, track);
+        if *track != before {
+            changed.push((*pos, *track));
+        }
+    }
+    if !changed.is_empty() {
+        let mut active = LOADED_BASKETS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(entries) = active.get_mut(&dimension) {
+            for (pos, track) in changed {
+                if let Some(entry) = entries.get_mut(&pos) {
+                    *entry = track;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn external_basket_edits_only_dirty_existing_basket_cookies() {
+        let pos = Pos { x: 1, y: 2, z: 3 };
+        let other = Pos { x: 2, ..pos };
+        let absent = Pos { x: 3, ..pos };
+        let initial = BasketTrack {
+            state: 7,
+            incarnation: 18,
+            cooldown: 6,
+            awaiting_loot: true,
+            synced: true,
+        };
+        let mut positions = HashMap::from([(pos, initial), (other, initial)]);
+        let event = |position, state, reason| ContentEvent {
+            position,
+            previous: state,
+            state,
+            reason,
+        };
+        for event in [
+            event(pos, 7, STATE_CHANGED),
+            event(pos, 9, EXTERNAL_NBT_CHANGED),
+            event(absent, 7, EXTERNAL_NBT_CHANGED),
+        ] {
+            if let Some(pos) = external_basket_position(&event, |state| state == 7) {
+                mark_dirty(&mut positions, pos);
+            }
+            assert!(positions[&pos] == initial && positions[&other] == initial);
+            assert_eq!(positions.len(), 2);
+        }
+
+        let position =
+            external_basket_position(&event(pos, 7, EXTERNAL_NBT_CHANGED), |state| state == 7)
+                .unwrap();
+        mark_dirty(&mut positions, position);
+        assert!(
+            positions[&pos]
+                == BasketTrack {
+                    synced: false,
+                    ..initial
+                }
+        );
+        assert!(positions[&other] == initial);
+        assert_eq!(positions.len(), 2);
     }
 }

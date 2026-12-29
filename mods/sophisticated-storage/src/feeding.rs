@@ -11,13 +11,13 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
-    content::{self, ContentEvent, World},
+    content::World,
     entities::{self, Entity},
     interaction, mobs, stacks,
 };
 
 use crate::{
-    blocks::storage,
+    compression,
     double_chests::Container,
     filters,
     inventory::{Compound, decode_stack},
@@ -28,7 +28,6 @@ pub(crate) const BASIC: &str = "sophisticatedstorage:feeding_upgrade";
 pub(crate) const ADVANCED: &str = "sophisticatedstorage:advanced_feeding_upgrade";
 pub(crate) const LEVEL: &str = "hunger_level";
 pub(crate) const HURT: &str = "feed_immediately_when_hurt";
-const RANGE: f64 = 3.0;
 const COOLDOWN: u64 = 100;
 const STILL_HUNGRY: u64 = 10;
 type Schedule = HashMap<usize, HashMap<Pos, Vec<Option<u64>>>>;
@@ -41,6 +40,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     interaction::require_durable_consumable()?;
     stacks::require_inspection()?;
     mobs::require()?;
+    entities::require()?.require_extension(entities::EntitiesExtension::Movement)?;
     Ok(())
 }
 
@@ -90,7 +90,39 @@ fn is_feeding(upgrade: &Compound) -> bool {
 }
 
 pub(crate) fn changed(world: World<'_>, pos: Pos) {
-    let container = Container::load(world, pos).filter(Container::is_tick_owner);
+    let container = Container::load(world, pos);
+    let data = container
+        .as_ref()
+        .filter(|c| c.is_tick_owner())
+        .and_then(|c| fastnbt::from_bytes::<Compound>(c.data()).ok());
+    let slots = container.as_ref().zip(data.as_ref()).and_then(|(c, data)| {
+        stack_upgrades::read_slots(data, crate::upgrade_slots::count(c.storage, data))
+    });
+    reconcile_loaded(world, pos, container.as_ref(), slots.as_deref());
+}
+
+pub(crate) fn unload(world: World<'_>, pos: Pos) {
+    if !HAS_SCHEDULE.load(Ordering::Acquire) {
+        return;
+    }
+    if let Ok(mut schedule) = SCHEDULE.lock() {
+        if let Some(positions) = schedule.get_mut(&world.id()) {
+            positions.remove(&pos);
+        }
+        HAS_SCHEDULE.store(
+            schedule.values().any(|positions| !positions.is_empty()),
+            Ordering::Release,
+        );
+    }
+}
+
+pub(crate) fn reconcile_loaded(
+    world: World<'_>,
+    pos: Pos,
+    container: Option<&Container>,
+    slots: Option<&[Option<Compound>]>,
+) {
+    let container = container.filter(|c| c.is_tick_owner());
     let Some(mut all) = SCHEDULE.lock().ok() else {
         return;
     };
@@ -100,21 +132,13 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
         if owner != pos {
             schedule.remove(&pos);
         }
-        let slots = fastnbt::from_bytes(container.data())
-            .ok()
-            .and_then(|data| {
-                stack_upgrades::read_slots(
-                    &data,
-                    crate::upgrade_slots::count(container.storage, &data),
-                )
-            })
-            .unwrap_or_default();
+        let slots = slots.unwrap_or_default();
         if !slots.iter().flatten().any(is_feeding) {
             schedule.remove(&owner);
         } else {
             let due = schedule.entry(owner).or_default();
             due.resize(slots.len(), None);
-            for (next, upgrade) in due.iter_mut().zip(&slots) {
+            for (next, upgrade) in due.iter_mut().zip(slots) {
                 *next = upgrade
                     .as_ref()
                     .filter(|upgrade| is_feeding(upgrade))
@@ -130,24 +154,7 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
     );
 }
 
-pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
-    for event in events {
-        if event.reason == content::UNLOADED {
-            if HAS_SCHEDULE.load(Ordering::Acquire)
-                && let Ok(mut schedule) = SCHEDULE.lock()
-            {
-                if let Some(positions) = schedule.get_mut(&world.id()) {
-                    positions.remove(&event.position);
-                }
-                HAS_SCHEDULE.store(
-                    schedule.values().any(|positions| !positions.is_empty()),
-                    Ordering::Release,
-                );
-            }
-        } else if storage(event.state).is_some() || storage(event.previous).is_some() {
-            changed(world, event.position);
-        }
-    }
+pub(crate) fn tick_scheduled(world: World<'_>, now: u64) {
     if !HAS_SCHEDULE.load(Ordering::Acquire) {
         return;
     }
@@ -198,13 +205,10 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
 }
 
 fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> Option<bool> {
-    let player = entity.as_player()?;
-    let loc = player.position();
-    if ![loc.x, loc.y, loc.z]
-        .into_iter()
-        .zip([pos.x, pos.y, pos.z])
-        .all(|(p, b)| p >= f64::from(b) - RANGE && p < f64::from(b) + 1.0 + RANGE)
-    {
+    entity.as_player()?;
+    if !entity.body().is_some_and(|body| {
+        sophisticated_consumable_data::placed_feeding_in_range(body, [pos.x, pos.y, pos.z])
+    }) {
         return Some(false);
     }
     let mobs = mobs::require().ok()?;
@@ -235,42 +239,60 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
         return Some(false);
     }
     let slots = filters::item_slots(filters::slot_count(filters::item_id(upgrade)?)?, settings);
-    for index in inventory.occupied().map(|slot| slot as usize) {
-        let Some((_, bytes)) = inventory.preview(index) else {
-            continue;
-        };
-        let Some(stack) = decode_stack(&bytes) else {
-            continue;
-        };
-        let Some(id) = filters::item_id(&stack) else {
-            continue;
-        };
-        let Some(food) = inspection.food(&bytes) else {
-            continue;
-        };
+    let attempt = |index, bytes: &[u8]| {
+        let stack = decode_stack(bytes)?;
+        let id = filters::item_id(&stack)?;
+        let food = inspection.food(bytes)?;
         if !admits(settings, id, food.nutrition, hunger, health, max)
             || !filters::FilterKind::Items
                 .resolve(settings)
                 .matches_filter(slots, settings, &inventory, &stack, id)
         {
-            continue;
+            return None;
         }
-        if crate::consumable::settle(
+        crate::consumable::settle(
             world,
             &container,
             &inventory,
             index,
             entity,
-            &bytes,
+            bytes,
             crate::consumable::Remainder::FoodPlayerFallback,
+        )?;
+        Some(
+            inspection
+                .hunger(entity)
+                .is_some_and(|after| after.food < 20),
         )
-        .is_some()
+    };
+    if compression::has_mode(inventory.entity_data()) {
+        if !compression::admits_ordinary_feeding(&container, &inventory) {
+            return Some(false);
+        }
+        let base = stack_upgrades::base_limit(container.storage, inventory.entity_data());
+        for (index, stack) in
+            compression::projection(world, &inventory, base, 0..inventory.capacity(), false)?
+                .into_iter()
+                .enumerate()
         {
-            return Some(
-                inspection
-                    .hunger(entity)
-                    .is_some_and(|after| after.food < 20),
-            );
+            // The released processing wrapper visits projected denominations
+            // in slot order. A quote is not a separate physical stack.
+            let Some(bytes) = stack.and_then(|stack| crate::limited::remainder(&stack, 1)) else {
+                continue;
+            };
+            if let Some(still_hungry) = attempt(index, &bytes) {
+                return Some(still_hungry);
+            }
+        }
+    } else {
+        // Keep the ordinary physical source traversal and all filters intact.
+        for index in inventory.occupied().map(|slot| slot as usize) {
+            let Some((_, bytes)) = inventory.preview(index) else {
+                continue;
+            };
+            if let Some(still_hungry) = attempt(index, &bytes) {
+                return Some(still_hungry);
+            }
         }
     }
     Some(false)

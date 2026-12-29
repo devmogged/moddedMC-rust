@@ -2,7 +2,9 @@
 use moddedmc_api::{
     RegistrationError, Registry, block_fire,
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, Content, State},
+    content::{
+        Block, BlockMaterial, Content, State, VanillaDoorSelectors, VanillaTrapdoorSelectors,
+    },
 };
 
 use crate::{IDENTITY, module_enabled, vertical_planks};
@@ -30,8 +32,8 @@ pub(crate) fn register(
             let id = format!("quark:{name}");
             let template = format!("minecraft:oak_{kind}");
             let selectors = std::array::from_fn::<_, 64, _>(|i| {
-                let (facing, rotation) =
-                    [("north", 0), ("east", 90), ("south", 180), ("west", 270)][i / 16];
+                let facing = i / 16;
+                let rotation = [0, 90, 180, 270][facing];
                 let powered = i & 1 != 0;
                 let open = i & 2 != 0;
                 let upper = i & 4 != 0;
@@ -40,16 +42,16 @@ pub(crate) fn register(
                     let half = if upper { "top" } else { "bottom" };
                     let suffix = if open { "open" } else { half };
                     let flip = open && upper;
+                    let selectors =
+                        VanillaTrapdoorSelectors::for_state(facing, upper, open, powered, extra);
                     (
-                        format!(
-                            "facing={facing},half={half},open={open},powered={powered},waterlogged={extra}"
-                        ),
+                        selectors.properties,
+                        selectors.oak_physical,
                         format!("quark:block/{name}_{suffix}"),
                         if flip { 180 } else { 0 },
                         (rotation + if flip { 180 } else { 0 }) % 360,
                     )
                 } else {
-                    let half = if upper { "upper" } else { "lower" };
                     let model_half = if upper { "top" } else { "bottom" };
                     let hinge = if extra { "right" } else { "left" };
                     let opening = if open { "_open" } else { "" };
@@ -60,24 +62,22 @@ pub(crate) fn register(
                     } else {
                         90
                     };
+                    let selectors =
+                        VanillaDoorSelectors::for_state(facing, upper, extra, open, powered);
                     (
-                        format!(
-                            "facing={facing},half={half},hinge={hinge},open={open},powered={powered}"
-                        ),
+                        selectors.properties,
+                        selectors.oak_physical,
                         format!("quark:block/{name}_{model_half}_{hinge}{opening}"),
                         0,
                         (rotation + 270 + swing) % 360,
                     )
                 }
             });
-            let physics_states = selectors
-                .each_ref()
-                .map(|(properties, _, _, _)| format!("{template}[{properties}]"));
             let states = std::array::from_fn::<_, 64, _>(|i| {
-                let (properties, model, x, y) = &selectors[i];
+                let (properties, physical, model, x, y) = &selectors[i];
                 State {
                     properties,
-                    physical: &physics_states[i],
+                    physical,
                     model,
                     rotating_model: "",
                     x: *x,

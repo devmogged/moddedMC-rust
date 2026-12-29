@@ -2571,11 +2571,9 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
                 })
         }
         SERPENT => {
-            if super::random(40) != 0
-                || tags::require().is_ok_and(|tags| {
-                    tags.contains("worldgen/biome", "forge:no_default_monsters", check.biome)
-                })
-            {
+            if tags::require().is_ok_and(|tags| {
+                tags.contains("worldgen/biome", "forge:no_default_monsters", check.biome)
+            }) {
                 return false;
             }
             // The release checks for air above the lava column. Limit the

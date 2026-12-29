@@ -3,7 +3,7 @@
 This is a **new independent, authored synthetic fixture**, not a released
 mob model, a real-client result, or a replacement for the held named
 Interaction actor scene. It has never been run with a client or native
-server. It requires the exact #5202 living look transform source (or its
+server. It requires the exact #5202 [26.4.1 living look transform source](https://github.com/devmogged/moddedMC-rust/commit/7d77f4a5a2352c4f68307897b6e2873c33edc6de) (or its
 subsequently accepted descendant) in the matched Companion build. Do not
 use the earlier Companion preview or claim graphical acceptance from the
 static tests.
@@ -19,7 +19,7 @@ rattlesnake package, other named actor, or nonliving renderer is involved.
 
 ## Independently observed inputs and pose receipts
 
-A future matched normal 26.3 run uses the existing stock console item
+A future matched normal 26.4.1 run uses the existing stock console item
 replace and testkit only. The synthetic module registers only the passive
 named carriers and operator-level literal test commands. Look commands
 request a fixed point relative to the actor's feet through native
@@ -106,7 +106,7 @@ old frame defaults, and the inherited local matrix.
 ## Future authorized run only
 
 Use an independently qualified current source-matched project-owned
-host, bot, harness, Java 26.3 Companion and testkit. The manifest and lock
+host, bot, harness, Minecraft Java 26.4.1 Companion and testkit. The manifest and lock
 use the ordinary checked-in local SDK dependency. Build only this source
 in a fresh owned target directory from the available offline pinned
 toolchain/cache, then pack the resulting regular library to a new absent

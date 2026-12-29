@@ -373,7 +373,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             s.save(mob);
             return false;
         }
-        let Some((_, at)) = items::nearest(world, mob, 10., |player| LURE.attracts(player)) else {
+        let Some((_, at)) = items::nearest_player(world, mob, 10., |player| LURE.attracts(player))
+        else {
             return false;
         };
         return match phase {

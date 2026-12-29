@@ -1,10 +1,10 @@
 //! Independent implementation of the observable backpack item behavior.
 mod alchemy;
-use std::sync::Arc;
 mod automation;
 mod battery;
 mod battery_external;
 mod carried_storage;
+mod cooking_view;
 mod deposit;
 mod display;
 mod dye;
@@ -21,9 +21,12 @@ mod magnet;
 mod managed_view;
 mod menu;
 mod menu_actions;
+mod menu_navigation;
 mod mob_backpacks;
 mod mob_catcher;
 mod nerfs;
+#[cfg(test)]
+mod pickup_return_tests;
 mod placed_transfer;
 mod player_upgrades;
 mod processing;
@@ -47,13 +50,17 @@ mod restock;
 mod settings;
 mod sleeping;
 mod stack_effects;
+mod stack_identity;
 mod storage_config;
+mod store_cache;
 mod tank;
 mod templates;
 mod tier_config;
 mod tool_mappings;
 mod tool_swapper;
 mod transfers;
+mod upgrade_admission;
+mod upgrade_tick;
 #[path = "../../../shared/sophisticated-water-wash.rs"]
 mod water_wash;
 mod worn;
@@ -67,6 +74,15 @@ use managed_view::{
 };
 use menu::open;
 use menu_actions::{action, no_sort_click};
+#[cfg(test)]
+use menu_navigation::guest_medicine;
+use menu_navigation::{
+    auto_cooking_control, guest_can_select_child, guest_cooking_edit, guest_destination_supported,
+    guest_filter_edit, guest_filter_page, guest_linked_child, guest_linked_child_consent,
+    guest_navigation, guest_resource_carrier, guest_resource_page, guest_resources,
+    guest_settings_edit, guest_tank_exchange, placed_destination_supported, resource_navigation,
+    resource_view_live, workstation_navigation, workstation_page,
+};
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, World},
@@ -85,10 +101,17 @@ use moddedmc_api::{
     saved_data::{self, Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
+use stack_identity::{
+    Identity, carrier, custom_data, is_inception, item_id, same_stack, single_bag, single_item_id,
+    stack_bag, stack_count, stack_fields,
+};
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{LazyLock, Mutex, OnceLock},
 };
+use store_cache::{STORE_CACHE, read, read_shared, store_flags, with_cached_store, write};
+use upgrade_admission::{admin_infinity, infinity_mode, valid_infinity_change, valid_upgrades};
+use upgrade_tick::{carried_upgrades, tick_placed_processing};
 
 const NS: &str = "sophisticatedbackpacks:";
 // The host authorizes crafting finishers by mod ID, not by item namespace.
@@ -832,6 +855,12 @@ impl Store {
         self.canonical(ctx.root().0) == bank || ctx.link.is_some_and(|link| link.canonical == bank)
     }
 
+    fn any_view_uses_bank(&self, bank: u64, contexts: impl IntoIterator<Item = Context>) -> bool {
+        contexts
+            .into_iter()
+            .any(|ctx| self.view_uses_bank(ctx, bank))
+    }
+
     fn idle_upgrade_root(&self, id: u64) -> bool {
         self.canonical(id) == id
             && ACTIVE.try_lock().is_ok_and(|views| {
@@ -1267,11 +1296,20 @@ impl Context {
     fn owns_change(self, inventory: u64, player_uuid: [u8; 16]) -> bool {
         self.menu == inventory && self.owner.uuid == player_uuid
     }
+    // A linked canonical root has the same physical owner and backing tier
+    // in this view. Aliases and all other linked contexts retain immediate
+    // redraw and their existing admission rules.
+    const fn direct_linked_primary_redraw(self) -> bool {
+        match self.link {
+            Some(link) => link.canonical == self.bag && link.carrier_tier == self.tier,
+            None => false,
+        }
+    }
     const fn can_defer_upgrade_redraw(self) -> bool {
         self.page == UPGRADES
             && self.placed.is_none()
             && self.parent.is_none()
-            && self.link.is_none()
+            && (self.link.is_none() || self.direct_linked_primary_redraw())
             && self.guest_holder.is_none()
             && self.infinity == 0
             && !self.admin
@@ -1634,305 +1672,6 @@ fn rename_from_screen(world: World<'_>, ctx: Context, name: &str) {
         });
 }
 
-fn guest_can_select_child(ctx: Context) -> bool {
-    ctx.parent.is_none() && ctx.inception && ctx.child_page().is_some()
-}
-
-fn workstation_page(page: u8) -> bool {
-    processing::anvil_index(page).is_some()
-        || processing::cooking_page_kind(page).is_some()
-        || processing::craft_index(page).is_some()
-        || processing::stone_index(page).is_some()
-        || processing::smith_index(page).is_some()
-}
-
-/// Shared tools operate on a single physical wrapper, but the active player
-/// owns the cursor and the cost or award. Other specialized pages stay private.
-fn workstation_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<Destination> {
-    Some(if ctx.page == UPGRADES {
-        if let Ok(page) = u8::try_from(tag)
-            && processing::cooking_page_kind(page).is_some()
-        {
-            return Some(Destination::Page(page));
-        }
-        let (start, page) = [
-            (processing::ANVIL_OPEN, processing::ANVIL_FIRST_PAGE),
-            (processing::CRAFT_OPEN, processing::CRAFT_FIRST_PAGE),
-            (processing::STONE_OPEN, processing::STONE_FIRST_PAGE),
-            (processing::SMITH_OPEN, processing::SMITH_FIRST_PAGE),
-        ]
-        .into_iter()
-        .find(|(start, _)| (*start..*start + u64::from(MAX_UPGRADES)).contains(&tag))?;
-        Destination::Page(page + (tag - start) as u8)
-    } else if processing::recipe_index(ctx.page).is_some() && tag == processing::RECIPE_SHIFT {
-        Destination::RecipeShift
-    } else if processing::anvil_index(ctx.page).is_some() {
-        match tag {
-            processing::ANVIL_TAKE => Destination::AnvilTake(recipe_output::target(quick_move)),
-            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
-            _ => return None,
-        }
-    } else if processing::cooking_page_kind(ctx.page).is_some() && tag == u64::from(UPGRADES) {
-        Destination::Page(UPGRADES)
-    } else if processing::stone_index(ctx.page).is_some() {
-        match tag {
-            processing::STONE_TAKE => Destination::StoneTake(recipe_output::target(quick_move)),
-            processing::STONE_REFILL => Destination::StoneRefill,
-            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
-            tag if (processing::STONE_SELECT..processing::STONE_SELECT + 45).contains(&tag) => {
-                Destination::StoneSelect((tag - processing::STONE_SELECT) as usize)
-            }
-            _ => return None,
-        }
-    } else if processing::smith_index(ctx.page).is_some() {
-        match tag {
-            processing::SMITH_TAKE => Destination::SmithTake(recipe_output::target(quick_move)),
-            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
-            _ => return None,
-        }
-    } else if processing::craft_index(ctx.page).is_some() {
-        match tag {
-            processing::CRAFT_TAKE => Destination::CraftTake(recipe_output::target(quick_move)),
-            processing::CRAFT_REFILL => Destination::CraftRefill,
-            processing::CRAFT_NEXT => Destination::CraftNext,
-            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
-            _ => return None,
-        }
-    } else {
-        return None;
-    })
-}
-
-fn resource_page(page: u8) -> bool {
-    tank::index(page).is_some() || battery::index(page).is_some() || xp::index(page).is_some()
-}
-
-// AnotherPlayer and AnotherPlayerSubBackpack expose the selected physical wrapper.
-// It is either the wearer's root (possibly an Ender member) or one real child,
-// never a placed session or a linked child. Store::live_context checks the
-// original group generation or exact parent slot before a resource is spent.
-fn guest_resources(ctx: Context) -> bool {
-    ctx.guest_holder.is_some()
-        && ctx.placed.is_none()
-        && (ctx.parent.is_none() || ctx.link.is_none())
-}
-
-// Compare physical identities only: carrying a different real Ender member
-// is not carrying either the exposed wrapper or the consenting wearer's bag.
-fn guest_resource_carrier(ctx: Context, raw: &[u8]) -> bool {
-    stack_bag(raw).is_some_and(|(id, _)| id == ctx.bag || id == ctx.root().0)
-}
-
-fn resource_navigation(ctx: Context, tag: u64) -> Option<Destination> {
-    if ctx.page == UPGRADES {
-        for (first_tag, first_page) in [
-            (TANK_OPEN, tank::FIRST_PAGE),
-            (BATTERY_OPEN, battery::FIRST_PAGE),
-            (XP_OPEN, xp::FIRST_PAGE),
-        ] {
-            if (first_tag..first_tag + u64::from(MAX_UPGRADES)).contains(&tag) {
-                return Some(Destination::Page(first_page + (tag - first_tag) as u8));
-            }
-        }
-    }
-    (resource_page(ctx.page) && tag == u64::from(UPGRADES)).then_some(Destination::Page(UPGRADES))
-}
-
-fn resource_view_live(world: World<'_>, host: &Host, ctx: Context) -> bool {
-    host.entities
-        .with_entity(world, ctx.owner.entity, |viewer| {
-            if !ctx.owner.matches(viewer) || !authorized_context(world, viewer, ctx) {
-                return false;
-            }
-            if let Some(holder) = ctx.guest_holder {
-                return guest_resources(ctx) && guest_write_allowed(world, viewer, ctx, holder);
-            }
-            let (id, tier) = ctx.root();
-            ctx.placed.is_some() || nerfs::active_carrier(world, viewer, id, tier)
-        })
-        .unwrap_or(false)
-}
-
-fn guest_tank_exchange(ctx: Context, tag: u64) -> bool {
-    guest_resources(ctx) && tank::index(ctx.page).is_some() && tag == tank::EXCHANGE
-}
-
-fn guest_medicine(ctx: Context) -> bool {
-    // Linked and ordinary child screens edit the admitted wrapper, not the
-    // wearer's private settings. Its existing physical owner check still runs
-    // for every write. Only the real linked primary ticks installed medicine.
-    ctx.guest_holder.is_some()
-        && ctx.placed.is_none()
-        && (ctx.parent.is_none() || ctx.link.is_none())
-}
-
-fn guest_filter_page(ctx: Context, page: u8) -> bool {
-    (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES).contains(&page)
-        || guest_medicine(ctx) && alchemy::extra_filter_slot(page).is_some()
-}
-
-/// AnotherPlayer::onUpgradeChanged and BackpackContainer::openSettings use the
-/// same worn wrapper. Neither player's private templates nor the wearer's
-/// sharing preference are shared bag pages.
-fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
-    match destination {
-        Destination::Page(page) if page < UPGRADES => {
-            ctx.selector_page() == Some(page)
-                || ctx.page < UPGRADES && page.abs_diff(ctx.page) <= 1
-                || ctx.page == UPGRADES && page == 0
-                || ctx.settings_page().is_some_and(|(_, back)| back == page)
-        }
-        Destination::Page(page) if page == UPGRADES => {
-            ctx.page <= UPGRADES
-                || guest_filter_page(ctx, ctx.page)
-                || workstation_page(ctx.page)
-                || guest_resources(ctx) && resource_page(ctx.page)
-        }
-        Destination::Page(page) if guest_resources(ctx) && resource_page(page) => {
-            ctx.page == UPGRADES || ctx.page == page
-        }
-        Destination::Page(page) if workstation_page(page) => {
-            ctx.page == UPGRADES || ctx.page == page
-        }
-        Destination::CraftTake(_) | Destination::CraftRefill | Destination::CraftNext => {
-            processing::craft_index(ctx.page).is_some()
-        }
-        Destination::StoneSelect(_) | Destination::StoneTake(_) | Destination::StoneRefill => {
-            processing::stone_index(ctx.page).is_some()
-        }
-        Destination::SmithTake(_) => processing::smith_index(ctx.page).is_some(),
-        Destination::AnvilTake(_) => processing::anvil_index(ctx.page).is_some(),
-        Destination::RecipeShift => processing::recipe_index(ctx.page).is_some(),
-        Destination::Page(page) if guest_filter_page(ctx, page) => {
-            (ctx.page == UPGRADES && alchemy::extra_filter_slot(page).is_none())
-                || ctx.page == page
-                || (guest_medicine(ctx)
-                    && guest_filter_page(ctx, ctx.page)
-                    && ctx.filter_slot().is_some_and(|slot| {
-                        [alchemy::PREVIOUS, alchemy::NEXT]
-                            .into_iter()
-                            .any(|tag| alchemy::turn_page(ctx.page, slot, tag) == Some(page))
-                    }))
-        }
-        Destination::RefreshFilter(page) => guest_filter_page(ctx, ctx.page) && page == ctx.page,
-        Destination::RefreshCargo(page) => page == ctx.page && page < UPGRADES,
-        Destination::Page(page) if (MEMORY_PAGE..NOSORT_PAGE + UPGRADES).contains(&page) => {
-            ctx.page < UPGRADES
-                && (page == MEMORY_PAGE + ctx.page || page == NOSORT_PAGE + ctx.page)
-                || ctx.page == page
-        }
-        Destination::Page(page) if (DISPLAY_PAGE..DISPLAY_PAGE + UPGRADES).contains(&page) => ctx
-            .settings_page()
-            .is_some_and(|(_, back)| page == DISPLAY_PAGE + back),
-        Destination::Page(page) => {
-            guest_can_select_child(ctx) && ctx.page < UPGRADES && page == SELECTOR + ctx.page
-        }
-        Destination::Child(slot) => {
-            guest_can_select_child(ctx) && ctx.selector_page().is_some() && slot < ctx.slots
-        }
-        Destination::HoveredChild(slot, _) => {
-            guest_can_select_child(ctx) && ctx.page < UPGRADES && slot < ctx.slots
-        }
-        Destination::Parent => ctx.parent.is_some() && ctx.page < UPGRADES,
-        _ => false,
-    }
-}
-
-/// Only edits to the actual bag settings belonging to this live page. Do not
-/// route a guest to templates, the sharing toggle, or owner-only operations.
-fn guest_settings_edit(ctx: Context, tag: u64) -> bool {
-    let Some((memory, _)) = ctx.settings_page() else {
-        return false;
-    };
-    if ctx.display_page() {
-        return (DISPLAY_SLOT..DISPLAY_SLOT + PAGE_SIZE as u64).contains(&tag)
-            || matches!(
-                tag,
-                DISPLAY_ROTATE_LEFT
-                    | DISPLAY_ROTATE_RIGHT
-                    | DISPLAY_DEPTH_DOWN
-                    | DISPLAY_DEPTH_UP
-                    | DISPLAY_DEPTH_RESET
-                    | DISPLAY_COLOR
-            );
-    }
-    matches!(tag, SETTINGS_SELECT_ALL | SETTINGS_CLEAR_ALL)
-        || if memory {
-            tag == MEMORY_COMPONENTS
-                || (MEMORY_TOGGLE..MEMORY_TOGGLE + PAGE_SIZE as u64).contains(&tag)
-        } else {
-            tag == SORT_MODE || (NOSORT_TOGGLE..NOSORT_TOGGLE + PAGE_SIZE as u64).contains(&tag)
-        }
-}
-
-// These controls edit only the installed filter through its existing exact-stack
-// compare and read the active guest's own cursor; a ghost sample is never a debit.
-fn auto_cooking_control(tag: u64) -> bool {
-    matches!(tag, 527..=533 | 536)
-        || (processing::COOK_INPUT_GHOST..processing::COOK_FUEL_GHOST + 20).contains(&tag)
-}
-
-fn guest_cooking_edit(ctx: Context, tag: u64) -> bool {
-    (ctx.parent.is_none() || (ctx.link.is_none() && ctx.placed.is_none()))
-        && processing::cooking_page_kind(ctx.page).is_some()
-        && auto_cooking_control(tag)
-}
-
-fn guest_filter_edit(ctx: Context, tag: u64) -> bool {
-    guest_filter_page(ctx, ctx.page)
-        && ((GHOST..FILTER_TARGET + PAGE_SIZE as u64).contains(&tag)
-            || guest_medicine(ctx) && alchemy::worn_rule_control(ctx.page, tag))
-}
-
-fn guest_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<Destination> {
-    let destination = if let Some(destination) = workstation_navigation(ctx, tag, quick_move) {
-        destination
-    } else if let Some(destination) = resource_navigation(ctx, tag) {
-        destination
-    } else if guest_medicine(ctx)
-        && guest_filter_page(ctx, ctx.page)
-        && let Some(page) = ctx
-            .filter_slot()
-            .and_then(|slot| alchemy::turn_page(ctx.page, slot, tag))
-    {
-        Destination::Page(page)
-    } else if tag == RETURN_PARENT && ctx.parent.is_some() {
-        Destination::Parent
-    } else if let Some(slot) = ctx
-        .selector_page()
-        .and_then(|_| tag.checked_sub(OPEN_CHILD))
-        .and_then(|slot| usize::try_from(slot).ok())
-    {
-        Destination::Child(slot)
-    } else {
-        Destination::Page(u8::try_from(tag).ok()?)
-    };
-    guest_destination_supported(ctx, destination).then_some(destination)
-}
-
-fn placed_destination_supported(page: u8, destination: Destination) -> bool {
-    match destination {
-        Destination::Page(page) | Destination::RefreshFilter(page) => placed_page_supported(page),
-        Destination::RefreshCargo(page) => page < UPGRADES,
-        Destination::Templates(_) => true,
-        Destination::Child(_) => (SELECTOR..SELECTOR + UPGRADES).contains(&page),
-        Destination::HoveredChild(_, _) => page < UPGRADES,
-        Destination::Parent => true,
-        Destination::Link | Destination::Unlink | Destination::ClearLinker => page == 0,
-        Destination::Process(_) => page == processing::PAGE,
-        Destination::RecipeChoice(_) => processing::is_choice_page(page),
-        Destination::CraftTake(_) | Destination::CraftRefill | Destination::CraftNext => {
-            processing::craft_index(page).is_some()
-        }
-        Destination::StoneSelect(_) | Destination::StoneTake(_) | Destination::StoneRefill => {
-            processing::stone_index(page).is_some()
-        }
-        Destination::SmithTake(_) => processing::smith_index(page).is_some(),
-        Destination::AnvilTake(_) => processing::anvil_index(page).is_some(),
-        Destination::RecipeShift => processing::recipe_index(page).is_some(),
-        Destination::Jukebox(_) => jukebox_slot(page).is_some(),
-    }
-}
 enum OpenRequest {
     Placed {
         bag: u64,
@@ -2106,191 +1845,6 @@ fn upgrade(id: &str) -> bool {
     id.strip_prefix(NS)
         .is_some_and(|id| UPGRADE_ITEMS.contains(&id))
 }
-fn admin_infinity(raw: &[u8]) -> bool {
-    single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:infinity_upgrade")
-}
-fn infinity_mode(slots: &[Stack]) -> u8 {
-    if slots.iter().flatten().any(|raw| admin_infinity(raw)) {
-        2
-    } else if slots.iter().flatten().any(|raw| {
-        single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:survival_infinity_upgrade")
-    }) {
-        1
-    } else {
-        0
-    }
-}
-// The managed host restores the exact saved seed after each extraction.
-// Validate that invariant again before publishing the archive, including
-// permission to populate empty slots. Unsafe legacy stacks remain finite.
-fn valid_infinity_change(mode: u8, admin: bool, before: &[Stack], after: &[Stack]) -> bool {
-    before.len() == after.len()
-        && before.iter().zip(after).all(|(old, new)| {
-            if same_stack(old, new) {
-                return true;
-            }
-            match old.as_deref() {
-                Some(raw) if processing::safe_stack(raw) => false,
-                Some(_) => new.is_none(),
-                None => (mode != 2 || admin) && new.as_deref().is_some_and(processing::safe_stack),
-            }
-        })
-}
-fn upgrade_counts(slots: &[Stack]) -> [usize; 10] {
-    let mut groups = [0; 10];
-    for stack in slots.iter().flatten() {
-        // Unknown legacy items have no upgrade family. The insertion predicate
-        // rejects new invalid items; counting them here would trap them.
-        let Some(id) = item_id(stack) else {
-            continue;
-        };
-        let Some(id) = id.strip_prefix(NS).filter(|id| UPGRADE_ITEMS.contains(id)) else {
-            continue;
-        };
-        let group = match id {
-            id if id.starts_with("stack_upgrade_") || id.starts_with("stack_downgrade_") => 0,
-            "smelting_upgrade"
-            | "auto_smelting_upgrade"
-            | "smoking_upgrade"
-            | "auto_smoking_upgrade"
-            | "blasting_upgrade"
-            | "auto_blasting_upgrade" => 1,
-            "jukebox_upgrade" | "advanced_jukebox_upgrade" => 2,
-            "inception_upgrade" => 3,
-            "everlasting_upgrade" => 4,
-            "tool_swapper_upgrade" | "advanced_tool_swapper_upgrade" => 5,
-            "mob_catcher_upgrade" | "advanced_mob_catcher_upgrade" => 6,
-            "tank_upgrade" => 7,
-            "battery_upgrade" => 8,
-            "sleeping_upgrade" => 9,
-            _ => continue,
-        };
-        groups[group] += 1;
-    }
-    groups
-}
-fn valid_upgrades(previous: &[Stack], slots: &[Stack]) -> bool {
-    if infinity_mode(slots) != 0
-        && slots.iter().flatten().count() > 1
-        && slots
-            .iter()
-            .zip(previous)
-            .any(|(new, old)| new.is_some() && !same_stack(new, old))
-    {
-        return false;
-    }
-    let (old, new) = (upgrade_counts(previous), upgrade_counts(slots));
-    // Existing worlds may contain upgrades installed before all conflicts were enforced.
-    // Allow taking them out, but never increase an over-limit group.
-    storage_config::permits_counts(previous, slots)
-        && new
-            .into_iter()
-            .zip(old)
-            .zip(storage_config::group_limits())
-            .all(|((count, previous), max)| count <= max.max(previous))
-}
-fn stack_fields(bytes: &[u8]) -> Option<HashMap<String, Value>> {
-    fastnbt::from_bytes(bytes).ok()
-}
-// The host canonicalizes NBT, while locally initialized carriers may have
-// been serialized in a different compound key order.
-fn same_stack(a: &Stack, b: &Stack) -> bool {
-    a == b
-        || match (a, b) {
-            (Some(a), Some(b)) => stack_fields(a)
-                .is_some_and(|fields| stack_fields(b).is_some_and(|other| fields == other)),
-            _ => false,
-        }
-}
-fn item_id(bytes: &[u8]) -> Option<String> {
-    let Value::String(id) = stack_fields(bytes)?.remove("id")? else {
-        return None;
-    };
-    Some(id)
-}
-fn stack_count(bytes: &[u8]) -> Option<i32> {
-    match stack_fields(bytes)?.get("count")? {
-        Value::Int(n) if *n > 0 => Some(*n),
-        _ => None,
-    }
-}
-fn stack_bag(bytes: &[u8]) -> Option<(u64, u8)> {
-    // Extract references even from invalid carriers, for duplicate detection.
-    let tier = tier(&item_id(bytes)?)?;
-    let Value::ByteArray(raw) = custom_data(bytes)?.remove("moddedmc:data")? else {
-        return None;
-    };
-    let data: Vec<u8> = raw.iter().map(|v| *v as u8).collect();
-    Some((decode_id(&data)?, tier))
-}
-fn single_item_id(bytes: &[u8]) -> Option<String> {
-    let mut fields = stack_fields(bytes)?;
-    if fields.get("count") != Some(&Value::Int(1)) {
-        return None;
-    }
-    let Value::String(id) = fields.remove("id")? else {
-        return None;
-    };
-    Some(id)
-}
-fn single_bag_tier(bytes: &[u8]) -> Option<u8> {
-    tier(&single_item_id(bytes)?)
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Identity {
-    Fresh,
-    Existing(u64),
-}
-// Absence alone permits initialization. Invalid metadata is not absence.
-fn carrier(bytes: &[u8]) -> Option<(u8, Identity)> {
-    let tier = single_bag_tier(bytes)?;
-    let fields = stack_fields(bytes)?;
-    let Some(components) = fields.get("components") else {
-        return Some((tier, Identity::Fresh));
-    };
-    let Value::Compound(components) = components else {
-        return None;
-    };
-    let custom = components.get("minecraft:custom_data");
-    if let Some(removed) = components.get("!minecraft:custom_data")
-        && (custom.is_some() || !matches!(removed, Value::Compound(fields) if fields.is_empty()))
-    {
-        return None;
-    }
-    let Some(custom) = custom else {
-        return Some((tier, Identity::Fresh));
-    };
-    let Value::Compound(custom) = custom else {
-        return None;
-    };
-    match custom.get("moddedmc:data") {
-        None => Some((tier, Identity::Fresh)),
-        Some(Value::ByteArray(raw)) => {
-            let data: Vec<u8> = raw.iter().map(|v| *v as u8).collect();
-            Some((tier, Identity::Existing(decode_id(&data)?)))
-        }
-        _ => None,
-    }
-}
-fn is_inception(bytes: &[u8]) -> bool {
-    single_item_id(bytes).as_deref() == Some(INCEPTION)
-}
-fn single_bag(bytes: &[u8]) -> Option<(u64, u8)> {
-    let (tier, Identity::Existing(id)) = carrier(bytes)? else {
-        return None;
-    };
-    Some((id, tier))
-}
-fn custom_data(bytes: &[u8]) -> Option<HashMap<String, Value>> {
-    let mut fields = stack_fields(bytes)?;
-    let Value::Compound(mut components) = fields.remove("components")? else {
-        return None;
-    };
-    let Value::Compound(custom) = components.remove("minecraft:custom_data")? else {
-        return None;
-    };
-    Some(custom)
-}
 // A recipe preview is pure: the bag grows after the result enters verified player custody.
 fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
     let (old, new) = match finish.recipe.strip_prefix(RECIPE_NS)? {
@@ -2385,156 +1939,6 @@ fn marker(id: &str) -> Stack {
         ("count", Value::Int(1)),
     ]))
     .ok()
-}
-#[derive(Clone, Copy, Default)]
-struct StoreFlags {
-    has_bags: bool,
-    has_placed: bool,
-    has_sleeping: bool,
-    has_everlasting: bool,
-    has_magnet: bool,
-    has_pickup: bool,
-    has_feeding: bool,
-    has_alchemy: bool,
-    has_pump: bool,
-    has_xp_pump: bool,
-    has_refill: bool,
-    has_processing: bool,
-    has_cooking: bool,
-}
-
-struct CachedStore {
-    bytes: Vec<u8>,
-    store: Arc<Store>,
-    flags: StoreFlags,
-}
-
-fn compute_store_flags(store: &Store) -> StoreFlags {
-    let mut flags = StoreFlags {
-        has_bags: !store.bags.is_empty(),
-        has_placed: !store.placed.is_empty(),
-        has_sleeping: !store.sleeping.is_empty(),
-        ..StoreFlags::default()
-    };
-    for bag in store.bags.values() {
-        let valid = bag.valid();
-        for stack in bag.upgrades.iter().flatten() {
-            let Some(id) = single_item_id(stack) else {
-                continue;
-            };
-            let Some(name) = id.strip_prefix(NS) else {
-                continue;
-            };
-            match name {
-                "everlasting_upgrade" if valid => flags.has_everlasting = true,
-                "magnet_upgrade" | "advanced_magnet_upgrade" => flags.has_magnet = true,
-                "pickup_upgrade" | "advanced_pickup_upgrade" => flags.has_pickup = true,
-                "feeding_upgrade" | "advanced_feeding_upgrade" => flags.has_feeding = true,
-                "alchemy_upgrade" | "advanced_alchemy_upgrade" => flags.has_alchemy = true,
-                "pump_upgrade" | "advanced_pump_upgrade" => flags.has_pump = true,
-                "xp_pump_upgrade" => flags.has_xp_pump = true,
-                "refill_upgrade" | "advanced_refill_upgrade" => flags.has_refill = true,
-                "battery_upgrade"
-                | "tank_upgrade"
-                | "compacting_upgrade"
-                | "advanced_compacting_upgrade"
-                | "void_upgrade"
-                | "advanced_void_upgrade" => flags.has_processing = true,
-                "smelting_upgrade"
-                | "auto_smelting_upgrade"
-                | "smoking_upgrade"
-                | "auto_smoking_upgrade"
-                | "blasting_upgrade"
-                | "auto_blasting_upgrade" => {
-                    flags.has_processing = true;
-                    flags.has_cooking = true;
-                }
-                _ => {}
-            }
-        }
-    }
-    flags
-}
-
-static EMPTY_STORE: LazyLock<Arc<Store>> = LazyLock::new(|| Arc::new(Store::default()));
-
-static STORE_CACHE: TrackedMap<usize, CachedStore> = TrackedMap::new();
-
-fn with_cached_entry<R>(
-    world: World<'_>,
-    f: impl FnOnce(&Arc<Store>, StoreFlags) -> R,
-) -> Option<R> {
-    let host = HOST.get()?;
-    let key = *KEY.get()?;
-    let Some(bytes) = host.saved.read(&world, key) else {
-        if STORE_CACHE.has_entries()
-            && let Ok(mut cache) = STORE_CACHE.lock()
-        {
-            cache.remove(&world.id());
-        }
-        return Some(f(&EMPTY_STORE, StoreFlags::default()));
-    };
-    if let Ok(cache) = STORE_CACHE.lock()
-        && let Some(entry) = cache.get(&world.id())
-        && entry.bytes == bytes
-    {
-        return Some(f(&entry.store, entry.flags));
-    }
-    let store = Arc::new(Store::decode(&bytes)?);
-    let flags = compute_store_flags(&store);
-    let result = f(&store, flags);
-    if let Ok(mut cache) = STORE_CACHE.lock() {
-        cache.insert(
-            world.id(),
-            CachedStore {
-                bytes,
-                store,
-                flags,
-            },
-        );
-    }
-    Some(result)
-}
-
-fn with_cached_store<R>(world: World<'_>, f: impl FnOnce(&Store) -> R) -> Option<R> {
-    with_cached_entry(world, |store, _| f(store))
-}
-
-fn store_flags(world: World<'_>) -> StoreFlags {
-    with_cached_entry(world, |_, flags| flags).unwrap_or_default()
-}
-
-fn read_shared(world: World<'_>) -> Option<Arc<Store>> {
-    with_cached_entry(world, |store, _| Arc::clone(store))
-}
-
-fn read(world: World<'_>) -> Option<Store> {
-    with_cached_store(world, Clone::clone)
-}
-fn write(world: World<'_>, store: &Store) -> bool {
-    let Some(host) = HOST.get() else {
-        return false;
-    };
-    let Some(&key) = KEY.get() else {
-        return false;
-    };
-    store.encode().is_some_and(|bytes| {
-        let ok = host
-            .saved
-            .commit(&world, key, &bytes)
-            .unwrap_or_else(|| host.saved.write(&world, key, &bytes));
-        if ok && let Ok(mut cache) = STORE_CACHE.lock() {
-            cache.insert(
-                world.id(),
-                CachedStore {
-                    bytes,
-                    flags: compute_store_flags(store),
-                    store: Arc::new(store.clone()),
-                },
-            );
-        }
-        ok
-    })
 }
 fn player_bags(world: World<'_>, entity: Entity<'_>) -> impl Iterator<Item = Vec<u8>> {
     worn::carried(world, entity)
@@ -2676,7 +2080,7 @@ fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> boo
             || ctx.settings_page().is_some()
             || guest_filter_page(ctx, ctx.page)
             || workstation_page(ctx.page)
-            || guest_resources(ctx) && resource_page(ctx.page);
+            || guest_resource_page(ctx, ctx.page);
         return (cargo || guest_can_select_child(ctx) || public_menu)
             && worn::guest_can_view(world, entity, holder, ctx.root().0, ctx.root().1)
             && ((cargo && ctx.parent.is_none())
@@ -2805,387 +2209,6 @@ fn queue_upgrade_redraw(world: World<'_>, context: Context) {
             ));
     }
 }
-/// Passive work is driven by the carrier, not by the player looking at the
-/// menu. An admitted guest receives updates for the actual worn cooking screen.
-fn cooking_view_of(ctx: Context, carrier: Owner) -> bool {
-    match ctx.guest_holder {
-        Some(wearer) => wearer == carrier && processing::cooking_page_kind(ctx.page).is_some(),
-        None => ctx.owner == carrier,
-    }
-}
-
-fn exclusive_linked_cooking_view(
-    store: &Store,
-    id: u64,
-    owner: Owner,
-    link: linked::View,
-    contexts: impl IntoIterator<Item = Context>,
-) -> bool {
-    let mut matching = contexts
-        .into_iter()
-        .filter(|ctx| store.view_uses_bank(*ctx, link.canonical));
-    matching.next().is_some_and(|ctx| {
-        ctx.bag == id
-            && cooking_view_of(ctx, owner)
-            && ctx.link == Some(link)
-            && store.valid_context(ctx)
-            && (processing::cooking_page_kind(ctx.page).is_some()
-                || (ctx.page < UPGRADES
-                    && store
-                        .bags
-                        .get(&link.canonical)
-                        .is_some_and(|bag| processing::cooking_upgrade(bag).is_some())))
-    }) && matching.next().is_none()
-}
-
-fn cooking_projection_page(page: u8) -> bool {
-    page <= UPGRADES || page == processing::PAGE || processing::cooking_page_kind(page).is_some()
-}
-
-fn cooking_projection_slots(bag: &Bag, ctx: Context) -> Option<Vec<Stack>> {
-    if processing::cooking_page_kind(ctx.page).is_some() {
-        return Some(
-            processing::Smelting::on_page(bag, ctx.page)?
-                .1
-                .slots
-                .to_vec(),
-        );
-    }
-    Some(bag.page(ctx.page)?.to_vec())
-}
-
-// The live view can show a child while processing is driven by its root.
-// Reject stale preimages before publishing any of the participating bags.
-fn cooking_view_projection(
-    before: &Bag,
-    after: &Bag,
-    ctx: Context,
-    projection: &[Stack],
-) -> Option<Option<Vec<Stack>>> {
-    if !cooking_projection_page(ctx.page) {
-        return Some(None);
-    }
-    let old = cooking_projection_slots(before, ctx)?;
-    let new = cooking_projection_slots(after, ctx)?;
-    if old.len() != ctx.slots || new.len() != ctx.slots || projection.len() != SLOTS {
-        return None;
-    }
-    if !old.iter().zip(projection).all(|(a, b)| same_stack(a, b)) {
-        return None;
-    }
-    if old.iter().zip(&new).all(|(a, b)| same_stack(a, b)) {
-        return Some(None);
-    }
-    let mut replacement = projection.to_vec();
-    replacement[..ctx.slots].clone_from_slice(&new);
-    Some(Some(replacement))
-}
-
-fn cooking_member_views_clear(
-    root: u64,
-    members: &[u64],
-    contexts: impl IntoIterator<Item = Context>,
-) -> bool {
-    contexts.into_iter().all(|ctx| {
-        ctx.root().0 == root || (!members.contains(&ctx.root().0) && !members.contains(&ctx.bag))
-    })
-}
-
-fn tick_cooking(
-    world: World<'_>,
-    host: &Host,
-    owner: Owner,
-    id: u64,
-    tier: u8,
-    placed: Option<Context>,
-    carried: Option<&moddedmc_api::player_transactions::InventorySnapshot>,
-) -> u32 {
-    let Some(&key) = KEY.get() else { return 0 };
-    let Some(lock) = STORE_LOCK.lock().ok() else {
-        return 0;
-    };
-    let Some(before) = host.saved.read(&world, key) else {
-        return 0;
-    };
-    let Some(mut store) = Store::decode(&before) else {
-        return 0;
-    };
-    if let Some(ctx) = placed {
-        if !store.live_context(world, ctx)
-            || !store
-                .placed
-                .get(&id)
-                .is_some_and(|p| pump::live_endpoint(world, &store, id, p))
-            || !active(ctx)
-        {
-            return 0;
-        }
-    } else if store.root_lockout(id, tier).is_some()
-        || !carried.is_some_and(|snapshot| {
-            unique_carrier(
-                snapshot
-                    .slots
-                    .iter()
-                    .chain(worn::bags(world, &owner.uuid).iter().map(|bag| &bag.raw)),
-                id,
-                tier,
-            ) && !stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
-        })
-    {
-        return 0;
-    }
-    let linked = store.group_view(id, tier);
-    let (context, screen, before_projection, contexts) = {
-        let Ok(views) = ACTIVE.lock() else { return 0 };
-        let Some(view) = views.get(&id) else { return 0 };
-        let ctx = view.context;
-        if !cooking_view_of(ctx, owner)
-            || ctx.root().0 != id
-            || !store.live_context(world, ctx)
-            || placed.is_some_and(|placed| placed != ctx)
-        {
-            return 0;
-        }
-        // Closed linked archives are already processed by tick_closed_containers.
-        // An open cooking tab or sole native storage view must update its
-        // projection; never tick through competing linked endpoints.
-        if linked.is_some_and(|link| {
-            !exclusive_linked_cooking_view(
-                &store,
-                id,
-                owner,
-                link,
-                views.values().map(|view| view.context),
-            )
-        }) {
-            return 0;
-        }
-        (
-            ctx,
-            view.screen,
-            view.projection.clone(),
-            views.values().map(|view| view.context).collect::<Vec<_>>(),
-        )
-    };
-    let canonical = store.canonical(id);
-    let displayed = store.canonical(context.bag);
-    let Some(before_view) = store.bags.get(&displayed).cloned() else {
-        return 0;
-    };
-    let members = if linked.is_none() && cooking_projection_page(context.page) {
-        let mut members = carried.map_or_else(
-            || inception::members(&store, id),
-            |snapshot| inception::held_members(&store, id, snapshot),
-        );
-        members.retain(|&member| {
-            member == id
-                || (no_foreign_carrier(world, None, member)
-                    && cooking_member_views_clear(id, &[member], contexts.iter().copied()))
-        });
-        members
-    } else {
-        vec![canonical]
-    };
-    if cooking_projection_page(context.page) && !members.contains(&displayed) {
-        return 0;
-    }
-    let mut changed = false;
-    let mut xp = 0u32;
-    for member in inception::upgrade_bags(&members) {
-        let Some(bag) = store.bags.get_mut(&member) else {
-            return 0;
-        };
-        if bag.infinity() != 0 {
-            continue;
-        }
-        changed |= processing::filtered_void(bag);
-        if placed.is_none() {
-            let (cooked, earned) = processing::cooking_tick(world, bag, 20);
-            changed |= cooked;
-            xp = xp.saturating_add(earned);
-        }
-        changed |= processing::smelting_tick_ordered(world, &mut store, member, &members, 20);
-        if placed.is_some()
-            && let Some(bag) = store.bags.get_mut(&member)
-        {
-            changed |= processing::automatic_compaction(world, bag);
-        }
-    }
-    if !changed {
-        return 0;
-    }
-    let Some(snapshot) = store.bags.get(&displayed).cloned() else {
-        return 0;
-    };
-    let native_view = processing::native_cooking_view(&before_view);
-    let status = processing::Smelting::on_page(&snapshot, context.page)
-        .map(|(_, state)| state.screen_status());
-    let Some(projection) =
-        cooking_view_projection(&before_view, &snapshot, context, &before_projection)
-    else {
-        return 0;
-    };
-    // An ordinary placed child's installed cooker changes its private timers
-    // even when idle. Keep this exact upgrades view, its controls and cursor
-    // instead of replacing the whole window after every such tick.
-    let fixed_cooking_upgrades = context.page == UPGRADES
-        && context.placed.is_some()
-        && context.parent.is_some()
-        && context.guest_holder.is_none()
-        && context.link.is_none()
-        && linked.is_none()
-        && context.infinity == 0
-        && before_view.upgrades.len() == context.slots
-        && snapshot.upgrades.len() == context.slots
-        && before_view
-            .upgrades
-            .iter()
-            .zip(&snapshot.upgrades)
-            .all(|(before, after)| processing::same_cooking_upgrade_projection(before, after));
-    drop(lock);
-    // The native managed view lock precedes STORE_LOCK, as it does for click
-    // transactions. Compare the exact backing preimage again inside the callback.
-    let persist = || {
-        let Ok(_lock) = STORE_LOCK.lock() else {
-            return false;
-        };
-        let Ok(mut views) = ACTIVE.lock() else {
-            return false;
-        };
-        if !views.get(&id).is_some_and(|view| {
-            view.context == context
-                && view.projection.len() == before_projection.len()
-                && view
-                    .projection
-                    .iter()
-                    .zip(&before_projection)
-                    .all(|(a, b)| same_stack(a, b))
-        }) || !cooking_member_views_clear(id, &members, views.values().map(|view| view.context))
-            || linked.is_some_and(|link| {
-                !exclusive_linked_cooking_view(
-                    &store,
-                    id,
-                    owner,
-                    link,
-                    views.values().map(|view| view.context),
-                )
-            })
-            || !store.live_context(world, context)
-            || host.saved.read(&world, key).as_deref() != Some(before.as_slice())
-            || !write(world, &store)
-        {
-            return false;
-        }
-        if let Some(view) = views.get_mut(&id) {
-            view.bag = Some(snapshot);
-            if let Some(projection) = &projection {
-                view.projection.clone_from(projection);
-                if view.context.page == processing::PAGE {
-                    view.processing_slots = Some(projection[..view.context.slots].to_vec());
-                }
-            }
-        }
-        true
-    };
-    let storage_page = context.page < UPGRADES || context.page == processing::PAGE;
-    let wide_projection = storage_page && (linked.is_some() || !native_view);
-    let native_projection = storage_page
-        || processing::cooking_page_kind(context.page).is_some()
-        || fixed_cooking_upgrades;
-    let committed = if native_projection && let Some(projection) = &projection {
-        let Some(&kind) = KIND.get() else { return 0 };
-        let ctx = context;
-        let mut access = vec![
-            Access {
-                take: false,
-                insert: false
-            };
-            SLOTS
-        ];
-        access[..ctx.slots].fill(Access {
-            take: true,
-            insert: true,
-        });
-        if processing::cooking_page_kind(ctx.page).is_some() {
-            access[2].insert = false;
-        }
-        if fixed_cooking_upgrades {
-            // Do not apply a live replacement to a retired owner view. The
-            // store lock is already released, before querying the native menu.
-            if !host
-                .entities
-                .with_entity_uuid(world, ctx.owner.uuid, |actual, entity| {
-                    actual.id() == world.id()
-                        && ctx.owner.matches(entity)
-                        && entity.as_player().is_some_and(|viewer| {
-                            host.cursor.get(&viewer, kind, ctx.menu).is_some()
-                        })
-                })
-                .unwrap_or(false)
-            {
-                return 0;
-            }
-            // Match the original conversion page's singleton upgrade limits
-            // and non-admin exclusion; the existing controls stay in place.
-            let mut limits = [0; SLOTS];
-            limits[..ctx.slots].fill(1);
-            if !ctx.admin {
-                for (slot, raw) in before_view.upgrades.iter().enumerate() {
-                    if raw.as_deref().is_some_and(admin_infinity) {
-                        access[slot] = Access {
-                            take: false,
-                            insert: false,
-                        };
-                    }
-                }
-            }
-            host.menus
-                .mutate_wide(world, kind, ctx.menu, &access, projection, &limits, persist)
-        } else if wide_projection {
-            host.menus.mutate_wide(
-                world,
-                kind,
-                ctx.menu,
-                &access,
-                projection,
-                &[0; SLOTS],
-                persist,
-            )
-        } else {
-            host.menus
-                .mutate(world, kind, ctx.menu, &access, projection, persist)
-        }
-    } else {
-        persist()
-    };
-    if committed && let (Some(text), Some(screen)) = (&status, screen) {
-        host.entities
-            .with_entity_uuid(world, context.owner.uuid, |_, entity| {
-                if let Some(player) = entity.as_player() {
-                    host.screens.update(
-                        &player,
-                        screen,
-                        moddedmc_api::native_screen::State {
-                            text,
-                            ..Default::default()
-                        },
-                    );
-                }
-            });
-    }
-    if committed && !native_projection && projection.is_some() {
-        queue(
-            world,
-            context.owner,
-            OpenRequest::From {
-                context,
-                destination: Destination::Page(context.page),
-            },
-        );
-    }
-    if committed { xp } else { 0 }
-}
-
 /// Reconcile a taken tier result as soon as it is observed in player custody,
 /// including when the bag is not worn. Fence the archive and entire inventory
 /// image together, so previews, duplicate identities and stale menus cannot
@@ -3319,269 +2342,6 @@ fn recipe_permission(world: World<'_>, _player: Entity<'_>, input: &[u8], output
         })
         .unwrap_or(false)
     })
-}
-
-fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64, flags: StoreFlags) {
-    if !flags.has_bags {
-        return;
-    }
-    let mut carriers = HashMap::<u64, Option<(Owner, u8)>>::new();
-    for entity_id in host.entities.players(world) {
-        host.entities.with_entity(world, entity_id, |entity| {
-            let Some(owner) = Owner::capture(entity) else {
-                return;
-            };
-            for raw in player_bags(world, entity) {
-                let Some((id, _)) = stack_bag(&raw) else {
-                    continue;
-                };
-                let candidate = single_bag(&raw).map(|(_, tier)| (owner, tier));
-                carriers
-                    .entry(id)
-                    .and_modify(|value| *value = None)
-                    .or_insert(candidate);
-            }
-        });
-    }
-    for (id, candidate) in carriers {
-        let Some((owner, tier)) = candidate else {
-            continue;
-        };
-        host.entities.with_entity(world, owner.entity, |entity| {
-            if !owner.matches(entity) || !has_unique_loaded_carrier(world, entity, id, tier) {
-                return;
-            }
-            let _ = complete_held_tier(world, host, entity, id, tier);
-            if !nerfs::active_carrier(world, entity, id, tier) {
-                return;
-            }
-            if flags.has_xp_pump {
-                xp::tick(world, entity, id, tier);
-            }
-            if flags.has_feeding {
-                feeding::tick(world, entity, id, tier, now);
-            }
-            if flags.has_alchemy {
-                alchemy::tick(world, entity, id, tier, now);
-            }
-            if flags.has_pump {
-                pump::tick(world, entity, id, tier, now);
-            }
-            if flags.has_processing || (cooking && flags.has_cooking) {
-                let closed = closed_root(host, world, entity, id);
-                if flags.has_processing && closed == Some(true) {
-                    tick_closed_containers(world, host, entity, id, tier, now);
-                }
-                let xp = if cooking && flags.has_cooking && closed == Some(false) {
-                    host.transfers.snapshot(entity).map_or(0, |snapshot| {
-                        tick_cooking(world, host, owner, id, tier, None, Some(&snapshot))
-                    })
-                } else {
-                    0
-                };
-                if xp > 0
-                    && let Some(player) = entity.as_player()
-                {
-                    let p = player.position();
-                    let _ = host.mobs.award_experience(world, [p.x, p.y, p.z], xp);
-                }
-            }
-        });
-    }
-}
-
-fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
-    let Some(dimension) = world.dimension_id() else {
-        return;
-    };
-    let Ok(_lock) = STORE_LOCK.lock() else {
-        return;
-    };
-    let Some(mut store) = read(world) else {
-        return;
-    };
-    let mut changed = false;
-    let mut open_cooking = Vec::new();
-    for (id, placement) in store.placed.clone() {
-        if placement.dimension != dimension || !pump::live_endpoint(world, &store, id, &placement) {
-            continue;
-        }
-        let linked = store.group_view(id, 0);
-        let canonical = store.canonical(id);
-        let Ok(views) = ACTIVE.lock() else { return };
-        let active_context = views.get(&id).map(|view| view.context);
-        let active_page = active_context.map(|ctx| ctx.page);
-        if linked.is_some()
-            && views.values().any(|view| {
-                view.context.root().0 != id && store.view_uses_bank(view.context, canonical)
-            })
-        {
-            continue;
-        }
-        drop(views);
-        if linked.is_some() && active_context.is_none() {
-            let Ok(mut processed) = LINKED_PROCESSING.lock() else {
-                return;
-            };
-            let server_tick = moddedmc_api::tick_count();
-            if processed.0 != server_tick {
-                processed.0 = server_tick;
-                processed.1.clear();
-            }
-            if !processed.1.insert(canonical) {
-                continue;
-            }
-        }
-        if now.is_multiple_of(20)
-            && let Some(ctx) = active_context
-            && ctx.placed.is_some()
-        {
-            open_cooking.push(ctx);
-        }
-        // A child view shares the parent's admission. Never independently
-        // mutate that archive while its native projection is open.
-        if active_context.is_some_and(|ctx| ctx.parent.is_some() || ctx.link.is_some()) {
-            continue;
-        }
-        let mut members = if linked.is_some() {
-            vec![canonical]
-        } else {
-            inception::members(&store, id)
-        };
-        members.retain(|&member| {
-            member == canonical
-                || (no_foreign_carrier(world, None, member)
-                    && ACTIVE
-                        .lock()
-                        .is_ok_and(|views| !views.contains_key(&member)))
-        });
-        for member in inception::upgrade_bags(&members) {
-            let mut cook = false;
-            if let Some(bag) = store.bags.get_mut(&member) {
-                let page = (member == id).then_some(active_page).flatten();
-                changed |= battery::process_bag_except(bag, page.and_then(battery::index))
-                    | tank::process_bag_except(bag, now, page.and_then(tank::index));
-                if member != id || active_page.is_none() {
-                    changed |= processing::automatic_compaction(world, bag);
-                    if now.is_multiple_of(20)
-                        && bag.infinity() == 0
-                        && !active_page.is_some_and(cooking_projection_page)
-                    {
-                        changed |= processing::filtered_void(bag);
-                        cook = true;
-                    }
-                }
-            }
-            if cook {
-                changed |=
-                    processing::smelting_tick_ordered(world, &mut store, member, &members, 20);
-            }
-        }
-    }
-    if changed {
-        write(world, &store);
-    }
-    drop(_lock);
-    // Live menus must publish cooking slot changes through the native menu
-    // transaction, never by independently rewriting the backing archive.
-    for ctx in open_cooking {
-        let (root, tier) = ctx.root();
-        tick_cooking(world, host, ctx.owner, root, tier, Some(ctx), None);
-    }
-}
-
-fn tick_closed_containers(
-    world: World<'_>,
-    host: &Host,
-    entity: Entity<'_>,
-    id: u64,
-    tier: u8,
-    now: u64,
-) -> Option<bool> {
-    let _lock = STORE_LOCK.try_lock().ok()?;
-    if ACTIVE.lock().ok()?.contains_key(&id) {
-        return None;
-    }
-    let mut store = read(world)?;
-    if store.root_lockout(id, tier).is_some() {
-        return None;
-    }
-    let snapshot = host.transfers.snapshot(entity)?;
-    if !worn::unique(world, entity, &snapshot.slots, id, tier)
-        || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
-    {
-        return None;
-    }
-    let linked = store.group_view(id, tier);
-    let members = if let Some(view) = linked {
-        // A different endpoint may have an open menu over the same archive.
-        // Do not change its slot preimages through a closed endpoint.
-        if ACTIVE
-            .lock()
-            .ok()?
-            .values()
-            .any(|active| store.canonical(active.context.root().0) == view.canonical)
-        {
-            return None;
-        }
-        let mut processed = LINKED_PROCESSING.lock().ok()?;
-        let server_tick = moddedmc_api::tick_count();
-        if processed.0 != server_tick {
-            processed.0 = server_tick;
-            processed.1.clear();
-        }
-        if !processed.1.insert(view.canonical) {
-            return Some(false);
-        }
-        vec![view.canonical]
-    } else {
-        let mut members = inception::held_members(&store, id, &snapshot);
-        members.retain(|&member| {
-            member == id
-                || (no_foreign_carrier(world, None, member)
-                    && ACTIVE
-                        .lock()
-                        .is_ok_and(|views| !views.contains_key(&member)))
-        });
-        members
-    };
-    // Transfers stay within the same archive record, so no external participant
-    // needs a separate commit. Nested upgrades tick with the parent's carrier.
-    let mut changed = false;
-    let mut xp = 0u32;
-    for member in inception::upgrade_bags(&members) {
-        let bag = store.bags.get_mut(&member)?;
-        changed |= battery::process_bag(bag)
-            | tank::process_bag(bag, now)
-            | processing::automatic_compaction(world, bag);
-        if now.is_multiple_of(20) && bag.infinity() == 0 {
-            changed |= processing::filtered_void(bag);
-            let (cooked, earned) = if member == id && linked.is_none() {
-                processing::cooking_tick(world, bag, 20)
-            } else {
-                (false, 0)
-            };
-            changed |= cooked;
-            xp = xp.saturating_add(earned);
-            changed |= processing::smelting_tick_ordered(world, &mut store, member, &members, 20);
-            if member != id || linked.is_some() {
-                let (cooked, earned) =
-                    processing::cooking_tick(world, store.bags.get_mut(&member)?, 20);
-                changed |= cooked;
-                xp = xp.saturating_add(earned);
-            }
-        }
-    }
-    let committed = changed && write(world, &store);
-    drop(_lock);
-    if committed
-        && xp > 0
-        && let Some(player) = entity.as_player()
-    {
-        let p = player.position();
-        let _ = host.mobs.award_experience(world, [p.x, p.y, p.z], xp);
-    }
-    Some(committed)
 }
 
 fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
@@ -4064,51 +2824,4 @@ struct Backpacks;
 moddedmc_api::export_mod!(Backpacks);
 
 #[cfg(test)]
-mod upgrade_redraw_tests {
-    use super::*;
-
-    fn sample(id: &str, count: i32, mark: i32) -> Vec<u8> {
-        fastnbt::to_bytes(&HashMap::from([
-            ("id".to_owned(), Value::String(id.to_owned())),
-            ("count".to_owned(), Value::Int(count)),
-            (
-                "components".to_owned(),
-                Value::Compound(HashMap::from([(
-                    "minecraft:custom_data".to_owned(),
-                    Value::Compound(HashMap::from([("Mark".to_owned(), Value::Int(mark))])),
-                )])),
-            ),
-        ]))
-        .unwrap()
-    }
-
-    #[test]
-    fn only_one_registered_singleton_removal_defers() {
-        let inception = Some(sample(INCEPTION, 1, 1113));
-        let feeding = Some(sample("sophisticatedbackpacks:feeding_upgrade", 1, 1114));
-        let both = [inception.clone(), feeding.clone()];
-        assert!(single_upgrade_removed(&both, &[None, feeding.clone()]));
-        assert!(single_upgrade_removed(&both, &[inception.clone(), None]));
-        assert!(!single_upgrade_removed(&both, &both));
-        assert!(!single_upgrade_removed(&both, &[None, None]));
-        assert!(!single_upgrade_removed(&[None, feeding.clone()], &both));
-        assert!(!single_upgrade_removed(&both, &[feeding.clone(), None]));
-        assert!(!single_upgrade_removed(
-            &both,
-            &[
-                None,
-                Some(sample("sophisticatedbackpacks:feeding_upgrade", 1, 1115)),
-            ],
-        ));
-        assert!(!single_upgrade_removed(
-            &[Some(sample(INCEPTION, 2, 1113))],
-            &[None],
-        ));
-        assert!(!single_upgrade_removed(
-            &[Some(sample("minecraft:diamond", 1, 1113))],
-            &[None],
-        ));
-        assert!(!single_upgrade_removed(&[Some(vec![0])], &[None]));
-        assert!(!single_upgrade_removed(&both, &[None]));
-    }
-}
+mod upgrade_redraw_tests;

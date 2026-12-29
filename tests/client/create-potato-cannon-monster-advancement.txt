@@ -41,6 +41,7 @@ client wait_chunks
 client open_screen {"screen":"advancements","tab":"create:root"}
 client read_screen {"advancement":"create:potato_cannon"}
 client assert_result {"pointer":"/advancement_done","equals":true}
+client assert_result {"pointer":"/advancement_tab","equals":"create:root"}
 client screenshot {"name":"potato-cannon-monster-advancement"}
 client assert_no_render_errors
 stop

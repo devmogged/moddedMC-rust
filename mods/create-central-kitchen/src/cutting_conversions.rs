@@ -8,7 +8,7 @@ use moddedmc_api::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::release_settings;
+use crate::release_settings::JsonRecipeConfig as RecipeConfig;
 
 const IRON_KNIFE: &str = "farmersdelight:iron_knife";
 const SAWING_TICKS: u32 = 50;
@@ -20,26 +20,6 @@ static CONFIG: OnceLock<RecipeConfig> = OnceLock::new();
 #[serde(default)]
 struct CommonConfig {
     recipes: RecipeConfig,
-}
-
-#[derive(Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct RecipeConfig {
-    add_tree_bark_to_sawing_recipes: bool,
-    convert_cutting_board_recipes_to_sawing_recipes: bool,
-    convert_cutting_board_recipes_to_deploying_recipes: bool,
-}
-
-impl Default for RecipeConfig {
-    fn default() -> Self {
-        Self {
-            add_tree_bark_to_sawing_recipes: release_settings::ADD_TREE_BARK_TO_SAWING_RECIPES,
-            convert_cutting_board_recipes_to_sawing_recipes:
-                release_settings::CONVERT_CUTTING_BOARD_RECIPES_TO_SAWING_RECIPES,
-            convert_cutting_board_recipes_to_deploying_recipes:
-                release_settings::CONVERT_CUTTING_BOARD_RECIPES_TO_DEPLOYING_RECIPES,
-        }
-    }
 }
 
 fn read_config() -> Result<RecipeConfig, RegistrationError> {
@@ -193,5 +173,48 @@ fn matches_knife(ingredient: &Value, has_tag: &impl Fn(&str, &str) -> bool) -> b
                     .is_some_and(|tag| has_tag(IRON_KNIFE, tag))
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod generated_recipe_config_tests {
+    use super::*;
+
+    #[test]
+    fn generated_recipe_config_retains_nested_json_behavior() -> Result<(), serde_json::Error> {
+        let default: CommonConfig = serde_json::from_str("{}")?;
+        assert!(default.recipes.add_tree_bark_to_sawing_recipes);
+        assert!(
+            default
+                .recipes
+                .convert_cutting_board_recipes_to_sawing_recipes
+        );
+        assert!(
+            default
+                .recipes
+                .convert_cutting_board_recipes_to_deploying_recipes
+        );
+        let selected: CommonConfig = serde_json::from_str(
+            r#"{"recipes":{"addTreeBarkToSawingRecipes":false,"other":1,
+                "convertCuttingBoardRecipesToDeployingRecipes":false}}"#,
+        )?;
+        assert!(!selected.recipes.add_tree_bark_to_sawing_recipes);
+        assert!(
+            selected
+                .recipes
+                .convert_cutting_board_recipes_to_sawing_recipes
+        );
+        assert!(
+            !selected
+                .recipes
+                .convert_cutting_board_recipes_to_deploying_recipes
+        );
+        for bad in [
+            r#"{"recipes":{"addTreeBarkToSawingRecipes":3}}"#,
+            r#"{"recipes":{"addTreeBarkToSawingRecipes":true,"addTreeBarkToSawingRecipes":false}}"#,
+        ] {
+            assert!(serde_json::from_str::<CommonConfig>(bad).is_err());
+        }
+        Ok(())
     }
 }
