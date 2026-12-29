@@ -8,7 +8,7 @@ The release and the seed determine candidate X/Z, hull, rotation and child
 draws. They do NOT establish biome eligibility or terrain height. One actual
 native start and its Y=48 are fixed regression inputs. The other four are
 no-ship controls. The paired check requires the same starts, loot and live
-counts and all rotated hull states in the official 26.3 save.
+counts and all rotated hull states in the official 26.4.1 save.
 """
 import argparse
 import gzip
@@ -26,7 +26,7 @@ SITES = {"east": (160, 10), "nose": (161, 56), "southwest": (-143, -143),
 Y_ANCHOR = 48
 CARDINAL = {"north": "east", "east": "south", "south": "west", "west": "north"}
 
-# A bare 26.3 palette ID means the block's default state. Only expand the
+# A bare 26.4.1 palette ID means the block's default state. Only expand the
 # five ship defaults from the corresponding vanilla block constructors.
 HULL_DEFAULTS = {
     "minecraft:purpur_pillar": (("axis", "y"),),
@@ -156,7 +156,8 @@ def check_java_start(start, coords, bounds):
         if start is not None:
             raise ValueError(f"unexpected Java ship at {coords}")
         return
-    if not start or start.get("id") != SHIP or (start.get("ChunkX"), start.get("ChunkZ")) != coords:
+    # The caller selected this entry by SHIP from the 26.4.1 starts map.
+    if not start or start.get("id", SHIP) != SHIP or (start.get("ChunkX"), start.get("ChunkZ")) != coords:
         raise ValueError(f"missing or misplaced Java ship at {coords}")
     pieces = [("side_down", "CLOCKWISE_90"), ("loot/elytra", "CLOCKWISE_180"),
               ("loot/brewing_stand_1", "CLOCKWISE_180")]
@@ -253,6 +254,6 @@ def check(native, java=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("native", type=Path)
-    parser.add_argument("--java-loot", type=Path, help="Matching Java 26.3 nullscape-ship run")
+    parser.add_argument("--java-loot", type=Path, help="Matching Java 26.4.1 nullscape-ship run")
     args = parser.parse_args()
     check(args.native, args.java_loot)

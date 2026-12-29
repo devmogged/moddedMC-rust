@@ -68,6 +68,11 @@ class NullscapeSkeletonTests(unittest.TestCase):
         start = {"id": key, "ChunkX": 113, "ChunkZ": -18, "Children": [part]}
         record = {"structures": {"starts": {key: start}}}
         self.assertEqual(skeleton.start(record, "east"), part["BB"])
+        start["id"] = "minecraft:end_city"
+        with self.assertRaises(ValueError):
+            skeleton.start(record, "east")
+        del start["id"]
+        self.assertEqual(skeleton.start(record, "east"), part["BB"])
         start["Children"].append(part)
         with self.assertRaises(ValueError):
             skeleton.start(record, "east")
@@ -98,7 +103,7 @@ class NullscapeSkeletonTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             skeleton.problems({}, {})
 
-    def test_saved_identity_agrees_with_both_current_26_3_paths_and_legacy_seed(self):
+    def test_saved_identity_agrees_with_both_current_26_4_1_paths_and_legacy_seed(self):
         def seed_bytes(value):
             return field(4, "seed", struct.pack(">q", value))
 

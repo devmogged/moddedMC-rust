@@ -1,4 +1,4 @@
-"""Check two saved Nullscape skeletons using matching 26.3, seed-12345 runs.
+"""Check two saved Nullscape skeletons using matching 26.4.1, seed-12345 runs.
 
 Model check from a stopped Java nullscape-terrain.txt capture at StructureStarts:
     python -B tests/oracle/nullscape_skeleton.py <native-skeleton-run> <java-terrain-run>
@@ -31,7 +31,7 @@ AIR = "minecraft:air"
 
 
 def sample(position):
-    """26.3 RuleProcessor: Mth.getSeed -> LegacyRandomSource.nextFloat()."""
+    """26.4.1 RuleProcessor: Mth.getSeed -> LegacyRandomSource.nextFloat()."""
     x, y, z = position
     # X multiplication wraps as int *before* widening, unlike Z.
     x_term = ((x * 3129871 + (1 << 31)) % (1 << 32)) - (1 << 31)
@@ -52,8 +52,10 @@ def rotate(pos, axis, rotation):
 
 def start(record, site):
     coords, origin, rotation, processor = SITES[site]
-    skeleton = record["structures"]["starts"]["nullscape:dragon_skeleton"]
-    if (skeleton["id"] != "nullscape:dragon_skeleton"
+    key = "nullscape:dragon_skeleton"
+    skeleton = record["structures"]["starts"][key]
+    # 26.4.1 uses the starts map key as the structure ID.
+    if (skeleton.get("id", key) != key
             or (skeleton["ChunkX"], skeleton["ChunkZ"]) != coords or len(skeleton["Children"]) != 1):
         raise ValueError(f"{site}: wrong skeleton start")
     part = skeleton["Children"][0]
@@ -116,7 +118,7 @@ def observe(folder, bounds, expected, *, exact=False):
                 for i, (block, props) in enumerate(blocks):
                     x, y, z = pos = (16 * cx + i % 16, 16 * cy + i // 256, 16 * cz + i // 16 % 16)
                     if pos in expected or (block == BONE and x0 <= x <= x1 and y0 <= y <= y1 and z0 <= z <= z1):
-                        # 26.3 saves the default RotatedPillarBlock as a bare ID.
+                        # 26.4.1 saves the default RotatedPillarBlock as a bare ID.
                         if block == BONE and not props:
                             props = (("axis", "y"),)
                         if exact:

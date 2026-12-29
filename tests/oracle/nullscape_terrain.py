@@ -1,11 +1,11 @@
 """Stage the licensed Nullscape pin locally and check successful, retained scenario runs.
 
-    python scripts/port_intake.py BJjbILcf --fetch --out cache/nullscape/pin26-3
+    python scripts/port_intake.py kH65SjXk --fetch --out cache/nullscape/pin26-4
     python tests/oracle/nullscape_terrain.py stage
     pwsh scripts/scenario.ps1 -Scenario tests/oracle/nullscape-terrain.txt -Seed 12345 -RunDir run/nullscape-native -Keep -FailFast -NoCache
     python tests/oracle/nullscape_terrain.py check run/nullscape-native [run/nullscape-java]
 
-Use new directories and 26.3 on both sides. This reader never launches a server.
+Use new directories and 26.4.1 on both sides. This reader never launches a server.
 Pass a Java reference only after an independently authorized, successful run.
 For the wider test, use Anvil/ZLib on native and run nullscape_saved.py
 on both stopped worlds. A green probe report does not mean the surrounding
@@ -23,8 +23,8 @@ from pathlib import Path
 from nullscape_seed import SEED
 
 ROOT = Path(__file__).resolve().parents[2]
-SHA512 = ("18fe0190eac981dd1e715326fd1f021734eb15520875394f2d8cfaa5d50c390a"
-          "5cb0bfe6876023d247fa3b539e45f830139ba330afef1dd0890493eb370d9041")
+SHA512 = ("dbd01225f0e5a9430bff4ca9b3271a5cf6a5b6282c8fa68e4888c7cfe003eda1"
+          "b5fbab2efe3819c3ccbf57d3a590c06b229ac28ed7c2b0cc609255b92a8616c0")
 SITES = ("central", "east", "west", "north")
 CUSTOM = ("shadowlands", "infestation", "crystal_peaks", "void_barrens")
 BIOMES = ("the_end", "end_highlands", "small_end_islands", *CUSTOM)
@@ -34,9 +34,9 @@ HEIGHTS = (32, 64, 96, 128, 160, 224, 288, 320)
 def pinned_pack():
     path = ROOT / "cache/port-jars/updates" / f"{SHA512}.zip"
     with path.open("rb") as source:
-        data = source.read(256107)
-    if len(data) != 256106 or hashlib.sha512(data).hexdigest() != SHA512:
-        raise ValueError("not an unmodified BJjbILcf ZIP")
+        data = source.read(256277)
+    if len(data) != 256276 or hashlib.sha512(data).hexdigest() != SHA512:
+        raise ValueError("not an unmodified kH65SjXk ZIP")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         return {f.filename: archive.read(f) for f in archive.infolist() if not f.is_dir()}
 
@@ -113,8 +113,8 @@ def parse(lines):
 
 def check_phases(lines, *, java):
     """Require the actual list response on both observed boots, not a path in a warning."""
-    version = (r"Starting minecraft server version 26\.3$" if java else
-               r"Starting Pumpkin \S+\+26\.3-\S+ Java Minecraft \(Protocol 777\)")
+    version = (r"Starting minecraft server version 26\.4\.1$" if java else
+               r"Starting Pumpkin \S+\+26\.4\.1-\S+ Java Minecraft \(Protocol 779\)")
     enabled = ({"[vanilla (built-in)], [file/nullscape (world)]"} if java else
                {"[vanilla], [file/nullscape]", "[vanilla], [pumpkin-unit-test], [file/nullscape]"})
     boots = 0
@@ -132,7 +132,7 @@ def check_phases(lines, *, java):
             if boots != expected or lists != list(range(2, expected + 1)):
                 raise ValueError(f"unverified Nullscape activation before {line}")
     if boots != 3 or lists != [2, 3]:
-        raise ValueError("expected three 26.3 starts with Nullscape enabled on both sampled boots")
+        raise ValueError("expected three 26.4.1 starts with Nullscape enabled on both sampled boots")
 
 
 def read_run(run, pack, *, java, parse_probes=parse):
@@ -171,8 +171,8 @@ def main():
     args = parser.parse_args()
     pack = pinned_pack()
     if args.action == "stage":
-        stage(ROOT / "cache/nullscape/pack-26-3", pack)
-        print(f"Verified {len(pack)} files against Nullscape BJjbILcf")
+        stage(ROOT / "cache/nullscape/pack-26-4", pack)
+        print(f"Verified {len(pack)} files against Nullscape kH65SjXk")
         return
     values = read_run(args.native, pack, java=False)
     if args.java is None:

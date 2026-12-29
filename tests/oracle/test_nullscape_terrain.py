@@ -21,8 +21,8 @@ def probes(**changes):
 
 
 def logged_run(*, java):
-    version = ("Starting minecraft server version 26.3" if java else
-               "Starting Pumpkin 0.2.2+26.3-26.63 Java Minecraft (Protocol 777)")
+    version = ("Starting minecraft server version 26.4.1" if java else
+               "Starting Pumpkin 0.3.0+26.4.1-26.70 Java Minecraft (Protocol 779)")
     packs = ("[vanilla (built-in)], [file/nullscape (world)]" if java else
              "[vanilla], [file/nullscape]")
     enabled = f"There are 2 data pack(s) enabled: {packs}"
@@ -52,7 +52,7 @@ class NullscapeTerrain(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "inconclusive"):
                 oracle.parse(probes(**changes))
 
-    def test_requires_actual_enabled_replies_on_the_right_26_3_boots(self):
+    def test_requires_actual_enabled_replies_on_the_right_26_4_1_boots(self):
         for java in (True, False):
             good = logged_run(java=java)
             oracle.check_phases(good, java=java)
@@ -65,11 +65,21 @@ class NullscapeTerrain(unittest.TestCase):
                 elif damage == "extra_pack":
                     lines[2] += ", [file/extra]"
                 elif damage == "wrong_release":
-                    lines[1] = lines[1].replace("26.3", "26.4")
+                    lines[1] = lines[1].replace("26.4.1", "26.4")
                 elif damage == "late_list":
                     lines.append(lines.pop(2))
                 with self.subTest(java=java, damage=damage), self.assertRaises(ValueError):
                     oracle.check_phases(lines, java=java)
+
+    def test_reject_previous_release_and_protocol(self):
+        for java in (True, False):
+            previous = [line.replace("26.4.1", "26.3").replace("Protocol 779", "Protocol 777")
+                        for line in logged_run(java=java)]
+            with self.subTest(java=java), self.assertRaises(ValueError):
+                oracle.check_phases(previous, java=java)
+        stale = [line.replace("Protocol 779", "Protocol 777") for line in logged_run(java=False)]
+        with self.assertRaises(ValueError):
+            oracle.check_phases(stale, java=False)
 
     def test_distinguish_reference_and_report_the_different_sample(self):
         with TemporaryDirectory() as tmp:

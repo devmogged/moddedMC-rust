@@ -1,7 +1,7 @@
-# Nullscape 2.0.1+26.3, Java 26.3 or native Anvil with ZLib; use a fresh -Seed 12345 run.
+# Nullscape 2.0.1+26.4, Java 26.4.1 or native Anvil with ZLib; use a fresh -Seed 12345 run.
 # Five independently chosen random-spread candidates. Never use /place or insert loot.
 # A zero probe is a measurement, not a success. Check the saved hulls and loot as well.
-datapack cache/nullscape/pack-26-3 nullscape
+datapack cache/nullscape/pack-26-4 nullscape
 start
 cmd datapack enable "file/nullscape" last
 await 30 Loaded datapack 'nullscape'|Pack 'file/nullscape' is already enabled|Enabl(?:ing|ed) data pack.*nullscape

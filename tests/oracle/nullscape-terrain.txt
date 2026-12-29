@@ -1,7 +1,7 @@
-# Nullscape 2.0.1+26.3 (Modrinth BJjbILcf), -Seed 12345 on both servers.
+# Nullscape 2.0.1+26.4 (Modrinth kH65SjXk), -Seed 12345 on both servers.
 # See nullscape_terrain.py for intake, staging and validation commands.
 # Use a new directory per side. A successful command alone is not a parity result.
-datapack cache/nullscape/pack-26-3 nullscape
+datapack cache/nullscape/pack-26-4 nullscape
 start
 cmd datapack enable "file/nullscape" last
 await 30 Loaded datapack 'nullscape'|Pack 'file/nullscape' is already enabled|Enabl(?:ing|ed) data pack.*nullscape

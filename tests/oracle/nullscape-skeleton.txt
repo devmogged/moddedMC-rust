@@ -1,8 +1,8 @@
-# Nullscape 2.0.1+26.3, fresh -Seed 12345 world in Anvil format.
+# Nullscape 2.0.1+26.4, fresh -Seed 12345 world in Anvil format.
 # The prior nullscape-terrain.txt Java capture records starts only.
 # Use --java-final only with an independently authorized, stopped Java capture of this fixture.
 # Check both retained saves with nullscape_skeleton.py; a zero probe is not a pass.
-datapack cache/nullscape/pack-26-3 nullscape
+datapack cache/nullscape/pack-26-4 nullscape
 start
 cmd datapack enable "file/nullscape" last
 await 30 Loaded datapack 'nullscape'|Pack 'file/nullscape' is already enabled|Enabl(?:ing|ed) data pack.*nullscape

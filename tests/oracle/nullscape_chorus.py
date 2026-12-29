@@ -22,7 +22,7 @@ import nullscape_terrain as terrain
 
 NORTH, SOUTH = (124, -19), (124, -18)
 BORDER = (123, -18)
-QUADRATIC, VARIATION = 5, 6  # BJjbILcf, decoration step 9
+QUADRATIC, VARIATION = 5, 6  # kH65SjXk, decoration step 9
 MASK = (1 << 64) - 1
 SIDES = ((0, -1, "north"), (1, 0, "east"), (0, 1, "south"), (-1, 0, "west"))
 PLANT, FLOWER = "minecraft:chorus_plant", "minecraft:chorus_flower"

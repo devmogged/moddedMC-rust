@@ -1,13 +1,13 @@
-"""Compare every 26.3 saved block state and biome in four 3x3 Nullscape grids.
+"""Compare every 26.4.1 saved block state and biome in four 3x3 Nullscape grids.
 
     python tests/oracle/nullscape_saved.py run/nullscape-native run/nullscape-java
 
 Run the paired nullscape-terrain.txt fixture first; use Anvil with ZLib for
 native (set [world.chunk] type="anvil", [world.chunk.compression] algorithm="ZLib"
 in a fresh native run's pumpkin.toml before boot; keep the seed, 127.0.0.1 binding
-and offline settings). Keep the original Java versions/26.3 directory. This
+and offline settings). Keep the original Java versions/26.4.1 directory. This
 checker only reads retained runs. Requires seed 12345 in both separately saved
-26.3 worlds, plus matching run settings and probe logs. No launcher or pack download.
+26.4.1 worlds, plus matching run settings and probe logs. No launcher or pack download.
 The Rust biome CLI reads the overworld and its area parser stops at Y=319.
 This pack changes the End to Y=0..383; the four selected 3x3 areas must be
 FULL on both sides, including the all-air sections and border decorations.
@@ -24,9 +24,9 @@ import zlib
 from nullscape_seed import SEED
 import nullscape_terrain as terrain
 
-# Inner versions/26.3 server in Mojang's 33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c bundle.
-JAVA_263 = "a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6"
-DATA_VERSION = 5023
+# Inner versions/26.4.1 server in Mojang's 20079a472e74225dc17f924ae69eb7710b372f58 bundle.
+JAVA_2641 = "806f583879ef42ce53b9f2bc27d4af5334168e1d1a6ce39112cfa5c9421aca5f"
+DATA_VERSION = 5141
 TARGETS = {"central": (0, 0), "east": (122, -17), "west": (-256, 144), "north": (-399, -77)}
 REGION = "world/dimensions/minecraft/the_end/region"
 MAX_NBT = 8 << 20
@@ -135,8 +135,10 @@ def chunk(folder, x, z, *, status="minecraft:full"):
     obj = anvil_record(folder, x, z)
     if (obj.get("xPos"), obj.get("zPos")) != (x, z):
         raise ValueError(f"misplaced chunk {x} {z}")
-    if obj.get("Status") != status or obj.get("DataVersion") != DATA_VERSION:
-        raise ValueError(f"expected {status} 26.3 chunk at {x} {z}")
+    # Java 26.4.1 writes "status", Pumpkin still writes "Status". Reject ambiguous records.
+    stages = [obj[key] for key in ("status", "Status") if key in obj]
+    if stages != [status] or obj.get("DataVersion") != DATA_VERSION:
+        raise ValueError(f"expected {status} 26.4.1 chunk at {x} {z}")
     return obj
 
 
@@ -158,7 +160,10 @@ def state(entry):
 
 
 def cells(section, *, biome):
-    count, minimum = (64, 1) if biome else (4096, 4)
+    # A 26.4.1 "biomes" section stores a biome per block. The separate
+    # 4x4x4 "noise_biomes" palette is not a substitute for the final result.
+    count = 4096
+    minimum = 1 if biome else 4
     palette = section["palette"]
     if not isinstance(palette, list) or not 1 <= len(palette) <= count:
         raise ValueError("invalid palette size")
@@ -205,27 +210,26 @@ def differences(subject, reference):
     counts = Counter()
     first = {}
     for y in range(24):
-        for kind, span in (("block_states", 16), ("biomes", 4)):
-            a = cells(subject[y][kind], biome=span == 4)
-            b = cells(reference[y][kind], biome=span == 4)
+        for kind in ("block_states", "biomes"):
+            a = cells(subject[y][kind], biome=kind == "biomes")
+            b = cells(reference[y][kind], biome=kind == "biomes")
             counts[kind] += len(a)
             for i, (actual, expected) in enumerate(zip(a, b, strict=True)):
                 if actual == expected:
                     continue
-                if span == 16:
+                if kind == "block_states":
                     counts["raw_states"] += 1
-                    # Mojang 26.3 Blocks.BASALT registers RotatedPillarBlock with default AXIS=Y.
+                    # Mojang 26.4.1 Blocks.BASALT registers RotatedPillarBlock with default AXIS=Y.
                     if {actual, expected} == BASALT_DEFAULT:
                         counts["default_basalt"] += 1
                         continue
                 counts["different_" + kind] += 1
-                first.setdefault(kind, (i % span, y * span + i // (span * span),
-                                        (i // span) % span, actual, expected))
+                first.setdefault(kind, (i % 16, y * 16 + i // 256, (i // 16) % 16, actual, expected))
     return counts, first
 
 
 def saved_identity(run):
-    """Require matching saved 26.3 metadata, not an inferred config seed."""
+    """Require matching saved 26.4.1 metadata, not an inferred config seed."""
     world = run.resolve() / "world"
 
     def read(path):
@@ -239,7 +243,7 @@ def saved_identity(run):
 
     data = read(world / "level.dat").get("Data")
     if not isinstance(data, dict) or data.get("DataVersion") != DATA_VERSION:
-        raise ValueError(f"{run}: expected 26.3 level.dat")
+        raise ValueError(f"{run}: expected 26.4.1 level.dat")
 
     seeds = []
     legacy = data.get("WorldGenSettings")
@@ -278,9 +282,9 @@ def check_matching_worlds(native, java):
 
 
 def check_jar(java):
-    with (java / "versions/26.3/server-26.3.jar").open("rb") as jar:
-        if hashlib.file_digest(jar, "sha256").hexdigest() != JAVA_263:
-            raise ValueError("expected Mojang 26.3 server")
+    with (java / "versions/26.4.1/server-26.4.1.jar").open("rb") as jar:
+        if hashlib.file_digest(jar, "sha256").hexdigest() != JAVA_2641:
+            raise ValueError("expected Mojang 26.4.1 server")
 
 
 def compare(native, java):
@@ -296,13 +300,12 @@ def compare(native, java):
                 counts, first = differences(subject, reference)
                 total.update(counts)
                 for kind, (dx, y, dz, actual, expected) in first.items():
-                    span = 16 if kind == "block_states" else 4
-                    position = (x * span + dx, y, z * span + dz)
+                    position = (x * 16 + dx, y, z * 16 + dz)
                     print(f"{name} chunk ({x},{z}): {counts['different_' + kind]} differing {kind}; "
                           f"first {position}: native={actual}, Java={expected}")
     print(f"{total['block_states']} block states: {total['raw_states']} raw differences; "
           f"{total['default_basalt']} implicit basalt defaults; {total['different_block_states']} semantic")
-    print(f"{total['biomes']} biome quarts: {total['different_biomes']} differences")
+    print(f"{total['biomes']} biome cells: {total['different_biomes']} differences")
     if total["different_block_states"] or total["different_biomes"]:
         raise ValueError("saved Nullscape terrain does not match the reference")
 

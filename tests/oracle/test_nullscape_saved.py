@@ -1,4 +1,4 @@
-"""Offline tests for the 26.3 End comparator; no pack or Java server needed."""
+"""Offline tests for the 26.4.1 End comparator; no pack or Java server needed."""
 import gzip
 from pathlib import Path
 import struct
@@ -17,7 +17,7 @@ def sections(block="minecraft:air", biome="minecraft:the_end"):
             for y in range(24)]
 
 
-def terrain(x=-1, z=0, *, version=5023, status=b"minecraft:full"):
+def terrain(x=-1, z=0, *, version=5141, status=b"minecraft:full"):
     def field(tag, name, value):
         return struct.pack(">BH", tag, len(name)) + name + value
 
@@ -94,7 +94,7 @@ class SavedTerrain(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "wrong seed"):
                     saved.compare(native, java)
                 native_config.write_text(f'seed = "{saved.SEED}"\n')
-                with self.assertRaisesRegex(ValueError, "expected three 26.3 starts"):
+                with self.assertRaisesRegex(ValueError, "expected three 26.4.1 starts"):
                     saved.compare(native, java)
                 chunk.assert_not_called()
 
@@ -117,6 +117,20 @@ class SavedTerrain(unittest.TestCase):
                             metadata_compound("data", version + seed)):
                 write_metadata(settings, payload)
                 saved.saved_identity(run)
+
+    def test_java_and_native_stage_keys_are_exclusive(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            file = folder / "r.-1.0.mca"
+            java = terrain().replace(b"Status", b"status")
+            file.write_bytes(region(java))
+            self.assertEqual(saved.chunk(folder, -1, 0)["status"], "minecraft:full")
+            extra_stage = metadata_field(8, "Status", struct.pack(">H", 14) + b"minecraft:full")
+            for bad in (java.replace(b"full", b"lite"), java.replace(b"status", b"other!"),
+                        java[:-1] + extra_stage + b"\0"):
+                file.write_bytes(region(bad))
+                with self.assertRaisesRegex(ValueError, "expected minecraft:full"):
+                    saved.chunk(folder, -1, 0)
 
     def test_separate_missing_header_and_overlapping_location_from_nbt_mismatch(self):
         with TemporaryDirectory() as tmp:
@@ -165,6 +179,7 @@ class SavedTerrain(unittest.TestCase):
             file.write_bytes(valid)
             self.assertEqual(saved.chunk(folder, -1, 0)["xPos"], -1)
             for malformed in (valid[:8195], region(terrain(0)), region(terrain(version=5000)),
+                              region(terrain(version=5023)),
                               region(terrain(status=b"minecraft:spawn")), region(terrain() + b"x"),
                               region(b"\x0a\0\0" + b"\x03\0\x01x\0\0\0\1" * 2 + b"\0")):
                 file.write_bytes(malformed)
@@ -178,7 +193,7 @@ class SavedTerrain(unittest.TestCase):
             with self.assertRaises(ValueError):
                 saved.sections({"sections": bad})
 
-    def test_mixed_26_3_palette_and_non_crossing_words(self):
+    def test_mixed_26_4_1_palette_and_non_crossing_words(self):
         normal = {"id": "minecraft:chorus_flower", "properties": {"age": "5"}}
         subject = {"Name": "minecraft:chorus_flower", "Properties": {"age": "5"}}
         self.assertEqual(saved.state(normal), saved.state(subject))
@@ -191,6 +206,14 @@ class SavedTerrain(unittest.TestCase):
             with self.assertRaises(ValueError):
                 saved.cells(invalid, biome=False)
 
+    def test_block_resolution_biomes_keep_differences_inside_one_quart(self):
+        names = ["minecraft:end_highlands", "minecraft:small_end_islands"]
+        cells = saved.cells({"palette": names, "data": (2,) + (0,) * 63}, biome=True)
+        self.assertEqual(len(cells), 4096)
+        self.assertEqual(cells[:2], names)
+        with self.assertRaisesRegex(ValueError, "wrong packed length"):
+            saved.cells({"palette": names, "data": (2,)}, biome=True)
+
     def test_report_default_basalt_separately_but_never_hide_a_rotated_state(self):
         actual = sections({"Name": "minecraft:basalt", "Properties": {"axis": "y"}})
         expected = sections("minecraft:basalt")
@@ -198,13 +221,13 @@ class SavedTerrain(unittest.TestCase):
                                                   {"Name": "minecraft:basalt", "Properties": {"axis": "x"}}],
                                       "data": (0,) * 255 + (1 << 60,)}
         actual[23]["biomes"] = {"palette": ["minecraft:the_end", "nullscape:shadowlands"],
-                                "data": (-(1 << 63),)}
+                                "data": (0,) * 63 + (-(1 << 63),)}
         counts, first = saved.differences(actual, expected)
         self.assertEqual(counts["block_states"], 98304)
-        self.assertEqual(counts["biomes"], 1536)
+        self.assertEqual(counts["biomes"], 98304)
         self.assertEqual(counts["raw_states"], 23 * 4096 + 1)
         self.assertEqual(counts["default_basalt"], 23 * 4096)
         self.assertEqual(counts["different_block_states"], 1)
         self.assertEqual(counts["different_biomes"], 1)
         self.assertEqual(first["block_states"][:3], (15, 383, 15))
-        self.assertEqual(first["biomes"][:3], (3, 95, 3))
+        self.assertEqual(first["biomes"][:3], (15, 383, 15))

@@ -79,6 +79,10 @@ class NullscapeShipTests(TestCase):
             for name, turn, box in pieces]}
         bounds = [pieces[0][2] + tuple(value for piece in pieces for value in piece[2])]
         ship.check_java_start(start, coords, bounds)
+        del start["id"]
+        ship.check_java_start(start, coords, bounds)
+        with self.assertRaises(ValueError):
+            ship.check_java_start(start | {"id": "minecraft:end_city"}, coords, bounds)
         ship.check_java_start(None, coords, [])
         for bad, boxes in [(None, bounds), (start, []), (start | {"ChunkX": 212}, bounds),
                            (start | {"Children": start["Children"][:-1]}, bounds)]:
