@@ -727,10 +727,13 @@ fn egg_props(id: &str, egg_block: &str) -> Option<(u32, u32)> {
     let (eggs, hatch) = (read("eggs")?, read("hatch")?);
     ((1..=4).contains(&eggs) && hatch <= 2).then_some((eggs, hatch))
 }
-fn can_grow(ticks: i64, roll: u64) -> bool {
-    let f = (ticks.rem_euclid(24000) as f64 / 24000. - 0.25).rem_euclid(1.);
-    let angle = (2. * f + (1. - (f * std::f64::consts::PI).cos()) / 2.) / 3.;
-    (angle > 0.65 && angle < 0.8) || roll == 0
+fn can_grow(ticks: Option<i64>, random_int: impl FnOnce(i32) -> Option<i32>) -> bool {
+    // BlockReptileEgg.canGrow only draws from the world's random stream outside dawn.
+    ticks.is_some_and(|ticks| {
+        let f = (ticks.rem_euclid(24000) as f64 / 24000. - 0.25).rem_euclid(1.);
+        let angle = (2. * f + (1. - (f * std::f64::consts::PI).cos()) / 2.) / 3.;
+        angle > 0.65 && angle < 0.8
+    }) || random_int(15) == Some(0)
 }
 
 pub(super) fn egg_sound(world: World<'_>, pos: Pos, sound: &str) {
@@ -904,8 +907,7 @@ pub(super) fn hatch_reptile(
     let (Ok(c), Ok(m), Ok(es)) = (content::require(), mobs::require(), entities::require()) else {
         return;
     };
-    let roll = super::random(15);
-    if !w.day_time().map_or(roll == 0, |t| can_grow(t.ticks, roll)) {
+    if !can_grow(w.day_time().map(|t| t.ticks), |bound| w.random_int(bound)) {
         return;
     }
     if !block(w, Pos { y: p.y - 1, ..p }).is_some_and(|s| {
@@ -1128,4 +1130,29 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("sand"),
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::can_grow;
+
+    #[test]
+    fn reptile_eggs_grow_across_dawn_without_a_roll() {
+        for ticks in [21061, 22000, 23999, 0, 361, 46000] {
+            assert!(can_grow(Some(ticks), |_| panic!("unexpected growth roll")));
+        }
+    }
+
+    #[test]
+    fn reptile_eggs_roll_one_in_fifteen_outside_dawn() {
+        for ticks in [362, 6000, 21060] {
+            for roll in 0..15 {
+                let grows = can_grow(Some(ticks), |bound| {
+                    assert_eq!(bound, 15);
+                    Some(roll)
+                });
+                assert_eq!(grows, roll == 0);
+            }
+        }
+    }
 }
