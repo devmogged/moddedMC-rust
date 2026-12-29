@@ -17,8 +17,17 @@ cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032 run say MINTSODA_ALL
 expect \bMINTSODA_ALL_LANES_LOADED$
 cmd fill 1028 149 1026 1052 149 1038 minecraft:bedrock
 cmd fill 1028 150 1026 1052 154 1038 minecraft:air
+cmd execute if block 1032 149 1032 minecraft:bedrock if block 1032 150 1032 minecraft:air if block 1032 151 1032 minecraft:air unless entity @e[x=1032.5,y=150,z=1032.5,distance=..2] run say MINTSODA_INITIAL_SPAWN_SUPPORTED
+expect \bMINTSODA_INITIAL_SPAWN_SUPPORTED$
+cmd setworldspawn 1032 150 1032
+expect ^Set the world spawn point to 1032, 150, 1032 .* in minecraft:overworld$
 client join
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
 client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1032.5,150,1032.5],"tolerance":0.05}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1032\.5d\]$
 cmd gamemode survival TestClient
 cmd tp TestClient 1032.5 150 1032.5 0 0
 client wait_position {"pos":[1032.5,150,1032.5],"tolerance":0.05}
