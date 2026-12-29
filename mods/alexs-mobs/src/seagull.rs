@@ -305,6 +305,17 @@ fn valid_player(m: mobs::Mobs, e: Entity<'_>) -> bool {
         && e.flags() & entities::ENTITY_ALIVE != 0
         && !matches!(m.game_mode(e), Some(1 | 3))
 }
+// Preserve the strict native entity-box intersection within the original
+// point-centered search envelope, even when the player's feet lie outside it.
+fn player_body_intersects(min: [f64; 3], max: [f64; 3], body: abi::EntityBody) -> bool {
+    (0..3).all(|axis| {
+        min[axis].is_finite()
+            && max[axis].is_finite()
+            && body.min[axis] < max[axis]
+            && body.max[axis] > min[axis]
+    })
+}
+
 fn closest_player(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [u8; 16])> {
     let (m, es, v) = (
         mobs::require().ok()?,
@@ -312,6 +323,8 @@ fn closest_player(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [u8; 16])> 
         mob.view()?,
     );
     let radius = [10., 25., 10.];
+    let min = std::array::from_fn(|i| v.position[i] - radius[i]);
+    let max = std::array::from_fn(|i| v.position[i] + radius[i]);
     let self_id = mob.id();
     es.players(world)
         .into_iter()
@@ -319,7 +332,7 @@ fn closest_player(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [u8; 16])> 
         .filter_map(|id| {
             es.with_entity(world, id, |e| {
                 let p = e.view()?.position;
-                if (0..3).any(|i| (p[i] - v.position[i]).abs() > radius[i]) {
+                if !player_body_intersects(min, max, e.body()?) {
                     return None;
                 }
                 if !valid_player(m, e) || hotbar(e).is_empty() {
@@ -737,4 +750,57 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn player_body_admission_matches_strict_original_box_intersection() {
+        let min = [-10., -25., -10.];
+        let max = [10., 25., 10.];
+        let body = |min, max| abi::EntityBody {
+            min,
+            max,
+            ..Default::default()
+        };
+        assert!(player_body_intersects(
+            min,
+            max,
+            body([-0.3, 0., -0.3], [0.3, 1.8, 0.3])
+        ));
+        // Feet at x=10.1 lie outside, but the player's body crosses the edge.
+        assert!(player_body_intersects(
+            min,
+            max,
+            body([9.8, 0., -0.3], [10.4, 1.8, 0.3])
+        ));
+        // Feet below the vertical envelope can still intersect with the head.
+        assert!(player_body_intersects(
+            min,
+            max,
+            body([-0.3, -26., -0.3], [0.3, -24.2, 0.3])
+        ));
+        assert!(!player_body_intersects(
+            min,
+            max,
+            body([10., 0., -0.3], [10.6, 1.8, 0.3])
+        ));
+        assert!(!player_body_intersects(
+            min,
+            max,
+            body([-0.3, -26.8, -0.3], [0.3, -25., 0.3])
+        ));
+        assert!(!player_body_intersects(
+            min,
+            max,
+            body([11., 0., -0.3], [11.6, 1.8, 0.3])
+        ));
+        assert!(!player_body_intersects(
+            [f64::NAN, -25., -10.],
+            max,
+            body([-0.3, 0., -0.3], [0.3, 1.8, 0.3])
+        ));
+    }
 }
