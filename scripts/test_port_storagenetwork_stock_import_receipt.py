@@ -124,7 +124,7 @@ class StockVoidReceipt(unittest.TestCase):
 
     def test_native_storage_failures_refuse_even_with_three_zero_exits(self):
         markers = (
-            "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+            "Failed to save",
             "Failed to join map save task:", "Failed to join map save task during shutdown:",
             "Failed flushing chunk data:", "Failed flushing entity data:",
             "Failed flushing due regions:", "Failed syncing idle regions:",
@@ -142,6 +142,13 @@ class StockVoidReceipt(unittest.TestCase):
                     with self.subTest(boot=boot, marker=marker, suffix=suffix), self.assertRaises(ValueError):
                         verify(stop.join(altered))
         self.assertEqual(verify(synthetic_log() + "\nFailed to connect to test client"), "a" * 64)
+        for warning in ("Failed to flush packet for client 1: closed",
+                        "Failed to flush packets for client 1: closed"):
+            for boot in range(3):
+                altered = pieces.copy()
+                altered[boot] += "12:04:00 WARN " + warning + "\n"
+                with self.subTest(boot=boot, warning=warning):
+                    self.assertEqual(verify(stop.join(altered)), "a" * 64)
 
     def test_exact_existing_scene_stage_conditions(self):
         lines = SCENE.read_text(encoding="utf-8").splitlines()

@@ -21,7 +21,8 @@ three* actual normal package boots, exact ordered conditional stage
 groups before the matching stops, each actual unsigned/plain console /say
 announcement pair in order, no local-JAR or failure admission (including all
 known pinned native map, chunk, entity and region terminal failure messages
-even when the wrapper reports exit 0),
+even when the wrapper reports exit 0; unrelated client-packet flush warnings
+are not storage errors),
 the strict source/destination name/empty data receipts, the loose paid
 and cold name receipts, and the initial paper/Stock and separate
 Void-upgrade item/installation receipt order. It tolerates consecutive

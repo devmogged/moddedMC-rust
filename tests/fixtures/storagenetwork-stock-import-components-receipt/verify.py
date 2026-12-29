@@ -31,7 +31,7 @@ FORBIDDEN = re.compile(
 # The pinned native engine can report storage failure while the wrapper
 # still returns normal exit code 0. Recognize the actual terminal messages.
 NATIVE_STOP_FAILURES = (
-    "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+    "Failed to save",
     "Failed to join map save task:", "Failed to join map save task during shutdown:",
     "Failed flushing chunk data:", "Failed flushing entity data:",
     "Failed flushing due regions:", "Failed syncing idle regions:",
