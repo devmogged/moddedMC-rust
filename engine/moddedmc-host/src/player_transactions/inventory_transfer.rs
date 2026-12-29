@@ -403,7 +403,11 @@ fn inventory_transfer_mode(
     {
         return None;
     }
-    Some((requires_active_survival, ordinary_pair, local_registered_water))
+    Some((
+        requires_active_survival,
+        ordinary_pair,
+        local_registered_water,
+    ))
 }
 
 fn settle_inventory<const REMOTE: bool>(
