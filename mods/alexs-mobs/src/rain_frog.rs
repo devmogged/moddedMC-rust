@@ -51,17 +51,13 @@ impl State {
         false
     }
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_else(|| Self {
-                variant: random(3) as u8,
-                ..Self::default()
-            })
+        crate::load_mob_state_cached_or(mob, || Self {
+            variant: random(3) as u8,
+            ..Self::default()
+        })
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn frozen(&self) -> bool {
         self.burrowed || self.dance > 0
@@ -291,7 +287,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 s.save(mob);
                 return false;
             }
-            let Some((_, at)) = items::nearest(world, mob, 10., |player| LURE.attracts(player))
+            let Some((_, at)) =
+                items::nearest_player(world, mob, 10., |player| LURE.attracts(player))
             else {
                 return false;
             };

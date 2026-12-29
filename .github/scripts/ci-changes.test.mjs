@@ -89,6 +89,18 @@ test('mixed importer changes retain the original conservative native checks', ()
   }
 });
 
+test('exact CI cache inputs exercise their Rust callers without unrelated Java checks', () => {
+  for (const [path, expected] of [
+    ['.github/scripts/ci-cache-helper.py', native],
+    ['.github/scripts/prep-pumpkin-datapack.py', engine],
+    ['.github/scripts/test-ci-cache-helper.py', engine],
+  ]) {
+    assert.deepEqual(classify([path]), expected, path);
+    assert.deepEqual(classify([path, 'companion/src/main/java/Test.java']), { ...expected, client_java: true }, path);
+  }
+  assert.deepEqual(classify(['.github/scripts/ci-cache-helper.py.bak']), none);
+});
+
 test('root workspace paths select root', () => {
   for (const path of ['mods/foo/src/lib.rs', 'host/src/lib.rs', 'recompiler/fabric-host/Cargo.toml', 'agent/src/main.rs', 'packer/src/lib.rs', 'Cargo.lock', 'scripts/check.ps1']) {
     assert.deepEqual(classify([path]), root, path);

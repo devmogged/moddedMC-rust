@@ -1,0 +1,928 @@
+# Prospective ordinary fully loaded two-high Tank name-only water/empty bucket swap; real physical Native controls.
+# -Seed 6659
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6659001: 0 tick\(s\)$ && tick query completed 6659001
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6659002: 5 tick\(s\)$ && tick query completed 6659002
+await-cmd 45 \bCOLNAME_LOADED$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 4 151 4 run say COLNAME_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+await-cmd 45 \bCOLNAME_READY$ && execute if block 4 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 4 151 4 minecraft:air run say COLNAME_READY
+botstart ColumnNameKeeper
+await 30 \[bot\] joined as ColumnNameKeeper
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival ColumnNameKeeper
+cmd tp ColumnNameKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 45 ColumnNameKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ColumnNameKeeper UUID
+cmd item replace entity ColumnNameKeeper hotbar.0 with sophisticatedstorage:tank 1
+cmd item replace entity ColumnNameKeeper hotbar.8 with sophisticatedstorage:tank 1
+cmd item replace entity ColumnNameKeeper hotbar.1 with minecraft:water_bucket[minecraft:custom_name="Gauge pour"] 1
+cmd item replace entity ColumnNameKeeper hotbar.2 with minecraft:bucket[minecraft:custom_name="Gauge draw"] 1
+cmd item replace entity ColumnNameKeeper hotbar.3 with minecraft:water_bucket[minecraft:custom_name="Queue pour"] 1
+cmd item replace entity ColumnNameKeeper hotbar.4 with minecraft:bucket[minecraft:custom_name="Queue draw"] 1
+cmd item replace entity ColumnNameKeeper hotbar.5 with minecraft:water_bucket[minecraft:custom_name="Keep marked",minecraft:custom_data={ColumnNamed:665905}] 1
+cmd item replace entity ColumnNameKeeper hotbar.6 with minecraft:lava_bucket[minecraft:custom_name="Keep lava"] 1
+cmd item replace entity ColumnNameKeeper hotbar.7 with minecraft:bucket[minecraft:custom_name="Keep stacked"] 2
+cmd item replace entity ColumnNameKeeper inventory.0 with minecraft:water_bucket 1
+cmd item replace entity ColumnNameKeeper inventory.1 with minecraft:water_bucket 1
+cmd item replace entity ColumnNameKeeper inventory.2 with minecraft:water_bucket 1
+cmd item replace entity ColumnNameKeeper inventory.3 with minecraft:water_bucket 1
+cmd item replace entity ColumnNameKeeper inventory.4 with minecraft:water_bucket 1
+cmd item replace entity ColumnNameKeeper inventory.5 with minecraft:water_bucket 1
+cmd item replace entity ColumnNameKeeper inventory.6 with minecraft:water_bucket 1
+cmd item replace entity ColumnNameKeeper inventory.7 with minecraft:water_bucket 1
+await-cmd 45 \bCOLNAME_REAL_FUNDED$ && execute if entity @a[name=ColumnNameKeeper,gamemode=survival,limit=1] if data entity ColumnNameKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:8b,id:"sophisticatedstorage:tank",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Gauge pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:water_bucket",count:1}] run say COLNAME_REAL_FUNDED
+bot hotbar 0
+await 18 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 149.99 4.5
+await 18 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 18 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659003: 29 tick\(s\)$ && tick query completed 6659003
+await-cmd 45 \bCOLNAME_FIRST_SHELL_PAID$ && execute if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity ColumnNameKeeper Inventory[{Slot:0b}] if data entity ColumnNameKeeper Inventory[{Slot:8b,id:"sophisticatedstorage:tank",count:1}] run say COLNAME_FIRST_SHELL_PAID
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot look-at 4.5 150.99 4.5
+await 18 ^\[bot\] did: look-at 4\.5 150\.99 4\.5$
+bot place 4 150 4 up
+await 18 ^\[bot\] did: place 4 150 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659004: 53 tick\(s\)$ && tick query completed 6659004
+await-cmd 45 \bCOLNAME_REAL_RECIPROCAL_COLUMN$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 tankFluid unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue run say COLNAME_REAL_RECIPROCAL_COLUMN
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 \b4, 151, 4 has the following block data: \{.*\}$ && data get block 4 151 4
+await-cmd 45 ColumnNameKeeper has the following entity data: \[.*\]$ && data get entity ColumnNameKeeper Inventory
+await-cmd 45 ColumnNameKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ColumnNameKeeper UUID
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 151.45 4.063
+await 18 ^\[bot\] did: look-at 4\.5 151\.45 4\.063$
+bot use 4 151 4 north
+await 18 ^\[bot\] did: use 4 151 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659005: 77 tick\(s\)$ && tick query completed 6659005
+bot expect inventory-within 12 menu-after 54
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 54$
+bot expect inventory-within 12 slot 16 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:bucket 1$
+bot expect inventory-within 12 slot 18 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:water_bucket 1$
+bot inventory-click 18 left
+await 18 ^\[bot\] did: inventory-click 18 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659006: 97 tick\(s\)$ && tick query completed 6659006
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 18 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659007: 117 tick\(s\)$ && tick query completed 6659007
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 18 left
+await 18 ^\[bot\] did: inventory-click 18 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659008: 137 tick\(s\)$ && tick query completed 6659008
+bot expect inventory-within 12 slot 18 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_1_PAID$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Gauge pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_1_PAID
+bot expect inventory-within 12 slot 19 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:water_bucket 1$
+bot inventory-click 19 left
+await 18 ^\[bot\] did: inventory-click 19 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659009: 157 tick\(s\)$ && tick query completed 6659009
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659010: 177 tick\(s\)$ && tick query completed 6659010
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 19 left
+await 18 ^\[bot\] did: inventory-click 19 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659011: 197 tick\(s\)$ && tick query completed 6659011
+bot expect inventory-within 12 slot 19 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_2_PAID$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:2000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Gauge pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_2_PAID
+bot expect inventory-within 12 slot 20 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:water_bucket 1$
+bot inventory-click 20 left
+await 18 ^\[bot\] did: inventory-click 20 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659012: 217 tick\(s\)$ && tick query completed 6659012
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 20 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659013: 237 tick\(s\)$ && tick query completed 6659013
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 20 left
+await 18 ^\[bot\] did: inventory-click 20 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659014: 257 tick\(s\)$ && tick query completed 6659014
+bot expect inventory-within 12 slot 20 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_3_PAID$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:3000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Gauge pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_3_PAID
+bot expect inventory-within 12 slot 21 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:water_bucket 1$
+bot inventory-click 21 left
+await 18 ^\[bot\] did: inventory-click 21 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659015: 277 tick\(s\)$ && tick query completed 6659015
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 21 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659016: 297 tick\(s\)$ && tick query completed 6659016
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 21 left
+await 18 ^\[bot\] did: inventory-click 21 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659017: 317 tick\(s\)$ && tick query completed 6659017
+bot expect inventory-within 12 slot 21 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_4_PAID$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:4000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Gauge pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_4_PAID
+bot expect inventory-within 12 slot 22 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:water_bucket 1$
+bot inventory-click 22 left
+await 18 ^\[bot\] did: inventory-click 22 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659018: 337 tick\(s\)$ && tick query completed 6659018
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 22 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659019: 357 tick\(s\)$ && tick query completed 6659019
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 22 left
+await 18 ^\[bot\] did: inventory-click 22 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659020: 377 tick\(s\)$ && tick query completed 6659020
+bot expect inventory-within 12 slot 22 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_5_PAID$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:5000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Gauge pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_5_PAID
+bot expect inventory-within 12 slot 23 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:water_bucket 1$
+bot inventory-click 23 left
+await 18 ^\[bot\] did: inventory-click 23 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659021: 397 tick\(s\)$ && tick query completed 6659021
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 23 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659022: 417 tick\(s\)$ && tick query completed 6659022
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 23 left
+await 18 ^\[bot\] did: inventory-click 23 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659023: 437 tick\(s\)$ && tick query completed 6659023
+bot expect inventory-within 12 slot 23 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_6_PAID$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:6000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Gauge pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_6_PAID
+bot expect inventory-within 12 slot 24 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:water_bucket 1$
+bot inventory-click 24 left
+await 18 ^\[bot\] did: inventory-click 24 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659024: 457 tick\(s\)$ && tick query completed 6659024
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 24 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659025: 477 tick\(s\)$ && tick query completed 6659025
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 24 left
+await 18 ^\[bot\] did: inventory-click 24 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659026: 497 tick\(s\)$ && tick query completed 6659026
+bot expect inventory-within 12 slot 24 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_7_PAID$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:7000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:15b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:15b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:water_bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Gauge pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_7_PAID
+bot expect inventory-within 12 slot 25 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:water_bucket 1$
+bot inventory-click 25 left
+await 18 ^\[bot\] did: inventory-click 25 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659027: 517 tick\(s\)$ && tick query completed 6659027
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 25 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659028: 537 tick\(s\)$ && tick query completed 6659028
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 25 left
+await 18 ^\[bot\] did: inventory-click 25 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659029: 557 tick\(s\)$ && tick query completed 6659029
+bot expect inventory-within 12 slot 25 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_8_PAID$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:8000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:15b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:15b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:16b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:16b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Gauge pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_8_PAID
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 \b4, 151, 4 has the following block data: \{.*\}$ && data get block 4 151 4
+await-cmd 45 ColumnNameKeeper has the following entity data: \[.*\]$ && data get entity ColumnNameKeeper Inventory
+await-cmd 45 ColumnNameKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ColumnNameKeeper UUID
+bot expect inventory-within 12 slot 46 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:water_bucket 1$
+bot inventory-click 46 left
+await 18 ^\[bot\] did: inventory-click 46 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659030: 577 tick\(s\)$ && tick query completed 6659030
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 46 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659031: 597 tick\(s\)$ && tick query completed 6659031
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 46 left
+await 18 ^\[bot\] did: inventory-click 46 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659032: 617 tick\(s\)$ && tick query completed 6659032
+bot expect inventory-within 12 slot 46 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_GAUGE_POUR_CROSSES_REAL_UPPER$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 4 151 4 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_GAUGE_POUR_CROSSES_REAL_UPPER
+bot expect inventory-within 12 slot 50 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 50 minecraft:water_bucket 1$
+bot inventory-click 50 left
+await 18 ^\[bot\] did: inventory-click 50 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659033: 637 tick\(s\)$ && tick query completed 6659033
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659034: 657 tick\(s\)$ && tick query completed 6659034
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 50 left
+await 18 ^\[bot\] did: inventory-click 50 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659035: 677 tick\(s\)$ && tick query completed 6659035
+bot expect inventory-within 12 slot 50 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 50 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 51 minecraft:lava_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:lava_bucket 1$
+bot inventory-click 51 left
+await 18 ^\[bot\] did: inventory-click 51 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659036: 697 tick\(s\)$ && tick query completed 6659036
+bot expect inventory-within 12 cursor minecraft:lava_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:lava_bucket 1$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659037: 717 tick\(s\)$ && tick query completed 6659037
+bot expect inventory-within 12 cursor minecraft:lava_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:lava_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 51 left
+await 18 ^\[bot\] did: inventory-click 51 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659038: 737 tick\(s\)$ && tick query completed 6659038
+bot expect inventory-within 12 slot 51 minecraft:lava_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 51 minecraft:lava_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 52 minecraft:bucket 2
+await 18 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:bucket 2$
+bot inventory-click 52 left
+await 18 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659039: 757 tick\(s\)$ && tick query completed 6659039
+bot expect inventory-within 12 cursor minecraft:bucket 2
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 2$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659040: 777 tick\(s\)$ && tick query completed 6659040
+bot expect inventory-within 12 cursor minecraft:bucket 2
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 2$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 52 left
+await 18 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659041: 797 tick\(s\)$ && tick query completed 6659041
+bot expect inventory-within 12 slot 52 minecraft:bucket 2
+await 18 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:bucket 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_GAUGE_NEGATIVES_RETAINED$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 4 151 4 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_GAUGE_NEGATIVES_RETAINED
+bot expect inventory-within 12 slot 47 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bucket 1$
+bot inventory-click 47 left
+await 18 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659042: 817 tick\(s\)$ && tick query completed 6659042
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 47 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659043: 837 tick\(s\)$ && tick query completed 6659043
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 47 left
+await 18 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659044: 857 tick\(s\)$ && tick query completed 6659044
+bot expect inventory-within 12 slot 47 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_GAUGE_DRAW_CLEARS_UPPER$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:8000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_GAUGE_DRAW_CLEARS_UPPER
+bot expect inventory-within 12 slot 50 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 50 minecraft:water_bucket 1$
+bot inventory-click 50 left
+await 18 ^\[bot\] did: inventory-click 50 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659045: 877 tick\(s\)$ && tick query completed 6659045
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot inventory-click 12 left
+await 18 ^\[bot\] did: inventory-click 12 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659046: 897 tick\(s\)$ && tick query completed 6659046
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 50 left
+await 18 ^\[bot\] did: inventory-click 50 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659047: 917 tick\(s\)$ && tick query completed 6659047
+bot expect inventory-within 12 slot 50 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 50 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 52 minecraft:bucket 2
+await 18 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:bucket 2$
+bot inventory-click 52 left
+await 18 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659048: 937 tick\(s\)$ && tick query completed 6659048
+bot expect inventory-within 12 cursor minecraft:bucket 2
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 2$
+bot inventory-click 13 left
+await 18 ^\[bot\] did: inventory-click 13 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659049: 957 tick\(s\)$ && tick query completed 6659049
+bot expect inventory-within 12 cursor minecraft:bucket 2
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 2$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 52 left
+await 18 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659050: 977 tick\(s\)$ && tick query completed 6659050
+bot expect inventory-within 12 slot 52 minecraft:bucket 2
+await 18 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:bucket 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_QUEUE_NEGATIVES_RETAINED$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:8000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_QUEUE_NEGATIVES_RETAINED
+bot expect inventory-within 12 slot 48 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:water_bucket 1$
+bot inventory-click 48 left
+await 18 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659051: 997 tick\(s\)$ && tick query completed 6659051
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot inventory-click 12 left
+await 18 ^\[bot\] did: inventory-click 12 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659052: 1021 tick\(s\)$ && tick query completed 6659052
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+cmd tick sprint 40t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659053: 1061 tick\(s\)$ && tick query completed 6659053
+bot expect inventory-within 12 slot 12 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+await-cmd 45 \bCOLNAME_QUEUE_POUR_CROSSES_UPPER_WARM$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 4 151 4 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components if data block 4 150 4 tankContainerQueue[{slot:2b,item:{id:"minecraft:bucket",count:1}}] unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_data" unless data block 4 150 4 tankContainerQueue[{slot:0b}] unless data block 4 150 4 tankContainerQueue[{slot:1b}] unless data block 4 150 4 tankContainerQueue[{slot:3b}] unless data block 4 151 4 tankContainerQueue unless data entity ColumnNameKeeper Inventory[{Slot:3b}] if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_QUEUE_POUR_CROSSES_UPPER_WARM
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 \b4, 151, 4 has the following block data: \{.*\}$ && data get block 4 151 4
+await-cmd 45 ColumnNameKeeper has the following entity data: \[.*\]$ && data get entity ColumnNameKeeper Inventory
+await-cmd 45 ColumnNameKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ColumnNameKeeper UUID
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6659054: 1061 tick\(s\)$ && tick query completed 6659054
+botstart ColumnNameKeeper
+await 30 \[bot\] joined as ColumnNameKeeper
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival ColumnNameKeeper
+cmd tp ColumnNameKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 45 ColumnNameKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ColumnNameKeeper UUID
+await-cmd 45 \bCOLNAME_COLD_ROOT_RESULT_UPPER_CUSTODY$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 4 151 4 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components if data block 4 150 4 tankContainerQueue[{slot:2b,item:{id:"minecraft:bucket",count:1}}] unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_data" unless data block 4 150 4 tankContainerQueue[{slot:0b}] unless data block 4 150 4 tankContainerQueue[{slot:1b}] unless data block 4 150 4 tankContainerQueue[{slot:3b}] unless data block 4 151 4 tankContainerQueue unless data entity ColumnNameKeeper Inventory[{Slot:3b}] if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_COLD_ROOT_RESULT_UPPER_CUSTODY
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 \b4, 151, 4 has the following block data: \{.*\}$ && data get block 4 151 4
+await-cmd 45 ColumnNameKeeper has the following entity data: \[.*\]$ && data get entity ColumnNameKeeper Inventory
+await-cmd 45 ColumnNameKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ColumnNameKeeper UUID
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.45 4.063
+await 18 ^\[bot\] did: look-at 4\.5 150\.45 4\.063$
+bot use 4 150 4 north
+await 18 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659055: 1085 tick\(s\)$ && tick query completed 6659055
+bot expect inventory-within 12 menu-after 54
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 54$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 14 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:bucket 1$
+bot expect inventory-within 12 slot 49 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:bucket 1$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659056: 1105 tick\(s\)$ && tick query completed 6659056
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot inventory-click 13 left
+await 18 ^\[bot\] did: inventory-click 13 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659057: 1129 tick\(s\)$ && tick query completed 6659057
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+cmd tick sprint 40t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659058: 1169 tick\(s\)$ && tick query completed 6659058
+bot expect inventory-within 12 slot 13 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:air 0$
+bot expect inventory-within 12 slot 15 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 15 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+await-cmd 45 \bCOLNAME_COLD_QUEUE_DRAW_CLEARS_UPPER$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:8000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components if data block 4 150 4 tankContainerQueue[{slot:2b,item:{id:"minecraft:bucket",count:1}}] unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_data" if data block 4 150 4 tankContainerQueue[{slot:3b,item:{id:"minecraft:water_bucket",count:1}}] unless data block 4 150 4 tankContainerQueue[{slot:3b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:3b}].item.components."minecraft:custom_data" unless data block 4 150 4 tankContainerQueue[{slot:0b}] unless data block 4 150 4 tankContainerQueue[{slot:1b}] unless data block 4 151 4 tankContainerQueue unless data entity ColumnNameKeeper Inventory[{Slot:3b}] unless data entity ColumnNameKeeper Inventory[{Slot:4b}] if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_COLD_QUEUE_DRAW_CLEARS_UPPER
+bot expect inventory-within 12 slot 48 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:air 0$
+bot inventory-click 14 left
+await 18 ^\[bot\] did: inventory-click 14 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659059: 1189 tick\(s\)$ && tick query completed 6659059
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot inventory-click 48 left
+await 18 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659060: 1209 tick\(s\)$ && tick query completed 6659060
+bot expect inventory-within 12 slot 48 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 49 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:air 0$
+bot inventory-click 15 left
+await 18 ^\[bot\] did: inventory-click 15 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659061: 1229 tick\(s\)$ && tick query completed 6659061
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659062: 1249 tick\(s\)$ && tick query completed 6659062
+bot expect inventory-within 12 slot 49 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_BOTH_ROOT_RESULTS_RETURNED$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:8000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_BOTH_ROOT_RESULTS_RETURNED
+bot expect inventory-within 12 slot 18 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:bucket 1$
+bot inventory-click 18 left
+await 18 ^\[bot\] did: inventory-click 18 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659063: 1269 tick\(s\)$ && tick query completed 6659063
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 18 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659064: 1289 tick\(s\)$ && tick query completed 6659064
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 18 left
+await 18 ^\[bot\] did: inventory-click 18 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659065: 1309 tick\(s\)$ && tick query completed 6659065
+bot expect inventory-within 12 slot 18 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_1_RETURNED$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:7000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_1_RETURNED
+bot expect inventory-within 12 slot 19 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:bucket 1$
+bot inventory-click 19 left
+await 18 ^\[bot\] did: inventory-click 19 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659066: 1329 tick\(s\)$ && tick query completed 6659066
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659067: 1349 tick\(s\)$ && tick query completed 6659067
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 19 left
+await 18 ^\[bot\] did: inventory-click 19 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659068: 1369 tick\(s\)$ && tick query completed 6659068
+bot expect inventory-within 12 slot 19 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_2_RETURNED$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:6000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_2_RETURNED
+bot expect inventory-within 12 slot 20 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:bucket 1$
+bot inventory-click 20 left
+await 18 ^\[bot\] did: inventory-click 20 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659069: 1389 tick\(s\)$ && tick query completed 6659069
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 20 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659070: 1409 tick\(s\)$ && tick query completed 6659070
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 20 left
+await 18 ^\[bot\] did: inventory-click 20 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659071: 1429 tick\(s\)$ && tick query completed 6659071
+bot expect inventory-within 12 slot 20 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_3_RETURNED$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:5000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_3_RETURNED
+bot expect inventory-within 12 slot 21 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:bucket 1$
+bot inventory-click 21 left
+await 18 ^\[bot\] did: inventory-click 21 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659072: 1449 tick\(s\)$ && tick query completed 6659072
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 21 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659073: 1469 tick\(s\)$ && tick query completed 6659073
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 21 left
+await 18 ^\[bot\] did: inventory-click 21 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659074: 1489 tick\(s\)$ && tick query completed 6659074
+bot expect inventory-within 12 slot 21 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_4_RETURNED$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:4000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_4_RETURNED
+bot expect inventory-within 12 slot 22 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:bucket 1$
+bot inventory-click 22 left
+await 18 ^\[bot\] did: inventory-click 22 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659075: 1509 tick\(s\)$ && tick query completed 6659075
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 22 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659076: 1529 tick\(s\)$ && tick query completed 6659076
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 22 left
+await 18 ^\[bot\] did: inventory-click 22 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659077: 1549 tick\(s\)$ && tick query completed 6659077
+bot expect inventory-within 12 slot 22 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_5_RETURNED$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:3000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_5_RETURNED
+bot expect inventory-within 12 slot 23 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:bucket 1$
+bot inventory-click 23 left
+await 18 ^\[bot\] did: inventory-click 23 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659078: 1569 tick\(s\)$ && tick query completed 6659078
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 23 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659079: 1589 tick\(s\)$ && tick query completed 6659079
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 23 left
+await 18 ^\[bot\] did: inventory-click 23 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659080: 1609 tick\(s\)$ && tick query completed 6659080
+bot expect inventory-within 12 slot 23 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 23 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_6_RETURNED$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:2000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_6_RETURNED
+bot expect inventory-within 12 slot 24 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:bucket 1$
+bot inventory-click 24 left
+await 18 ^\[bot\] did: inventory-click 24 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659081: 1629 tick\(s\)$ && tick query completed 6659081
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 24 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659082: 1649 tick\(s\)$ && tick query completed 6659082
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:water_bucket 1$
+bot inventory-click 24 left
+await 18 ^\[bot\] did: inventory-click 24 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659083: 1669 tick\(s\)$ && tick query completed 6659083
+bot expect inventory-within 12 slot 24 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 24 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_7_RETURNED$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:15b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:15b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:bucket",count:1}] if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_7_RETURNED
+bot expect inventory-within 12 slot 25 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:bucket 1$
+bot inventory-click 25 left
+await 18 ^\[bot\] did: inventory-click 25 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659084: 1689 tick\(s\)$ && tick query completed 6659084
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot expect inventory-within 12 slot 25 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:air 0$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659085: 1709 tick\(s\)$ && tick query completed 6659085
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:bucket 1$
+bot inventory-click 25 left
+await 18 ^\[bot\] did: inventory-click 25 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6659086: 1729 tick\(s\)$ && tick query completed 6659086
+bot expect inventory-within 12 slot 25 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 25 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bCOLNAME_PRIME_8_RETURNED$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 tankFluid unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:15b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:15b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:16b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:16b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say COLNAME_PRIME_8_RETURNED
+await-cmd 45 \bCOLNAME_WARM_FINAL_EXACT$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 tankFluid unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:15b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:15b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:16b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:16b}].components."minecraft:custom_data" unless data entity ColumnNameKeeper Inventory[{Slot:0b}] unless data entity ColumnNameKeeper Inventory[{Slot:8b}] run say COLNAME_WARM_FINAL_EXACT
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 \b4, 151, 4 has the following block data: \{.*\}$ && data get block 4 151 4
+await-cmd 45 ColumnNameKeeper has the following entity data: \[.*\]$ && data get entity ColumnNameKeeper Inventory
+await-cmd 45 ColumnNameKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ColumnNameKeeper UUID
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6659087: 1729 tick\(s\)$ && tick query completed 6659087
+botstart ColumnNameKeeper
+await 30 \[bot\] joined as ColumnNameKeeper
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival ColumnNameKeeper
+cmd tp ColumnNameKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 45 ColumnNameKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ColumnNameKeeper UUID
+await-cmd 45 \bCOLNAME_FINAL_COLD_NO_COPY$ && execute if block 4 150 4 sophisticatedstorage:tank[form=bottom,facing=north] if block 4 151 4 sophisticatedstorage:tank[form=top,facing=north] if data block 4 150 4 {tankJoints:2b} if data block 4 151 4 {tankJoints:1b} unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 151 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 151 4 UpgradeItems[0] unless data entity ColumnNameKeeper Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 tankFluid unless data block 4 151 4 tankFluid unless data block 4 150 4 tankFluid.components unless data block 4 151 4 tankFluid.components unless data block 4 150 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue unless data block 4 151 4 tankContainerQueue if data entity ColumnNameKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{ColumnNamed:665905}}}] if data entity ColumnNameKeeper Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity ColumnNameKeeper Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] if data entity ColumnNameKeeper Inventory[{Slot:9b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:9b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:10b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:10b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:11b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:11b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:12b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:12b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:13b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:13b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:14b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:14b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:15b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:15b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:15b}].components."minecraft:custom_data" if data entity ColumnNameKeeper Inventory[{Slot:16b,id:"minecraft:water_bucket",count:1}] unless data entity ColumnNameKeeper Inventory[{Slot:16b}].components."minecraft:custom_name" unless data entity ColumnNameKeeper Inventory[{Slot:16b}].components."minecraft:custom_data" unless data entity ColumnNameKeeper Inventory[{Slot:0b}] unless data entity ColumnNameKeeper Inventory[{Slot:8b}] run say COLNAME_FINAL_COLD_NO_COPY
+await-cmd 45 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 45 \b4, 151, 4 has the following block data: \{.*\}$ && data get block 4 151 4
+await-cmd 45 ColumnNameKeeper has the following entity data: \[.*\]$ && data get entity ColumnNameKeeper Inventory
+await-cmd 45 ColumnNameKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ColumnNameKeeper UUID
+await-cmd 45 ^Found 11 matching item.*ColumnNameKeeper$ && clear ColumnNameKeeper minecraft:water_bucket 0
+await-cmd 45 ^Found 4 matching item.*ColumnNameKeeper$ && clear ColumnNameKeeper minecraft:bucket 0
+await-cmd 45 ^Found 1 matching item.*ColumnNameKeeper$ && clear ColumnNameKeeper minecraft:lava_bucket 0
+bot quit
+reject \[bot\] error:|panicked
+stop

@@ -1,0 +1,272 @@
+# Future opt-in matched Alex's Mobs Gorilla looker census: CROWD; unrun.
+# Private fresh headless world. Raw receipt checker discriminates fixture invalidity and selection.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1008 1008 1048 1048
+await-cmd 60 ^Test passed$ && execute if loaded 1008 104 1008 if loaded 1048 111 1008 if loaded 1008 111 1048 if loaded 1048 111 1048
+cmd fill 1008 104 1008 1048 104 1048 minecraft:stone
+cmd fill 1008 105 1008 1048 110 1048 minecraft:air
+botstart near
+await 45 \[bot\] joined as near
+botselect near
+bot physics manual
+cmd gamemode survival near
+cmd tp near 1028.5 105 1036.5 180 0
+await 20 \[bot\] teleported to .*1028\.5.*105\.0.*1036\.5
+botstart far
+await 45 \[bot\] joined as far
+botselect far
+bot physics manual
+cmd gamemode survival far
+cmd tp far 1040.5 105 1028.5 90 0
+await 20 \[bot\] teleported to .*1040\.5.*105\.0.*1028\.5
+botstart spectator
+await 45 \[bot\] joined as spectator
+botselect spectator
+bot physics manual
+cmd gamemode spectator spectator
+cmd tp spectator 1028.5 105 1024.5 0 0
+await 20 \[bot\] teleported to .*1028\.5.*105\.0.*1024\.5
+botstart lookaway
+await 45 \[bot\] joined as lookaway
+botselect lookaway
+bot physics manual
+cmd gamemode survival lookaway
+cmd tp lookaway 1023.5 105 1028.5 90 0
+await 20 \[bot\] teleported to .*1023\.5.*105\.0.*1028\.5
+# Freeze before creating any tested mob. Refuse a contaminated arena rather than removing unrelated actors.
+cmd tick freeze
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_CROWD_READY$ && execute unless entity @e[type=!minecraft:player,x=1007,y=84,z=1007,dx=42,dy=44,dz=42] run say GM_CROWD_READY
+cmd alexsmobs gorilla 1028 105 1028
+await 20 Gorilla spawned:
+cmd tag @e[x=1028.5,y=105,z=1028.5,distance=..2,nbt={data:{moddedmc:{mob:"alexsmobs:gorilla"}}},limit=1] add gm_gorilla
+await 15 Added tag 'gm_gorilla'
+cmd data merge entity @e[tag=gm_gorilla,limit=1] {NoAI:1b,Age:0,data:{"alexsmobs:pack3_variant":{Silverback:1b,SilverbackAttributes:0b}}}
+await 15 Modified entity data
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=gm_gorilla]
+# Existing exact doubling grammar; 16x16 non-overlapping chickens behind the test actor, plus one.
+cmd summon minecraft:chicken 1010.5 105 1010.5 {Tags:["gm_crowd"],NoAI:1b,PersistenceRequired:1b}
+cmd execute as @e[tag=gm_crowd] at @s run summon minecraft:chicken ~0.9 ~ ~ {Tags:["gm_crowd"],NoAI:1b,PersistenceRequired:1b}
+cmd execute as @e[tag=gm_crowd] at @s run summon minecraft:chicken ~1.8 ~ ~ {Tags:["gm_crowd"],NoAI:1b,PersistenceRequired:1b}
+cmd execute as @e[tag=gm_crowd] at @s run summon minecraft:chicken ~3.6 ~ ~ {Tags:["gm_crowd"],NoAI:1b,PersistenceRequired:1b}
+cmd execute as @e[tag=gm_crowd] at @s run summon minecraft:chicken ~7.2 ~ ~ {Tags:["gm_crowd"],NoAI:1b,PersistenceRequired:1b}
+cmd execute as @e[tag=gm_crowd] at @s run summon minecraft:chicken ~ ~ ~0.9 {Tags:["gm_crowd"],NoAI:1b,PersistenceRequired:1b}
+cmd execute as @e[tag=gm_crowd] at @s run summon minecraft:chicken ~ ~ ~1.8 {Tags:["gm_crowd"],NoAI:1b,PersistenceRequired:1b}
+cmd execute as @e[tag=gm_crowd] at @s run summon minecraft:chicken ~ ~ ~3.6 {Tags:["gm_crowd"],NoAI:1b,PersistenceRequired:1b}
+cmd execute as @e[tag=gm_crowd] at @s run summon minecraft:chicken ~ ~ ~7.2 {Tags:["gm_crowd"],NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:chicken 1024.9 105 1010.5 {Tags:["gm_crowd"],NoAI:1b,PersistenceRequired:1b}
+cmd say GM_WARM_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_WARM_BEGIN$
+await-cmd 20 ^Completed overworld game time 701: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 701
+cmd tick step 2t
+await-cmd 20 ^Completed overworld game time 702: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 702
+cmd say GM_WARM_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_WARM_END$
+cmd say GM_CROWD_PRE_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_CROWD_PRE_BEGIN$
+cmd execute if entity @e[type=minecraft:chicken,tag=gm_crowd]
+await 20 ^Test passed\. Count: 257$
+cmd execute if entity @e[type=minecraft:chicken,tag=gm_crowd,x=1009,y=104,z=1009,dx=17,dy=3,dz=17,nbt={Health:4.0f,NoAI:1b}]
+await 20 ^Test passed\. Count: 257$
+cmd execute if entity @e[type=!minecraft:player,x=1007,y=84,z=1007,dx=42,dy=44,dz=42]
+await 20 ^Test passed\. Count: 258$
+cmd execute if entity @a
+await 20 ^Test passed\. Count: 4$
+cmd say GM_CROWD_PRE_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_CROWD_PRE_END$
+cmd say GM_ACTOR_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_ACTOR_BEGIN$
+cmd data get entity @e[tag=gm_gorilla,limit=1] UUID
+await 12 ^.*following entity data: \[I; -?\d+(?:, -?\d+){3}\]$
+cmd data get entity @e[tag=gm_gorilla,limit=1] Pos
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d(?:, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d){2}\]$
+cmd data get entity @e[tag=gm_gorilla,limit=1] Age
+await 12 ^.*following entity data: -?\d+$
+cmd data get entity @e[tag=gm_gorilla,limit=1] NoAI
+await 12 ^.*following entity data: 1b$
+cmd data get entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:pack3_variant".Silverback
+await 12 ^.*following entity data: 1b$
+cmd data get entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:pack3_geometry"
+await 12 ^.*following entity data: \[B; 1b\]$
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_ACTOR_END$ && execute if entity @e[tag=gm_gorilla] unless data entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_delay" unless data entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_starer" run say GM_ACTOR_END
+cmd say GM_PRE_NEAR_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_PRE_NEAR_BEGIN$
+cmd data get entity near UUID
+await 12 ^.*following entity data: \[I; -?\d+(?:, -?\d+){3}\]$
+cmd data get entity near Pos
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d(?:, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d){2}\]$
+cmd data get entity near Rotation
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f\]$
+cmd data get entity near playerGameType
+await 12 ^.*following entity data: -?\d+$
+cmd say GM_PRE_NEAR_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_PRE_NEAR_END$
+cmd say GM_PRE_FAR_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_PRE_FAR_BEGIN$
+cmd data get entity far UUID
+await 12 ^.*following entity data: \[I; -?\d+(?:, -?\d+){3}\]$
+cmd data get entity far Pos
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d(?:, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d){2}\]$
+cmd data get entity far Rotation
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f\]$
+cmd data get entity far playerGameType
+await 12 ^.*following entity data: -?\d+$
+cmd say GM_PRE_FAR_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_PRE_FAR_END$
+cmd say GM_PRE_SPECTATOR_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_PRE_SPECTATOR_BEGIN$
+cmd data get entity spectator UUID
+await 12 ^.*following entity data: \[I; -?\d+(?:, -?\d+){3}\]$
+cmd data get entity spectator Pos
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d(?:, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d){2}\]$
+cmd data get entity spectator Rotation
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f\]$
+cmd data get entity spectator playerGameType
+await 12 ^.*following entity data: -?\d+$
+cmd say GM_PRE_SPECTATOR_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_PRE_SPECTATOR_END$
+cmd say GM_PRE_LOOKAWAY_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_PRE_LOOKAWAY_BEGIN$
+cmd data get entity lookaway UUID
+await 12 ^.*following entity data: \[I; -?\d+(?:, -?\d+){3}\]$
+cmd data get entity lookaway Pos
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d(?:, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d){2}\]$
+cmd data get entity lookaway Rotation
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f\]$
+cmd data get entity lookaway playerGameType
+await 12 ^.*following entity data: -?\d+$
+cmd say GM_PRE_LOOKAWAY_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_PRE_LOOKAWAY_END$
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_RAYS_CLEAR$ && execute if block 1023 106 1028 minecraft:air if block 1024 106 1028 minecraft:air if block 1025 106 1028 minecraft:air if block 1026 106 1028 minecraft:air if block 1027 106 1028 minecraft:air if block 1028 106 1028 minecraft:air if block 1029 106 1028 minecraft:air if block 1030 106 1028 minecraft:air if block 1031 106 1028 minecraft:air if block 1032 106 1028 minecraft:air if block 1033 106 1028 minecraft:air if block 1034 106 1028 minecraft:air if block 1035 106 1028 minecraft:air if block 1036 106 1028 minecraft:air if block 1037 106 1028 minecraft:air if block 1038 106 1028 minecraft:air if block 1039 106 1028 minecraft:air if block 1040 106 1028 minecraft:air if block 1028 106 1024 minecraft:air if block 1028 106 1025 minecraft:air if block 1028 106 1026 minecraft:air if block 1028 106 1027 minecraft:air if block 1028 106 1029 minecraft:air if block 1028 106 1030 minecraft:air if block 1028 106 1031 minecraft:air if block 1028 106 1032 minecraft:air if block 1028 106 1033 minecraft:air if block 1028 106 1034 minecraft:air if block 1028 106 1035 minecraft:air if block 1028 106 1036 minecraft:air run say GM_RAYS_CLEAR
+cmd data merge entity @e[tag=gm_gorilla,limit=1] {NoAI:0b}
+await 15 Modified entity data
+cmd say GM_SCAN_ACTOR_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_SCAN_ACTOR_BEGIN$
+cmd data get entity @e[tag=gm_gorilla,limit=1] Pos
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d(?:, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d){2}\]$
+cmd data get entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:pack3_geometry"
+await 12 ^.*following entity data: \[B; 1b\]$
+cmd data get entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:pack3_variant".Silverback
+await 12 ^.*following entity data: 1b$
+cmd say GM_SCAN_ACTOR_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_SCAN_ACTOR_END$
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_SCAN_BEGIN$ && execute unless data entity @e[tag=gm_gorilla,limit=1] NoAI unless data entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_delay" unless data entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_starer" run say GM_SCAN_BEGIN
+await-cmd 20 ^Completed overworld game time 703: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 703
+cmd tick step 2t
+await-cmd 20 ^Completed overworld game time 704: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 704
+cmd data get entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_delay"
+await 12 ^.*following entity data: \[B; -?\d+b(?:, -?\d+b){7}\]$
+cmd say GM_SCAN_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_SCAN_END$
+cmd say GM_CHOICE_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_CHOICE_BEGIN$
+cmd execute if data entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_starer" run say GM_CHOICE_PRESENT
+cmd execute unless data entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_starer" run say GM_CHOICE_ABSENT
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_CHOICE_(?:PRESENT|ABSENT)$
+cmd execute if data entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_starer" run data get entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_starer"
+cmd say GM_CHOICE_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_CHOICE_END$
+cmd say GM_POST_NEAR_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_POST_NEAR_BEGIN$
+cmd data get entity near UUID
+await 12 ^.*following entity data: \[I; -?\d+(?:, -?\d+){3}\]$
+cmd data get entity near Pos
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d(?:, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d){2}\]$
+cmd data get entity near Rotation
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f\]$
+cmd data get entity near playerGameType
+await 12 ^.*following entity data: -?\d+$
+cmd say GM_POST_NEAR_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_POST_NEAR_END$
+cmd say GM_POST_FAR_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_POST_FAR_BEGIN$
+cmd data get entity far UUID
+await 12 ^.*following entity data: \[I; -?\d+(?:, -?\d+){3}\]$
+cmd data get entity far Pos
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d(?:, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d){2}\]$
+cmd data get entity far Rotation
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f\]$
+cmd data get entity far playerGameType
+await 12 ^.*following entity data: -?\d+$
+cmd say GM_POST_FAR_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_POST_FAR_END$
+cmd say GM_POST_SPECTATOR_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_POST_SPECTATOR_BEGIN$
+cmd data get entity spectator UUID
+await 12 ^.*following entity data: \[I; -?\d+(?:, -?\d+){3}\]$
+cmd data get entity spectator Pos
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d(?:, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d){2}\]$
+cmd data get entity spectator Rotation
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f\]$
+cmd data get entity spectator playerGameType
+await 12 ^.*following entity data: -?\d+$
+cmd say GM_POST_SPECTATOR_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_POST_SPECTATOR_END$
+cmd say GM_POST_LOOKAWAY_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_POST_LOOKAWAY_BEGIN$
+cmd data get entity lookaway UUID
+await 12 ^.*following entity data: \[I; -?\d+(?:, -?\d+){3}\]$
+cmd data get entity lookaway Pos
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d(?:, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d){2}\]$
+cmd data get entity lookaway Rotation
+await 12 ^.*following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?f\]$
+cmd data get entity lookaway playerGameType
+await 12 ^.*following entity data: -?\d+$
+cmd say GM_POST_LOOKAWAY_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_POST_LOOKAWAY_END$
+cmd say GM_CROWD_POST_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_CROWD_POST_BEGIN$
+cmd execute if entity @e[type=minecraft:chicken,tag=gm_crowd]
+await 20 ^Test passed\. Count: 257$
+cmd execute if entity @e[type=minecraft:chicken,tag=gm_crowd,x=1009,y=104,z=1009,dx=17,dy=3,dz=17,nbt={Health:4.0f,NoAI:1b}]
+await 20 ^Test passed\. Count: 257$
+cmd execute if entity @e[type=!minecraft:player,x=1007,y=84,z=1007,dx=42,dy=44,dz=42]
+await 20 ^Test passed\. Count: 258$
+cmd execute if entity @a
+await 20 ^Test passed\. Count: 4$
+cmd say GM_CROWD_POST_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_CROWD_POST_END$
+cmd save-all flush
+await 45 Saved the game
+botselect near
+bot quit
+botselect far
+bot quit
+botselect spectator
+bot quit
+botselect lookaway
+bot quit
+stop
+start frozen
+botstart near
+await 45 \[bot\] joined as near
+bot physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=gm_gorilla]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a
+cmd say GM_COLD_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_COLD_BEGIN$
+await-cmd 20 ^Completed overworld game time 705: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 705
+cmd data get entity @e[tag=gm_gorilla,limit=1] UUID
+await 12 ^.*following entity data: \[I; -?\d+(?:, -?\d+){3}\]$
+cmd data get entity near UUID
+await 12 ^.*following entity data: \[I; -?\d+(?:, -?\d+){3}\]$
+cmd data get entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_delay"
+await 12 ^.*following entity data: \[B; -?\d+b(?:, -?\d+b){7}\]$
+cmd data get entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:pack3_geometry"
+await 12 ^.*following entity data: \[B; 1b\]$
+cmd say GM_COLD_CHOICE_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_COLD_CHOICE_BEGIN$
+cmd execute if data entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_starer" run say GM_COLD_CHOICE_PRESENT
+cmd execute unless data entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_starer" run say GM_COLD_CHOICE_ABSENT
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_COLD_CHOICE_(?:PRESENT|ABSENT)$
+cmd execute if data entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_starer" run data get entity @e[tag=gm_gorilla,limit=1] data."alexsmobs:gorilla_looker_starer"
+cmd say GM_COLD_CHOICE_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_COLD_CHOICE_END$
+await-cmd 20 ^Completed overworld game time 706: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 706
+cmd say GM_COLD_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] GM_COLD_END$
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

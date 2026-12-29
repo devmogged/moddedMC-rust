@@ -170,4 +170,4 @@ def verify(entries, args):
 
     return port_probe.run("worldgen", PROBE, entries, args,
                           prepare_probe, apply_results,
-                          {"persisted", "review"}, steps=restart_steps)
+                          {"persisted", "review"}, steps=restart_steps, reject_native_stop_errors=True)
