@@ -1,6 +1,7 @@
 """Read Fabric boolean feature declarations and metadata overrides without loading mods."""
 
 import argparse
+import hashlib
 import json
 import re
 import zipfile
@@ -70,14 +71,17 @@ def inspect(jar, expected=None):
     return declarations(next(method_groups([reg], "--tables")), hashes=release.hashes)
 
 
-def metadata(jar, *, optional=False):
+def metadata(jar, *, optional=False, expected_sha256=None):
     with zipfile.ZipFile(jar) as archive:
         files = [f for f in archive.infolist() if f.filename == "fabric.mod.json"]
-        if optional and not files:
+        if optional and not files and expected_sha256 is None:
             return {}
         if len(files) != 1 or files[0].file_size > 1 << 20:
             raise ValueError(f"{jar}: expected one bounded fabric.mod.json")
-        value, _ = decode(archive.read(files[0]), "fabric.mod.json")
+        raw = archive.read(files[0])
+        if expected_sha256 is not None and hashlib.sha256(raw).hexdigest() != expected_sha256:
+            raise ValueError(f"{jar}: Fabric metadata differs from verified release")
+        value, _ = decode(raw, "fabric.mod.json")
     if not isinstance(value, dict) or not isinstance(value.get("custom", {}), dict):
         raise ValueError(f"{jar}: invalid Fabric metadata")
     return {k: v for k, v in value.get("custom", {}).items() if type(v) is bool}
@@ -106,7 +110,12 @@ def bindings(release, port, peers=None):
     if not isinstance(rules, dict) or not rules:
         raise ValueError(f"{path}: expected reviewed feature bindings")
     found = inspect(release.source_path, release.sha256)
-    local = metadata(release.source_path)
+    # inspect verified the declaration source, but the independent metadata
+    # read may reopen a changed path. Bind only the exact verified member.
+    metadata_sha256 = release.hashes.get(("other", "fabric.mod.json"))
+    if metadata_sha256 is None:
+        raise ValueError(f"{release.source_path}: verified release has no fabric.mod.json")
+    local = metadata(release.source_path, expected_sha256=metadata_sha256)
     nodes = {}
     for key, rule in rules.items():
         row = found.get(key)

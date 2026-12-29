@@ -10,7 +10,8 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{Block, CollisionBox, Content, State, UNLOADED_STATE, World},
     entities::{
-        ENTITY_ALIVE, ENTITY_FLYING, ENTITY_ITEM, ENTITY_SNEAKING, Entity, EntityChange, SET_MOTION,
+        ENTITY_ALIVE, ENTITY_FLYING, ENTITY_HANGING, ENTITY_ITEM, ENTITY_PUSH_IGNORED,
+        ENTITY_SNEAKING, Entity, EntityChange, SET_MOTION,
     },
     items::Item,
 };
@@ -517,7 +518,13 @@ impl AirCurrent {
         min[axis] = near.min(far);
         max[axis] = near.max(far);
         if self.entity_cooldown == 0 {
-            self.caught_entities = entities.entities_in(world, min, max, 0);
+            self.caught_entities = entities.entities_matching(
+                world,
+                min,
+                max,
+                0,
+                ENTITY_HANGING | ENTITY_PUSH_IGNORED,
+            );
             self.entity_cooldown = ENTITY_SEARCH_COOLDOWN;
         } else {
             self.entity_cooldown -= 1;

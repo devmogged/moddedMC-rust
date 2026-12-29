@@ -196,10 +196,31 @@ def check_uuid_assertion(line, path, number):
         return
     prefix, start, body = pattern.partition(r"following entity data: \[I;")
     if not start or not re.fullmatch(r"await-cmd \d+(?:\.\d+)? ", prefix) or not body.endswith(r"\]$"):
+        # The reviewed Armor Stand scalar reply has a literal display-name
+        # prefix. Share the strict runner's exact new matcher without changing
+        # the original direct-cardinality diagnostic or arbitrary NBT paths.
+        match = re.fullmatch(r"await-cmd \d+(?:\.\d+)? (.+)", pattern)
+        if match:
+            from fast_scenario import named_three_word_uuid_matcher
+            if named_three_word_uuid_matcher(match[1]):
+                raise ValueError(f"{path}:{number}: entity UUID needs 4 signed integers, assertion expects 3")
         return
     fields = body[:-3].split(",")
     if len(fields) != 4 and all(f.strip() in (r"\s*-?\d+", r"-?\d+") for f in fields):
         raise ValueError(f"{path}:{number}: entity UUID needs 4 signed integers, assertion expects {len(fields)}")
+
+
+def check_literal_botstart_name(line, path, number):
+    """Check the same literal name in both reviewed Native capsule profiles."""
+    parts = line.strip().split(None, 1)
+    # Do not reinterpret shell quoting or ambiguous legacy multi-argument
+    # syntax. The strict Python reader checks its complete literal argument.
+    if (len(parts) != 2 or parts[0].lower() != "botstart"
+            or not re.fullmatch(r"""[^\s'"]+""", parts[1])):
+        return
+    from fast_scenario import bot_name_issue
+    if issue := bot_name_issue(parts[1]):
+        raise ValueError(f"{path}:{number}: {issue}")
 
 
 def inspect_inputs(cases, packages, lines, stage, *, profile, infer_seeds, datapack_members=None):
@@ -220,6 +241,8 @@ def inspect_inputs(cases, packages, lines, stage, *, profile, infer_seeds, datap
             op = words[0].lower()
             if op == "await-cmd":
                 check_uuid_assertion(line, path, number)
+            elif op == "botstart":
+                check_literal_botstart_name(line, path, number)
             if op == "steps":
                 need(len(words) == 2 and re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", words[1]), f"bad steps: {line}")
                 helper = f"tests/fixtures/scenario-steps/{words[1]}.txt"
@@ -228,6 +251,8 @@ def inspect_inputs(cases, packages, lines, stage, *, profile, infer_seeds, datap
                     step = step.strip()
                     if step.startswith("await-cmd "):
                         check_uuid_assertion(step, helper, helper_number)
+                    else:
+                        check_literal_botstart_name(step, helper, helper_number)
                     if step and not step.startswith("#"):
                         need(step.split()[0] in {"cmd", "wait", "expect", "expect-all", "await", "await-all",
                              "await-cmd", "reject", "reject-log", "botstart", "botselect", "bot"},

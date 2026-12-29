@@ -46,6 +46,13 @@
       },
       "sha256": "2cb33b89923612d889cc09c7973d1f9236076278e93e5a5b614b2fc7ad4c04ef"
     },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "7bfaacad0e481dcba438df0a42e3e26f1ed6ba885187e6c8e22ea3e063b3450f"
+      },
+      "sha256": "5c169a061444c8d53b500a3e340f233fc13ce969c2ed07513532331870dc5130"
+    },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {

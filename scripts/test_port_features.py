@@ -1,6 +1,7 @@
 """Keep recipe switches tied to declarations and the matching Fabric pack."""
 
 import contextlib
+import hashlib
 import io
 import json
 import tempfile
@@ -140,6 +141,70 @@ class Features(unittest.TestCase):
             z.writestr("fabric.mod.json", '{"id":"demo"}')
             z.writestr(f"data/{name}", file.read_bytes())
         return name, value, file
+
+    def test_feature_binding_requires_exact_verified_manifest_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            port, jar = root / "demo", root / "demo.jar"
+            name, _, local = self.write_mask(port, jar)
+            rules = port / features.RULES
+            module = port / port_filters.OUTPUT
+            rule = dict(field=self.owner + "#masks", default=False, config="masks")
+            rules.write_text(json.dumps({self.key: rule}))
+            bound = {self.key: ("config", "masks")}
+            parsed = features.declarations({self.entry: self.code})
+            original = b'{"id":"demo"}'
+            args = [str(jar), "--port", str(port), "--write"]
+
+            def archive(manifest):
+                with zipfile.ZipFile(jar, "w") as file:
+                    if manifest is not None:
+                        file.writestr("fabric.mod.json", manifest)
+                    file.writestr(f"data/{name}", local.read_bytes())
+
+            release = Release(jar, normalize=False)
+            self.assertEqual(release.hashes["other", "fabric.mod.json"], hashlib.sha256(original).hexdigest())
+            with patch.object(features, "inspect", return_value=parsed):
+                self.assertEqual(features.bindings(release, port), bound)
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(port_filters.main(args), 0)
+            prior = module.read_bytes()
+            local_prior = local.read_bytes()
+            rule_prior = rules.read_bytes()
+
+            for replacement in (b'{ "id": "demo" }',
+                                b'{"id":"demo","custom":{"demo:unrelated":true}}'):
+                with self.subTest(replacement=replacement):
+                    archive(original)
+                    digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+
+                    def change_after_inspection(path, expected=None):
+                        # Substitute the independent method reader only: the old
+                        # release and its literal declaration were just verified.
+                        self.assertEqual(Path(path).resolve(), jar.resolve())
+                        self.assertEqual(expected, digest)
+                        archive(replacement)
+                        return parsed
+
+                    with patch.object(features, "inspect", side_effect=change_after_inspection):
+                        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                            self.assertEqual(port_filters.main(args), 2)
+                    self.assertIn("Fabric metadata differs from verified release", errors.getvalue())
+                    self.assertEqual(module.read_bytes(), prior)
+                    self.assertEqual(local.read_bytes(), local_prior)
+                    self.assertEqual(rules.read_bytes(), rule_prior)
+                    with zipfile.ZipFile(jar) as file:
+                        self.assertEqual(file.read("fabric.mod.json"), replacement)
+                    # The very same bytes are acceptable once they are actually
+                    # part of the newly verified source, not an unrelated read.
+                    with patch.object(features, "inspect", return_value=parsed):
+                        self.assertEqual(features.bindings(Release(jar, normalize=False), port), bound)
+
+            archive(None)
+            self.assertEqual(features.metadata(jar, optional=True), {})
+            with patch.object(features, "inspect", return_value=parsed):
+                with self.assertRaisesRegex(ValueError, "verified release has no fabric.mod.json"):
+                    features.bindings(Release(jar, normalize=False), port)
 
     def test_filter_requires_exact_override_and_staged_gate(self):
         with tempfile.TemporaryDirectory() as directory:

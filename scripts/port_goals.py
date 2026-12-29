@@ -627,7 +627,7 @@ def _scan_rows(paths, *, with_sounds, requested=None, preloaded=None):
                 row.update(classes=classes, controllers=controllers)
             if with_sounds:
                 if full or "entities" in fields:
-                    row["entities"] = port_entities.catalog(methods)
+                    row["entities"] = port_entities.catalog(methods, release.hashes)
                     entities = row["entities"]["supported"]
                 if full or "breeding" in fields:
                     row["breeding"] = port_breeding.analyze(methods, release.hashes, classes, entities)

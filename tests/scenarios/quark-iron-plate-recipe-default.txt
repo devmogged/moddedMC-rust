@@ -218,6 +218,6 @@ await 10 ^Found 2 matching item
 cmd clear tester quark:rusty_iron_plate_vertical_slab 0
 await 10 ^Found 2 matching item
 await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IP_COLD_END$ && execute unless data entity tester Inventory[{id:"quark:iron_plate"}] unless data entity tester Inventory[{id:"quark:rusty_iron_plate"}] if data entity tester Inventory[{id:"quark:iron_pillar",count:1}] if data entity tester Inventory[{id:"quark:iron_plate_vertical_slab",count:2}] if data entity tester Inventory[{id:"quark:rusty_iron_plate_vertical_slab",count:2}] run say IP_COLD_END
-reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+reject-log (?i)panicked|(?<!INFO moddedmc: registered content block quark:)trapped|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|\[bot\] error
 bot quit
 stop
