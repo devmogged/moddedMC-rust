@@ -117,7 +117,7 @@ mod world_vegetation;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     block_physics::{self, BlockPhysics},
-    content::{self, Block, BlockMaterial, Content, Placement, State},
+    content::{self, Block, BlockMaterial, Content, Placement, State, VanillaConnectionSelectors},
     items::{self, Item, Items},
 };
 
@@ -1140,14 +1140,16 @@ fn register_pane_with_template(
     let id = format!("quark:{path}");
     let post = format!("quark:block/{path}_post");
     let item_model = format!("quark:item/{path}");
-    let variants: [(String, String); 32] = std::array::from_fn(|index| {
-        let properties = pane_properties(index);
-        let physical = format!("{physical_template}[{properties}]");
-        (properties, physical)
+    let variants = std::array::from_fn::<_, 32, _>(|index| {
+        let row = VanillaConnectionSelectors::for_mask(index);
+        (
+            row.canonical_properties,
+            row.canonical_physical(physical_template),
+        )
     });
     let states = variants.each_ref().map(|(properties, physical)| State {
         properties,
-        physical,
+        physical: physical.as_ref(),
         model: "",
         rotating_model: &post,
         x: 0,
@@ -1169,16 +1171,8 @@ fn register_pane_with_template(
     configure_block(content, physics, registry, &id, spec)
 }
 
-fn pane_properties(index: usize) -> String {
-    let flag = |bit: usize| ((index >> bit) & 1) == 1;
-    format!(
-        "east={},north={},south={},waterlogged={},west={}",
-        flag(1),
-        flag(0),
-        flag(2),
-        flag(4),
-        flag(3)
-    )
+fn pane_properties(index: usize) -> &'static str {
+    VanillaConnectionSelectors::for_mask(index).canonical_properties
 }
 
 fn configure_block(

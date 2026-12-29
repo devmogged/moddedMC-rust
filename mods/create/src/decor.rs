@@ -22,8 +22,8 @@ use moddedmc_api::{
     block_fire::{self, BlockFire},
     block_physics::{self, BlockPhysics, SoundProfile},
     content::{
-        Block, BlockMaterial, Content, Placement, ShapeBox, State, VanillaStairSelectors,
-        VanillaWallOrder, VanillaWallSelectors,
+        Block, BlockMaterial, Content, Placement, ShapeBox, State, VanillaConnectionSelectors,
+        VanillaStairSelectors, VanillaWallOrder, VanillaWallSelectors,
     },
     effects::SOUND_BLOCKS,
     interaction::{UseOnBlock, UseResult},
@@ -660,21 +660,12 @@ fn register_connected_block(
     let id = format!("create:{path}");
     let model = path.strip_suffix("_bars").unwrap_or(path);
     let post = format!("create:block/{model}_post");
-    let variants: [(String, String); 32] = std::array::from_fn(|index| {
-        let flag = |bit: usize| index & (1usize << bit) != 0;
-        let properties = format!(
-            "east={},north={},south={},waterlogged={},west={}",
-            flag(1),
-            flag(0),
-            flag(2),
-            flag(4),
-            flag(3)
-        );
-        let physical = format!("{template}[{properties}]");
-        (properties, physical)
+    let variants = std::array::from_fn::<_, 32, _>(|index| {
+        let row = VanillaConnectionSelectors::for_mask(index);
+        (row.canonical_properties, row.canonical_physical(template))
     });
     let states = variants.each_ref().map(|(properties, physical)| {
-        let mut variant = state(properties, physical, &post, 0, 0);
+        let mut variant = state(properties, physical.as_ref(), &post, 0, 0);
         // Use three spare cutout carriers for the framed and tiled families.
         if is_display_pane(path) || uses_bar_display(path) {
             variant.model = "";
