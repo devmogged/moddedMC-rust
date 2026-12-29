@@ -5,7 +5,7 @@ use super::{
     complete_held_tier,
     cooking_view::{cooking_projection_page, tick_cooking},
     feeding, has_unique_loaded_carrier, inception, nerfs, no_foreign_carrier, player_bags,
-    processing, pump, read, single_bag, stack_bag,
+    processing, pump, read, read_shared, single_bag, stack_bag,
     store_cache::StoreFlags,
     tank, worn, write, xp,
 };
@@ -94,15 +94,25 @@ pub(super) fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
     let Ok(_lock) = STORE_LOCK.lock() else {
         return;
     };
-    let Some(mut store) = read(world) else {
+    let Some(shared) = read_shared(world) else {
         return;
     };
+    let live_placed: Vec<u64> = shared
+        .placed
+        .iter()
+        .filter(|&(&id, placement)| {
+            placement.dimension == dimension && pump::live_endpoint(world, &shared, id, placement)
+        })
+        .map(|(&id, _)| id)
+        .collect();
+    if live_placed.is_empty() {
+        return;
+    }
+    let mut store = (*shared).clone();
+    drop(shared);
     let mut changed = false;
     let mut open_cooking = Vec::new();
-    for (id, placement) in store.placed.clone() {
-        if placement.dimension != dimension || !pump::live_endpoint(world, &store, id, &placement) {
-            continue;
-        }
+    for id in live_placed {
         let linked = store.group_view(id, 0);
         let canonical = store.canonical(id);
         let Ok(views) = ACTIVE.lock() else { return };

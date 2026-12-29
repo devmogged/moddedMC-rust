@@ -1,3 +1,4 @@
+# packages: sophisticated-backpacks.mmc
 # Install and deploy in Survival, then press the real Backpack Inventory Interaction binding.
 seed 2091
 area 1 148 0 12 156 12
@@ -30,6 +31,13 @@ client-step 12 use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client-step 10 slot_click {"slot":49,"button":0}
 client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client-step 10 slot_click {"slot":30,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
 client-step 8 close_screen
 cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}]
 expect ^Test passed$
