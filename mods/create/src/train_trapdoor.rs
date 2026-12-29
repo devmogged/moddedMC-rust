@@ -2,7 +2,7 @@
 use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, CollisionBox, Content, State},
+    content::{Block, BlockMaterial, CollisionBox, Content, State, VanillaTrapdoorSelectors},
 };
 
 use crate::{
@@ -67,8 +67,8 @@ pub fn register(
             .split_once(':')
             .ok_or(RegistrationError::InvalidDefinition)?;
         let variants = std::array::from_fn::<_, 64, _>(|index| {
-            let (facing, rotation) =
-                [("north", 0), ("east", 90), ("south", 180), ("west", 270)][index / 16];
+            let facing = index / 16;
+            let rotation = [0, 90, 180, 270][facing];
             let open = index & 2 != 0;
             let top = index & 4 != 0;
             let powered = index & 8 != 0;
@@ -83,12 +83,9 @@ pub fn register(
                 rotation
             };
             let x = if id == TRAIN && open && top { 180 } else { 0 };
-            let props = format!(
-                "facing={facing},half={half},open={open},powered={powered},waterlogged={wet}"
-            );
-            let physical = format!("minecraft:iron_trapdoor[{props}]");
+            let selectors = VanillaTrapdoorSelectors::for_state(facing, top, open, powered, wet);
             let model = format!("create:block/{path}/block_{shape}");
-            (props, physical, model, x, y)
+            (selectors.properties, selectors.iron_physical, model, x, y)
         });
         let states = variants
             .each_ref()
