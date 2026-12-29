@@ -116,10 +116,40 @@ fn contains_source(before: BlockStateId) -> bool {
     fluid.id != Fluid::EMPTY.id && state.is_source
 }
 
+/// Ordinary native registered source placement is deliberately limited to
+/// loaded air or the same actual non-falling flowing fluid. No custom
+/// displacement, retained/waterlogged block, callback or block entity.
+fn registered_machine_transition(before: BlockStateId, after: BlockStateId) -> bool {
+    let Some((fluid, state)) = fluid_at_state(after) else {
+        return false;
+    };
+    if !state.is_source
+        || state.block_state_id != after
+        || crate::content::ordinary_native_machine_source(fluid.name) != Some(after)
+        || before.to_state().has_block_entity()
+        || pumpkin_core::world::is_protected_cell(before)
+    {
+        return false;
+    }
+    if before.to_state().is_air() {
+        return true;
+    }
+    fluid_at_state(before).is_some_and(|(old, flow)| {
+        before.to_state().is_liquid()
+            && !flow.is_source
+            && !flow.falling
+            && flow.block_state_id == before
+            && fluid.matches_type(old)
+    })
+}
+
 /// Only rederive transitions the machine could actually have paid for.
 pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> bool {
     if contains_source(before) {
         return false;
+    }
+    if fluid_at_state(after).is_some() {
+        return registered_machine_transition(before, after);
     }
     plain_source(before, after)
         || machine_waterlogging(before).is_some_and(|fill| fill.state == after)
@@ -351,17 +381,18 @@ unsafe extern "C" fn place_source<const MACHINE: bool>(
     use crate::menu_checkpoint::transfer::block::{decode_participant, settle_fluid_source};
     if raw.is_null()
         || fluid.ptr.is_null()
-        || (fluid.len != WATER.len() && fluid.len != LAVA.len())
+        || !(1..=1024).contains(&fluid.len)
+        || (!MACHINE && fluid.len != WATER.len() && fluid.len != LAVA.len())
         || entities.is_null()
         || !(1..abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
     {
         return false;
     }
     // SAFETY: the ABI lends the validated-length descriptors for this synchronous call.
-    let (Some(world), id, entities) = (unsafe {
+    let (Some(world), Some(id), entities) = (unsafe {
         (
             world(raw),
-            fluid.str(),
+            std::str::from_utf8(fluid.bytes()).ok(),
             std::slice::from_raw_parts(entities, count),
         )
     }) else {
@@ -371,6 +402,12 @@ unsafe extern "C" fn place_source<const MACHINE: bool>(
     let source = match id {
         WATER => Block::WATER.default_state.id,
         LAVA => Block::LAVA.default_state.id,
+        _ if MACHINE => {
+            let Some(source) = crate::content::ordinary_native_machine_source(id) else {
+                return false;
+            };
+            source
+        }
         _ => return false,
     };
     if !crate::lock(&world.worldborder).contains_block(position.x, position.z) {
@@ -393,6 +430,7 @@ unsafe extern "C" fn place_source<const MACHINE: bool>(
         fill.state
     } else if plain_source(before, source)
         || (MACHINE && replaceable_machine_flow(before, source))
+        || (MACHINE && registered_machine_transition(before, source))
         || displace
     {
         source
@@ -1612,6 +1650,21 @@ unsafe extern "C" fn water_evaporates(raw: WorldRef, pos: Pos) -> bool {
 #[cfg(test)]
 mod paired_flower_tests {
     use super::*;
+
+    #[test]
+    fn registered_source_route_does_not_admit_vanilla_or_an_unregistered_cell() {
+        let air = Block::AIR.default_state.id;
+        let water = Block::WATER.default_state.id;
+        let lava = Block::LAVA.default_state.id;
+        let stone = Block::STONE.default_state.id;
+        assert!(admitted_machine_source(air, water));
+        assert!(admitted_machine_source(air, lava));
+        assert!(!registered_machine_transition(air, water));
+        assert!(!registered_machine_transition(air, lava));
+        assert!(!registered_machine_transition(air, stone));
+        assert!(crate::content::ordinary_native_machine_source("minecraft:water").is_none());
+        assert!(crate::content::ordinary_native_machine_source("missing:logical").is_none());
+    }
 
     #[test]
     fn admits_only_an_exact_opposite_half_of_the_same_flower() {

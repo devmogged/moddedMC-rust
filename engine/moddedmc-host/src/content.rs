@@ -7386,6 +7386,34 @@ fn fluid_identity_by(id: &str, by_bucket: bool) -> Option<&'static FluidIdentity
         .find(|pair| pair.matches(id, by_bucket))
 }
 
+/// A registered ordinary fluid may use the existing paid machine-source
+/// journal only when its own native source is canonical and it has no
+/// transactional placement handler. Bucket-only vaporization is deliberately
+/// not this machine route; the release places a `FlowingFluid` directly.
+pub fn ordinary_native_machine_source(id: &str) -> Option<BlockStateId> {
+    let identity = fluid_identity_by(id, false)?;
+    let native = identity.native.as_ref()?;
+    if identity.source != id
+        || native.placement.is_some()
+        || native.properties.experience_vaporize_on_placement
+    {
+        return None;
+    }
+    let fluid = Fluid::from_registry_key(id)?;
+    let family = content::fluid_family(fluid.id)?;
+    let source = family.source.default_state().block_state_id;
+    let (actual, state) = content::fluid_at_state(source)?;
+    (family.source.id == fluid.id
+        && !family.experience_vaporize_on_placement
+        && actual.id == fluid.id
+        && state.is_source
+        && state.block_state_id == source
+        && !source.is_vanilla()
+        && source.to_state().is_liquid()
+        && !source.to_state().has_block_entity())
+    .then_some(source)
+}
+
 fn native_fluid_placement(
     fluid: &'static Fluid,
     pos: BlockPos,
