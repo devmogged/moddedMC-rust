@@ -10,6 +10,7 @@ use std::{
 
 use moddedmc_api::{
     Command, RegistrationError, Registry,
+    abi::death_drop_flags,
     commands::{Argument, Node},
     content::World,
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity},
@@ -804,11 +805,45 @@ fn ambusher_death(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+// Both 2.2.4 overrides call super.die first. Their spawnAtLocation marks the
+// original stacks immediately, while tickDeath removes the mob on tick 60.
+const CHORUSLING_AND_FUNGUSSUS: [&str; 2] = [wilds::CHORUSLING, warped_fungussus::ID];
+const DEATH_TICKS: u8 = 60;
+
+fn chorusling_fungussus_death(world: World<'_>, mob: Entity<'_>) {
+    // LivingEntity.die emits ENTITY_DIE before loot. The native Wither
+    // Skeleton only broadcasts the death status, so supply both vibrations.
+    emit_death_event(world, mob, 0);
+    crate::arena::die(world, mob, "DEATH", DEATH_TICKS);
+    if let Ok(loot) = moddedmc_api::mobs::require_loot() {
+        loot.set_immediate_death_drop_flags(
+            mob,
+            death_drop_flags::GLOWING | death_drop_flags::EXTENDED_LIFETIME,
+        );
+    }
+}
+
+fn death_event(tick: u8) -> Option<&'static str> {
+    matches!(tick, 0 | DEATH_TICKS).then_some("minecraft:entity_die")
+}
+
+fn emit_death_event(world: World<'_>, mob: Entity<'_>, tick: u8) {
+    if let Some(event) = death_event(tick)
+        && let (Some(effects), Some(view)) = (crate::EFFECTS.get(), mob.view())
+    {
+        effects.emit_game_event(world, event, view.position, Some(mob.id()));
+    }
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let mobs = MOBS.get().ok_or(missing)?;
     mobs.on_death(registry, SPIKY_BUG, death)?;
     mobs.on_death(registry, AMBUSHER, ambusher_death)?;
+    for kind in CHORUSLING_AND_FUNGUSSUS {
+        mobs.on_death(registry, kind, chorusling_fungussus_death)?;
+        mobs.on_death_tick(registry, kind, emit_death_event)?;
+    }
     let ai = MOB_AI.get().ok_or(missing)?;
     ai.on_goal(goal)?;
     ancient_guardian::register(registry)?;
@@ -1902,5 +1937,68 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
             found.len() as i32
         }
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod death_tests {
+    use super::*;
+
+    #[test]
+    fn chorusling_and_fungussus_emit_on_death_and_removal_only() {
+        let events: Vec<_> = (0..=u8::MAX)
+            .filter_map(|tick| death_event(tick).map(|event| (tick, event)))
+            .collect();
+        assert_eq!(
+            events,
+            [(0, "minecraft:entity_die"), (60, "minecraft:entity_die")]
+        );
+    }
+
+    #[test]
+    fn immediate_drops_use_the_two_release_tables() {
+        use serde_json::{Value, json};
+
+        let tables = [
+            include_str!(
+                "../resources/data/legendary_monsters/loot_table/entities/chorusling.json"
+            ),
+            include_str!(
+                "../resources/data/legendary_monsters/loot_table/entities/warped_fungussus.json"
+            ),
+        ];
+        let drops = CHORUSLING_AND_FUNGUSSUS
+            .into_iter()
+            .zip(tables)
+            .map(|(kind, table)| {
+                let table: Value = serde_json::from_str(table).unwrap();
+                let pools = table["pools"].as_array().unwrap();
+                assert_eq!(pools.len(), 1);
+                assert_eq!(pools[0]["rolls"], 1);
+                let entries = pools[0]["entries"].as_array().unwrap();
+                assert_eq!(entries.len(), 1);
+                (kind, entries[0].clone())
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            drops[0],
+            (
+                "legendary_monsters:chorusling",
+                json!({
+                    "type": "minecraft:item", "name": "legendary_monsters:infected_chorus_fruit",
+                    "functions": [{"function": "minecraft:set_count", "add": false,
+                        "count": {"type": "minecraft:uniform", "min": 1.0, "max": 3.0}}]
+                })
+            )
+        );
+        assert_eq!(
+            drops[1],
+            (
+                "legendary_monsters:warped_fungussus",
+                json!({
+                    "type": "minecraft:item", "name": "legendary_monsters:warped_mushroom_cap_part"
+                })
+            )
+        );
     }
 }

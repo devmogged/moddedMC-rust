@@ -241,6 +241,7 @@ impl Mod for LegendaryMonsters {
         release_entities::require()?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::Taming)?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::AgeAndBreeding)?;
+        mobs.require_extension(moddedmc_api::mobs::MobsExtension::DeathTicks)?;
         let _ = MOBS.set(mobs);
         let ai = moddedmc_api::mob_ai::require()?;
         ai.require_extension(moddedmc_api::mob_ai::MobAiExtension::Combat)?;

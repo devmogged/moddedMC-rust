@@ -69,9 +69,8 @@ cmd gamemode spectator bob
 cmd gamemode spectator alice
 cmd kill @e[type=minecraft:item]
 cmd execute as @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..10,sort=nearest,limit=1] run damage @s 1000 minecraft:generic
-wait 2
-cmd legendary fungus find 1025 100 1025
-await 3 Warped Fungussus found 0:
+# Wait for the complete 60-tick death animation before checking removal.
+await-cmd 8 ^Warped Fungussus found 0: && legendary fungus find 1025 100 1025
 cmd execute positioned 1025 100 1025 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"legendary_monsters:warped_mushroom_cap_part",count:1}},limit=1] Item
 await 3 legendary_monsters:warped_mushroom_cap_part
 reject (?i)panic|panicked|\[bot\] error:|Unknown item
