@@ -1,0 +1,172 @@
+# Ordinary Watcher physical fall versus a real paid vanilla Ravager and explicit raw-source damage. Both eggs, sword and reserve are funded marked Survival inputs. Only ordinary dry geometry, movement speed/NoAI during setup and physical positions are controlled. No expected Health, damage memory, UUID, gravity, or item result is injected.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd weather clear
+cmd forceload add 1024 1024 1055 1055
+await-cmd 45 ^Game rule respawn_radius is now set to 0$ && gamerule minecraft:respawn_radius 0
+await-cmd 45 \bWF_LOADED_BEFORE_PENS$ && execute if loaded 1024 149 1024 if loaded 1024 149 1040 if loaded 1040 149 1024 if loaded 1040 149 1040 run say WF_LOADED_BEFORE_PENS
+cmd fill 1026 149 1026 1052 149 1045 minecraft:bedrock
+cmd fill 1026 150 1026 1052 184 1045 minecraft:air
+cmd fill 1026 150 1026 1026 183 1045 minecraft:bedrock
+cmd fill 1052 150 1026 1052 183 1045 minecraft:bedrock
+cmd fill 1026 150 1026 1052 183 1026 minecraft:bedrock
+cmd fill 1026 150 1045 1052 183 1045 minecraft:bedrock
+cmd fill 1039 150 1026 1039 183 1045 minecraft:bedrock
+cmd setworldspawn 1032 150 1033
+await-cmd 45 \bWF_SAFE_SEPARATE_DRY_COLUMNS$ && execute if block 1032 149 1036 minecraft:bedrock if block 1047 149 1036 minecraft:bedrock if block 1032 150 1033 minecraft:air if block 1032 181 1036 minecraft:air if block 1047 181 1036 minecraft:air if block 1039 180 1036 minecraft:bedrock unless entity @e[type=alexscaves:watcher] unless entity @e[type=minecraft:ravager,x=1026,y=149,z=1026,dx=26,dy=35,dz=19] run say WF_SAFE_SEPARATE_DRY_COLUMNS
+botstart watcher_fall
+await 30 \[bot\] joined as watcher_fall
+bot physics manual
+cmd gamemode survival watcher_fall
+await-cmd 45 ^Completed overworld game time 67731001: 0 tick\(s\)$ && tick query completed 67731001
+await-cmd 45 ^The game time is 0 tick\(s\)$ && time query gametime
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity watcher_fall UUID
+await-cmd 45 following entity data: 20f$ && data get entity watcher_fall Health
+cmd item replace entity watcher_fall hotbar.0 with alexscaves:spawn_egg_watcher[minecraft:custom_data={WatcherFall:9711}]
+cmd item replace entity watcher_fall hotbar.1 with minecraft:ravager_spawn_egg[minecraft:custom_data={WatcherFall:9712}]
+cmd item replace entity watcher_fall hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={WatcherFall:9713}]
+cmd item replace entity watcher_fall hotbar.8 with minecraft:gold_ingot[minecraft:custom_data={WatcherFall:9714}] 17
+await-cmd 45 \bWF_MARKED_REAL_SURVIVAL_INPUTS$ && execute if entity @a[name=watcher_fall,gamemode=survival,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} if data entity watcher_fall Inventory[{Slot:0b,id:"alexscaves:spawn_egg_watcher",count:1,components:{"minecraft:custom_data":{WatcherFall:9711}}}] if data entity watcher_fall Inventory[{Slot:1b,id:"minecraft:ravager_spawn_egg",count:1,components:{"minecraft:custom_data":{WatcherFall:9712}}}] if data entity watcher_fall Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{WatcherFall:9713},"minecraft:damage":7}}] if data entity watcher_fall Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{WatcherFall:9714}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9712}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9713}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9714}}}}] run say WF_MARKED_REAL_SURVIVAL_INPUTS
+await-cmd 45 following entity data: \[.*\]$ && data get entity watcher_fall Inventory
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+await-cmd 45 \bWF_FIRST_EGG_SELECTED$ && execute if entity @a[name=watcher_fall,gamemode=survival,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} if data entity watcher_fall {SelectedItemSlot:0} if data entity watcher_fall Inventory[{Slot:0b,id:"alexscaves:spawn_egg_watcher",count:1,components:{"minecraft:custom_data":{WatcherFall:9711}}}] run say WF_FIRST_EGG_SELECTED
+bot look-at 1032.5 149.99 1036.5
+await 20 ^\[bot\] did: look-at 1032\.5\s+149\.99\s+1036\.5$
+bot use 1032 149 1036 up
+await 20 ^\[bot\] did: use 1032 149 1036 up$
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67731002: 2 tick\(s\)$ && tick query completed 67731002
+await-cmd 45 ^The game time is 2 tick\(s\)$ && time query gametime
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:watcher]
+cmd tag @e[type=alexscaves:watcher,limit=1] add wf_watcher
+await-cmd 45 \bWF_WATCHER_EGG_DEBIT$ && execute if entity @a[name=watcher_fall,gamemode=survival,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9711}}}] if data entity watcher_fall Inventory[{Slot:1b,id:"minecraft:ravager_spawn_egg",count:1,components:{"minecraft:custom_data":{WatcherFall:9712}}}] if data entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {Health:30f,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9712}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9713}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9714}}}}] run say WF_WATCHER_EGG_DEBIT
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] UUID
+cmd data merge entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp watcher_fall 1047.5 150 1033.5 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1047 149 1033 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1047 149 1033 bedrock$
+bot hotbar 1
+await 20 ^\[bot\] did: hotbar 1$
+await-cmd 45 \bWF_SECOND_EGG_SELECTED$ && execute if entity @a[name=watcher_fall,gamemode=survival,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} if data entity watcher_fall {SelectedItemSlot:1} if data entity watcher_fall Inventory[{Slot:1b,id:"minecraft:ravager_spawn_egg",count:1,components:{"minecraft:custom_data":{WatcherFall:9712}}}] run say WF_SECOND_EGG_SELECTED
+bot look-at 1047.5 149.99 1036.5
+await 20 ^\[bot\] did: look-at 1047\.5\s+149\.99\s+1036\.5$
+bot use 1047 149 1036 up
+await 20 ^\[bot\] did: use 1047 149 1036 up$
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67731003: 4 tick\(s\)$ && tick query completed 67731003
+await-cmd 45 ^The game time is 4 tick\(s\)$ && time query gametime
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:ravager]
+cmd tag @e[type=minecraft:ravager,limit=1] add wf_control
+await-cmd 45 \bWF_TWO_PAID_LIVE_BODIES$ && execute if entity @a[name=watcher_fall,gamemode=survival,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9711}}}] unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9712}}}] if data entity watcher_fall Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{WatcherFall:9713},"minecraft:damage":7}}] if data entity watcher_fall Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{WatcherFall:9714}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9712}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9713}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9714}}}}] if data entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {Health:30f,DeathTime:0s} if data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {Health:100f,DeathTime:0s} run say WF_TWO_PAID_LIVE_BODIES
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:ravager,tag=wf_control,limit=1] UUID
+cmd data merge entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd gamemode spectator watcher_fall
+cmd attribute @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] minecraft:movement_speed base set 0
+cmd tp @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] 1032.5 181 1036.5 0 0
+cmd data merge entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {NoAI:0b}
+cmd attribute @e[type=minecraft:ravager,tag=wf_control,limit=1] minecraft:movement_speed base set 0
+cmd tp @e[type=minecraft:ravager,tag=wf_control,limit=1] 1047.5 181 1036.5 0 0
+cmd data merge entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {NoAI:0b}
+await-cmd 45 \bWF_DRY_DROP_PREIMAGE$ && execute if entity @a[name=watcher_fall,gamemode=spectator,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {Health:30f,Pos:[1032.5d,181d,1036.5d],fall_distance:0d} if data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {Health:100f,Pos:[1047.5d,181d,1036.5d],fall_distance:0d} unless data entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {NoGravity:1b} unless data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {NoGravity:1b} unless data entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {NoAI:1b} unless data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {NoAI:1b} if block 1032 181 1036 minecraft:air if block 1047 181 1036 minecraft:air unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9711}}}] unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9712}}}] if data entity watcher_fall Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{WatcherFall:9713},"minecraft:damage":7}}] if data entity watcher_fall Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{WatcherFall:9714}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9712}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9713}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9714}}}}] run say WF_DRY_DROP_PREIMAGE
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67731004: 9 tick\(s\)$ && tick query completed 67731004
+await-cmd 45 ^The game time is 9 tick\(s\)$ && time query gametime
+await-cmd 45 \bWF_BOTH_ACTUAL_AIRBORNE$ && execute if entity @e[type=alexscaves:watcher,tag=wf_watcher,x=1031,y=176,z=1035,dx=3,dy=5,dz=3,nbt={OnGround:0b,Health:30f},limit=1] if entity @e[type=minecraft:ravager,tag=wf_control,x=1045,y=176,z=1034,dx=4,dy=5,dz=4,nbt={OnGround:0b,Health:100f},limit=1] unless data entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {NoGravity:1b} unless data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {NoGravity:1b} run say WF_BOTH_ACTUAL_AIRBORNE
+await-cmd 45 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] Pos
+await-cmd 45 following entity data: -(?:\d+(?:\.\d+)?(?:[eE]-?\d+)?)d$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] Motion[1]
+await-cmd 45 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[0-9]*[1-9]\d*)(?:[eE]-?\d+)?d$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] fall_distance
+await-cmd 45 following entity data: \[.*\]$ && data get entity @e[type=minecraft:ravager,tag=wf_control,limit=1] Pos
+await-cmd 45 following entity data: -(?:\d+(?:\.\d+)?(?:[eE]-?\d+)?)d$ && data get entity @e[type=minecraft:ravager,tag=wf_control,limit=1] Motion[1]
+await-cmd 45 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[0-9]*[1-9]\d*)(?:[eE]-?\d+)?d$ && data get entity @e[type=minecraft:ravager,tag=wf_control,limit=1] fall_distance
+cmd tick sprint 95t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67731005: 104 tick\(s\)$ && tick query completed 67731005
+await-cmd 45 ^The game time is 104 tick\(s\)$ && time query gametime
+await-cmd 45 \bWF_REAL_LANDINGS_DISTINCT$ && execute if entity @e[type=alexscaves:watcher,tag=wf_watcher,x=1027,y=149,z=1027,dx=11,dy=2,dz=17,nbt={OnGround:1b,Health:30f,DeathTime:0s},limit=1] if entity @e[type=minecraft:ravager,tag=wf_control,x=1040,y=149,z=1027,dx=11,dy=2,dz=17,nbt={OnGround:1b,DeathTime:0s},limit=1] unless data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {Health:100f} unless data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {Health:0f} unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9711}}}] unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9712}}}] if data entity watcher_fall Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{WatcherFall:9713},"minecraft:damage":7}}] if data entity watcher_fall Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{WatcherFall:9714}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9712}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9713}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9714}}}}] if entity @a[name=watcher_fall,gamemode=spectator,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} run say WF_REAL_LANDINGS_DISTINCT
+await-cmd 45 following entity data: 30f$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] Health
+await-cmd 45 following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$ && data get entity @e[type=minecraft:ravager,tag=wf_control,limit=1] Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] Pos
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] UUID
+cmd data merge entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {NoAI:1b}
+await-cmd 45 following entity data: \[.*\]$ && data get entity @e[type=minecraft:ravager,tag=wf_control,limit=1] Pos
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:ravager,tag=wf_control,limit=1] UUID
+cmd data merge entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {NoAI:1b}
+cmd tp @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] 1032.5 150 1036.5 0 0
+cmd tp watcher_fall 1032.5 150 1033.5 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1032 149 1033 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1032 149 1033 bedrock$
+cmd gamemode survival watcher_fall
+bot hotbar 5
+await 20 ^\[bot\] did: hotbar 5$
+await-cmd 45 \bWF_EXPLICIT_RAW_FALL_PREIMAGE$ && execute if entity @a[name=watcher_fall,gamemode=survival,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {Health:30f,NoAI:1b,DeathTime:0s} if entity @e[type=alexscaves:watcher,tag=wf_watcher,x=1032.5,y=150,z=1036.5,distance=..0.01,limit=1] unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9711}}}] unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9712}}}] if data entity watcher_fall Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{WatcherFall:9713},"minecraft:damage":7}}] if data entity watcher_fall Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{WatcherFall:9714}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9712}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9713}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9714}}}}] run say WF_EXPLICIT_RAW_FALL_PREIMAGE
+cmd damage @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] 4 minecraft:fall by watcher_fall
+await-cmd 45 \bWF_EXPLICIT_FALL_IS_NOT_IMMUNITY$ && execute if entity @a[name=watcher_fall,gamemode=survival,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {Health:26f,DeathTime:0s} unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9711}}}] unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9712}}}] if data entity watcher_fall Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{WatcherFall:9713},"minecraft:damage":7}}] if data entity watcher_fall Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{WatcherFall:9714}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9712}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9713}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9714}}}}] run say WF_EXPLICIT_FALL_IS_NOT_IMMUNITY
+await-cmd 45 following entity data: 26f$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] Health
+cmd tick sprint 26t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67731006: 130 tick\(s\)$ && tick query completed 67731006
+await-cmd 45 ^The game time is 130 tick\(s\)$ && time query gametime
+cmd tp @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] 1032.5 150 1036.5 0 0
+await-cmd 45 \bWF_UNRELATED_SWORD_PREIMAGE$ && execute if entity @a[name=watcher_fall,gamemode=survival,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {Health:26f,NoAI:1b,DeathTime:0s} if entity @e[type=alexscaves:watcher,tag=wf_watcher,x=1032.5,y=150,z=1036.5,distance=..0.01,limit=1] if data entity watcher_fall {SelectedItemSlot:5} unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9711}}}] unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9712}}}] if data entity watcher_fall Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{WatcherFall:9713},"minecraft:damage":7}}] if data entity watcher_fall Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{WatcherFall:9714}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9712}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9713}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9714}}}}] run say WF_UNRELATED_SWORD_PREIMAGE
+bot look-at 1032.5 150.85 1036.5
+await 20 ^\[bot\] did: look-at 1032\.5\s+150\.85\s+1036\.5$
+bot attack minecraft:enderman 1032.5 150 1036.5
+await 20 ^\[bot\] did: attack minecraft:enderman 1032\.5 150 1036\.5$
+await-cmd 45 \bWF_UNRELATED_PHYSICAL_SWORD_PAID$ && execute if entity @a[name=watcher_fall,gamemode=survival,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {Health:22f,DeathTime:0s} unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9711}}}] unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9712}}}] if data entity watcher_fall Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{WatcherFall:9713},"minecraft:damage":8}}] if data entity watcher_fall Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{WatcherFall:9714}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9712}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9713}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9714}}}}] run say WF_UNRELATED_PHYSICAL_SWORD_PAID
+await-cmd 45 following entity data: 22f$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] last_hurt_by_mob
+cmd tick sprint 3t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67731007: 133 tick\(s\)$ && tick query completed 67731007
+await-cmd 45 ^The game time is 133 tick\(s\)$ && time query gametime
+await-cmd 45 \bWF_WARM_EXACT_PAID_CUSTODY$ && execute if entity @a[name=watcher_fall,gamemode=survival,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {Health:22f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {Health:100f} unless data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {Health:0f} unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9711}}}] unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9712}}}] if data entity watcher_fall Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{WatcherFall:9713},"minecraft:damage":8}}] if data entity watcher_fall Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{WatcherFall:9714}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9712}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9713}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9714}}}}] run say WF_WARM_EXACT_PAID_CUSTODY
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] UUID
+await-cmd 45 following entity data: 22f$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:ravager,tag=wf_control,limit=1] UUID
+await-cmd 45 following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$ && data get entity @e[type=minecraft:ravager,tag=wf_control,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity watcher_fall UUID
+await-cmd 45 following entity data: \[.*\]$ && data get entity watcher_fall Inventory
+bot quit
+stop
+start frozen
+botstart watcher_fall
+await 30 \[bot\] joined as watcher_fall
+bot physics manual
+await-cmd 45 ^Completed overworld game time 67731008: 133 tick\(s\)$ && tick query completed 67731008
+await-cmd 45 ^The game time is 133 tick\(s\)$ && time query gametime
+await-cmd 45 \bWF_COLD_EXACT_PAID_CUSTODY$ && execute if entity @a[name=watcher_fall,gamemode=survival,limit=1] if data entity watcher_fall {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] {Health:22f,NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {Health:100f} unless data entity @e[type=minecraft:ravager,tag=wf_control,limit=1] {Health:0f} unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9711}}}] unless data entity watcher_fall Inventory[{components:{"minecraft:custom_data":{WatcherFall:9712}}}] if data entity watcher_fall Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{WatcherFall:9713},"minecraft:damage":8}}] if data entity watcher_fall Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{WatcherFall:9714}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9712}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9713}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WatcherFall:9714}}}}] run say WF_COLD_EXACT_PAID_CUSTODY
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] UUID
+await-cmd 45 following entity data: 22f$ && data get entity @e[type=alexscaves:watcher,tag=wf_watcher,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:ravager,tag=wf_control,limit=1] UUID
+await-cmd 45 following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$ && data get entity @e[type=minecraft:ravager,tag=wf_control,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity watcher_fall UUID
+await-cmd 45 following entity data: \[.*\]$ && data get entity watcher_fall Inventory
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
