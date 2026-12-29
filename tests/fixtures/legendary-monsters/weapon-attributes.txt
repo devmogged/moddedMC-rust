@@ -1,0 +1,2 @@
+damage_multiplier=2
+speed_multiplier=0.5
