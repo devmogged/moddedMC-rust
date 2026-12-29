@@ -3,6 +3,9 @@
 # A 127-block observer control must report, while 129, 199 and 201-block players must not.
 mods target\mods\recruits.mmc
 start
+# Join at Bob's side of the counter so the merchant is tracked from login.
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn 1027 101 1025
 steps recruits-scout-hire
 stop
 start

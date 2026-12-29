@@ -15,6 +15,9 @@ cmd setblock 1022 101 1032 minecraft:stone
 await 15 Changed the block
 cmd setblock 1023 101 1025 minecraft:stone
 await 15 Changed the block
+# Start in the payment chunk to avoid streaming a distant spawn during checkout.
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn 1056 101 1025
 botstart alice
 await 30 \[bot\] joined as alice
 bot physics manual
@@ -22,9 +25,13 @@ await 10 \[bot\] did: physics manual
 cmd gamemode survival alice
 cmd tp alice 1056.5 101 1025.5
 await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1056.5 101 1025.5 if entity @a[name=alice,distance=..1]
+# Keep both claim snapshots and the split-stack payment between world ticks.
+cmd tick freeze
+await 15 The game is frozen
 cmd item replace entity alice hotbar.0 with minecraft:gold_ingot 2
 await 15 Replaced a slot on alice
 bot expect inventory-within 10 slot 36 minecraft:gold_ingot 2
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:gold_ingot 2
 cmd save-all flush
 await 60 Saved the game
 bot cmd recruitsclaim create home
@@ -36,12 +43,15 @@ await 15 Found 2 matching item
 cmd item replace entity alice hotbar.1 with minecraft:gold_ingot 2
 await 15 Replaced a slot on alice
 bot expect inventory-within 10 slot 37 minecraft:gold_ingot 2
+await 15 \[bot\] did: expect inventory-within 10 slot 37 minecraft:gold_ingot 2
 cmd save-all flush
 await 60 Saved the game
 bot cmd recruitsclaim create home
 await 15 Created claim #1 home; paid 3 minecraft:gold_ingot
 cmd clear alice minecraft:gold_ingot 0
 await 15 Found 1 matching item
+cmd tick unfreeze
+await 15 The game is running normally
 cmd save-all flush
 await 60 Saved the game
 bot quit

@@ -6,6 +6,10 @@ cmd fill 1020 101 1020 1036 108 1036 minecraft:air
 cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
 cmd setblock 1025 101 1028 recruits:recruit_block
 await 20 Changed the block
+# Join in the worksite chunk so unloading a distant spawn cannot contend
+# with the entity checkpoint taken by the paid conversion.
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn 1026 101 1025
 botstart alice
 await 30 \[bot\] joined as alice
 bot physics manual
@@ -18,8 +22,12 @@ cmd summon minecraft:villager 1026.5 101 1026.5 {NoAI:1b,Age:0}
 cmd item replace entity alice hotbar.0 with minecraft:emerald 4
 await 15 Replaced a slot on alice
 bot hotbar 0
+bot expect slot 36 minecraft:emerald 4
+await 10 \[bot\] did: expect slot 36 minecraft:emerald 4
 bot use 1025 101 1028
 await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
 await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
 cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add neutral_guard
 await 15 Added tag 'neutral_guard'
@@ -45,8 +53,12 @@ cmd summon minecraft:villager 1034.5 101 1025.5 {NoAI:1b,Age:0}
 cmd item replace entity bob hotbar.0 with minecraft:emerald 4
 await 15 Replaced a slot on bob
 bot hotbar 0
+bot expect slot 36 minecraft:emerald 4
+await 10 \[bot\] did: expect slot 36 minecraft:emerald 4
 bot use 1034 101 1028
 await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
 await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=!neutral_guard,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
 cmd tag @e[type=minecraft:villager,tag=!neutral_guard,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add other_guard
 await 15 Added tag 'other_guard'
