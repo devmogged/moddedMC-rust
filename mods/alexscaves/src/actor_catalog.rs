@@ -108,7 +108,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::relicheirus::register_kind(kind)?;
     crate::atlatitan::stomp::register_kind(kind)?;
     crate::spears::register_kind(kind)?;
-    crate::galena_gauntlet::register_kind(kind)?;
+    crate::galena_gauntlet::register_kind(registry, kind)?;
     crate::quarry::register(registry, kind)?;
     for definition in catalog {
         if definition.id == crate::desolate_dagger::ID {
