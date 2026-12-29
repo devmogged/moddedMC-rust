@@ -10,7 +10,7 @@ pub use vanilla_target_melee::{
     apply_foreign_target_melee, target_primary_melee_table, vanilla_target_melee_table,
 };
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io::Cursor,
@@ -563,23 +563,56 @@ unsafe extern "C" fn age(raw: EntityRef, out: *mut i32) -> bool {
     true
 }
 
+#[derive(Clone, Copy)]
+enum SignedAgeOwner {
+    Logical,
+    Native { can_be_a_baby: bool },
+}
+
+fn apply_signed_age(
+    age: i32,
+    owner: SignedAgeOwner,
+    set: impl FnOnce(i32),
+    cooldown: &AtomicI32,
+) -> bool {
+    if age < 0 && matches!(owner, SignedAgeOwner::Native { can_be_a_baby: false }) {
+        return false;
+    }
+    set(age);
+    // The native ageable clock already represents both growth and breeding.
+    // Its cooldown setter would call set_age again, erasing a negative age.
+    // Logical breeding owns a separate stored cooldown on every carrier.
+    if matches!(owner, SignedAgeOwner::Logical) {
+        cooldown.store(age.max(0), Ordering::Relaxed);
+    }
+    true
+}
+
 unsafe extern "C" fn set_age(raw: EntityRef, age: i32) -> bool {
     // SAFETY: the entity is borrowed for this call.
     let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
         return false;
     };
+    let cooldown = &mob.get_mob_entity().breeding_cooldown;
     if mob.has_logical_breeding() {
-        mob.get_entity().set_age(age);
+        apply_signed_age(
+            age,
+            SignedAgeOwner::Logical,
+            |age| mob.get_entity().set_age(age),
+            cooldown,
+        )
     } else if let Some(ageable) = mob.as_ageable() {
-        if age < 0 && !ageable.can_be_a_baby() {
-            return false;
-        }
-        ageable.set_age(age);
+        apply_signed_age(
+            age,
+            SignedAgeOwner::Native {
+                can_be_a_baby: ageable.can_be_a_baby(),
+            },
+            |age| ageable.set_age(age),
+            cooldown,
+        )
     } else {
-        return false;
+        false
     }
-    mob.set_breeding_cooldown(age.max(0));
-    true
 }
 
 unsafe extern "C" fn ready_for_shearing(raw: EntityRef) -> bool {
@@ -6878,5 +6911,93 @@ mod living_root_snapshot_tests {
             NbtTag::ByteArray(vec![0i8; abi::MAX_STACK_BYTES].into_boxed_slice()),
         );
         assert!(canonical_living_root_snapshot(oversized, carrier, id).is_none());
+    }
+}
+
+#[cfg(test)]
+mod signed_age_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn native_signed_age_uses_one_write_and_keeps_its_cooldown_clock() {
+        let age = Cell::new(0);
+        let writes = Cell::new(0);
+        let cooldown = AtomicI32::new(17);
+        let apply = |requested| {
+            apply_signed_age(
+                requested,
+                SignedAgeOwner::Native {
+                    can_be_a_baby: true,
+                },
+                |value| {
+                    age.set(value);
+                    writes.set(writes.get() + 1);
+                },
+                &cooldown,
+            )
+        };
+
+        assert!(apply(-24000));
+        assert_eq!((age.get(), writes.get()), (-24000, 1));
+        assert!(apply(6000));
+        assert_eq!((age.get(), writes.get()), (6000, 2));
+        assert!(apply(0));
+        assert_eq!((age.get(), writes.get()), (0, 3));
+        // Native ageable entities use the signed age itself; do not introduce
+        // a second ticking deadline or alter the pre-existing raw field.
+        assert_eq!(cooldown.load(Ordering::Relaxed), 17);
+    }
+
+    #[test]
+    fn logical_signed_age_preserves_growth_and_synchronizes_cooldown() {
+        let age = Cell::new(0);
+        let writes = Cell::new(0);
+        let cooldown = AtomicI32::new(6000);
+        let apply = |requested| {
+            apply_signed_age(
+                requested,
+                SignedAgeOwner::Logical,
+                |value| {
+                    age.set(value);
+                    writes.set(writes.get() + 1);
+                },
+                &cooldown,
+            )
+        };
+
+        assert!(apply(-24000));
+        assert_eq!((age.get(), cooldown.load(Ordering::Relaxed)), (-24000, 0));
+        assert_eq!(writes.get(), 1);
+        assert!(apply(6000));
+        assert_eq!((age.get(), cooldown.load(Ordering::Relaxed)), (6000, 6000));
+        assert_eq!(writes.get(), 2);
+        assert!(apply(0));
+        assert_eq!((age.get(), cooldown.load(Ordering::Relaxed)), (0, 0));
+        assert_eq!(writes.get(), 3);
+    }
+
+    #[test]
+    fn native_adult_only_declines_negative_age_without_a_write() {
+        let age = Cell::new(0);
+        let cooldown = AtomicI32::new(6);
+        let owner = SignedAgeOwner::Native {
+            can_be_a_baby: false,
+        };
+        assert!(!apply_signed_age(
+            -24000,
+            owner,
+            |value| age.set(value),
+            &cooldown
+        ));
+        assert_eq!((age.get(), cooldown.load(Ordering::Relaxed)), (0, 6));
+
+        assert!(apply_signed_age(
+            6000,
+            owner,
+            |value| age.set(value),
+            &cooldown
+        ));
+        assert_eq!((age.get(), cooldown.load(Ordering::Relaxed)), (6000, 6));
     }
 }
