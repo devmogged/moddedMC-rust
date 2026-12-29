@@ -70,6 +70,13 @@ class WraithDelimiterReceipt(unittest.TestCase):
     def test_receipt_refuses_missing_typed_observations_and_any_failed_boot(self):
         raw = receipt()
         self.assertEqual(CHECK["verify"](raw), SHA)
+        # The current host logs unsigned chat plus the canonical plain echo for one /say.
+        paired = "\n".join("15:08:40  INFO [Not Secure] " + line + "\n15:08:40  INFO " + line
+                            if line.startswith("[Server] WW_") else line for line in raw.splitlines())
+        self.assertEqual(CHECK["verify"](paired), SHA)
+        with self.assertRaises(ValueError):
+            CHECK["verify"](paired.replace("15:08:40  INFO [Server] WW_MAGIC",
+                                          "15:08:40  INFO [Not Secure] [Server] WW_MAGIC", 1))
         mutations = [
             raw.replace(UUID, "[I; 1, 2, 3, 4]", 1),
             raw.replace("Wraith has the following entity data: [B;", "Other has the following entity data: [B;", 1),
@@ -83,6 +90,7 @@ class WraithDelimiterReceipt(unittest.TestCase):
             raw.replace("Wraith has the following entity data: 19f", "Other has the following entity data: 19f"),
             raw.replace("[Server] WW_MAGIC", "[bot] sound: entity.pig.hurt\n[Server] WW_MAGIC"),
             raw.replace("[Server] WW_GONE", ""),
+            raw.replace("[Server] WW_MAGIC", "[Server] WW_MAGIC\n[Server] WW_MAGIC"),
             raw.replace("boot=2", "boot=3"),
             raw.replace("[scenario] normal-stop exit-code=0", "[scenario] normal-stop exit-code=1", 1),
             raw.replace(SHA, "b" * 64, 1),

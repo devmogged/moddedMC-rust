@@ -29,7 +29,7 @@ wait 1
 await-cmd 5 following entity data: 20f$ && data get entity @e[tag=ghost,limit=1] Health
 await-cmd 5 ^Test passed && execute unless entity @a[name=tester,nbt={active_effects:[{id:"minecraft:slowness"}]}]
 cmd say WW_MAGIC
-await 5 ^(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WW_MAGIC$
+await 5 ^(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?\[Server\] WW_MAGIC$
 cmd damage @e[tag=ghost,limit=1] 1 minecraft:magic
 await 5 ^\[bot\] sound: entity\.pig\.hurt$
 cmd data get entity @e[tag=ghost,limit=1] Health
@@ -39,7 +39,7 @@ wait 1
 await-cmd 5 ^Test passed && execute unless entity @a[name=tester,nbt={active_effects:[{id:"minecraft:slowness"}]}]
 cmd tp @e[tag=ghost] 135.5 150 136.5
 cmd say WW_DIRECT
-await 5 ^(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WW_DIRECT$
+await 5 ^(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?\[Server\] WW_DIRECT$
 cmd damage @e[tag=ghost,limit=1] 1 minecraft:player_attack by tester
 await 5 ^\[bot\] sound: entity\.pig\.hurt$
 cmd data get entity @e[tag=ghost,limit=1] Health
@@ -65,13 +65,13 @@ cmd tp @e[tag=ghost] 135.5 150 136.5
 wait 3
 await-cmd 5 ^Test passed && execute unless entity @a[name=tester,nbt={active_effects:[{id:"minecraft:slowness"}]}]
 cmd say WW_LETHAL
-await 5 ^(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WW_LETHAL$
+await 5 ^(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?\[Server\] WW_LETHAL$
 cmd damage @e[tag=ghost,limit=1] 100 minecraft:player_attack by tester
 await 5 ^\[bot\] sound: entity\.cow\.death$
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"quark:soul_bead",count:1}}]
 await-cmd 6 ^Test passed && execute unless entity @e[tag=ghost]
 cmd say WW_GONE
-await 5 ^(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WW_GONE$
+await 5 ^(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?\[Server\] WW_GONE$
 reject (?i)panicked|^(?!(?-i:[0-9]{2}:[0-9]{2}:[0-9]{2}  INFO moddedmc: registered content block quark:trapped_[a-z0-9_]+_chest \(24 states\))$).*trapped|failed to register|\[bot\] error
 bot quit
 stop

@@ -12,7 +12,7 @@ EXPECTED = {
 PACKAGE = re.compile(r"\[mods\] SHA256 ([0-9a-fA-F]{64}) quark\.mmc")
 BOOT = re.compile(r"\[scenario\] packaged-assets-only=1 boot=([12])")
 DATA = re.compile(r"(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?(.+?) has the following entity data: (.+)")
-FENCE = re.compile(r"(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] (WW_[A-Z]+)")
+FENCE = re.compile(r"(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?\[Server\] (WW_[A-Z]+)")
 HEALTH = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?f")
 CHEST_LOG = re.compile(r"[0-9]{2}:[0-9]{2}:[0-9]{2}  INFO moddedmc: registered content block quark:trapped_[a-z0-9_]+_chest \(24 states\)")
 FAIL = re.compile(r"panicked|failed to register|\[bot\] error|moddedmc: (?:using local |cannot read local asset JAR)", re.I)
