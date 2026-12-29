@@ -1,0 +1,8 @@
+{
+  "maxNumberOfSlots": 3,
+  "additionalDecompressibleItems": [
+    "minecraft:furnace=8xminecraft:cobblestone",
+    "minecraft:stone_button=2xminecraft:flint",
+    "minecraft:polished_blackstone_button=2xminecraft:flint"
+  ]
+}

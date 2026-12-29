@@ -503,6 +503,7 @@ fn quick_stash(
         other,
         carried_auxiliary,
         true,
+        false,
     )?
     else {
         return None;
@@ -605,8 +606,112 @@ pub(crate) fn stash_offer(
     storage: &Storage,
     inventory: &mut Inventory,
     item: &[u8],
+    ordinary_canonical_member: bool,
 ) -> Option<StashQuote> {
-    stash_offer_in(world, storage, inventory, item, false, false)
+    let canonical_ordered =
+        ordinary_canonical_member && canonical_single_compactor(storage, inventory);
+    stash_offer_in(
+        world,
+        storage,
+        inventory,
+        item,
+        false,
+        false,
+        canonical_ordered,
+    )
+}
+
+// The already-validated canonical linked member can use the same paid per-slot
+// callback as an ordinary carrier, but only for the exact ordinary one-wrapper
+// bank. Do not accidentally grant the separate local-carrier Always route or
+// a passive Compression layout to a canonical linked quote.
+fn canonical_single_compactor(storage: &Storage, inventory: &Inventory) -> bool {
+    let data = inventory.entity_data();
+    if storage.id != "sophisticatedstorage:barrel"
+        || storage.family != Family::Barrel
+        || storage.is_limited()
+        || inventory.capacity() != storage.slots
+        || !matches!(data.get(packing::PACKED), None | Some(Value::Byte(0)))
+        || crate::compression::has_mode(data)
+        || !matches!(data.get("locked"), None | Some(Value::Byte(0)))
+    {
+        return false;
+    }
+    let [Value::Compound(upgrade)] = crate::stack_upgrades::installed(data) else {
+        return false;
+    };
+    if crate::filters::item_id(upgrade) != Some(crate::compacting::BASIC)
+        || upgrade.get("count") != Some(&Value::Int(1))
+    {
+        return false;
+    }
+    let Some(settings) = crate::filters::settings(upgrade) else {
+        return false;
+    };
+    matches!(settings.get("enabled"), None | Some(Value::Byte(1)))
+        && settings.get("compact_non_uncraftable") == Some(&Value::Byte(1))
+        && settings.get("should_work_in_gui") == Some(&Value::Byte(0))
+        && settings.get("is_allow_list") == Some(&Value::Byte(1))
+        && matches!(settings.get("filter_items"), Some(Value::Compound(samples)) if !samples.is_empty())
+        && crate::compacting::active(inventory)
+}
+
+#[test]
+fn canonical_single_compactor_grant_is_only_the_exact_ordinary_bank() {
+    let barrel = STORAGE
+        .iter()
+        .find(|storage| storage.id == "sophisticatedstorage:barrel")
+        .unwrap();
+    let shulker = STORAGE
+        .iter()
+        .find(|storage| storage.id == "sophisticatedstorage:shulker_box")
+        .unwrap();
+    let upgrade = fastnbt::nbt!({
+        "id": crate::compacting::BASIC,
+        "count": 1i32,
+        "components": {"minecraft:custom_data": {
+            "sophisticatedstorage:filter_settings": {
+                "compact_non_uncraftable": 1i8,
+                "should_work_in_gui": 0i8,
+                "is_allow_list": 1i8,
+                "filter_items": {"0": {"id": "minecraft:honeycomb", "count": 1i32}},
+            },
+        }},
+    });
+    let make = |entries: Vec<Value>, locked: Value, packed: Value, capacity| {
+        let data = Compound::from([
+            ("UpgradeItems".into(), Value::List(entries)),
+            ("locked".into(), locked),
+            (packing::PACKED.into(), packed),
+        ]);
+        Inventory::read(&fastnbt::to_bytes(&data).unwrap(), capacity).unwrap()
+    };
+    let valid = make(
+        vec![upgrade.clone()],
+        Value::Byte(0),
+        Value::Byte(0),
+        barrel.slots,
+    );
+    assert!(canonical_single_compactor(barrel, &valid));
+    assert!(!canonical_single_compactor(shulker, &valid));
+    let negatives = [
+        (Value::Byte(1), Value::Byte(0), barrel.slots),
+        (Value::String("bad".into()), Value::Byte(0), barrel.slots),
+        (Value::Byte(0), Value::Byte(1), barrel.slots),
+        (Value::Byte(0), Value::String("bad".into()), barrel.slots),
+        (Value::Byte(0), Value::Byte(0), barrel.slots + 9),
+    ];
+    for (lock, packed, capacity) in negatives {
+        let inventory = make(vec![upgrade.clone()], lock, packed, capacity);
+        assert!(!canonical_single_compactor(barrel, &inventory));
+    }
+    let doubled = make(
+        vec![upgrade.clone(), upgrade],
+        Value::Byte(0),
+        Value::Byte(0),
+        barrel.slots,
+    );
+    assert!(!canonical_single_compactor(barrel, &doubled));
 }
 
 fn stash_offer_in(
@@ -616,6 +721,7 @@ fn stash_offer_in(
     item: &[u8],
     carried_auxiliary: bool,
     local_carried: bool,
+    canonical_ordered: bool,
 ) -> Option<StashQuote> {
     if !accepts(storage, item) {
         return None;
@@ -662,8 +768,15 @@ fn stash_offer_in(
         }
         return Some(StashQuote::Admitted(rest));
     }
-    let (_, remaining) =
-        crate::voiding::offer_stash(world, inventory, storage, item, limit, local_carried)?;
+    let (_, remaining) = crate::voiding::offer_stash(
+        world,
+        inventory,
+        storage,
+        item,
+        limit,
+        local_carried,
+        canonical_ordered,
+    )?;
     if remaining == original {
         return Some(StashQuote::NoRoom);
     }

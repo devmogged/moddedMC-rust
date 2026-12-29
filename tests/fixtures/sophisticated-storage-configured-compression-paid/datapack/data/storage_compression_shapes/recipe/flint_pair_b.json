@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "FF"
+  ],
+  "key": {
+    "F": "minecraft:flint"
+  },
+  "result": {
+    "id": "minecraft:polished_blackstone_button",
+    "count": 1
+  }
+}

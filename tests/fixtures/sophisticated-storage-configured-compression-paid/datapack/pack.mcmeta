@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Exact configured Storage Compression shape witnesses",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}
