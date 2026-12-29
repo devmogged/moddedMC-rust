@@ -1,0 +1,513 @@
+# packages: create.mmc create-enchantment-industry.mmc
+# CEI Fabric 2.5.4 live ordinary mapped-fluid Hatch, actual paid ghost and XP arithmetic.
+seed 20270121
+area 0 148 0 15 157 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/cei-hatch-mapped-fluid/pack.mcmeta datapacks/cei-hatch-mapped-fluid/pack.mcmeta
+world-file ../fixtures/cei-hatch-mapped-fluid/data/create_enchantment_industry/data_maps/fluid/unit/experience.json datapacks/cei-hatch-mapped-fluid/data/create_enchantment_industry/data_maps/fluid/unit/experience.json
+start
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless data entity TestClient Inventory[0] unless data entity TestClient equipment.offhand unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] run say MappedHatchArena
+expect \bMappedHatchArena$
+cmd fill 0 148 0 15 148 15 minecraft:smooth_stone
+cmd fill 0 149 0 15 157 15 minecraft:air
+cmd setblock 4 149 4 create:fluid_tank
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd tp TestClient 4.5 149 8.5 180 0
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.1}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=4.5,y=149,z=8.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[4\.5d,\s*149d,\s*8\.5d\]$
+client assert_model {"pos":[4,148,8],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+cmd experience set TestClient 0 levels
+cmd experience set TestClient 0 points
+cmd experience add TestClient 34 points
+cmd item replace entity TestClient hotbar.0 with create_enchantment_industry:experience_hatch[minecraft:custom_data={PaidHatch:100}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:experience_bottle[minecraft:custom_data={PaidHatch:101}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket[minecraft:custom_data={PaidHatch:102}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:stick[minecraft:custom_data={PaidHatch:107}] 1
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:0b,id:"create_enchantment_industry:experience_hatch",count:1,components:{"minecraft:custom_data":{PaidHatch:100}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] if data entity TestClient Inventory[3] unless data entity TestClient Inventory[4] unless data entity TestClient equipment.offhand if data entity TestClient {SelectedItemSlot:0} if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if block 4 149 5 minecraft:air if data entity TestClient {XpTotal:34} run say MappedHatchPlacementOffer
+expect \bMappedHatchPlacementOffer$
+client look_at {"pos":[4.5,149.5,4.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,4],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:0} unless data block 4 149 5 Filter.id unless data block 4 149 4 TankContent.Fluid if data entity TestClient {XpTotal:34} run say MappedHatchPlacementPaid
+expect \bMappedHatchPlacementPaid$
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd datapack disable "file/cei-hatch-mapped-fluid"
+expect Disabling data pack.*cei-hatch-mapped-fluid
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,149.405,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:1} if data block 4 149 5 {Filter:{id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}} unless data block 4 149 5 Scroll unless data block 4 149 4 TankContent.Fluid if data entity TestClient {XpTotal:34} run say MappedHatchOrdinaryGhost
+expect \bMappedHatchOrdinaryGhost$
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+client hotbar_select {"slot":2}
+client look_at {"pos":[4.5,149.405,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+client wait_ticks {"ticks":3}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Invalid experience fluid filter"}
+# Diagnostic-only: collect every original refusal clause without repeating the tap or accepting an already-true state. Original aggregate below remains mandatory.
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1]
+cmd execute if loaded 0 149 0
+cmd execute if loaded 15 149 15
+cmd execute unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}]
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}]
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}]
+cmd execute unless data entity TestClient Inventory[{Slot:0b}]
+cmd execute unless data entity TestClient Inventory[{Slot:8b}]
+cmd execute unless data entity TestClient equipment.offhand
+cmd execute if data entity TestClient Inventory[2]
+cmd execute unless data entity TestClient Inventory[3]
+cmd execute if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false]
+cmd execute if block 4 149 4 create:fluid_tank
+cmd execute if data block 4 149 4 {Size:1,Height:1}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+cmd execute if data block 4 149 5 {Filter:{id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}}
+cmd execute unless data block 4 149 5 Scroll
+cmd execute unless data block 4 149 4 TankContent.Fluid
+cmd execute if data entity TestClient {XpTotal:34}
+cmd data get entity TestClient Inventory
+cmd data get entity TestClient SelectedItemSlot
+cmd data get entity TestClient equipment.offhand
+cmd data get entity TestClient XpTotal
+cmd data get entity TestClient Pos
+cmd data get entity TestClient Rotation
+cmd data get block 4 149 5
+cmd data get block 4 149 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:2} if data block 4 149 5 {Filter:{id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}} unless data block 4 149 5 Scroll unless data block 4 149 4 TankContent.Fluid if data entity TestClient {XpTotal:34} run say MappedHatchWaterUnmappedRefused
+expect \bMappedHatchWaterUnmappedRefused$
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,149.49,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}} unless data block 4 149 5 Scroll if data block 4 149 4 {TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:34}}} unless data block 4 149 4 TankContent.Fluid.components if data entity TestClient {XpTotal:0} run say MappedHatchOrdinaryDeposit
+expect \bMappedHatchOrdinaryDeposit$
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 0$
+cmd data get block 4 149 4 TankContent.Fluid.id
+expect 4, 149, 4 has the following block data: "create_enchantment_industry:experience"$
+cmd data get block 4 149 4 TankContent.Fluid.amount
+expect 4, 149, 4 has the following block data: 34$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:experience_bottle"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+client sneak {"phase":"hold"}
+client look_at {"pos":[4.5,149.49,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}} unless data block 4 149 5 Scroll unless data block 4 149 4 TankContent.Fluid if data entity TestClient {XpTotal:34} run say MappedHatchOrdinaryReturn
+expect \bMappedHatchOrdinaryReturn$
+client sneak {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd datapack enable "file/cei-hatch-mapped-fluid"
+expect Enabling data pack.*cei-hatch-mapped-fluid
+client hotbar_select {"slot":2}
+client look_at {"pos":[4.5,149.405,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:2} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} unless data block 4 149 5 Scroll unless data block 4 149 4 TankContent.Fluid if data entity TestClient {XpTotal:34} run say MappedHatchWaterGhost
+expect \bMappedHatchWaterGhost$
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,149.405,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client-step 4 use {"phase":"tap"}
+client read_screen {"button_label":"All XP"}
+client assert_result {"pointer":"/title","equals":"Experience Exchange"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+client read_screen {"button_label":"10-100 XP"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 4 screen_click {"label":"10-100 XP"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"button_label":"10 XP"}
+client assert_result {"pointer":"/title","equals":"Experience Exchange"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 12 tick\(s\)$
+client-step 4 screen_click {"label":"10 XP"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":null}
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:1} unless data block 4 149 4 TankContent.Fluid if data entity TestClient {XpTotal:34} run say MappedHatchFiniteSelected
+expect \bMappedHatchFiniteSelected$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 34$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:water_bucket"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+cmd data get block 4 149 5 Scroll
+expect 4, 149, 5 has the following block data: 1$
+client look_at {"pos":[4.5,149.49,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:1} if data block 4 149 4 {TankContent:{Fluid:{id:"minecraft:water",amount:70}}} unless data block 4 149 4 TankContent.Fluid.components if data entity TestClient {XpTotal:24} run say MappedHatchFiniteDeposit1
+expect \bMappedHatchFiniteDeposit1$
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 24$
+cmd data get block 4 149 4 TankContent.Fluid.id
+expect 4, 149, 4 has the following block data: "minecraft:water"$
+cmd data get block 4 149 4 TankContent.Fluid.amount
+expect 4, 149, 4 has the following block data: 70$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:water_bucket"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+cmd data get block 4 149 5 Scroll
+expect 4, 149, 5 has the following block data: 1$
+client look_at {"pos":[4.5,149.49,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:1} if data block 4 149 4 {TankContent:{Fluid:{id:"minecraft:water",amount:140}}} unless data block 4 149 4 TankContent.Fluid.components if data entity TestClient {XpTotal:14} run say MappedHatchFiniteDeposit2
+expect \bMappedHatchFiniteDeposit2$
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 14$
+cmd data get block 4 149 4 TankContent.Fluid.id
+expect 4, 149, 4 has the following block data: "minecraft:water"$
+cmd data get block 4 149 4 TankContent.Fluid.amount
+expect 4, 149, 4 has the following block data: 140$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:water_bucket"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+cmd data get block 4 149 5 Scroll
+expect 4, 149, 5 has the following block data: 1$
+client look_at {"pos":[4.5,149.49,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:1} if data block 4 149 4 {TankContent:{Fluid:{id:"minecraft:water",amount:210}}} unless data block 4 149 4 TankContent.Fluid.components if data entity TestClient {XpTotal:4} run say MappedHatchFiniteDeposit3
+expect \bMappedHatchFiniteDeposit3$
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 4$
+cmd data get block 4 149 4 TankContent.Fluid.id
+expect 4, 149, 4 has the following block data: "minecraft:water"$
+cmd data get block 4 149 4 TankContent.Fluid.amount
+expect 4, 149, 4 has the following block data: 210$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:water_bucket"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+cmd data get block 4 149 5 Scroll
+expect 4, 149, 5 has the following block data: 1$
+client sneak {"phase":"hold"}
+client look_at {"pos":[4.5,149.49,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:1} if data block 4 149 4 {TankContent:{Fluid:{id:"minecraft:water",amount:140}}} unless data block 4 149 4 TankContent.Fluid.components if data entity TestClient {XpTotal:14} run say MappedHatchFiniteExtract
+expect \bMappedHatchFiniteExtract$
+client sneak {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 14$
+cmd data get block 4 149 4 TankContent.Fluid.id
+expect 4, 149, 4 has the following block data: "minecraft:water"$
+cmd data get block 4 149 4 TankContent.Fluid.amount
+expect 4, 149, 4 has the following block data: 140$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:water_bucket"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+cmd data get block 4 149 5 Scroll
+expect 4, 149, 5 has the following block data: 1$
+client look_at {"pos":[4.5,149.49,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:1} if data block 4 149 4 {TankContent:{Fluid:{id:"minecraft:water",amount:210}}} unless data block 4 149 4 TankContent.Fluid.components if data entity TestClient {XpTotal:4} run say MappedHatchFiniteRedeploy
+expect \bMappedHatchFiniteRedeploy$
+completed-clock
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+client look_at {"pos":[4.5,149.405,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client-step 4 use {"phase":"tap"}
+client read_screen {"button_label":"All XP"}
+client assert_result {"pointer":"/title","equals":"Experience Exchange"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 20 tick\(s\)$
+client-step 4 screen_click {"label":"All XP"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":null}
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:0} if data block 4 149 4 {TankContent:{Fluid:{id:"minecraft:water",amount:210}}} unless data block 4 149 4 TankContent.Fluid.components if data entity TestClient {XpTotal:4} run say MappedHatchUnlimitedSelected
+expect \bMappedHatchUnlimitedSelected$
+client look_at {"pos":[4.5,149.49,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:0} if data block 4 149 4 {TankContent:{Fluid:{id:"minecraft:water",amount:214}}} unless data block 4 149 4 TankContent.Fluid.components if data entity TestClient {XpTotal:4} run say MappedHatchUnlimitedFourRawZeroXP
+expect \bMappedHatchUnlimitedFourRawZeroXP$
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 4$
+cmd data get block 4 149 4 TankContent.Fluid.id
+expect 4, 149, 4 has the following block data: "minecraft:water"$
+cmd data get block 4 149 4 TankContent.Fluid.amount
+expect 4, 149, 4 has the following block data: 214$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:water_bucket"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+cmd data get block 4 149 5 Scroll
+expect 4, 149, 5 has the following block data: 0$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.1}
+cmd data get entity @a[name=TestClient,x=4.5,y=149,z=8.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[4\.5d,\s*149d,\s*8\.5d\]$
+client assert_model {"pos":[4,148,8],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:0} if data block 4 149 4 {TankContent:{Fluid:{id:"minecraft:water",amount:214}}} unless data block 4 149 4 TankContent.Fluid.components if data entity TestClient {XpTotal:4} run say MappedHatchColdFour
+expect \bMappedHatchColdFour$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 4$
+cmd data get block 4 149 4 TankContent.Fluid.id
+expect 4, 149, 4 has the following block data: "minecraft:water"$
+cmd data get block 4 149 4 TankContent.Fluid.amount
+expect 4, 149, 4 has the following block data: 214$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:water_bucket"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+cmd data get block 4 149 5 Scroll
+expect 4, 149, 5 has the following block data: 0$
+cmd datapack disable "file/cei-hatch-mapped-fluid"
+expect Disabling data pack.*cei-hatch-mapped-fluid
+client sneak {"phase":"hold"}
+client look_at {"pos":[4.5,149.49,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client-step 4 use {"phase":"tap"}
+client read_screen {"expected_class":null}
+client sneak {"phase":"release"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:0} if data block 4 149 4 {TankContent:{Fluid:{id:"minecraft:water",amount:214}}} unless data block 4 149 4 TankContent.Fluid.components if data entity TestClient {XpTotal:4} run say MappedHatchReloadInvalidGhostNoDrain
+expect \bMappedHatchReloadInvalidGhostNoDrain$
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 4$
+cmd data get block 4 149 4 TankContent.Fluid.id
+expect 4, 149, 4 has the following block data: "minecraft:water"$
+cmd data get block 4 149 4 TankContent.Fluid.amount
+expect 4, 149, 4 has the following block data: 214$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:water_bucket"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+cmd data get block 4 149 5 Scroll
+expect 4, 149, 5 has the following block data: 0$
+cmd datapack enable "file/cei-hatch-mapped-fluid"
+expect Enabling data pack.*cei-hatch-mapped-fluid
+client sneak {"phase":"hold"}
+client look_at {"pos":[4.5,149.49,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:0} unless data block 4 149 4 TankContent.Fluid if data entity TestClient {XpTotal:34} run say MappedHatchUnlimitedExtractFloor
+expect \bMappedHatchUnlimitedExtractFloor$
+client sneak {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 34$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:water_bucket"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+cmd data get block 4 149 5 Scroll
+expect 4, 149, 5 has the following block data: 0$
+client look_at {"pos":[4.5,149.49,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:0} if data block 4 149 4 {TankContent:{Fluid:{id:"minecraft:water",amount:34}}} unless data block 4 149 4 TankContent.Fluid.components if data entity TestClient {XpTotal:30} run say MappedHatchUnlimited34Raw4XP
+expect \bMappedHatchUnlimited34Raw4XP$
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 30$
+cmd data get block 4 149 4 TankContent.Fluid.id
+expect 4, 149, 4 has the following block data: "minecraft:water"$
+cmd data get block 4 149 4 TankContent.Fluid.amount
+expect 4, 149, 4 has the following block data: 34$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:water_bucket"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+cmd data get block 4 149 5 Scroll
+expect 4, 149, 5 has the following block data: 0$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.1}
+cmd data get entity @a[name=TestClient,x=4.5,y=149,z=8.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[4\.5d,\s*149d,\s*8\.5d\]$
+client assert_model {"pos":[4,148,8],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:0} if data block 4 149 4 {TankContent:{Fluid:{id:"minecraft:water",amount:34}}} unless data block 4 149 4 TankContent.Fluid.components if data entity TestClient {XpTotal:30} run say MappedHatchCold34Raw
+expect \bMappedHatchCold34Raw$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 30$
+cmd data get block 4 149 4 TankContent.Fluid.id
+expect 4, 149, 4 has the following block data: "minecraft:water"$
+cmd data get block 4 149 4 TankContent.Fluid.amount
+expect 4, 149, 4 has the following block data: 34$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:water_bucket"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+cmd data get block 4 149 5 Scroll
+expect 4, 149, 5 has the following block data: 0$
+client sneak {"phase":"hold"}
+client look_at {"pos":[4.5,149.49,5.499]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,5],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient equipment.offhand if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if block 4 149 5 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false] if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if data entity TestClient {SelectedItemSlot:8} if data block 4 149 5 {Filter:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}} if data block 4 149 5 {Scroll:0} unless data block 4 149 4 TankContent.Fluid if data entity TestClient {XpTotal:34} run say MappedHatchFinalReturn
+expect \bMappedHatchFinalReturn$
+client sneak {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+cmd data get entity TestClient XpTotal
+expect TestClient has the following entity data: 34$
+cmd data get block 4 149 5 Filter.id
+expect 4, 149, 5 has the following block data: "minecraft:water_bucket"$
+cmd data get block 4 149 5 Filter.count
+expect 4, 149, 5 has the following block data: 1$
+cmd data get block 4 149 5 Scroll
+expect 4, 149, 5 has the following block data: 0$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+client assert_no_render_errors
+stop
