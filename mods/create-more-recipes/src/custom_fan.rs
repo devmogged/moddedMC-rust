@@ -1,5 +1,8 @@
 //! CMR 1.2.1-fix1 CustomFanRecipe and CustomizableFanType.
-use std::{collections::{HashMap, HashSet}, sync::OnceLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::OnceLock,
+};
 
 use fastnbt::Value;
 use moddedmc_api::{
