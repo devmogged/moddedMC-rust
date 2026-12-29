@@ -104,7 +104,11 @@ pub(crate) fn register(
                     for powered in [false, true] {
                         for wet in [false, true] {
                             let selectors = VanillaTrapdoorSelectors::for_state(
-                                facing, half == "top", open, powered, wet,
+                                facing,
+                                half == "top",
+                                open,
+                                powered,
+                                wet,
                             );
                             let mut variant = whole_block(&model, selectors.iron_physical)
                                 .with_properties(selectors.properties.to_owned());
