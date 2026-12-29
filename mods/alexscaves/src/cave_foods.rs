@@ -85,6 +85,8 @@ const FOODS: &[Food] = &[
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let rest_reset =
+        items::require_rest_reset_finish().map_err(|_| RegistrationError::InvalidDefinition)?;
     for food in FOODS {
         let (ticks, animation) = match food.path {
             "hot_chocolate_bottle" => HOT_CHOCOLATE,
@@ -159,6 +161,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             food.name,
             Value::Compound(components),
         )?;
+        if food.path == "hot_chocolate_bottle" {
+            rest_reset.register(registry, "alexscaves:hot_chocolate_bottle")?;
+        }
     }
     Ok(())
 }

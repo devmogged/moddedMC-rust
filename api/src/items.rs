@@ -140,6 +140,23 @@ impl FixedPotionFinish {
     }
 }
 
+/// Native completed hand-use policy for a registered food that prevents insomnia.
+#[derive(Clone, Copy)]
+pub struct RestResetFinish(&'static abi::ItemDefaultsV1RestReset);
+
+pub fn require_rest_reset_finish() -> Result<RestResetFinish, InterfaceUnavailable> {
+    // SAFETY: require the full extended size; earlier hosts are refused.
+    unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(RestResetFinish)
+}
+
+impl RestResetFinish {
+    /// Declare the effect on an already registered, owned food. No manual statistic mutation.
+    pub fn register(self, reg: &mut Registry<'_>, item: &str) -> Result<(), RegistrationError> {
+        // SAFETY: the staged registration and item ID are borrowed only for this call.
+        RegistrationError::from_code(unsafe { (self.0.reset_rest)(reg.reg, s(item)) })
+    }
+}
+
 impl ItemDefaultsWithRemovals {
     /// Register a standalone item with explicit default overrides and removals.
     pub fn add_item(

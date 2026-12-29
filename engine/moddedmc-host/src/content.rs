@@ -157,18 +157,21 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     hide_from_creative,
     item_energy_gauge,
 };
-pub static ITEM_DEFAULTS: abi::ItemDefaultsV1FixedPotion = abi::ItemDefaultsV1FixedPotion {
-    base: abi::ItemDefaultsV1Removals {
-        base: abi::ItemDefaultsV1Block {
-            base: abi::ItemDefaultsV1 {
-                size: size_of::<abi::ItemDefaultsV1FixedPotion>(),
-                add_item: add_item_defaults,
+pub static ITEM_DEFAULTS: abi::ItemDefaultsV1RestReset = abi::ItemDefaultsV1RestReset {
+    base: abi::ItemDefaultsV1FixedPotion {
+        base: abi::ItemDefaultsV1Removals {
+            base: abi::ItemDefaultsV1Block {
+                base: abi::ItemDefaultsV1 {
+                    size: size_of::<abi::ItemDefaultsV1RestReset>(),
+                    add_item: add_item_defaults,
+                },
+                set_block: set_block_item_defaults,
             },
-            set_block: set_block_item_defaults,
+            add_item_with_removals: add_item_defaults_with_removals,
         },
-        add_item_with_removals: add_item_defaults_with_removals,
+        fixed_potion: register_fixed_potion_finish,
     },
-    fixed_potion: register_fixed_potion_finish,
+    reset_rest: register_rest_reset_finish,
 };
 
 pub static STUCK_MOVEMENT: abi::StuckMovementV1 = abi::StuckMovementV1 {
@@ -2249,6 +2252,7 @@ pub struct ItemRegistration {
     carried_item_tick: Option<abi::CarriedItemTickFn>,
     nested_wearer: NestedWearerHooks,
     fixed_potion_finish: bool,
+    rest_reset_finish: bool,
     mining_overflow: Option<u8>,
     gauge: Option<content_pack::ItemGauge>,
     energy_gauge: Option<content_pack::ItemEnergyGauge>,
@@ -2848,6 +2852,7 @@ struct Runtime {
     dispenser_actions: HashMap<u16, DispenserAction>,
     item_ticks: HashMap<u16, crate::stacks::ItemTick>,
     fixed_potion_finish: HashSet<u16>,
+    rest_reset_finish: HashSet<u16>,
     carried_item_ticks: HashMap<u16, abi::CarriedItemTickFn>,
     nested_wearers: HashMap<u16, NestedWearerHooks>,
     fluid_reactions: ResidentFluidReactions,
@@ -5752,6 +5757,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         carried_item_tick: None,
         nested_wearer: NestedWearerHooks::default(),
         fixed_potion_finish: false,
+        rest_reset_finish: false,
         mining_overflow: None,
         gauge: None,
         energy_gauge: None,
@@ -5828,6 +5834,48 @@ pub fn fixed_potion_at_hand_finish(id: u16) -> bool {
     RUNTIME
         .get()
         .is_some_and(|runtime| runtime.fixed_potion_finish.contains(&id))
+}
+
+fn rest_reset_components_valid(kinds: impl Iterator<Item = DataComponent>) -> bool {
+    let mut food = false;
+    let mut consumable = false;
+    for kind in kinds {
+        match kind {
+            DataComponent::Food => food = true,
+            DataComponent::Consumable => consumable = true,
+            _ => {}
+        }
+    }
+    food && consumable
+}
+
+unsafe extern "C" fn register_rest_reset_finish(reg: Reg, item: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration and ID are borrowed for this call; only owned, staged items are visible.
+    let (staging, id) = unsafe { (native::staging(reg), item.str()) };
+    let Some(entry) = staging
+        .content_item_index
+        .get(id)
+        .and_then(|&index| staging.content_items.get_mut(index))
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.rest_reset_finish {
+        return code::DUPLICATE_ID;
+    }
+    if !rest_reset_components_valid(entry.components.iter().map(|(kind, _)| *kind)) {
+        return code::INVALID_DEFINITION;
+    }
+    entry.rest_reset_finish = true;
+    code::OK
+}
+
+pub fn reset_rest_at_hand_finish(id: u16) -> bool {
+    RUNTIME
+        .get()
+        .is_some_and(|runtime| runtime.rest_reset_finish.contains(&id))
 }
 
 unsafe extern "C" fn register_mining_overflow(reg: Reg, item: Str, slots: u8) -> i32 {
@@ -9685,6 +9733,11 @@ fn open_content(path: &Path, config: Option<&mut AdvancedConfiguration>) -> io::
         .filter(|(_, item)| item.fixed_potion_finish)
         .map(|(_, item)| item.id.clone())
         .collect();
+    let rest_reset_foods: Vec<_> = items
+        .iter()
+        .filter(|(_, item)| item.rest_reset_finish)
+        .map(|(_, item)| item.id.clone())
+        .collect();
     let mining_overflow: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| {
@@ -9808,6 +9861,7 @@ fn open_content(path: &Path, config: Option<&mut AdvancedConfiguration>) -> io::
         dispenser_actions: HashMap::new(),
         item_ticks: HashMap::new(),
         fixed_potion_finish: HashSet::new(),
+        rest_reset_finish: HashSet::new(),
         carried_item_ticks: HashMap::new(),
         nested_wearers: HashMap::new(),
         fluid_reactions: ResidentFluidReactions::default(),
@@ -9908,6 +9962,12 @@ fn open_content(path: &Path, config: Option<&mut AdvancedConfiguration>) -> io::
             io::Error::other("registered fixed potion missing after item registration")
         })?;
         runtime.fixed_potion_finish.insert(item.id);
+    }
+    for key in rest_reset_foods {
+        let item = Item::from_registry_key(&key).ok_or_else(|| {
+            io::Error::other("registered rest-reset food missing after item registration")
+        })?;
+        runtime.rest_reset_finish.insert(item.id);
     }
     for (key, callback) in carried_item_ticks {
         let item = Item::from_registry_key(&key)
@@ -16366,3 +16426,26 @@ fn dispatch_bonemeal_callbacks(
 
 #[cfg(test)]
 mod carrier_tests;
+
+#[cfg(test)]
+mod rest_reset_finish_tests {
+    use super::*;
+
+    #[test]
+    fn rest_reset_registration_requires_a_food_and_consumable() {
+        assert!(!rest_reset_components_valid([].into_iter()));
+        assert!(!rest_reset_components_valid([DataComponent::Food].into_iter()));
+        assert!(!rest_reset_components_valid([DataComponent::Consumable].into_iter()));
+        assert!(rest_reset_components_valid(
+            [DataComponent::Food, DataComponent::Consumable].into_iter()
+        ));
+        assert!(rest_reset_components_valid(
+            [
+                DataComponent::Consumable,
+                DataComponent::PotionContents,
+                DataComponent::Food,
+            ]
+            .into_iter()
+        ));
+    }
+}

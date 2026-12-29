@@ -1581,6 +1581,21 @@ const _: () = {
     );
 };
 
+/// Append-only registration policy for an owned food's native in-hand finish.
+#[repr(C)]
+pub struct ItemDefaultsV1RestReset {
+    pub base: ItemDefaultsV1FixedPotion,
+    /// Reset only the real player's native time-since-rest statistic after a completed hand use.
+    pub reset_rest: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+const _: () = {
+    assert!(std::mem::offset_of!(ItemDefaultsV1RestReset, base) == 0);
+    assert!(
+        std::mem::offset_of!(ItemDefaultsV1RestReset, reset_rest)
+            == std::mem::size_of::<ItemDefaultsV1FixedPotion>()
+    );
+};
+
 pub const PLAYER_FOOD: &str = "moddedmc:player_food";
 #[repr(C)]
 pub struct PlayerFoodV1 {

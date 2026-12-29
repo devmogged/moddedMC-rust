@@ -296,6 +296,7 @@ impl Mod for AlexsCaves {
         radiation::require()?;
         raycat::require(content)?;
         items::require_defaults()?;
+        items::require_rest_reset_finish()?;
         moddedmc_api::tags::require()?;
         items::require()?.require_crafting_remainder()?;
         items::require_block_defaults()?;
