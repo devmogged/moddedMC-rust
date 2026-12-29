@@ -20,6 +20,197 @@ import run_port_tests
 
 
 class ThroughputPreflightAndPipelineTests(unittest.TestCase):
+    def test_public_source_draft_reproduces_exact_manual_order_correction(self):
+        # The actual Manual source transport red used these seven intact
+        # selected rows in insertion order; the order-only correction passed.
+        rows = [
+            dict(path="mods/sophisticated-storage/src/controller.rs", mode="100644",
+                 git_blob="e7aae42314e4f9bbe5519b1082cf38295e4c2722", bytes=23135,
+                 sha256="3be669d6ddd768279b89f6417e2b3a5eebb34fb83f2d69498a2205975908c6af"),
+            dict(path="mods/sophisticated-storage/src/automation.rs", mode="100644",
+                 git_blob="edf712f9bc7e37d1e987785e6e81bd010b217f0b", bytes=44000,
+                 sha256="46f8f69d3ac1b1e281674998d663af5631c8dbec2e7f432648e6235983fd36b1"),
+            dict(path="mods/sophisticated-storage/src/compression.rs", mode="100644",
+                 git_blob="16bafc64ec586cf127b0fc47da6dd2b8362c3c77", bytes=129175,
+                 sha256="784a4b94a06c198f21a7a902e0e66999d51afbcba3d0abe31c1f16defcf40cb0"),
+            dict(path="tests/scenarios/sophisticated-storage-controller-paired-intrinsic-rank-paid.txt", mode="100644",
+                 git_blob="b65e028ef04c5bbf6009d4755b8061f518010c2a", bytes=77605,
+                 sha256="6de22c800999fbdf4dcf5e18237327a75a702444e8204287da1a401a4c9be1c9"),
+            dict(path="tests/client/sophisticated-storage-controller-paired-intrinsic-rank-paid.txt", mode="100644",
+                 git_blob="9f23670957682e9154f9ceea9fccb813b0a46be9", bytes=77115,
+                 sha256="44b039492e4248efd6f7e7c817186abd56ca39238a98a7f022a9f0829d0a3209"),
+            dict(path="tests/scenarios/sophisticated-storage-controller-paired-intrinsic-hopper-paid.txt", mode="100644",
+                 git_blob="b7a41e128733d5f8b2e3e1b5283b12e377a1d0cf", bytes=95225,
+                 sha256="b48676ec95ee2ce4e94bc7f493ee5ead91bd69d3b8fd063ce7aa69461130a197"),
+            dict(path="tests/client/sophisticated-storage-controller-paired-intrinsic-hopper-paid.txt", mode="100644",
+                 git_blob="9fd3e75935def4404326c578e0fafa6e15c01216", bytes=86683,
+                 sha256="94fb52e34224a7eef9cbfd2b079c5969d14e2896239a41a3611cb616a304404e"),
+        ]
+        candidate = dict(version=1, repo="devmogged/moddedMC-rust",
+                         head="96f10a84c103969b79dbda694ea33b8ea092321b", rootTree="6c0137245a9fd4d5cb7bd2e37b0bff0413a2bdad", rows=rows)
+        raw = json.dumps(candidate, separators=(",", ":")).encode("ascii")
+        self.assertEqual((len(raw), hashlib.sha256(raw).hexdigest()),
+                         (1811, "554799b8311764fbd8a8121f3294b83a7c7e1ce6f3e1739020668beeffaae7cc"))
+        with self.assertRaisesRegex(ValueError, "unsafe or unordered"):
+            port_preflight._public_source_rows(candidate)
+        draft = port_preflight.canonical_public_source_draft(candidate)
+        self.assertEqual((len(draft), hashlib.sha256(draft).hexdigest()),
+                         (1811, "314cc637b62e84656f29eaefdc9b3d1738eaf0f2957b47023a4943629f9e3456"))
+        self.assertEqual(port_preflight._public_source_rows(json.loads(draft)),
+                         sorted(rows, key=lambda row: row["path"]))
+        reordered = dict(reversed(list(candidate.items())))
+        reordered["rows"] = [dict(reversed(list(row.items()))) for row in reversed(rows)]
+        self.assertEqual(port_preflight.canonical_public_source_draft(reordered), draft)
+        self.assertEqual(json.dumps(candidate, separators=(",", ":")).encode("ascii"), raw)
+
+    def test_cofit_git_row_digests_keep_actual_selected_inventory_domains_distinct(self):
+        import port_delta
+
+        # Small exact metadata-only subsets of the independently measured
+        # Create TSV and Storage/Backpacks crate JSON inventories. No bodies.
+        cases = [
+            ("create", [
+                dict(path="mods/create/resources/assets/create/equipment/cardboard.json", mode="100644",
+                     git_blob="68cee0f62fbab2a47ebe132e3d819620efdedcf5", bytes=188),
+                dict(path="mods/create/resources/assets/create/equipment/copper_diving.json", mode="100644",
+                     git_blob="aa47f4e59dbb2d9581777aaaf279ec19a2be1dcb", bytes=104),
+                dict(path="mods/farmersdelight/resources/data/tconstruct/tags/item/seeds.json", mode="100644",
+                     git_blob="1cdbb3e03124b126a2bf7612300d1240ae074450", bytes=49),
+            ], {
+                "git_tree_metadata_tsv": dict(bytes=363, sha256="6c4e2acd0dc59d6fb48640855d03f6d9cb61069f82ad8a2011d030101e855fad"),
+                "git_content_oid_size_tsv": dict(bytes=348, sha256="e51007543b7370e2980d6fd3adc2d9db90a9a64ad69952fe76c964d0262dcecc"),
+            }),
+            ("storage", [
+                dict(path="mods/sophisticated-storage/Cargo.toml", mode="100644",
+                     git_blob="c94fd281ab1e58bc6414dc050e5710012798b1f0", bytes=656),
+                dict(path="mods/sophisticated-storage/block-components-rules.json", mode="100644",
+                     git_blob="91f03b9e57b0ce1cfa34698e9e9ac382d7a16d62", bytes=656),
+                dict(path="mods/sophisticated-storage/block_defaults-rules.json", mode="100644",
+                     git_blob="a49f4d8f9e05ee52c1441291f8633a885b729de2", bytes=656),
+            ], {
+                "crate_path_mode_blob_json": dict(bytes=378, sha256="c27b9ab94a85485461ab8e45f5e4320f248fa254bd9528dbb6739954dad91a69"),
+                "crate_path_mode_blob_size_json": dict(bytes=414, sha256="17b16fed340213a3313835f2e467f2db3da2713f310811a97123a1524a1ac2f4"),
+            }),
+            ("refill", [
+                dict(path="mods/sophisticated-backpacks/Cargo.toml", mode="100644",
+                     git_blob="90fc2ecfdfb953f0aa8b94ed560ed9ee4a3ae362", bytes=634),
+                dict(path="mods/sophisticated-backpacks/admission-rules.json", mode="100644",
+                     git_blob="a35682aa63e19af490b9373d45cc659f24340a42", bytes=376),
+                dict(path="mods/sophisticated-backpacks/crafting-material-releases.json", mode="100644",
+                     git_blob="fe9a05316d20ea4b59c8c04dd3c6630a6be50750", bytes=589),
+            ], {
+                "crate_path_mode_blob_json": dict(bytes=383, sha256="b84c1af0932f52e0d9b1c8b19f2cadfe298d4f5a808ec0d3062eb1851600fbf3"),
+                "crate_path_mode_blob_size_json": dict(bytes=419, sha256="950f835e534f7e40474629f1234259f155c4f51318f06b39179703503a0d7ef5"),
+            }),
+        ]
+        for name, rows, expected in cases:
+            with self.subTest(name=name):
+                report = port_delta.cofit_git_row_digests(list(reversed(rows)))
+                self.assertEqual(report["rows"], 3)
+                self.assertEqual(report["blob_bytes"], sum(row["bytes"] for row in rows))
+                self.assertEqual(report["input_oid_field"], "git_blob")
+                self.assertFalse(report["git_membership_verified"] or report["content_verified"])
+                self.assertEqual({key: report["digests"][key] for key in expected}, expected)
+                self.assertEqual(len({pin["sha256"] for pin in report["digests"].values()}), 4)
+                legacy = [{("blob" if k == "git_blob" else k): v for k, v in row.items()} for row in rows]
+                self.assertEqual(port_delta.cofit_git_row_digests(legacy)["digests"], report["digests"])
+        first = cases[0][1][0]
+        for invalid in ([first, first], [first, dict(first, path=first["path"].replace("cardboard", "Cardboard"))],
+                        [dict(first, mode="120000")], [dict(first, path="cache/private.json")],
+                        [dict(first, path="mods/create/../file.json")], [dict(first, bytes=True)],
+                        [first, dict(first, path="mods/create/src/other.rs", bytes=first["bytes"] + 1)],
+                        [first, dict(path="mods/create/src/other.rs", mode="100644", blob="a" * 40, bytes=1)]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                port_delta.cofit_git_row_digests(invalid)
+
+    def test_public_source_draft_writes_only_new_pinned_plan_and_optional_inventory(self):
+        from contextlib import redirect_stderr, redirect_stdout
+        import io
+        import mmc_port
+        import port_delta
+
+        def pin(raw):
+            return hashlib.sha256(raw).hexdigest()
+
+        row = dict(path="mods/demo/src/z.rs", mode="100644", git_blob="a" * 40, bytes=3, sha256="b" * 64)
+        earlier = dict(row, path="mods/demo/src/a.rs")
+        candidate = dict(version=1, repo="devmogged/moddedMC-rust", head="c" * 40, rootTree="d" * 40,
+                         rows=[row, earlier])
+        inventory = [{k: v for k, v in row.items() if k != "sha256"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inp, inv, output = (root / name for name in ("candidate.json", "inventory.json", "draft.json"))
+            raw, inv_raw = (json.dumps(obj).encode() for obj in (candidate, inventory))
+            inp.write_bytes(raw)
+            inv.write_bytes(inv_raw)
+
+            def invoke(target, digest=pin(raw), *, extra=None):
+                args = [str(inp), "--draft-input-sha256", digest, "--draft-public-source-plan", str(target)]
+                args += ["--cofit-inventory", str(inv), "--cofit-inventory-sha256", pin(inv_raw)] if extra is None else extra
+                with redirect_stdout(io.StringIO()) as out:
+                    rc = mmc_port.main(["preflight", *args])
+                return rc, json.loads(out.getvalue())
+
+            with mock.patch.object(port_delta, "_public_git") as git, \
+                    mock.patch.object(port_preflight, "preflight_public_source") as admission, \
+                    mock.patch.object(port_preflight, "_public_source_fetch") as fetch:
+                rc, report = invoke(output)
+                self.assertEqual(rc, 0)
+                self.assertEqual(output.read_bytes(), port_preflight.canonical_public_source_draft(candidate))
+                self.assertEqual(report["candidate_raw_sha256"], pin(raw))
+                self.assertEqual(report["canonical_plan_raw_sha256"], pin(output.read_bytes()))
+                self.assertEqual(report["canonical_plan_bytes"], len(output.read_bytes()))
+                self.assertTrue(report["draft"] and report["rows_reordered"])
+                self.assertFalse(any(report[key] for key in
+                                     ("admission", "git_membership_verified", "content_verified", "provisioned")))
+                self.assertEqual(report["expected_cofit_inventory"]["input_raw_sha256"], pin(inv_raw))
+                self.assertEqual(report["expected_cofit_inventory"]["digests"],
+                                 port_delta.cofit_git_row_digests(inventory)["digests"])
+                plain = root / "plain-draft.json"
+                rc, report = invoke(plain, extra=[])
+                self.assertEqual(rc, 0)
+                self.assertNotIn("expected_cofit_inventory", report)
+                self.assertEqual(plain.read_bytes(), output.read_bytes())
+                old = output.read_bytes()
+                self.assertEqual(invoke(output)[0], 1)
+                self.assertEqual(output.read_bytes(), old)
+                collision = root / "collision.json"
+                collision.write_bytes(b"do not overwrite")
+                self.assertEqual(invoke(collision)[0], 1)
+                self.assertEqual(collision.read_bytes(), b"do not overwrite")
+                missing = root / "missing.json"
+                self.assertEqual(invoke(missing, "0" * 64)[0], 1)
+                self.assertEqual(invoke(missing, extra=["--cofit-inventory", str(inv),
+                                                       "--cofit-inventory-sha256", "0" * 64])[0], 1)
+                self.assertEqual(invoke(missing, extra=["--cofit-inventory", str(inv)])[0], 1)
+                bad_inv = json.dumps(inventory + inventory).encode()
+                inv.write_bytes(bad_inv)
+                self.assertEqual(invoke(missing, extra=["--cofit-inventory", str(inv),
+                                                       "--cofit-inventory-sha256", pin(bad_inv)])[0], 1)
+                inv.write_bytes(inv_raw)
+                self.assertFalse(missing.exists())
+                # Declared bodies are never verified by the draft and cannot
+                # skip regular strict donor admission or explicit review.
+                for invalid in (dict(candidate, rows=[row, row]),
+                                dict(candidate, rows=[dict(row, path="mods/demo/src/Z.rs"), row]),
+                                dict(candidate, rows=[dict(row, path="mods/demo/src/music.ogg")]),
+                                dict(candidate, rows=[row, dict(earlier, sha256="f" * 64)]),
+                                dict(candidate, rows=[dict(row, bytes=True)])):
+                    bad = json.dumps(invalid).encode()
+                    inp.write_bytes(bad)
+                    self.assertEqual(invoke(missing, pin(bad), extra=[])[0], 1)
+                    self.assertFalse(missing.exists())
+                bad = b'{"version": 1, "version": 1}'
+                inp.write_bytes(bad)
+                self.assertEqual(invoke(missing, pin(bad), extra=[])[0], 1)
+                self.assertFalse(missing.exists())
+                inp.write_bytes(raw)
+                with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    invoke(missing, extra=["--provision-public-source"])
+                git.assert_not_called()
+                admission.assert_not_called()
+                fetch.assert_not_called()
+
     def test_public_source_preflight_reads_original_bytes_and_provisions_only_missing(self):
         from test_port_fast_tooling import PackModTests
         PackModTests()._with_isolated_git_fixture(self._exercise_public_source_preflight)
@@ -85,6 +276,10 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             report = port_preflight.preflight_public_source(root, plan)
             self.assertTrue(report["ok"])
             self.assertEqual(report["verified_rows"], 5)
+            generated = port_preflight.canonical_public_source_draft(dict(plan, rows=list(reversed(rows))))
+            admitted = port_preflight.preflight_public_source(root, json.loads(generated))
+            self.assertTrue(admitted["ok"])
+            self.assertEqual(admitted["verified_rows"], 5)
             public.assert_not_called()
             fetch.assert_not_called()
             wrong = json.loads(json.dumps(plan))
