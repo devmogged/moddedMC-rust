@@ -219,11 +219,7 @@ pub(super) unsafe extern "C" fn fill(
 
 /// The one opposite item contact is unchanged; only the distinct owned
 /// fluid cell changes. No alias may be substituted for either participant.
-fn local_water_contacts(
-    cells: [(BlockPos, bool); 2],
-    attached: BlockPos,
-    payer: BlockPos,
-) -> bool {
+fn local_water_contacts(cells: [(BlockPos, bool); 2], attached: BlockPos, payer: BlockPos) -> bool {
     attached != payer
         && cells[0].0 != cells[1].0
         && cells.iter().all(|(position, _)| *position != payer)

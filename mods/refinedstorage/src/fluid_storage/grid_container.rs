@@ -1,10 +1,9 @@
 use super::{
     Action, BucketTargets, CarriedBucket, CatalogueView, ContainerMove, ContainerPayment,
     ContainerSource, Entity, FluidClick, GhostClick, GhostClickKind, Grid, LinkedBankQuote,
-    LinkedFluidContainer, LinkedFluidProvider,
-    Participant, Permission, Player, Record, Runtime, Stack, World, aggregate_linked_catalogue,
-    catalogue, charged_bucket, combined_banks, containers, fence_linked_cells, security_manager,
-    settle_container_menu, transfer,
+    LinkedFluidContainer, LinkedFluidProvider, Participant, Permission, Player, Record, Runtime,
+    Stack, World, aggregate_linked_catalogue, catalogue, charged_bucket, combined_banks,
+    containers, fence_linked_cells, security_manager, settle_container_menu, transfer,
 };
 
 impl Grid {
@@ -28,9 +27,10 @@ impl Grid {
             || ctx.cursor.is_some()
             || ctx.player_slot.is_some()
             || ctx.slot.is_none_or(|slot| slot >= catalogue::CAPACITY)
-            || !ctx.stack.and_then(Stack::parse).is_some_and(|sample| {
-                sample.id == "minecraft:water_bucket" && sample.count == 1
-            })
+            || !ctx
+                .stack
+                .and_then(Stack::parse)
+                .is_some_and(|sample| sample.id == "minecraft:water_bucket" && sample.count == 1)
             || containers::require_local_registered_catalogue_water().is_err()
             || !ctx
                 .player

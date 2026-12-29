@@ -406,7 +406,9 @@ fn settle_inventory<const REMOTE: bool>(
         crate::containers::MenuTarget::LocalRegisteredCatalogueWater { .. }
     );
     if local_registered_water
-        && (remote || device.is_some() || !matches!(player_end, crate::containers::PlayerEnd::Cursor))
+        && (remote
+            || device.is_some()
+            || !matches!(player_end, crate::containers::PlayerEnd::Cursor))
     {
         return false;
     }

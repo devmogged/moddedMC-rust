@@ -220,7 +220,8 @@ impl BucketTargets {
                             .containers
                             .has_handler(world, endpoint.pos, endpoint.face)
                         {
-                            if matches!(physical, PhysicalBucketProvider::LocalCatalogueRegistered) {
+                            if matches!(physical, PhysicalBucketProvider::LocalCatalogueRegistered)
+                            {
                                 return None;
                             }
                             continue;
@@ -243,7 +244,8 @@ impl BucketTargets {
                         let crate::fluid_processing::LinkedBucketQuote::Slot { before, slot } =
                             quote?
                         else {
-                            if matches!(physical, PhysicalBucketProvider::LocalCatalogueRegistered) {
+                            if matches!(physical, PhysicalBucketProvider::LocalCatalogueRegistered)
+                            {
                                 return None;
                             }
                             continue;
