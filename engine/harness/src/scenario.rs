@@ -916,6 +916,7 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
             [],
         )
         | ("physics", ["off" | "manual"])
+        | ("menu-mark", [] | ["closed"])
         | ("fly", ["on" | "off"])
         | ("input", ["none"])
         | ("dig", ["finish" | "abort"]) => true,
@@ -1035,7 +1036,9 @@ fn valid_bot_expectation(args: &[&str]) -> bool {
                     && count.parse::<u8>().is_ok()
             };
             match check {
-                ["menu", count] => count.parse::<i16>().is_ok_and(|n| (1..=4096).contains(&n)),
+                ["menu" | "menu-after", count] => {
+                    count.parse::<i16>().is_ok_and(|n| (1..=4096).contains(&n))
+                }
                 ["slot", slot, name, count] => slot_index(slot) && stack(name, count),
                 ["cursor", name, count] => stack(name, count),
                 _ => false,
@@ -1719,6 +1722,9 @@ mod one_tunnel_scenario_tests {
         for expectation in [
             "inventory-within 1 menu 90",
             "inventory-within 60 menu 4096",
+            "inventory-within 1 menu-after 1",
+            "inventory-within 12 menu-after 90",
+            "inventory-within 60 menu-after 4096",
             "inventory-within 8 slot 37 refinedstorage:wireless_grid 1",
             "inventory-within 8 slot 38 refinedstorage:wireless_autocrafting_monitor 1",
             "inventory-within 8 slot 4095 minecraft:air 0",
@@ -1737,6 +1743,12 @@ mod one_tunnel_scenario_tests {
             "inventory-within 61 menu 90",
             "inventory-within 8 menu 0",
             "inventory-within 8 menu 4097",
+            "inventory-within 0 menu-after 90",
+            "inventory-within 61 menu-after 90",
+            "inventory-within 8 menu-after 0",
+            "inventory-within 8 menu-after 4097",
+            "inventory-within 8 menu-after",
+            "inventory-within 8 menu-after 90 extra",
             "inventory-within 8 slot -1 minecraft:air 0",
             "inventory-within 8 slot 4096 minecraft:air 0",
             "inventory-within 8 slot 37 minecraft:not_a_real_item 1",
@@ -1753,6 +1765,29 @@ mod one_tunnel_scenario_tests {
                 "{expectation}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn joined_peer_menu_mark_requires_exact_arity() -> Result<(), String> {
+        let scenario = |input: &str| {
+            format!(
+                "area 0 0 0 1 1 1\nstart\nbot join tester\nbot tester {input}\nexpect fixture\nstop"
+            )
+        };
+        for input in ["menu-mark", "menu-mark closed"] {
+            let parsed = parse_client(&scenario(input))?;
+            assert!(matches!(
+                &parsed.steps[2].action,
+                Action::Bot { name, input: action } if name == "tester" && action == input
+            ));
+        }
+        for input in ["menu-mark open", "menu-mark 0", "menu-mark closed extra"] {
+            assert!(parse_client(&scenario(input)).is_err(), "{input}");
+        }
+        assert!(
+            parse_client(&scenario("menu-mark closed").replace("bot join tester\n", "")).is_err()
+        );
         Ok(())
     }
 

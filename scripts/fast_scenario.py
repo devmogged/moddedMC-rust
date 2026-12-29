@@ -39,6 +39,14 @@ BOT_EXPECT_RE = re.compile(r"^expect(?:\s|$)")
 BOOT_PACKAGE_RE = re.compile(r"moddedmc: loaded \S+ \S+ from (.+)$", re.IGNORECASE)
 BOOT_COUNT_RE = re.compile(r"moddedmc: loaded (\d+) mods in ", re.IGNORECASE)
 REGISTRATION_FAILURE_RE = re.compile(r"moddedmc: \S+(?:: registration failed| failed to register)", re.IGNORECASE)
+REGISTRATION_BOOT_ERROR_RE = re.compile(
+    r"moddedmc: ([a-z0-9][a-z0-9_.-]{0,63}) failed to register "
+    r"\(code (-?[0-9]{1,10})\); its content is disabled$"
+)
+DUPLICATE_CONTENT_BLOCK_RE = re.compile(
+    r"moddedmc: ([a-z0-9][a-z0-9_.-]{0,63}) observed duplicate "
+    r"Content\.add_block id=([a-z0-9_.-]+:[a-z0-9_./-]+)$"
+)
 STRICT_VERBS = frozenset({
     "mods", "start", "cmd", "botstart", "botselect", "bot", "wait", "probe",
     "expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log", "stop",
@@ -243,6 +251,9 @@ def strict_config_fixture(scenario_path: Path, arg: str) -> tuple[Path, str]:
     if relative.is_absolute() or ":" in source or not re.fullmatch(
             r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*", dest):
         raise ValueError("unsafe strict config fixture")
+    dest_parts = dest.split("/")
+    if _datapack_reserved(dest_parts) or any(part.endswith(".") for part in dest_parts):
+        raise ValueError("unsafe strict config fixture")
     source_path = no_symlink_path(scenario_path.parent / relative)
     if (not source_path.is_relative_to(ROOT / "tests" / "fixtures") or not source_path.is_file()
             or source_path.stat().st_size > 64 << 20):
@@ -316,6 +327,18 @@ def strict_datapack_fixture(arg: str) -> tuple[Path, str, tuple[Path, ...]]:
         raise ValueError("strict datapack requires a source and simple destination")
     source, members = strict_datapack_members(ROOT, parts[0])
     return source, parts[1], members
+
+
+def bot_name_issue(name: str) -> str | None:
+    """Mirror the owner's literal Java login name transport and name checks."""
+    # SLoginStart writes a 16-byte bounded UTF-8 string (Rust str::len).
+    # The owner login validator also refuses ASCII space and Unicode Cc.
+    size = len(name.encode("utf-8"))
+    if not 1 <= size <= 16:
+        return f"botstart name has {size} UTF-8 bytes; Java login requires 1..16"
+    if re.search(r"[ \x00-\x1f\x7f-\x9f]", name):
+        return "botstart name contains a space or control character"
+    return None
 
 
 def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
@@ -417,6 +440,8 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
         elif verb in {"cmd", "bot", "botstart", "botselect"} and not arg:
             raise ValueError(f"{source}:{n}: {verb} needs an argument")
         elif verb == "botstart":
+            if issue := bot_name_issue(arg):
+                raise ValueError(f"{source}:{n}: {issue}")
             bots.add(arg)
             bot_started_this_boot = True
         elif (verb == "botselect" and arg not in bots) or (verb == "bot" and not bots):
@@ -674,26 +699,57 @@ def missing_bot_expects(expected: list[str], lines: list[str]) -> list[str]:
     return pending
 
 
+def registration_boot_failure(reason: str, lines: list[str]) -> str:
+    """Annotate an existing failed boot from this boot's actual registration output."""
+    for index, line in enumerate(lines):
+        failed = REGISTRATION_BOOT_ERROR_RE.search(line.rstrip().removesuffix("\x1b[0m"))
+        if not failed:
+            continue
+        module, code = failed.groups()
+        detail = f"moddedmc: {module} failed to register (code {code})"
+        if code == "2":
+            observed = None
+            for earlier in range(index):
+                duplicate = DUPLICATE_CONTENT_BLOCK_RE.search(lines[earlier].rstrip().removesuffix("\x1b[0m"))
+                if not duplicate or duplicate[1] != module:
+                    continue
+                block_id = duplicate[2]
+                if len(block_id) > 120 or block_id.startswith("minecraft:"):
+                    continue
+                if observed is not None:
+                    observed = None  # repeated or multiple records cannot identify a single observation
+                    break
+                observed = block_id
+            if observed is not None:
+                detail += f"; observed duplicate Content.add_block id={observed}"
+        # Keep the exact ID before the old failure reason's bounded receipt tail.
+        return f"{detail}; {reason}"
+    return reason
+
+
 def assert_loaded_packages(archives: list[Path], lines: list[str], required: int) -> str:
+    def failure(reason):
+        return RuntimeError(registration_boot_failure(reason, lines))
+
     pending = {archive.name for archive in archives if archive.suffix.lower() == ".mmc"}
     if len(pending) != required:
-        raise RuntimeError(f"Expected {required} staged .mmc packages, found {len(pending)}")
+        raise failure(f"Expected {required} staged .mmc packages, found {len(pending)}")
     summary = None
     for line in lines:
         match = BOOT_PACKAGE_RE.search(line)
         if match:
             name = match[1].replace("\\", "/").rsplit("/", 1)[-1]
             if name not in pending:
-                raise RuntimeError(f"Unexpected or repeated package: {name}")
+                raise failure(f"Unexpected or repeated package: {name}")
             pending.remove(name)
         elif match := BOOT_COUNT_RE.search(line):
             if summary is not None or int(match[1]) != required:
-                raise RuntimeError(f"Expected {required} loaded mods this boot; observed: {line}")
+                raise failure(f"Expected {required} loaded mods this boot; observed: {line}")
             summary = line
     if summary is None:
-        raise RuntimeError("No package load summary this boot")
+        raise failure("No package load summary this boot")
     if pending:
-        raise RuntimeError("Missing packages: " + ", ".join(sorted(pending)))
+        raise failure("Missing packages: " + ", ".join(sorted(pending)))
     return summary
 
 
@@ -1119,7 +1175,7 @@ def run_scenario(
                 for line in lines:
                     if READY_RE.search(line):
                         if strict_proof and server_proc.poll() is not None:
-                            raise RuntimeError("server exited during boot")
+                            raise RuntimeError(registration_boot_failure("server exited during boot", stream.slice_from(first)))
                         if strict_proof or expected:
                             summary = assert_loaded_packages(archives, stream.slice_from(first), expected)
                             emit(f"  ok: {summary}")
@@ -1140,7 +1196,10 @@ def run_scenario(
                             return
                 break
             stream.wait_for_update(scanned, min(0.25, max(0.0, deadline - time.monotonic())))
-        raise RuntimeError("server did not start")
+        reason = "server did not start"
+        if strict_proof or expected:
+            reason = registration_boot_failure(reason, stream.slice_from(first))
+        raise RuntimeError(reason)
 
     def stop_server(timeout_s: float = 60.0, *, normal: bool = False, fast_disposable: bool = False) -> None:
         nonlocal server_proc, disposable

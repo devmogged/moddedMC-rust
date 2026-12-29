@@ -4,7 +4,7 @@ use crate::{NEXT_SESSION, OPERATIONS, RUNTIME, Runtime, SESSION_TTL, Stack, deco
 use fastnbt::Value;
 use moddedmc_api::{
     Player,
-    content::World,
+    content::{World, loaded_worlds},
     entities::Entity,
     interaction::{UseItem, UseResult},
     inventory_menu::{Access, Action, ActionSlots, Control},
@@ -174,16 +174,52 @@ struct View {
 }
 static VIEWS: LazyLock<Mutex<HashMap<u64, View>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn candidates(api: Runtime, world: World<'_>) -> Vec<Actor> {
-    let mut players: Vec<_> = api
-        .entities
+fn world_candidates(api: Runtime, world: World<'_>) -> Option<Vec<Actor>> {
+    api.entities
         .players(world)
         .into_iter()
-        .filter_map(|id| api.entities.with_entity(world, id, actor).flatten())
-        .collect();
+        .map(|id| api.entities.with_entity(world, id, actor).flatten())
+        .collect()
+}
+
+// The release uses the server's online player list, not the world of the
+// card holder. Only owned identities leave a loaded-world callback.
+fn candidates(api: Runtime, world: World<'_>) -> Option<Vec<Actor>> {
+    let local = world.dimension_id()?;
+    let worlds = loaded_worlds::require().ok()?;
+    let mut dimensions: Vec<_> = moddedmc_api::world::require().ok()?.dimensions().collect();
+    dimensions.sort_unstable();
+    if !dimensions.contains(&local) || dimensions.windows(2).any(|pair| pair[0] == pair[1]) {
+        return None;
+    }
+    let mut players = Vec::new();
+    for dimension in dimensions {
+        if dimension == local {
+            players.extend(world_candidates(api, world)?);
+        } else {
+            players.extend(worlds.with_world(dimension, |other| world_candidates(api, other))??);
+        }
+    }
+    roster(players)
+}
+
+fn roster(players: Vec<Actor>) -> Option<Vec<Actor>> {
+    let mut by_uuid = HashMap::<String, Actor>::new();
+    for player in players {
+        match by_uuid.entry(player.uuid.clone()) {
+            std::collections::hash_map::Entry::Occupied(prior) => {
+                if prior.get().name != player.name {
+                    return None;
+                }
+            }
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(player);
+            }
+        }
+    }
+    let mut players: Vec<_> = by_uuid.into_values().collect();
     players.sort_by(|a, b| a.name.cmp(&b.name).then(a.uuid.cmp(&b.uuid)));
-    players.dedup_by(|a, b| a.uuid == b.uuid);
-    players
+    Some(players)
 }
 
 fn show(
@@ -199,7 +235,10 @@ fn show(
         return false;
     };
     let players = if expected.id == CARD {
-        candidates(api, world)
+        let Some(players) = candidates(api, world) else {
+            return false;
+        };
+        players
     } else {
         Vec::new()
     };
@@ -421,10 +460,13 @@ pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
                 }
                 tag if (BIND..BIND + PAGE as u64).contains(&tag) && stack.id == CARD => {
                     let target = view.offered.get((tag - BIND) as usize)?;
-                    card.bound = candidates(api, ctx.world)
-                        .into_iter()
-                        .find(|actor| actor.uuid == target.uuid);
-                    card.bound.as_ref()?;
+                    // Resolve the exact originally offered UUID from the
+                    // current global online roster; it may have changed worlds.
+                    card.bound = Some(
+                        candidates(api, ctx.world)?
+                            .into_iter()
+                            .find(|actor| actor.uuid == target.uuid)?,
+                    );
                 }
                 _ => return None,
             }
@@ -457,4 +499,41 @@ pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
         );
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn player(uuid: &str, name: &str) -> Actor {
+        Actor {
+            uuid: uuid.into(),
+            name: name.into(),
+        }
+    }
+
+    #[test]
+    fn server_roster_deduplicates_uuid_and_preserves_existing_order() {
+        let alice = player("01", "Alice");
+        let bob = player("02", "Bob");
+        let other_bob = player("03", "Bob");
+        assert_eq!(
+            roster(vec![
+                other_bob.clone(),
+                bob.clone(),
+                alice.clone(),
+                alice.clone(),
+            ]),
+            Some(vec![alice, bob, other_bob])
+        );
+        assert_eq!(roster(Vec::new()), Some(Vec::new()));
+    }
+
+    #[test]
+    fn conflicting_current_identity_for_same_uuid_is_not_offered() {
+        assert_eq!(
+            roster(vec![player("01", "Alice"), player("01", "Bob")]),
+            None
+        );
+    }
 }

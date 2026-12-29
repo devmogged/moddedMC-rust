@@ -187,14 +187,19 @@ class ColonySupportFixtureTest(unittest.TestCase):
         ))
         self.assertEqual(steps[end + 1], r"expect ^\[scenario\] normal-stop exit-code=0$")
         self.assertEqual(steps[end + 2], r"reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error")
-        self.assertEqual(steps[end + 3], r"reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)")
+        self.assertEqual(steps[end + 3], r"reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))")
         self.assertEqual(len(steps), end + 4)
         stop_regex = re.compile(steps[end + 1].split(None, 1)[1])
         self.matches(stop_regex, "[scenario] normal-stop exit-code=0", "[scenario] normal-stop exit-code=1")
         error_regex = re.compile(steps[end + 3].split(None, 1)[1])
-        for error in ("Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region"):
+        for error in ("Failed to save server data", "Failed flushing chunk data",
+                     "Failed flushing entity data", "Failed flushing due regions",
+                     "Failed syncing idle regions", "Failed writing Chunk to disk",
+                     "Failed writing region file", "Failed to join map save task: cancelled",
+                     "Failed to join map save task during shutdown: cancelled"):
             self.assertIsNotNone(error_regex.search("WARN " + error + " details"))
         self.assertIsNone(error_regex.search("[scenario] normal-stop exit-code=0"))
+        self.assertIsNone(error_regex.search("Failed to flush client connection"))
         self.assertLess(first, stop)
 
 

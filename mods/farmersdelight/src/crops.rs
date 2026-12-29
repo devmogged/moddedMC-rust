@@ -295,7 +295,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     }
     let ticking: Vec<_> = NAMES.into_iter().chain(crate::soil::TICKING).collect();
     content.on_random_tick(registry, &ticking, random_tick)?;
-    content.on_tick(registry, check_support)?;
+    content.on_tick_with_external_nbt(registry, check_support_with_external_nbt)?;
     let interaction = INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
@@ -700,6 +700,114 @@ fn rice_supporting_plan(
         *ordinary.get(age)?
     };
     (next != unloaded && next != observed).then_some((observed, next))
+}
+
+// External saved-data edits are an opt-in event for the whole mod. Keep their
+// scope local to baskets; all existing tick consumers receive only the normal
+// events, in their original order. The normal path borrows the original slice.
+fn route_content_events(
+    events: &[ContentEvent],
+    mut note_external: impl FnMut(&ContentEvent),
+    ordinary: impl FnOnce(&[ContentEvent]),
+) {
+    if !events
+        .iter()
+        .any(|event| event.reason == moddedmc_api::abi::EXTERNAL_NBT_CHANGED)
+    {
+        return ordinary(events);
+    }
+    let mut normal = Vec::new();
+    for event in events {
+        if event.reason == moddedmc_api::abi::EXTERNAL_NBT_CHANGED {
+            note_external(event);
+        } else {
+            normal.push(*event);
+        }
+    }
+    ordinary(&normal);
+}
+
+fn check_support_with_external_nbt(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    route_content_events(
+        events,
+        |event| crate::cabinet::basket::note_external_change(world, event),
+        |normal| check_support(world, tick, normal),
+    );
+}
+
+#[cfg(test)]
+mod external_event_tests {
+    use super::{ContentEvent, Pos, route_content_events};
+    use moddedmc_api::abi::{EXTERNAL_NBT_CHANGED, LOADED, NEIGHBOR_CHANGED, STATE_CHANGED};
+    use std::cell::{Cell, RefCell};
+
+    fn event(index: u32, reason: u8) -> ContentEvent {
+        ContentEvent {
+            position: Pos {
+                x: index as i32,
+                y: 12,
+                z: -3,
+            },
+            previous: if reason == EXTERNAL_NBT_CHANGED {
+                index
+            } else {
+                index + 10
+            },
+            state: index,
+            reason,
+        }
+    }
+
+    fn receipt(event: &ContentEvent) -> (Pos, u32, u32, u8) {
+        (event.position, event.previous, event.state, event.reason)
+    }
+
+    #[test]
+    fn ordinary_events_borrow_original_slice_and_dispatch_once() {
+        let normal = [event(1, LOADED), event(2, NEIGHBOR_CHANGED)];
+        for input in [&normal[..], &[]] {
+            let dispatched = Cell::new(0);
+            route_content_events(
+                input,
+                |_| panic!("ordinary events must not invalidate"),
+                |forwarded| {
+                    assert!(std::ptr::eq(input, forwarded));
+                    dispatched.set(dispatched.get() + 1);
+                },
+            );
+            assert_eq!(dispatched.get(), 1);
+        }
+    }
+
+    #[test]
+    fn external_events_invalidate_before_forwarding_only_ordered_normal_events() {
+        let normal = [event(1, LOADED), event(2, STATE_CHANGED)];
+        let external = [
+            event(3, EXTERNAL_NBT_CHANGED),
+            event(4, EXTERNAL_NBT_CHANGED),
+        ];
+        let mixed = [external[0], normal[0], external[1], normal[1]];
+        for (input, expected) in [(&mixed[..], &normal[..]), (&external[..], &[])] {
+            let invalidated = RefCell::new(Vec::new());
+            let dispatched = Cell::new(0);
+            route_content_events(
+                input,
+                |event| invalidated.borrow_mut().push(receipt(event)),
+                |forwarded| {
+                    assert_eq!(
+                        invalidated.borrow().as_slice(),
+                        external.map(|event| receipt(&event)).as_slice()
+                    );
+                    assert_eq!(
+                        forwarded.iter().map(receipt).collect::<Vec<_>>(),
+                        expected.iter().map(receipt).collect::<Vec<_>>()
+                    );
+                    dispatched.set(dispatched.get() + 1);
+                },
+            );
+            assert_eq!(dispatched.get(), 1);
+        }
+    }
 }
 
 fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {

@@ -37,6 +37,7 @@ struct Visual {
 
 static SITES: LazyLock<Mutex<HashMap<usize, Sites>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_CHANGES: AtomicBool = AtomicBool::new(false);
+static HAS_DRAWERS: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require_displays()?;
@@ -62,7 +63,10 @@ pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentE
         .unwrap_or((tick % interval as u64) as i64)
         .rem_euclid(interval)
         == 0;
-    if !poll && events.is_empty() && !HAS_CHANGES.load(Ordering::Acquire) {
+    if events.is_empty()
+        && !HAS_CHANGES.load(Ordering::Acquire)
+        && (!poll || !HAS_DRAWERS.load(Ordering::Acquire))
+    {
         return;
     }
     let (due, removed) = {
@@ -99,6 +103,10 @@ pub(super) fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentE
         if sites.visual.is_empty() {
             index.remove(&world_id);
         }
+        HAS_DRAWERS.store(
+            index.values().any(|sites| !sites.visual.is_empty()),
+            Ordering::Release,
+        );
         HAS_CHANGES.store(
             index.values().any(|sites| !sites.changed.is_empty()),
             Ordering::Release,

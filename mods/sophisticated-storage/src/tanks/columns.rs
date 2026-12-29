@@ -34,6 +34,22 @@ type Cell = (Pos, EntitySnapshot, Tank);
 
 pub(super) struct Column(Vec<Cell>);
 
+// Unlike the older parseable endpoint check, linked_marker_shell rejects
+// hybrid fluid payloads with either marker field, even malformed ones.
+fn ordinary_named_water_cell(data: &Compound) -> bool {
+    let empty_shelf = match data.get("UpgradeItems") {
+        None => true,
+        Some(Value::List(items)) => items.is_empty(),
+        _ => false,
+    };
+    empty_shelf
+        && !super::linked_marker_shell(data)
+        && matches!(
+            data.get(crate::packing::PACKED),
+            None | Some(Value::Byte(0))
+        )
+}
+
 fn at(pos: Pos, offset: i32) -> Pos {
     Pos {
         y: pos.y + offset,
@@ -226,6 +242,18 @@ impl Column {
             links(&tank.data)
                 == (if index > 0 { BELOW } else { 0 } | if index + 1 < height { ABOVE } else { 0 })
         })
+    }
+
+    // Only the fully loaded ordinary two-cell reservoir can share this
+    // native name-only bucket admission. Linked and upgraded columns remain
+    // separate; malformed installed shelves never look like an empty one.
+    pub(super) fn ordinary_named_water_pair(&self) -> bool {
+        self.len() == 2
+            && self.fully_loaded()
+            && self.0.iter().all(|(_, saved, tank)| {
+                ordinary_named_water_cell(&tank.data)
+                    && !crate::linked_storage::is_fluid_endpoint(&saved.nbt)
+            })
     }
 
     pub(super) fn is_stock_snapshot(
@@ -999,4 +1027,50 @@ pub(super) fn settle_hand(
         return commit(&[], false);
     }
     commit(&[hand_edit], true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_named_water_cell_accepts_empty_and_filled() {
+        let mut data = Compound::new();
+        assert!(ordinary_named_water_cell(&data));
+        data.insert("UpgradeItems".into(), Value::List(Vec::new()));
+        data.insert(crate::packing::PACKED.into(), Value::Byte(0));
+        let fluid = Compound::from([
+            ("id".into(), Value::String("minecraft:water".into())),
+            ("amount".into(), Value::Int(8_000)),
+        ]);
+        data.insert(super::super::FLUID.into(), Value::Compound(fluid));
+        assert!(ordinary_named_water_cell(&data));
+    }
+
+    #[test]
+    fn ordinary_named_water_cell_refuses_uncertain_shelf_pack_or_link() {
+        let mut data = Compound::new();
+        for value in [
+            Value::Int(0),
+            Value::List(vec![Value::Compound(Compound::new())]),
+        ] {
+            data.insert("UpgradeItems".into(), value);
+            assert!(!ordinary_named_water_cell(&data));
+        }
+        data.remove("UpgradeItems");
+        for value in [Value::Byte(1), Value::Int(0)] {
+            data.insert(crate::packing::PACKED.into(), value);
+            assert!(!ordinary_named_water_cell(&data));
+        }
+        data.remove(crate::packing::PACKED);
+        for field in ["Group", "Member"] {
+            let fluid = Compound::from([
+                ("id".into(), Value::String("minecraft:water".into())),
+                ("amount".into(), Value::Int(8_000)),
+                (field.into(), Value::String("malformed".into())),
+            ]);
+            data.insert(super::super::FLUID.into(), Value::Compound(fluid));
+            assert!(!ordinary_named_water_cell(&data));
+        }
+    }
 }
