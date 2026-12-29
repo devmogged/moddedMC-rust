@@ -322,19 +322,96 @@ pub(crate) fn offer(
     })
 }
 
+fn ordered_stash_callbacks(
+    inventory: &Inventory,
+    storage: &Storage,
+    local_carried: bool,
+    canonical_ordered: bool,
+) -> bool {
+    crate::compacting::active(inventory)
+        && (slot_overflow_enabled(inventory, storage)
+            || ((local_carried || canonical_ordered)
+                && !installed(inventory)
+                && !crate::locking::is_locked(inventory.entity_data())))
+}
+
+/// This additional route is private to a local unlocked ordinary carrier
+/// with exactly one basic Compacting and one enabled Advanced Void wrapper
+/// in its explicitly authored exact-component Always allowlist mode.
+fn local_carried_single_always(
+    inventory: &Inventory,
+    storage: &Storage,
+    local_carried: bool,
+) -> bool {
+    if !local_carried || crate::locking::is_locked(inventory.entity_data()) {
+        return false;
+    }
+    let installed = stack_upgrades::installed(inventory.entity_data());
+    if installed.len() != 2
+        || !installed.iter().any(|entry| {
+            matches!(entry, Value::Compound(upgrade)
+                if filters::item_id(upgrade) == Some(crate::compacting::BASIC))
+        })
+    {
+        return false;
+    }
+    let mut voids = installed.iter().filter_map(|entry| {
+        let Value::Compound(upgrade) = entry else {
+            return None;
+        };
+        let id = filters::item_id(upgrade).filter(|id| label(id).is_some())?;
+        Some((id, upgrade))
+    });
+    let Some((id, upgrade)) = voids.next() else {
+        return false;
+    };
+    let Some(settings) = filters::settings(upgrade) else {
+        return false;
+    };
+    id == ADVANCED
+        && voids.next().is_none()
+        && matches!(settings.get("enabled"), None | Some(Value::Byte(1)))
+        && filters::string(settings, "void_type", "") == "always"
+        && settings.get("is_allow_list") == Some(&Value::Byte(1))
+        && settings.get("match_components") == Some(&Value::Byte(1))
+        && matches!(settings.get("filter_items"), Some(Value::Compound(_)))
+        && kind(id, storage.is_limited()).resolve(settings).void_mode == Some(VoidMode::Always)
+}
+
 /// The ordinary stash offer and canonical carried stash pay the same trial.
-/// Slot Overflow must observe the contents left by each paid compactor callback,
-/// not the matching partial stack that existed at the beginning of the offer.
+/// Slot Overflow must observe the contents left by each paid compactor callback.
+/// For an unlocked local carrier or an explicitly qualified ordinary linked
+/// canonical bank with no Void wrapper, a paid callback can also free the
+/// ordinary slot needed for the rest of the very same offer.
 pub(crate) fn offer_stash(
     world: Option<World<'_>>,
     inventory: &mut Inventory,
     storage: &Storage,
     bytes: &[u8],
     limit: u32,
+    local_carried: bool,
+    canonical_ordered: bool,
 ) -> Option<(Option<usize>, i32)> {
     if let Some(world) = world
-        && slot_overflow_enabled(inventory, storage)
-        && crate::compacting::active(inventory)
+        && local_carried_single_always(inventory, storage, local_carried)
+        && let Some(plan) = crate::compacting::local_always_plan(world, inventory, bytes)
+    {
+        // The existing whole-offer Always precheck still wins. Each real paid
+        // ordinary slot then runs the compactor against the private live trial,
+        // and any generated output uses the same installed Always filter.
+        return quote_offer(inventory, storage, bytes, limit, |inventory, _| {
+            inventory.insert_ordered(
+                bytes,
+                limit,
+                |inventory, stack, _| matches(inventory, storage, stack, VoidMode::Always, false),
+                |inventory| {
+                    crate::compacting::apply_local_always_plan(storage, inventory, &plan);
+                },
+            )
+        });
+    }
+    if let Some(world) = world
+        && ordered_stash_callbacks(inventory, storage, local_carried, canonical_ordered)
     {
         return quote_offer(inventory, storage, bytes, limit, |inventory, _| {
             inventory.insert_ordered(
@@ -416,6 +493,127 @@ mod tests {
         settings.insert("match_durability".into(), Value::Byte(1));
         settings.insert("match_components".into(), Value::Byte(0));
         assert!(empty_hotbar_tracker_match(&settings, || false, || true));
+    }
+
+    #[test]
+    fn ordered_plain_carried_compactor_does_not_change_other_stash_guards() {
+        let storage = crate::blocks::STORAGE
+            .iter()
+            .find(|storage| storage.id == "sophisticatedstorage:iron_shulker_box")
+            .unwrap();
+        let compact = fastnbt::nbt!({
+            "id": "sophisticatedstorage:compacting_upgrade",
+            "count": 1i32
+        });
+        let make = |upgrades: Vec<Value>, locked| {
+            let data = Compound::from([
+                ("UpgradeItems".into(), Value::List(upgrades)),
+                ("locked".into(), Value::Byte(i8::from(locked))),
+            ]);
+            Inventory::read(&fastnbt::to_bytes(&data).unwrap(), 54).unwrap()
+        };
+        let plain = make(vec![compact.clone()], false);
+        assert!(ordered_stash_callbacks(&plain, storage, true, false));
+        assert!(!ordered_stash_callbacks(&plain, storage, false, false));
+        assert!(!ordered_stash_callbacks(
+            &make(vec![compact.clone()], true),
+            storage,
+            true,
+            false
+        ));
+        assert!(!ordered_stash_callbacks(
+            &make(vec![], false),
+            storage,
+            true,
+            false
+        ));
+        let disabled = fastnbt::nbt!({
+            "id": "sophisticatedstorage:compacting_upgrade",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {
+                "sophisticatedstorage:filter_settings": {"enabled": 0i8}
+            }}
+        });
+        assert!(!ordered_stash_callbacks(
+            &make(vec![disabled], false),
+            storage,
+            true,
+            false
+        ));
+        let always = fastnbt::nbt!({
+            "id": "sophisticatedstorage:advanced_void_upgrade",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {
+                "sophisticatedstorage:filter_settings": {"void_type": "always"}
+            }}
+        });
+        assert!(!ordered_stash_callbacks(
+            &make(vec![compact.clone(), always], false),
+            storage,
+            true,
+            false
+        ));
+        let overflow = fastnbt::nbt!({
+            "id": "sophisticatedstorage:advanced_void_upgrade",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {
+                "sophisticatedstorage:filter_settings": {"void_type": "slot_overflow"}
+            }}
+        });
+        assert!(ordered_stash_callbacks(
+            &make(vec![compact, overflow], true),
+            storage,
+            false,
+            false
+        ));
+    }
+
+    #[test]
+    fn ordinary_carried_always_route_requires_one_active_advanced_void() {
+        let storage = crate::blocks::STORAGE
+            .iter()
+            .find(|storage| storage.id == "sophisticatedstorage:iron_shulker_box")
+            .unwrap();
+        let upgrade = |mode: &str, enabled: i8| {
+            fastnbt::nbt!({
+                "id": ADVANCED,
+                "count": 1i32,
+                "components": {"minecraft:custom_data": {
+                    "sophisticatedstorage:filter_settings": {
+                        "void_type": mode,
+                        "enabled": enabled,
+                        "is_allow_list": 1i8,
+                        "match_components": 1i8,
+                        "filter_items": {"0": {"id": "minecraft:stone", "count": 1i32}}
+                    }
+                }}
+            })
+        };
+        let make = |mut upgrades: Vec<Value>, locked| {
+            upgrades.push(fastnbt::nbt!({
+                "id": crate::compacting::BASIC,
+                "count": 1i32
+            }));
+            let data = Compound::from([
+                ("UpgradeItems".into(), Value::List(upgrades)),
+                ("locked".into(), Value::Byte(i8::from(locked))),
+            ]);
+            Inventory::read(&fastnbt::to_bytes(&data).unwrap(), 54).unwrap()
+        };
+        let active = make(vec![upgrade("always", 1)], false);
+        assert!(local_carried_single_always(&active, storage, true));
+        assert!(!local_carried_single_always(&active, storage, false));
+        for inventory in [
+            make(vec![upgrade("always", 0)], false),
+            make(vec![upgrade("always", 2)], false),
+            make(vec![upgrade("always", 1)], true),
+            make(vec![upgrade("slot_overflow", 1)], false),
+            make(vec![upgrade("storage_overflow", 1)], false),
+            make(vec![upgrade("always", 1), upgrade("always", 0)], false),
+            make(vec![], false),
+        ] {
+            assert!(!local_carried_single_always(&inventory, storage, true));
+        }
     }
 
     #[test]
