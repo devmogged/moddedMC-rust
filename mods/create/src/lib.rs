@@ -386,6 +386,7 @@ impl Mod for Create {
         logistics_package_entity::require()?;
         potato_cannon::require()?;
         moddedmc_api::player_transactions::require_durable_block_overflow_give()?;
+        moddedmc_api::multi_entity_cas::require_player_cells()?;
         logistics_config::require()?;
         trains::schedule_mail::require()?;
         logistics_network::require()?;
@@ -406,6 +407,8 @@ impl Mod for Create {
         let _ = ENTITIES.set(entities);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
+        interaction.require_extension(InteractionExtension::HandBlockStateTransaction)?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::VanillaItemUse)?;
         interaction.require_extension(InteractionExtension::PreBlockUse)?;
@@ -826,6 +829,7 @@ impl Mod for Create {
                 || trains::relocation::pre_use_ray(context)
                 || trains::portable::pre_use_ray(context)
                 || trains::pre_use_cab_ray(context)
+                || logistics_stock::use_cooler_keeper(context)
         })?;
         interaction.on_item_use(registry, item_use)?;
         sandpaper::register(registry)?;
@@ -1313,6 +1317,7 @@ fn register_casings(
         &[],
         STONE,
     )?;
+    content.set_state_map_color(registry, CASING, "podzol")?;
     add(
         registry,
         COPPER_CASING,
@@ -1323,6 +1328,7 @@ fn register_casings(
         &[],
         "minecraft:copper_block",
     )?;
+    content.set_state_map_color(registry, COPPER_CASING, "terracotta_light_gray")?;
     add(
         registry,
         BRASS_CASING,
@@ -1333,6 +1339,7 @@ fn register_casings(
         &[],
         STONE,
     )?;
+    content.set_state_map_color(registry, BRASS_CASING, "terracotta_brown")?;
     add(
         registry,
         RAILWAY_CASING,
@@ -1343,6 +1350,7 @@ fn register_casings(
         &[],
         STONE,
     )?;
+    content.set_state_map_color(registry, RAILWAY_CASING, "terracotta_cyan")?;
     // AllShapes.TURNTABLE_SHAPE.
     add(
         registry,
@@ -2271,6 +2279,189 @@ struct KineticData {
     covered: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     inventory: Option<belt_inventory::BeltInventory>,
+}
+
+/// Borrowed mirror of [`KineticData`] used on the hot `flush` path so large contraption
+/// block entities (bearings, pistons, gantries, pulleys) serialize directly without cloning.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct KineticSave<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<fastnbt::IntArray>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bracket: Option<contraption::PaletteEntry>,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    conveyor: Option<&'a logistics_chain::Data>,
+    speed: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sequence: Option<sequenced_gearshift::Context>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sequence_program: Option<&'a sequenced_gearshift::Program>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pointer: Option<fluids::valve::Pointer>,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    powered_shaft: Option<&'a steam_engine::PoweredShaftData>,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    press: Option<press::PressingData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deployer: Option<&'a deployer::Deployer>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drill: Option<drill::Stationary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    saw_breaking: Option<drill::Stationary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    saw_processing: Option<&'a saw_processing::SawData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    arm: Option<&'a arm::Arm>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    crafter: Option<&'a crafter::CrafterData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    basin_recipe: Option<&'a str>,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    mixer: Option<&'a mixer::MixerData>,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    millstone: Option<millstone::MillstoneData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bearing: Option<&'a bearing::BearingData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    piston: Option<&'a piston::PistonData>,
+    #[serde(skip_serializing_if = "slice_is_empty")]
+    gantries: &'a [gantry::GantryContraption],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pulley: Option<&'a pulley::PulleyData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<fastnbt::IntArray>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    network: Option<NetworkData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    flow_score: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    in_use: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    backwards: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scroll_value: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total_use_ticks: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_angle: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target_angle: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signal: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    controller: Option<fastnbt::IntArray>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    is_controller: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    length: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    index: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    casing: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    covered: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    inventory: Option<belt_inventory::BeltInventory>,
+}
+
+fn slice_is_empty<T>(slice: &&[T]) -> bool {
+    slice.is_empty()
+}
+
+fn save_borrowed<'a>(
+    pos: Pos,
+    be: &'a Be,
+    bracket: Option<contraption::PaletteEntry>,
+    covered: Option<bool>,
+) -> KineticSave<'a> {
+    let is_belt = matches!(be.kind, Kind::Belt(_));
+    KineticSave {
+        owner: be
+            .advancement_owner
+            .as_ref()
+            .map(|owner| advancements::encode_owner(owner.uuid)),
+        bracket,
+        conveyor: be.conveyor.as_ref().map(|c| &c.data),
+        speed: be.speed,
+        sequence: be.sequence,
+        sequence_program: be.gearshift.as_deref(),
+        pointer: be.valve,
+        powered_shaft: be.powered_shaft.as_deref(),
+        press: be.press.as_ref().map(|press| press.data),
+        deployer: be.deployer.as_deref(),
+        drill: be
+            .block_breaking
+            .filter(|_| matches!(be.kind, Kind::Drill(_))),
+        saw_breaking: be
+            .block_breaking
+            .filter(|_| matches!(be.kind, Kind::Saw(_))),
+        saw_processing: be.saw_processing.as_ref().map(|saw| &saw.data),
+        arm: be.arm.as_deref(),
+        crafter: be.crafter.as_deref().map(|crafter| &crafter.data),
+        basin_recipe: be
+            .press
+            .as_ref()
+            .and_then(|press| press.basin_recipe.as_deref()),
+        mixer: be.mixer.as_ref().map(|mixer| &mixer.data),
+        millstone: be.millstone.as_ref().map(|millstone| millstone.save()),
+        bearing: be.bearing.as_ref().map(|bearing| &bearing.data),
+        piston: be.piston.as_ref().map(|piston| &piston.data),
+        gantries: &be.gantries,
+        pulley: be.pulley.as_ref().map(|pulley| &pulley.data),
+        source: be
+            .source
+            .map(|pos| fastnbt::IntArray::new(vec![pos.x, pos.y, pos.z])),
+        network: be.network.map(|id| NetworkData {
+            id,
+            stress: be.stress,
+            capacity: be.capacity,
+            size: be.network_size,
+            added_stress: be.last_stress_applied,
+            added_capacity: be.last_capacity_provided,
+        }),
+        flow_score: be.kind.fluid_wheel().then_some(be.generated),
+        in_use: be.kind.is_crank().then_some(be.generated.abs()),
+        backwards: be.kind.is_crank().then(|| {
+            be.valve_handle
+                .map_or(be.generated < 0, |turn| turn.backwards)
+        }),
+        scroll_value: match be.kind {
+            Kind::Motor(_) | Kind::SpeedController(_) => Some(be.generated),
+            Kind::ValveHandle(_) => be.valve_handle.map(|turn| turn.angle),
+            Kind::Windmill(_) => be
+                .bearing
+                .as_ref()
+                .map(|bearing| i32::from(bearing.counter_clockwise)),
+            _ => None,
+        },
+        total_use_ticks: be.valve_handle.map(|turn| turn.total_use_ticks),
+        start_angle: be.valve_handle.map(|_| 0),
+        target_angle: be.valve_handle.map(|turn| turn.target_angle),
+        signal: chain_drive::from_kind(Some(be.kind))
+            .and_then(|drive| drive.powered)
+            .map(|_| i32::from(be.chain_signal)),
+        controller: is_belt
+            .then(|| {
+                be.controller
+                    .map(|pos| fastnbt::IntArray::new(vec![pos.x, pos.y, pos.z]))
+            })
+            .flatten(),
+        is_controller: is_belt.then_some(be.controller == Some(pos)),
+        length: is_belt.then_some(be.belt_length),
+        index: is_belt.then_some(be.belt_index),
+        casing: is_belt.then(|| be.belt_casing.saved()),
+        covered: if is_belt {
+            Some(covered.unwrap_or(false))
+        } else {
+            None
+        },
+        inventory: (is_belt && be.controller == Some(pos)).then(|| {
+            be.inventory
+                .as_ref()
+                .map_or_else(Default::default, belt_inventory::BeltInventory::captured)
+        }),
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -3812,6 +4003,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
                 fluids::item_drain::use_ordinary_empty(&mut kinetics.item_drains, context)
             });
         }
+        if states().is_some_and(|states| depot::is_depot(states, context.state)) {
+            return with_world(context.world, |kinetics| {
+                depot::use_ordinary_empty(&mut kinetics.depots, context)
+            });
+        }
         return BlockUseResult::Pass;
     }
     if !context.sneaking
@@ -3991,18 +4187,12 @@ fn turntable_entity_inside(world: World<'_>, pos: Pos, entity: Entity<'_>) {
 /// Save changed block entities and show their speed (`getSpeed`, zero when overstressed).
 fn flush(world: World<'_>, kinetics: &mut Kinetics) {
     let dirty = kinetics.take_dirty_positions();
+    let mut nbt_buf = Vec::new();
     for &pos in &dirty {
-        let (mut data, kind, belt_casing, axis, rpm) = {
+        let (kind, belt_casing, axis, rpm, is_addon) = {
             let Some(be) = kinetics.get(pos) else {
                 continue;
             };
-            if be.addon.is_some() {
-                let saved = addon_kinetics::flush(world, pos, be);
-                kinetics.finish_save(pos, saved);
-                continue;
-            }
-            let mut data = save(pos, be);
-            data.bracket = kinetics.brackets.saved(pos);
             let axis = be.kind.axis();
             let rpm = if matches!(be.kind, Kind::Crafter(_)) {
                 0.0
@@ -4011,36 +4201,72 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
             } else {
                 be.get_speed()
             };
-            (data, be.kind, be.belt_casing, axis, rpm)
+            (be.kind, be.belt_casing, axis, rpm, be.addon.is_some())
         };
-        if matches!(kind, Kind::Belt(_))
-            && let Some(states) = states()
-        {
-            data.covered = Some(belt_casing::display(
-                world,
-                pos,
-                kind,
-                belt_casing,
-                kinetics,
-                states,
-            ));
-        }
-        let saved = if matches!(kind, Kind::HosePulley(_)) {
-            fluids::hose_pulley::save_kinetics(world, pos, &data)
-        } else if matches!(kind, Kind::Pump(_)) {
-            fluids::runtime::save_pump_kinetics(world, pos, &mut data)
-        } else if matches!(kind, Kind::DisplayBoard(_)) {
-            display_board::save_kinetics(world, pos, &data)
-        } else if kind == Kind::Backtank {
-            backtank::save_kinetics(world, pos, &data)
-        } else if matches!(kind, Kind::WeightedEjector(_)) {
-            weighted_ejector::save_kinetics(world, pos, &data)
-        } else if let Kind::Gauge(gauge) = kind {
-            kinetics
+        if is_addon {
+            let saved = kinetics
                 .get(pos)
-                .is_some_and(|be| kinetic_gauge::save_kinetics(world, pos, gauge, be, &data))
+                .is_some_and(|be| addon_kinetics::flush(world, pos, be));
+            kinetics.finish_save(pos, saved);
+            continue;
+        }
+        let custom_save = matches!(
+            kind,
+            Kind::HosePulley(_)
+                | Kind::Pump(_)
+                | Kind::DisplayBoard(_)
+                | Kind::Backtank
+                | Kind::WeightedEjector(_)
+                | Kind::Gauge(_)
+        );
+        let saved = if custom_save {
+            let mut data = {
+                let Some(be) = kinetics.get(pos) else {
+                    continue;
+                };
+                let mut data = save(pos, be);
+                data.bracket = kinetics.brackets.saved(pos);
+                data
+            };
+            if matches!(kind, Kind::HosePulley(_)) {
+                fluids::hose_pulley::save_kinetics(world, pos, &data)
+            } else if matches!(kind, Kind::Pump(_)) {
+                fluids::runtime::save_pump_kinetics(world, pos, &mut data)
+            } else if matches!(kind, Kind::DisplayBoard(_)) {
+                display_board::save_kinetics(world, pos, &data)
+            } else if kind == Kind::Backtank {
+                backtank::save_kinetics(world, pos, &data)
+            } else if matches!(kind, Kind::WeightedEjector(_)) {
+                weighted_ejector::save_kinetics(world, pos, &data)
+            } else if let Kind::Gauge(gauge) = kind {
+                kinetics
+                    .get(pos)
+                    .is_some_and(|be| kinetic_gauge::save_kinetics(world, pos, gauge, be, &data))
+            } else {
+                false
+            }
         } else {
-            fastnbt::to_bytes(&data).is_ok_and(|bytes| world.set_entity(pos, &bytes))
+            let covered = if matches!(kind, Kind::Belt(_))
+                && let Some(states) = states()
+            {
+                Some(belt_casing::display(
+                    world,
+                    pos,
+                    kind,
+                    belt_casing,
+                    kinetics,
+                    states,
+                ))
+            } else {
+                None
+            };
+            let bracket = kinetics.brackets.saved(pos);
+            let Some(be) = kinetics.get(pos) else {
+                continue;
+            };
+            nbt_buf.clear();
+            let view = save_borrowed(pos, be, bracket, covered);
+            fastnbt::to_writer(&mut nbt_buf, &view).is_ok() && world.set_entity(pos, &nbt_buf)
         };
         kinetics.finish_save(pos, saved);
         // Rotation is best-effort: the host returns false for blocks without a rotating
@@ -4048,6 +4274,23 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
         let _ = world.rotate(pos, axis, rpm);
     }
     kinetics.recycle_positions(dirty);
+}
+
+#[cfg(test)]
+#[test]
+fn borrowed_kinetic_save_matches_owned_nbt() -> Result<(), fastnbt::error::Error> {
+    let pos = Pos { x: 4, y: 64, z: -2 };
+    let mut be = Be::new(Kind::Shaft(0));
+    be.speed = 16.0;
+    be.source = Some(Pos { x: 3, y: 64, z: -2 });
+    be.network = Some(42);
+    be.capacity = 256.0;
+    be.stress = 32.0;
+    be.network_size = 5;
+    let owned = fastnbt::to_bytes(&save(pos, &be))?;
+    let borrowed = fastnbt::to_bytes(&save_borrowed(pos, &be, None, None))?;
+    assert_eq!(owned, borrowed);
+    Ok(())
 }
 
 moddedmc_api::export_mod!(Create);

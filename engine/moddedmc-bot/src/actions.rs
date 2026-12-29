@@ -21,6 +21,21 @@ use crate::{
     Writer, bot::send_framed_packet, inventory::Inventory, movement::Player, send, worn_cargo,
 };
 
+struct PhysicalSearch {
+    menu: i32,
+    generation: u64,
+    token: u64,
+    limit: u16,
+    sequence: u32,
+}
+
+fn valid_physical_search_text(text: &str, limit: u16) -> bool {
+    (1..=256).contains(&limit)
+        && text.len() <= 3 * usize::from(limit)
+        && text.encode_utf16().count() <= usize::from(limit)
+        && !text.chars().any(char::is_control)
+}
+
 /// Test-only observation of a real single incremental recipe-book add.
 #[derive(Default)]
 struct RecipeProbe {
@@ -45,6 +60,8 @@ pub struct State {
     recipe_menu: bool,
     recipe_probe: RecipeProbe,
     recipe_inputs: Vec<u8>,
+    physical_search: Option<PhysicalSearch>,
+    last_physical_search_token: u64,
     worn: worn_cargo::Session,
 }
 
@@ -67,6 +84,7 @@ impl State {
             worn_cargo::Event::Send(reply) => Ok(Some(reply)),
             worn_cargo::Event::Accept(window) => {
                 self.window = window;
+                self.physical_search = None;
                 self.open_generation = None;
                 self.complete_generation = None;
                 self.stonecutter = false;
@@ -89,6 +107,84 @@ impl State {
         }
     }
 
+    /// Only the existing physical-search open message may bind a search
+    /// submission, and only to this bot's observed ordinary menu generation.
+    pub fn observe_physical_search(&mut self, data: &[u8]) -> Result<bool, String> {
+        let Some(body) = data.strip_prefix(&[1, 26]) else {
+            return Ok(false);
+        };
+        if body.len() > 4096 {
+            return Err("oversized physical search open".into());
+        }
+        let value: serde_json::Value =
+            serde_json::from_slice(body).map_err(|_| "invalid physical search open")?;
+        let open = value.as_object().ok_or("invalid physical search open")?;
+        if open.len() != 5 {
+            return Err("invalid physical search fields".into());
+        }
+        let (menu, token, input, limit, mask) = (
+            open.get("menu").and_then(serde_json::Value::as_u64),
+            open.get("token").and_then(serde_json::Value::as_u64),
+            open.get("input").and_then(serde_json::Value::as_str),
+            open.get("limit").and_then(serde_json::Value::as_u64),
+            open.get("slots").and_then(serde_json::Value::as_u64),
+        );
+        let (Some(menu), Some(token), Some(input), Some(limit), Some(mask)) =
+            (menu, token, input, limit, mask)
+        else {
+            return Err("invalid physical search fields".into());
+        };
+        let menu = u8::try_from(menu).map_err(|_| "invalid physical search menu")?;
+        let limit = u16::try_from(limit).map_err(|_| "invalid physical search limit")?;
+        let (Some(generation), Some(slots)) = (self.open_generation, self.chest_slots) else {
+            return Ok(false);
+        };
+        if self.window != i32::from(menu) || token <= self.last_physical_search_token {
+            return Ok(false);
+        }
+        if menu == 0 || mask == 0 || mask >> slots != 0 || !valid_physical_search_text(input, limit)
+        {
+            return Err("invalid physical search binding".into());
+        }
+        if self.physical_search.is_some() {
+            return Err("physical search binding already exists for this generation".into());
+        }
+        self.last_physical_search_token = token;
+        self.physical_search = Some(PhysicalSearch {
+            menu: self.window,
+            generation,
+            token,
+            limit,
+            sequence: 0,
+        });
+        Ok(true)
+    }
+
+    pub fn physical_search_input(&mut self, text: &str) -> Result<Vec<u8>, String> {
+        let generation = self
+            .complete_menu_generation()
+            .ok_or("no complete ordinary menu for physical search")?;
+        let window = self.window;
+        let search = self
+            .physical_search
+            .as_mut()
+            .filter(|search| search.menu == window && search.generation == generation)
+            .ok_or("no current physical search binding")?;
+        if !valid_physical_search_text(text, search.limit) {
+            return Err("invalid physical search text".into());
+        }
+        let sequence = search
+            .sequence
+            .checked_add(1)
+            .ok_or("physical search sequence exhausted")?;
+        search.sequence = sequence;
+        let mut data = vec![1, 4];
+        data.extend_from_slice(&search.token.to_be_bytes());
+        data.extend_from_slice(&sequence.to_be_bytes());
+        data.extend_from_slice(text.as_bytes());
+        Ok(data)
+    }
+
     pub fn menu_command(&self, command: &str) -> Result<String, String> {
         if self.window == 0 {
             return Err("no container is open".into());
@@ -109,6 +205,7 @@ impl State {
         match PacketId(kind) {
             p::OPEN_SCREEN | p::MOUNT_SCREEN_OPEN => {
                 self.worn.replaced();
+                self.physical_search = None;
                 self.window = read_id(&mut payload)?.0;
                 let menu_type = if PacketId(kind) == p::OPEN_SCREEN {
                     Some(read_id(&mut payload)?.0)
@@ -150,6 +247,7 @@ impl State {
                 let id = read_id(&mut payload)?.0;
                 if self.window == id {
                     self.worn.closed(id);
+                    self.physical_search = None;
                     self.window = 0;
                     self.chest_slots = None;
                     self.open_generation = None;
@@ -175,6 +273,7 @@ impl State {
             }
             p::RESPAWN => {
                 self.worn = worn_cargo::Session::default();
+                self.physical_search = None;
                 self.window = 0;
                 self.chest_slots = None;
                 self.recipe_menu = false;
@@ -250,6 +349,20 @@ impl State {
             return Ok(format!(
                 "{checked} after generation {marked}: window {} generation {current}",
                 self.window
+            ));
+        }
+        if args == "physical-search" {
+            let generation = self
+                .complete_menu_generation()
+                .ok_or("waiting for a complete ordinary menu")?;
+            let search = self
+                .physical_search
+                .as_ref()
+                .filter(|search| search.menu == self.window && search.generation == generation)
+                .ok_or("waiting for the current physical search binding")?;
+            return Ok(format!(
+                "physical search menu {} generation {}",
+                search.menu, search.generation
             ));
         }
         if let Some(id) = args.strip_prefix("item ") {
@@ -478,6 +591,7 @@ impl State {
         if id == 0 {
             return Err("no container is open".into());
         }
+        self.physical_search = None;
         self.window = 0;
         self.chest_slots = None;
         self.recipe_menu = false;
@@ -962,6 +1076,66 @@ mod menu_observation_tests {
         assert!(state.check_inventory("menu-after 90").is_ok());
         state.observe(p::RESPAWN.0, &[])?;
         assert!(state.check_inventory("menu-after 90").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn physical_search_requires_real_current_menu_token_and_bounded_text() -> Result<(), String> {
+        let mut state = State::default();
+        let binding = |menu: u8, token: u64, limit: u16, mask: u64| {
+            let body = format!(
+                r#"{{"menu":{menu},"token":{token},"input":"","limit":{limit},"slots":{mask}}}"#
+            );
+            let mut data = vec![1, 26];
+            data.extend_from_slice(body.as_bytes());
+            data
+        };
+        assert!(!state.observe_physical_search(&binding(7, 15, 8, 1))?);
+        open(&mut state, 7)?;
+        assert!(!state.observe_physical_search(&binding(8, 16, 8, 1))?);
+        assert!(
+            state
+                .observe_physical_search(&binding(7, 16, 0, 1))
+                .is_err()
+        );
+        assert!(
+            state
+                .observe_physical_search(&binding(7, 16, 8, 0))
+                .is_err()
+        );
+        assert!(
+            state
+                .observe_physical_search(&binding(7, 16, 8, 1 << 54))
+                .is_err()
+        );
+        assert!(state.observe_physical_search(&binding(7, 16, 8, 1))?);
+        assert!(state.physical_search_input("Gem B").is_err());
+        assert!(state.check_inventory("physical-search").is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 90))?;
+        assert_eq!(
+            state.check_inventory("physical-search")?,
+            "physical search menu 7 generation 1"
+        );
+        let mut expected = vec![1, 4];
+        expected.extend_from_slice(&16u64.to_be_bytes());
+        expected.extend_from_slice(&1u32.to_be_bytes());
+        expected.extend_from_slice(b"Gem B");
+        assert_eq!(state.physical_search_input("Gem B")?, expected);
+        assert!(!state.observe_physical_search(&binding(7, 16, 8, 1))?);
+        assert!(state.physical_search_input("123456789").is_err());
+        assert!(state.physical_search_input("bad\n").is_err());
+        let mut expected = vec![1, 4];
+        expected.extend_from_slice(&16u64.to_be_bytes());
+        expected.extend_from_slice(&2u32.to_be_bytes());
+        assert_eq!(state.physical_search_input("")?, expected);
+        open(&mut state, 7)?;
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 90))?;
+        assert!(!state.observe_physical_search(&binding(7, 16, 8, 1))?);
+        assert!(state.physical_search_input("Gem B").is_err());
+        assert!(state.check_inventory("physical-search").is_err());
+        assert!(state.observe_physical_search(&binding(7, 17, 8, 1))?);
+        state.observe(p::CONTAINER_CLOSE.0, &[7])?;
+        assert!(state.physical_search_input("Gem B").is_err());
         Ok(())
     }
 

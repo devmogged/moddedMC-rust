@@ -10,6 +10,7 @@ import port_goal_bindings
 import port_goal_checks
 import port_goal_dispatch
 import port_tempt
+from port_classfile import class_members
 from port_items import MAX_REGISTRATION_BYTES, method_groups
 from port_jar import Release, changed_files, decode, lang, write_files
 from port_spawns import resource
@@ -404,6 +405,17 @@ def baby_escape(owner, row, parents, details):
     return None
 
 
+def versioned_owner_review(row, fields, owner):
+    """Keep raw base evidence available, without advertising it as a binding."""
+    base = {field: row.pop(field) for field in fields if field in row}
+    if base:
+        row["base_evidence"] = base
+    reason = f"versioned shadow of direct goal registration owner {owner}"
+    prior = row.get("review")
+    row["review"] = f"{prior}; {reason}" if prior else reason
+    row["versioned_owner"] = owner
+
+
 def goal_classes(visitor, methods, hashes):
     classes, details = {}, {}
     parents = {owner: desc for owner, name, desc in methods if name == "<parent>"}
@@ -449,6 +461,14 @@ def goal_classes(visitor, methods, hashes):
             else:
                 entry["navigation_review"] = "custom, conditional or replaced navigator"
     port_goal_dispatch.attach(classes, methods, hashes)
+    # The visitors inspect base class bytecode. A numeric release member
+    # for this exact registration owner withholds every binding from it,
+    # while preserving the already decoded base receipts for source review.
+    for owner in sorted(classes.keys() & class_members(hashes).numeric_shadows):
+        for row in classes[owner]:
+            versioned_owner_review(row, ("sdk", "literal", "binding", "dispatch"), owner)
+        versioned_owner_review(controllers.setdefault(owner, {}),
+                               ("smooth_swimming", "navigator", "navigation_binding"), owner)
     return dict(sorted(classes.items())), controllers
 
 
@@ -515,6 +535,10 @@ def select(classes, policy, controllers=None, *, baseline=False, adapters=None):
         owner = rule["class"].replace(".", "/")
         if owner not in classes:
             raise ValueError(f"no goal method for {owner}")
+        control = (controllers or {}).get(owner, {})
+        if (control.get("versioned_owner") == owner
+                or any(row.get("versioned_owner") == owner for row in classes[owner])):
+            raise ValueError(f"{kind}: review versioned goal registration owner {owner}")
         wanted = rule["goals"]
         # A translated subclass keeps its exact binary name through release updates.
         wrappers = {r["constructor"] for r in classes[owner] if "literal" in r and "sdk" in r}
@@ -575,7 +599,6 @@ def select(classes, policy, controllers=None, *, baseline=False, adapters=None):
             phases[slot] = phase
         result[kind] = [dict(priority=row["priority"], sdk=row["sdk"] if "breeding" not in row["sdk"]
                              else dict(row["sdk"], carrier=rule.get("carrier_breeding", False))) for row in chosen]
-        control = (controllers or {}).get(owner, {})
         navigation = [v for v in bindings.values() if "navigator" in v]
         if navigation:
             contract = control.get("navigation_binding", {})
@@ -640,7 +663,7 @@ def _scan_rows(paths, *, with_sounds, requested=None, preloaded=None):
                 row.update(classes=classes, controllers=controllers)
             if with_sounds:
                 if full or "entities" in fields:
-                    row["entities"] = port_entities.catalog(methods)
+                    row["entities"] = port_entities.catalog(methods, release.hashes)
                     entities = row["entities"]["supported"]
                 if full or "breeding" in fields:
                     row["breeding"] = port_breeding.analyze(methods, release.hashes, classes, entities)

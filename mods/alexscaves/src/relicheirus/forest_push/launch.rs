@@ -321,6 +321,7 @@ impl StatefulGoal for Push {
                     when: now,
                     cells,
                 });
+            HAS_PENDING.store(true, std::sync::atomic::Ordering::Release);
         }
     }
 
@@ -333,17 +334,27 @@ impl StatefulGoal for Push {
     }
 }
 
+static HAS_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub(crate) fn publish_ready(world: World<'_>) {
+    if !HAS_PENDING.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let (Some(dimension), Some(now), Ok(entities)) =
         (world.dimension_id(), world.game_time(), entities::require())
     else {
         return;
     };
-    let entries = PENDING
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .extract_if(|(dim, _), _| *dim == dimension)
-        .collect::<Vec<_>>();
+    let entries = {
+        let mut map = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
+        let entries = map
+            .extract_if(|(dim, _), _| *dim == dimension)
+            .collect::<Vec<_>>();
+        if map.is_empty() {
+            HAS_PENDING.store(false, std::sync::atomic::Ordering::Release);
+        }
+        entries
+    };
     for (owned, entry) in entries {
         if now.saturating_sub(entry.when) > 8 {
             continue;
@@ -360,6 +371,7 @@ pub(crate) fn publish_ready(world: World<'_>) {
                 .unwrap_or_else(PoisonError::into_inner)
                 .entry(owned)
                 .or_insert(entry);
+            HAS_PENDING.store(true, std::sync::atomic::Ordering::Release);
         }
     }
 }

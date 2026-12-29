@@ -75,6 +75,7 @@ test('mixed importer changes retain the original conservative native checks', ()
     ['rust-toolchain.toml', native],
     ['.github/workflows/ci.yml', all],
     ['.github/scripts/ci-changes.mjs', all],
+    ['.github/scripts/engine-test-packages.sh', all],
     ['.github/workflows/labels.yml', native],
     ['scripts/port_unreviewed_future.py', native],
     ['scripts/test_port_unreviewed_future.py', native],
@@ -86,6 +87,18 @@ test('mixed importer changes retain the original conservative native checks', ()
     assert.deepEqual(classify([importer, path]), expected, path);
     assert.deepEqual(classify([path, importer]), expected, path);
   }
+});
+
+test('exact CI cache inputs exercise their Rust callers without unrelated Java checks', () => {
+  for (const [path, expected] of [
+    ['.github/scripts/ci-cache-helper.py', native],
+    ['.github/scripts/prep-pumpkin-datapack.py', engine],
+    ['.github/scripts/test-ci-cache-helper.py', engine],
+  ]) {
+    assert.deepEqual(classify([path]), expected, path);
+    assert.deepEqual(classify([path, 'companion/src/main/java/Test.java']), { ...expected, client_java: true }, path);
+  }
+  assert.deepEqual(classify(['.github/scripts/ci-cache-helper.py.bak']), none);
 });
 
 test('root workspace paths select root', () => {
@@ -138,7 +151,7 @@ test('unknown paths retain native checks without enabling Java', () => {
 });
 
 test('CI edits and undiffable refs select every check', () => {
-  for (const path of ['.github/workflows/ci.yml', '.github/scripts/ci-changes.mjs', '.github/scripts/ci-changes.test.mjs']) {
+  for (const path of ['.github/workflows/ci.yml', '.github/scripts/ci-changes.mjs', '.github/scripts/ci-changes.test.mjs', '.github/scripts/engine-test-packages.sh']) {
     assert.deepEqual(classify([path]), all, path);
   }
   assert.deepEqual(classify(null), all);

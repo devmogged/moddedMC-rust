@@ -133,6 +133,7 @@ def recipe_materials(recipe):
         shape, keys = recipe.get("pattern"), recipe.get("key")
         if (not isinstance(shape, list) or not 1 <= len(shape) <= 3
                 or not all(isinstance(row, str) and 1 <= len(row) <= 3 for row in shape)
+                or len({len(row) for row in shape}) != 1
                 or not isinstance(keys, dict)):
             raise ValueError("invalid shaped matrix")
         symbols = set("".join(shape)) - {" "}
@@ -188,7 +189,7 @@ def crafting_material_module(root, path):
         if release.sha256 != digest:
             raise ValueError(f"{ns}: crafting material release does not match its pin")
         methods = visitor.methods()
-        resolved, _ = analyze(visitor, methods)
+        resolved, _ = analyze(visitor, methods, hashes=release.hashes)
         for recipe in recipes:
             if not isinstance(recipe, str) or not all(map(identifier, recipe.split("/"))):
                 raise ValueError("invalid recipe path")
@@ -533,7 +534,8 @@ def extract(path, selection, blocks=False):
     with reuse_registration_process():
         reg = port_blocks.BlockRegistrations() if blocks else Registrations()
         release = Release(path, reg)
-        supported, skipped = port_blocks.analyze(reg, reg.methods(), release) if blocks else analyze(reg, reg.methods())
+        supported, skipped = (port_blocks.analyze(reg, reg.methods(), release) if blocks
+                              else analyze(reg, reg.methods(), hashes=release.hashes))
         all_ids = supported.keys() | skipped.keys()
         chosen = set()
         for pattern in selection:
@@ -592,7 +594,7 @@ def analyze_many(paths, kinds, *, basin_bucket=None, providers=None, preloaded=N
                 if "items" in kinds:
                     holders = port_effects.bindings(providers, release) if providers else None
                     drinks = port_effects.drink_bindings(providers, release)
-                    result["items"] = analyze(reg, methods, holders, drinks=drinks)
+                    result["items"] = analyze(reg, methods, holders, drinks=drinks, hashes=release.hashes)
                 if "blocks" in kinds:
                     result["blocks"] = port_blocks.analyze(
                         reg, methods, release, provider_properties=port_effects.plain_property_bindings(providers, release))

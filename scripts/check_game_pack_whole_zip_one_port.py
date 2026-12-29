@@ -19,7 +19,7 @@ from check_game_pack_one_port import (
 from check_prebuilt_stock_smoke import (
     ANSWER, CLIENT_INFO, MAX_LOG, SERVER_INFO, SERVER_MODS, SERVER_PACK,
     SERVER_READY, normalized, owned_file, parse_json, read_owned, require,
-    steps_from, verify_bundle,
+    require_clean_native_stop, steps_from, verify_bundle,
 )
 
 SCENE = Path(__file__).resolve().parents[1] / "tests/client/game-pack-whole-zip-one-port.txt"
@@ -158,6 +158,7 @@ def verify_epochs(client):
 
 
 def verify_log(server):
+    require_clean_native_stop(server)
     lines = normalized(server)
     ready = [i for i, line in enumerate(lines) if SERVER_READY.match(line)]
     packs = [(i, int(m[1]), m[2]) for i, line in enumerate(lines) if (m := SERVER_PACK.fullmatch(line))]
