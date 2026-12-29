@@ -317,11 +317,14 @@ pub(crate) fn target_candidate(
     let origin = rider.view()?.position;
     let factions = std::cell::OnceCell::new();
     entities
-        .entities_in(
+        .entities_matching(
             world,
             body.min.map(|v| v - CONTACT_RANGE),
             body.max.map(|v| v + CONTACT_RANGE),
             rider.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter(|&id| crate::ai::target_allowed(state, world, rider, id, false, &factions))

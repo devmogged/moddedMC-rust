@@ -1,0 +1,132 @@
+# Future matched, isolated Quark wide cooking-fuel acceptance; not an observed run.
+# Retain both ordered frozen snapshots for the separate exact counter equality checker.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-wide-compressed-fuel/config.json quark/compressed-blocks.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 199 1024 if loaded 1039 205 1039
+cmd fill 1024 199 1024 1039 199 1039 minecraft:stone
+cmd fill 1024 200 1024 1039 205 1039 minecraft:air
+cmd setblock 1026 200 1027 minecraft:furnace[facing=north]
+cmd setblock 1029 200 1027 minecraft:blast_furnace[facing=north]
+cmd setblock 1032 200 1027 minecraft:furnace[facing=north]
+botstart tester
+await 45 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 1026.5 200 1024.5 0 0
+await 15 \[bot\] teleported to .*1026\.5.*1024\.5
+wait 1
+
+# Ordinary input and one real marked custom fuel reach the normal furnace via the menu.
+cmd item replace entity tester hotbar.0 with minecraft:raw_iron
+cmd item replace entity tester hotbar.1 with quark:charcoal_block[minecraft:custom_data={WideFuel:1}]
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_NORMAL_READY$ && execute if data entity tester {Inventory:[{Slot:1b,id:"quark:charcoal_block",count:1,components:{"minecraft:custom_data":{WideFuel:1}}}]} run say WF_NORMAL_READY
+bot use 1026 200 1027 north
+bot expect inventory-within 5 slot 30 minecraft:raw_iron 1
+bot inventory-click 30 shift-left
+bot expect inventory-within 5 slot 30 minecraft:air 0
+bot inventory-click 31 shift-left
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_NORMAL_PAID$ && execute if data block 1026 200 1027 {lit_total_time:72000} unless data block 1026 200 1027 Items[{Slot:1b}] unless data entity tester Inventory[{id:"quark:charcoal_block"}] run say WF_NORMAL_PAID
+bot inventory-close
+
+# Fast furnace uses its ordinary half-time factor, also above the old u16 maximum.
+cmd tp tester 1029.5 200 1024.5 0 0
+await 15 \[bot\] teleported to .*1029\.5.*1024\.5
+wait 1
+cmd item replace entity tester hotbar.2 with minecraft:raw_copper
+cmd item replace entity tester hotbar.3 with quark:blaze_lantern[minecraft:custom_data={WideFuel:2}]
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_FAST_READY$ && execute if data entity tester {Inventory:[{Slot:3b,id:"quark:blaze_lantern",count:1,components:{"minecraft:custom_data":{WideFuel:2}}}]} run say WF_FAST_READY
+bot use 1029 200 1027 north
+bot expect inventory-within 5 slot 32 minecraft:raw_copper 1
+bot inventory-click 32 shift-left
+bot expect inventory-within 5 slot 32 minecraft:air 0
+bot inventory-click 33 shift-left
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_FAST_PAID$ && execute if data block 1029 200 1027 {lit_total_time:75000} unless data block 1029 200 1027 Items[{Slot:1b}] unless data entity tester Inventory[{id:"quark:blaze_lantern"}] run say WF_FAST_PAID
+bot inventory-close
+
+# Zero duration is not a fuel: normal quick-move must not consume the marked stick block.
+cmd tp tester 1032.5 200 1024.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1024\.5
+wait 1
+cmd item replace entity tester hotbar.4 with minecraft:raw_iron
+cmd item replace entity tester hotbar.5 with quark:stick_block[minecraft:custom_data={WideFuel:3}]
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_ZERO_READY$ && execute if data entity tester {Inventory:[{Slot:5b,id:"quark:stick_block",count:1,components:{"minecraft:custom_data":{WideFuel:3}}}]} run say WF_ZERO_READY
+bot use 1032 200 1027 north
+bot expect inventory-within 5 slot 34 minecraft:raw_iron 1
+bot inventory-click 34 shift-left
+bot expect inventory-within 5 slot 34 minecraft:air 0
+bot inventory-click 35 shift-left
+wait 1
+bot expect inventory-within 5 slot 1 minecraft:air 0
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_ZERO_REFUSED$ && execute if data block 1032 200 1027 {lit_total_time:0s} if data block 1032 200 1027 Items[{Slot:0b,id:"minecraft:raw_iron",count:1}] unless data block 1032 200 1027 Items[{Slot:1b}] if data entity tester Inventory[{id:"quark:stick_block",count:1,components:{"minecraft:custom_data":{WideFuel:3}}}] run say WF_ZERO_REFUSED
+bot inventory-close
+
+# Both started from a paid item, and their first cooked output is still in the furnace.
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_FIRST_OUTPUT$ && execute if data block 1026 200 1027 {lit_total_time:72000} unless data block 1026 200 1027 Items[{Slot:1b}] unless data entity tester Inventory[{id:"quark:charcoal_block"}] if data block 1029 200 1027 {lit_total_time:75000} unless data block 1029 200 1027 Items[{Slot:1b}] unless data entity tester Inventory[{id:"quark:blaze_lantern"}] if data block 1026 200 1027 Items[{Slot:2b,id:"minecraft:iron_ingot",count:1}] if data block 1029 200 1027 Items[{Slot:2b,id:"minecraft:copper_ingot",count:1}] unless data block 1026 200 1027 Items[{Slot:0b}] unless data block 1029 200 1027 Items[{Slot:0b}] run say WF_FIRST_OUTPUT
+cmd tick freeze
+await-cmd 15 ^Completed overworld game time 401: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 401
+cmd say WF_BEFORE_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_BEFORE_BEGIN$
+cmd data get block 1026 200 1027 lit_time_remaining
+await 15 ^1026, 200, 1027 has the following block data: [1-9][0-9]{4}$
+cmd data get block 1029 200 1027 lit_time_remaining
+await 15 ^1029, 200, 1027 has the following block data: [1-9][0-9]{4}$
+cmd say WF_BEFORE_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_BEFORE_END$
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+# The pack-dev launch hook freezes before its first game tick; do not refuel the cold image.
+start frozen
+botstart tester
+await 45 \[bot\] joined as tester
+bot physics manual
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 199 1024 if loaded 1039 205 1039
+await-cmd 15 ^Completed overworld game time 402: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 402
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_COLD_ITEMS$ && execute if data block 1026 200 1027 {lit_total_time:72000} unless data block 1026 200 1027 Items[{Slot:1b}] unless data entity tester Inventory[{id:"quark:charcoal_block"}] if data block 1029 200 1027 {lit_total_time:75000} unless data block 1029 200 1027 Items[{Slot:1b}] unless data entity tester Inventory[{id:"quark:blaze_lantern"}] if data block 1026 200 1027 Items[{Slot:2b,id:"minecraft:iron_ingot",count:1}] if data block 1029 200 1027 Items[{Slot:2b,id:"minecraft:copper_ingot",count:1}] unless data block 1026 200 1027 Items[{Slot:0b}] unless data block 1029 200 1027 Items[{Slot:0b}] if data block 1032 200 1027 {lit_total_time:0s} if data block 1032 200 1027 Items[{Slot:0b,id:"minecraft:raw_iron",count:1}] unless data block 1032 200 1027 Items[{Slot:1b}] if data entity tester Inventory[{id:"quark:stick_block",count:1,components:{"minecraft:custom_data":{WideFuel:3}}}] run say WF_COLD_ITEMS
+cmd say WF_AFTER_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_AFTER_BEGIN$
+cmd data get block 1026 200 1027 lit_time_remaining
+await 15 ^1026, 200, 1027 has the following block data: [1-9][0-9]{4}$
+cmd data get block 1029 200 1027 lit_time_remaining
+await 15 ^1029, 200, 1027 has the following block data: [1-9][0-9]{4}$
+cmd say WF_AFTER_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_AFTER_END$
+
+# Cook one fresh raw iron after cold load using only the retained wide burn.
+cmd tick unfreeze
+await 15 normal|unfrozen
+cmd tp tester 1026.5 200 1024.5 0 0
+await 15 \[bot\] teleported to .*1026\.5.*1024\.5
+wait 1
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_EMPTY_INPUT_SLOT$ && execute unless data entity tester Inventory[{Slot:0b}] run say WF_EMPTY_INPUT_SLOT
+cmd item replace entity tester hotbar.0 with minecraft:raw_iron
+bot use 1026 200 1027 north
+bot expect inventory-within 5 slot 30 minecraft:raw_iron 1
+bot inventory-click 30 shift-left
+bot expect inventory-within 5 slot 30 minecraft:air 0
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_NEW_SMELT$ && execute if data block 1026 200 1027 {lit_total_time:72000} unless data block 1026 200 1027 Items[{Slot:1b}] unless data entity tester Inventory[{id:"quark:charcoal_block"}] if data block 1026 200 1027 Items[{Slot:2b,id:"minecraft:iron_ingot",count:2}] unless data block 1026 200 1027 Items[{Slot:0b}] run say WF_NEW_SMELT
+bot expect inventory-within 5 slot 2 minecraft:iron_ingot 2
+bot inventory-click 2 shift-left
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-close
+cmd tp tester 1029.5 200 1024.5 0 0
+await 15 \[bot\] teleported to .*1029\.5.*1024\.5
+wait 1
+bot use 1029 200 1027 north
+bot expect inventory-within 5 slot 2 minecraft:copper_ingot 1
+bot inventory-click 2 shift-left
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-close
+await-cmd 5 ^Found 2 matching item && clear tester minecraft:iron_ingot 0
+await-cmd 5 ^Found 1 matching item && clear tester minecraft:copper_ingot 0
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] WF_COLLECTED$ && execute if data block 1026 200 1027 {lit_total_time:72000} unless data block 1026 200 1027 Items[{Slot:1b}] unless data entity tester Inventory[{id:"quark:charcoal_block"}] if data block 1029 200 1027 {lit_total_time:75000} unless data block 1029 200 1027 Items[{Slot:1b}] unless data entity tester Inventory[{id:"quark:blaze_lantern"}] unless data block 1026 200 1027 Items[{Slot:2b}] unless data block 1029 200 1027 Items[{Slot:2b}] if data block 1032 200 1027 {lit_total_time:0s} if data block 1032 200 1027 Items[{Slot:0b,id:"minecraft:raw_iron",count:1}] unless data block 1032 200 1027 Items[{Slot:1b}] if data entity tester Inventory[{id:"quark:stick_block",count:1,components:{"minecraft:custom_data":{WideFuel:3}}}] run say WF_COLLECTED
+reject-log (?i)invalid compressed-blocks|panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

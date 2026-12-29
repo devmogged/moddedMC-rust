@@ -349,7 +349,13 @@ fn push(runtime: Runtime, world: World<'_>, pos: Pos, face: u8, progress: u8) {
         min[axis] -= current;
     }
     let entities = runtime.api.entities;
-    for id in entities.entities_in(world, min, max, -1) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        -1,
+        moddedmc_api::abi::ENTITY_PUSH_IGNORED | moddedmc_api::abi::ENTITY_NO_PHYSICS,
+    ) {
         entities.with_entity(world, id, |entity| {
             if entity.flags()
                 & (moddedmc_api::abi::ENTITY_PUSH_IGNORED | moddedmc_api::abi::ENTITY_NO_PHYSICS)

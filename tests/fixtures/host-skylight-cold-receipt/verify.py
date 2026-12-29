@@ -11,12 +11,20 @@ CENTER = (1050, 301, 1030)
 EDGES = ((1042, 301, 1030), (1058, 301, 1030), (1050, 302, 1030), (1050, 303, 1030))
 WITNESSES = ((1008, 302, 992), (1008, 302, 1056), (1088, 302, 992), (1088, 302, 1056))
 PREFIX = r"(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?"
-MARKER = re.compile(PREFIX + r"(?:\[Not Secure\]\s+)?\[Server\] (SLD_[A-Z0-9_]+)$")
+MARKER = re.compile(PREFIX + r"(?:(?P<unsigned>\[Not Secure\])\s+)?\[Server\] (?P<name>SLD_[A-Z0-9_]+)$")
 DETAIL = re.compile(r"SLD_C[12]_(?:PRE|POST)_(?:FULL|W[1-4]_(?:LOADED|UNLOADED))$")
 SAMPLE = re.compile(r".*abi light sample (-?\d+) (-?\d+) (-?\d+) sky=Some\((\d+)\) raw=Some\((\d+)\)$")
 READY = re.compile(PREFIX + r"Started server; took(?:\s|$)")
 STOP = re.compile(r"\[scenario\] normal-stop exit-code=(-?\d+)$")
 FORBIDDEN = re.compile(r"panicked|trapped|\[bot\] error:|failed to register|Server did not stop within", re.I)
+# Current engine shutdown may log these failures without a nonzero wrapper exit.
+NATIVE_STOP_FAILURES = (
+    "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+    "Failed to join map save task:", "Failed to join map save task during shutdown:",
+    "Failed flushing chunk data:", "Failed flushing entity data:",
+    "Failed flushing due regions:", "Failed syncing idle regions:",
+    "Failed writing Chunk to disk ", "Failed writing region file:",
+)
 FILL = "Successfully filled 289 block(s)"
 
 
@@ -38,20 +46,38 @@ def boundaries(arm: str) -> list[str]:
     return result + ["SLD_DONE"]
 
 
+def marker_receipts(lines: list[str]) -> list[tuple[int, str, int]]:
+    # The pinned engine logs each accepted console /say twice: first the
+    # unsigned broadcast, then its ordinary announcement. Require that exact
+    # ordered pair, not blanket deduplication of repeated marker names.
+    raw = [(i, m.group("name"), bool(m.group("unsigned")))
+           for i, line in enumerate(lines) if (m := MARKER.fullmatch(line))]
+    require(len(raw) % 2 == 0, "incomplete diagnostic announcement pair")
+    paired = []
+    for first, echo in zip(raw[::2], raw[1::2]):
+        require(first[2] and not echo[2] and first[1] == echo[1],
+                "missing, reversed or mismatched diagnostic announcement echo")
+        paired.append((first[0], first[1], echo[0]))
+    return paired
+
+
 def verify(log: str, arm: str) -> dict:
     require(arm in ARMS, "unknown diagnostic arm")
     lines = [line.strip() for line in log.lstrip("\ufeff").splitlines()]
     require(not any(FORBIDDEN.search(line) for line in lines), "server or bot failure")
+    require(not any(marker in line for line in lines for marker in NATIVE_STOP_FAILURES),
+            "native storage failure")
     ready = [i for i, line in enumerate(lines) if READY.match(line)]
     stops = [(i, m.group(1)) for i, line in enumerate(lines) if (m := STOP.fullmatch(line))]
     require(len(ready) == len(stops) == 1 and stops[0][1] == "0",
             "one actual normal native boot/stop required")
-    markers = [(i, m.group(1)) for i, line in enumerate(lines) if (m := MARKER.fullmatch(line))]
+    pairs = marker_receipts(lines)
+    markers = [(index, name) for index, name, _ in pairs]
     require(len({name for _, name in markers}) == len(markers), "duplicate diagnostic marker")
     require([name for _, name in markers if not DETAIL.fullmatch(name)] == boundaries(arm),
             "missing, unexpected or reordered diagnostic boundary")
     positions = {name: i for i, name in markers}
-    require(ready[0] < markers[0][0] < markers[-1][0] < stops[0][0],
+    require(ready[0] < markers[0][0] < markers[-1][0] < pairs[-1][2] < stops[0][0],
             "diagnostic not inside its normal native boot")
     consumed_samples, consumed_details = set(), set()
 

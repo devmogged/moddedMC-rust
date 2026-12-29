@@ -19,9 +19,12 @@ HALO = [(x, 302, z) for x in range(1008, 1089, 16) for z in range(992, 1057, 16)
 FILL = "Successfully filled 289 block(s)"
 
 
+def marker_pair(name):
+    return f"12:00:00 INFO [Not Secure] [Server] {name}\n12:00:00 INFO [Server] {name}"
+
+
 def synthetic_log(arm, *, first_missing=True, report_full=True):
-    def m(name):
-        return "[Server] " + name
+    m = marker_pair
 
     def s(pos, sky, raw):
         return f"abi light sample {' '.join(map(str, pos))} sky=Some({sky}) raw=Some({raw})"
@@ -83,10 +86,12 @@ class ColdSkylightReceipt(unittest.TestCase):
     def test_invalid_readiness_and_sample_provenance(self):
         log = synthetic_log("CORNERS")
         bad = [
-            log.replace("[Server] SLD_C1_PRE_W4_UNLOADED\n", "", 1),
-            log.replace("[Server] SLD_C1_PRE_W4_UNLOADED",
-                        "[Server] SLD_C1_PRE_W4_LOADED\n[Server] SLD_C1_PRE_W4_UNLOADED", 1),
-            log.replace("[Server] SLD_C1_PRE_BEGIN", "[Server] SLD_C1_PRE_BEGIN\n[Server] SLD_C1_PRE_FULL", 1),
+            log.replace(marker_pair("SLD_C1_PRE_W4_UNLOADED") + "\n", "", 1),
+            log.replace(marker_pair("SLD_C1_PRE_W4_UNLOADED"),
+                        marker_pair("SLD_C1_PRE_W4_LOADED") + "\n"
+                        + marker_pair("SLD_C1_PRE_W4_UNLOADED"), 1),
+            log.replace(marker_pair("SLD_C1_PRE_BEGIN"),
+                        marker_pair("SLD_C1_PRE_BEGIN") + "\n" + marker_pair("SLD_C1_PRE_FULL"), 1),
             log.replace("sky=Some(7) raw=Some(7)", "sky=Some(16) raw=Some(7)", 1),
             log.replace("sky=Some(7) raw=Some(7)", "sky=None raw=Some(7)", 1),
             log.replace("abi light sample 1050 301 1030 sky=Some(7)",
@@ -94,9 +99,9 @@ class ColdSkylightReceipt(unittest.TestCase):
             log.replace("abi light sample 1050 301 1030 sky=Some(7) raw=Some(7)",
                         "abi light sample 1050 301 1030 sky=Some(7) raw=Some(7)\n"
                         "abi light sample 1050 301 1030 sky=Some(7) raw=Some(7)", 1),
-            log.replace("[Server] SLD_C1_CENTER_BEGIN\n" + FILL,
-                        "[Server] SLD_C1_CENTER_BEGIN", 1),
-            log.replace("[Server] SLD_C1_POST_END", "[Server] SLD_C1_PRE_END", 1),
+            log.replace(marker_pair("SLD_C1_CENTER_BEGIN") + "\n" + FILL,
+                        marker_pair("SLD_C1_CENTER_BEGIN"), 1),
+            log.replace(marker_pair("SLD_C1_POST_END"), marker_pair("SLD_C1_PRE_END"), 1),
             log.replace("normal-stop exit-code=0", "normal-stop exit-code=1"),
             log + "\nabi light sample 1050 301 1030 sky=Some(6) raw=Some(6)",
             log + "\n[bot] error: fixture unqualified",
@@ -104,6 +109,30 @@ class ColdSkylightReceipt(unittest.TestCase):
         for value in bad:
             with self.subTest(value=value), self.assertRaises(InvalidFixture):
                 verify(value, "CORNERS")
+
+    def test_exact_announcement_pairs_are_not_duplicate_logical_markers(self):
+        log = synthetic_log("CORNERS")
+        marker = marker_pair("SLD_CORNERS_READY")
+        unsigned, echo = marker.splitlines()
+        verify(log, "CORNERS")
+        # Other asynchronously captured bot output may be between genuine echoes.
+        verify(log.replace(marker, unsigned + "\n[bot] chat: notice\n" + echo, 1), "CORNERS")
+        for wrong in (unsigned, echo, echo + "\n" + unsigned,
+                      unsigned + "\n" + echo.replace("CORNERS", "HALO"),
+                      marker + "\n" + marker):
+            with self.subTest(wrong=wrong), self.assertRaises(InvalidFixture):
+                verify(log.replace(marker, wrong, 1), "CORNERS")
+
+    def test_normal_exit_cannot_hide_current_native_storage_failure(self):
+        stop = "[scenario] normal-stop exit-code=0"
+        for arm in ("CORNERS", "HALO"):
+            log = synthetic_log(arm)
+            for failure in CHECK["NATIVE_STOP_FAILURES"]:
+                with self.subTest(arm=arm, failure=failure), self.assertRaisesRegex(InvalidFixture, "storage"):
+                    verify(log.replace(stop, f"12:00:01 ERROR {failure} synthetic\n" + stop), arm)
+            # Ordinary network noise and different case are not those exact failures.
+            verify(log.replace(stop, "12:00:01 INFO Failed flushing packets:\n" + stop), arm)
+            verify(log.replace(stop, "12:00:01 INFO failed to join map save task:\n" + stop), arm)
 
     def test_exact_scene_geometry_arms_and_receipt_queries(self):
         def loaded(points):

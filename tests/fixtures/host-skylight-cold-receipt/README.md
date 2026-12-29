@@ -42,8 +42,15 @@ are recorded in their 0..15 domain, not coerced to the expected 6 or
 treated as a stock comparison. The existing SDK fixture directly
 reports both optional values at the loaded position.
 
-The retained log checker requires exact ordered boundaries, one
-normal native boot and stop, complete separate pre/post witnesses
+The retained log checker requires the actual current engine's ordered
+unsigned /say broadcast and plain announcement echo pair for every
+logical boundary and readiness marker (engine 8619917b's
+server/mod.rs broadcast_message and command/commands/say.rs). It
+refuses a missing/reversed/mismatched pair or repeated logical marker;
+separate captured bot lines may legitimately interleave the two echoes.
+It also requires exact ordered boundaries, one normal native boot and
+stop, no current case-sensitive storage failure markers despite a zero
+wrapper exit, complete separate pre/post witnesses
 without contradictory markers, the full guard in every HALO window,
 exact fill/sample grammar and the two open controls. The minimal arm
 must positively observe at least one unloaded outer witness in its
