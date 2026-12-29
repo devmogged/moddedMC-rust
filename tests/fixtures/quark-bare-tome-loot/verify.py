@@ -41,7 +41,7 @@ MARKERS = ("QT_PENDING", "QT_TARGET_BEGIN", "QT_TARGET_END", "QT_CONTROL_BEGIN",
 TARGET = [("128, 151, 132", "3"), ("128, 151, 132", "1"), ("128, 151, 132", "1")]
 CONTROL = [("134, 151, 132", "1")]
 FORBIDDEN = re.compile(
-    r"panicked|trapped|failed to register|\[bot\] error", re.IGNORECASE
+    r"panicked|(?<!INFO moddedmc: registered content block quark:)trapped|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|\[bot\] error", re.IGNORECASE
 )
 
 

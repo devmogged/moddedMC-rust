@@ -44,6 +44,28 @@ class BareTomeReceipt(unittest.TestCase):
             "targetTomeCount": 1, "targetStickCount": 1, "controlStickCount": 1,
         })
 
+    def test_real_registration_line_is_not_a_runtime_trap(self):
+        log = synthetic_log()
+        line = "18:33:48  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)"
+        self.assertEqual(verify(log + "\n" + line), verify(log))
+        reject = next(s for s in SCENARIO.read_text(encoding="utf-8").splitlines()
+                      if s.startswith("reject-log "))
+        self.assertEqual(reject.removeprefix("reject-log (?i)"), CHECKER["FORBIDDEN"].pattern)
+        for bad in (
+            "Wasm execution trapped",
+            line + ": plugin trapped",
+            "trapped while registering; " + line,
+            line.replace(" INFO", " ERROR"),
+            line.replace("quark:", "other:"),
+            line.replace("_chest", "_chestplate"),
+            line.replace("24 states", "bad"),
+            line + " panicked",
+            "failed to register " + line,
+            "[bot] error: " + line,
+        ):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "server or bot failure"):
+                verify(log + "\n" + bad)
+
     def test_refuses_wrong_type_duplicate_missing_target_and_control_readouts(self):
         log = synthetic_log()
         target = "128, 151, 132 has the following block data: 3"

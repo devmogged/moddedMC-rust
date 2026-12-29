@@ -65,5 +65,5 @@ cmd data get block 134 151 132 Items[{id:"minecraft:stick"}].count
 await 15 ^134, 151, 132 has the following block data: 1$
 cmd say QT_COLD_END
 await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QT_COLD_END$
-reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+reject-log (?i)panicked|(?<!INFO moddedmc: registered content block quark:)trapped|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|\[bot\] error
 stop
