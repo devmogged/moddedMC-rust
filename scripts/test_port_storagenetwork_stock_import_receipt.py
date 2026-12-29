@@ -136,10 +136,11 @@ class StockVoidReceipt(unittest.TestCase):
         self.assertEqual(len(pieces), 4)
         for boot in range(3):
             for marker in markers:
-                altered = pieces.copy()
-                altered[boot] += "12:04:00 ERROR " + marker + " xyz\n"
-                with self.subTest(boot=boot, marker=marker), self.assertRaises(ValueError):
-                    verify(stop.join(altered))
+                for suffix in ("", " xyz"):
+                    altered = pieces.copy()
+                    altered[boot] += "12:04:00 ERROR " + marker + suffix + "\n"
+                    with self.subTest(boot=boot, marker=marker, suffix=suffix), self.assertRaises(ValueError):
+                        verify(stop.join(altered))
         self.assertEqual(verify(synthetic_log() + "\nFailed to connect to test client"), "a" * 64)
 
     def test_exact_existing_scene_stage_conditions(self):

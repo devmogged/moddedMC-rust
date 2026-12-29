@@ -91,9 +91,10 @@ def marker_receipts(lines: list[str]) -> list[tuple[int, int, str]]:
 
 
 def verify(log: str) -> str:
-    lines = [line.strip() for line in log.lstrip("\ufeff").splitlines()]
+    raw_lines = log.lstrip("\ufeff").splitlines()
+    lines = [line.strip() for line in raw_lines]
     require(not any(FORBIDDEN.search(line) for line in lines), "server, bot or packaged-only failure")
-    require(not any(marker in line for line in lines for marker in NATIVE_STOP_FAILURES),
+    require(not any(marker in line for line in raw_lines for marker in NATIVE_STOP_FAILURES),
             "native storage failure")
     packages, boots, ready, stops = [], [], [], []
     for i, line in enumerate(lines):
