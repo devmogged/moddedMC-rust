@@ -292,12 +292,14 @@ client assert_model {"pos":[1030,149,1032],"terrain_quads":true}
 client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
 client assert_result {"pointer":"/has_collision","equals":true}
 client assert_result {"pointer":"/terrain_visible","equals":true}
-client assert_model {"pos":[1030,149,1030],"terrain_quads":true}
-client assert_result {"pointer":"/block","equals":"alexscaves:rock_candy_red"}
+client assert_model {"pos":[1030,149,1030],"expected":"alexscaves:block/rock_candy_red","terrain_quads":true}
+client assert_result {"pointer":"/particle_sprite","equals":"alexscaves:block/rock_candy_red"}
+client assert_result {"pointer":"/quad_sprites","equals":["alexscaves:block/rock_candy_red"]}
 client assert_result {"pointer":"/has_collision","equals":true}
 client assert_result {"pointer":"/terrain_visible","equals":true}
 client camera {"pos":[1030.5,150,1032.6],"yaw":180,"pitch":38,"tolerance":0.01}
 client assert_result {"pointer":"/camera_is_player","equals":true}
+client screenshot {"name":"ginger_red_candy_floor_actual","hide_hud":true}
 cmd data get entity @a[name=TestClient,x=1030.5,y=150,z=1032.6,distance=..0.02,limit=1] Pos
 expect ^TestClient has the following entity data: \[1030\.5d,\s*150d,\s*1032\.6d\]$
 client hotbar_select {"slot":0}
