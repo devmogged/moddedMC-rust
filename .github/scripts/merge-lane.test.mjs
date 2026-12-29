@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { changesRequested, classify, decide } from "./merge-lane.mjs";
+import { changesRequested, classify, decide, isReviewExempt } from "./merge-lane.mjs";
 
 test("the riskiest path decides the lane", () => {
   assert.equal(classify(["mods/quark/src/lib.rs", "tests/scenarios/quark.txt", "docs/BUJA.md"]).lane, "fast");
@@ -53,4 +53,16 @@ test("a dev's change request blocks until a dev approves after it", () => {
   assert.equal(changesRequested([request, review("author", "APPROVED", 20)], "author", dev), true);
   assert.equal(changesRequested([review("stranger", "CHANGES_REQUESTED", 10)], "author", dev), false);
   assert.equal(decide("fast", ["reviewed"], false, false, true).ok, false);
+});
+
+test("Noel-Alex and sting-raider do not need a reviewer or reviewed label in caution lane", () => {
+  for (const owner of ["Noel-Alex", "noel-alex", "sting-raider", "STING-RAIDER"]) {
+    assert.equal(isReviewExempt(owner), true, owner);
+    assert.deepEqual(decide("caution", [], true, false, false, owner), { ok: true, note: "" });
+    assert.deepEqual(decide("caution", [], false, false, false, owner), { ok: true, note: "" });
+    // Explicit standing change request still blocks until resolved.
+    assert.equal(decide("caution", [], true, false, true, owner).ok, false);
+  }
+  assert.equal(isReviewExempt("other-dev"), false);
+  assert.equal(decide("caution", [], true, false, false, "other-dev").ok, false);
 });

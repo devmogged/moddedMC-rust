@@ -10,7 +10,10 @@ const full = () => ({ ...nativeFull(), client_java: true });
 // original conservative workspace checks. If a native build/test starts consuming
 // one of these files, remove it in the change that adds the dependency.
 const importerScriptInputs = new Set([
+  'CompareMethods.java',
+  'ReadPortHooks.java',
   'ReadRegistrations.java',
+  'ReadStructureRefs.java',
   'colab_bootstrap.py',
   'fast_scenario.py',
   'importer_cohort.py',
@@ -53,6 +56,8 @@ const importerScriptInputs = new Set([
   'port_recipes.py',
   'port_recovery.py',
   'port_registrate.py',
+  'port_settings.py',
+  'port_settings_provider.py',
   'port_state_models.py',
   'port_stock_inputs.py',
   'port_structures.py',
@@ -76,6 +81,8 @@ const importerScriptInputs = new Set([
   'test_port_modules.py',
   'test_port_preflight.py',
   'test_port_queue.py',
+  'test_port_settings.py',
+  'test_port_settings_provider.py',
   'test_port_state_models.py',
   'test_port_stock_inputs.py',
   'test_port_structures.py',
@@ -92,7 +99,17 @@ export function classify(paths) {
     /\.md$/i.test(path) || /^docs\//.test(path));
   for (const path of files) {
     // Changes to CI itself must exercise every workspace.
-    if (/^\.github\/(scripts\/ci-changes\.|workflows\/ci\.yml$)/.test(path)) return full();
+    if (/^\.github\/(scripts\/ci-changes\.|workflows\/ci\.yml$)/.test(path) ||
+        path === '.github/scripts/engine-test-packages.sh') return full();
+    // These Rust cache inputs affect actual compilation, not only the Scripts check.
+    if (path === '.github/scripts/ci-cache-helper.py') {
+      Object.assign(gates, nativeFull());
+      continue;
+    }
+    if (path === '.github/scripts/prep-pumpkin-datapack.py' || path === '.github/scripts/test-ci-cache-helper.py') {
+      gates.engine = true;
+      continue;
+    }
     if (/\.md$/i.test(path) || /^(docs\/|\.github\/)/.test(path)) continue;
     if (importerOnly && importerScriptInputs.has(path)) continue;
     if (/^(companion\/|client-testkit\/|api\/|engine\/moddedmc-host\/src\/(?:companion|content_pack)(?:\/|\.rs$))/.test(path)) {

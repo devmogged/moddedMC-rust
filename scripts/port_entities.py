@@ -357,7 +357,7 @@ def lineage(row, parents):
             row["default_eyes"] = round(row["size"][1] * 0.85, 10)
 
 
-def catalog(methods):
+def catalog(methods, hashes=None):
     events = attribute_events(methods)
     parents = {owner: (parent, code) for (owner, name, parent), code in methods.items() if name == "<parent>"}
     entities, review, factory_review = {}, {}, {}
@@ -396,7 +396,7 @@ def catalog(methods):
             review[key] = str(error)
         except ValueError as error:
             review[key] = str(error)
-    result = dict(supported=entities, review=review, eggs=port_eggs.analyze(methods, fields))
+    result = dict(supported=entities, review=review, eggs=port_eggs.analyze(methods, fields, hashes))
     if factory_review:
         result["factory_review"] = factory_review
     return result
@@ -709,7 +709,7 @@ def scan(path):
     visitor = EntityMethods()
     release = Release(path, visitor)
     methods, = method_groups([visitor], "--entities")
-    return release, catalog(methods)
+    return release, catalog(methods, release.hashes)
 
 
 def extract(path):

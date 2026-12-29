@@ -125,6 +125,20 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
         self.assertEqual(proof["server_zip_sha1"], ZIP_SHA)
         self.assertEqual(proof["manifest_pack_version"], "d" * 64)
 
+    def test_matching_edited_stock_scene_receipt_is_refused(self):
+        self.assertEqual(checker.verify_report(synthetic_report(self.scenario), self.scenario, RUN), [100, 150, 200])
+        for removed in (
+            'client assert_model {"pos":[0,149,0],"expected":"minecraft:block/diamond_block"}\n',
+            'client screenshot {"name":"diamond","hide_hud":true}\n',
+            "cmd data get entity TestClient equipment.chest.id\n",
+        ):
+            edited = self.scenario.replace(removed, "", 1)
+            self.assertNotEqual(edited, self.scenario)
+            with self.subTest(removed=removed), self.assertRaisesRegex(
+                ValueError, "Changed/missing exact receipt scene provenance"
+            ):
+                checker.verify_report(synthetic_report(edited), edited, RUN)
+
     def test_previous_runtime_is_rejected_even_when_both_receipts_agree(self):
         bundle, build, launcher = bundle_receipts()
         bundle.update(minecraft="26.3", loom="1.19.6", fabric_api="0.166.2+26.3")
@@ -167,6 +181,28 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
             with self.subTest(bad=negatives.index(bad)), self.assertRaises(ValueError):
                 checker.verify_epochs(bad)
 
+    def test_actual_protocol_answer_capability_mask_and_archive_dependency(self):
+        http = epoch(1, "asset pack")
+        game = "assets over the game connection"
+        # Valid older subset and the current archive-bearing negotiated mode.
+        for flags in (0x20001, 0x120001, 0x1ffff7):
+            found, epochs = checker.verify_epochs(http + epoch(flags, game))
+            self.assertEqual(found, DIGEST)
+            self.assertEqual(epochs[1]["flags"], flags)
+            self.assertEqual(epochs[1]["transport"], "game")
+        # These would be masked or refused by Protocol.answer and cannot
+        # appear in the current Companion's active-capabilities message.
+        for flags, transport in (
+            (0x100001, "asset pack"),  # archive slices without game transport
+            (0x200001, "asset pack"),  # unknown bit
+            (0x320001, game),          # archive + game, but unknown bit
+        ):
+            for log in (http + epoch(flags, transport), epoch(flags, transport) + http):
+                with self.subTest(flags=flags, log=log), self.assertRaisesRegex(
+                    ValueError, "Impossible configuration answer"
+                ):
+                    checker.verify_epochs(log)
+
     def test_server_manifest_and_restarted_pack_binding(self):
         for logs, metadata, digest in (
             ([server_log(), server_log("9" * 40)], MANIFEST, DIGEST),
@@ -178,6 +214,18 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 checker.verify_server(logs, metadata, digest)
+
+    def test_retained_native_boot_save_or_flush_failures_are_refused(self):
+        ordinary = checker.verify_server([server_log(), server_log()], MANIFEST, DIGEST)
+        self.assertEqual(ordinary["server_zip_sha1"], ZIP_SHA)
+        for boot in (0, 1):
+            for marker in ("Failed to save", "Failed to flush",
+                           "Failed to write chunk", "Failed to write region"):
+                with self.subTest(boot=boot, marker=marker):
+                    logs = [server_log(), server_log()]
+                    logs[boot] += f"12:30:11 ERROR {marker}: synthetic failure\n"
+                    with self.assertRaisesRegex(ValueError, "Native boot log reports save or flush failure"):
+                        checker.verify_server(logs, MANIFEST, DIGEST)
 
     def test_no_missing_rows_or_failed_actual_smoke_results(self):
         good = synthetic_report(self.scenario)

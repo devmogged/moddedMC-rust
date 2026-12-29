@@ -60,20 +60,28 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             engine/target/pack/build
-          key: cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}
+          key: cargo-v2-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}
           restore-keys: |
-            cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
-            cargo-v1-perf-gate-pack-${{ runner.os }}-
+            cargo-v2-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v2-perf-gate-pack-${{ runner.os }}-
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
-      - name: Fetch Minecraft server jar
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: engine/pumpkin/assets/datapack
+          key: pumpkin-datapack-v1-${{ env.MC_VERSION }}-${{ steps.pumpkin.outputs.sha }}
+          restore-keys: |
+            pumpkin-datapack-v1-${{ env.MC_VERSION }}-
+      - name: Fetch Minecraft server jar and prepare engine data
         shell: bash
         run: |
           source .github/scripts/perf-server-jar.sh
           fetch_minecraft_server "$MC_VERSION"
           echo "PUMPKIN_MINECRAFT_SERVER_JAR=$PUMPKIN_MINECRAFT_SERVER_JAR" >> "$GITHUB_ENV"
+          python3 .github/scripts/prep-pumpkin-datapack.py --pumpkin engine/pumpkin --server-jar "$PUMPKIN_MINECRAFT_SERVER_JAR" --mc-version "$MC_VERSION"
+          python3 -B .github/scripts/ci-cache-helper.py refresh-local-mtimes --target-root engine/target/pack --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
       - name: Build main baseline binaries
         working-directory: engine
         run: |
@@ -178,10 +186,10 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             engine/target/pack/build
-          key: cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}
+          key: cargo-v2-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}
           restore-keys: |
-            cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
-            cargo-v1-perf-gate-pack-${{ runner.os }}-
+            cargo-v2-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v2-perf-gate-pack-${{ runner.os }}-
       # Restore only: a PR run must never publish a baseline under main's key.
       - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         id: baseline_cache
@@ -196,13 +204,23 @@ jobs:
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
-      - name: Fetch Minecraft server jar
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        if: steps.scope.outputs.needed == 'true'
+        with:
+          path: engine/pumpkin/assets/datapack
+          key: pumpkin-datapack-v1-${{ env.MC_VERSION }}-${{ steps.pumpkin.outputs.sha }}
+          restore-keys: |
+            pumpkin-datapack-v1-${{ env.MC_VERSION }}-
+      - name: Fetch Minecraft server jar and prepare engine data
         if: steps.scope.outputs.needed == 'true'
         shell: bash
         run: |
           source .github/scripts/perf-server-jar.sh
           fetch_minecraft_server "$MC_VERSION"
           echo "PUMPKIN_MINECRAFT_SERVER_JAR=$PUMPKIN_MINECRAFT_SERVER_JAR" >> "$GITHUB_ENV"
+          python3 .github/scripts/prep-pumpkin-datapack.py --pumpkin engine/pumpkin --server-jar "$PUMPKIN_MINECRAFT_SERVER_JAR" --mc-version "$MC_VERSION"
+          # The exact current helper remains available while an older base is checked out.
+          cp .github/scripts/ci-cache-helper.py "$RUNNER_TEMP/mmc-ci-cache-helper.py"
       # A cached main build stands in for the base only when it was built from the same inputs.
       # Otherwise build the exact base here, in the same checkout so the incremental cache carries
       # over to the PR build.
@@ -231,6 +249,7 @@ jobs:
             base_version=$(sed -nE 's/^const MC_VERSION: &str = "([^"]+)";$/\1/p' engine/pumpkin/crates/pumpkin-data/build.rs)
             : "${base_version:?Missing Minecraft version in baseline pumpkin-data}"
             fetch_minecraft_server "$base_version"
+            python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/pack --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
             (cd engine && cargo build --profile pack -p pack-dev -p moddedmc-bot)
             # The ignored datapack survives checkout, and pumpkin-data reuses it if present.
             if [[ "$base_version" != "$MC_VERSION" && -d engine/pumpkin/assets/datapack ]]; then
@@ -244,6 +263,9 @@ jobs:
           fi
           echo "match=$match" >> "$GITHUB_OUTPUT"
           printf 'Base %s: %s\n\n' "$BASE" "$match" >> "$GITHUB_STEP_SUMMARY"
+      - name: Refresh PR local Cargo inputs after baseline resolution
+        if: steps.scope.outputs.needed == 'true'
+        run: python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/pack --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
       - name: Build PR server and bot
         if: steps.scope.outputs.needed == 'true'
         working-directory: engine

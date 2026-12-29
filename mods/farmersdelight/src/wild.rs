@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED, UNLOADED_STATE},
-    block_fire,
+    block_fire, block_physics,
     content::{Block, Content, Placement, State, World},
     fluid_world::{self, FluidWorld},
     interaction::BlockItemPlaced,
@@ -53,6 +53,7 @@ static STATES: OnceLock<States> = OnceLock::new();
 pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_state_shapes()?;
     block_fire::require()?;
+    block_physics::require()?;
     let _ = HOST.set(Host {
         tags: tags::require()?,
         fluids: fluid_world::require()?,
@@ -160,7 +161,11 @@ pub(super) fn register(
             states: &states,
         },
         Some(crate::place_block),
-    )
+    )?;
+    // The release copies TALL_GRASS, including its sounds on both halves.
+    block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(registry, RICE, 0.0, 0.0, false, "minecraft:tall_grass")
 }
 
 fn soil(state: u32, tag: &str) -> bool {

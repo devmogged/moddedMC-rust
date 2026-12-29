@@ -238,6 +238,23 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+// Idle acquisition may need a recognized player beyond the first native page.
+fn idle_player_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    if min
+        .into_iter()
+        .zip(max)
+        .any(|(lo, hi)| !lo.is_finite() || !hi.is_finite() || lo > hi)
+    {
+        return Vec::new();
+    }
+    query(min, max, source, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if crate::swarm::uses_native_player_look(mob.id()) {
         return false;
@@ -286,24 +303,25 @@ fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         let min = view.position.map(|c| c - range);
         let max = view.position.map(|c| c + range);
         look.player = nearest_idle_player(
-            entities
-                .entities_in(world, min, max, mob.id())
-                .into_iter()
-                .filter_map(|id| {
-                    entities.with_entity(world, id, |e| {
-                        let v = e.view()?;
-                        (v.kind & ENTITY_PLAYER != 0 && near(v.position)).then(|| {
-                            (
-                                id,
-                                crate::flight::length_squared(crate::flight::offset(
-                                    v.position,
-                                    view.position,
-                                )),
-                                !dragon || crate::senses::recognizes(mob, e),
-                            )
-                        })
-                    })?
-                }),
+            idle_player_candidates(min, max, mob.id(), |min, max, except, exclude| {
+                entities.entities_matching(world, min, max, except, exclude)
+            })
+            .into_iter()
+            .filter_map(|id| {
+                entities.with_entity(world, id, |e| {
+                    let v = e.view()?;
+                    (v.kind & ENTITY_PLAYER != 0 && near(v.position)).then(|| {
+                        (
+                            id,
+                            crate::flight::length_squared(crate::flight::offset(
+                                v.position,
+                                view.position,
+                            )),
+                            !dragon || crate::senses::recognizes(mob, e),
+                        )
+                    })
+                })?
+            }),
         );
         look.ticks = 40 + random(40) as i32;
         look.yaw = view.yaw + random(1 << 24) as f32 / (1 << 24) as f32 * 180.0 - 90.0;
@@ -501,5 +519,56 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod idle_player_candidate_tests {
+    use super::{idle_player_candidates, nearest_idle_player};
+
+    #[test]
+    fn complete_idle_census_keeps_late_recognized_player_and_order() {
+        let ids: Vec<_> = (1000..1300).rev().collect();
+        let candidates = idle_player_candidates(
+            [2.0, 72.0, -8.0],
+            [18.0, 88.0, 8.0],
+            42,
+            |min, max, except, exclude| {
+                assert_eq!(min, [2.0, 72.0, -8.0]);
+                assert_eq!(max, [18.0, 88.0, 8.0]);
+                assert_eq!(except, 42);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                assert_eq!(exclude & moddedmc_api::abi::ENTITY_IS_PLAYER, 0);
+                ids.clone()
+            },
+        );
+        assert_eq!(candidates, ids);
+        assert_eq!(candidates.len(), 300);
+        assert_eq!(candidates.last(), Some(&1000));
+        assert_eq!(
+            nearest_idle_player(candidates.into_iter().map(|id| {
+                let recognized = id == 1000 || id == 1299;
+                let distance = match id {
+                    1000 => 2.0,
+                    1299 => 3.0,
+                    _ => 0.5,
+                };
+                (id, distance, recognized)
+            })),
+            Some(1000)
+        );
+    }
+
+    #[test]
+    fn invalid_idle_bounds_do_not_query() {
+        for (min, max) in [
+            ([0.0, f64::NAN, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([2.0, 0.0, 0.0], [1.0; 3]),
+        ] {
+            let candidates = idle_player_candidates(min, max, 42, |_, _, _, _| panic!("invalid"));
+            assert!(candidates.is_empty());
+        }
     }
 }

@@ -14,6 +14,30 @@ use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity};
 
 const IMPRINT_RADIUS: i32 = 9;
 
+// Protection is an exclusion list for the existing game effect. Never drop
+// a living actor just because the first query page was full.
+fn protected_crash_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+    mut eligible: impl FnMut(i32) -> bool,
+) -> Option<Vec<i32>> {
+    if min
+        .into_iter()
+        .zip(max)
+        .any(|(lo, hi)| !lo.is_finite() || !hi.is_finite() || lo > hi)
+    {
+        return None;
+    }
+    Some(
+        query(min, max, source, moddedmc_api::abi::ENTITY_NON_LIVING)
+            .into_iter()
+            .filter(|&id| eligible(id))
+            .collect(),
+    )
+}
+
 pub(super) fn crash_explosion(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
     let (Some(content), Some(effects), Some(entities)) =
         (CONTENT.get(), EFFECTS.get(), ENTITIES.get())
@@ -24,22 +48,21 @@ pub(super) fn crash_explosion(world: World<'_>, mob: Entity<'_>, position: [f64;
         .into_iter()
         .filter_map(|name| content.state(name))
         .collect();
-    let protected: Vec<_> = entities
-        .entities_in(
-            world,
-            add(position, [-19.0; 3]),
-            add(position, [19.0; 3]),
-            mob.id(),
-        )
-        .into_iter()
-        .filter(|id| {
+    let Some(protected) = protected_crash_candidates(
+        add(position, [-19.0; 3]),
+        add(position, [19.0; 3]),
+        mob.id(),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
+        |id| {
             entities
-                .with_entity(world, *id, |target| {
+                .with_entity(world, id, |target| {
                     crash_protects(target.view().map_or(0, |v| v.kind), target.flags())
                 })
                 .unwrap_or(false)
-        })
-        .collect();
+        },
+    ) else {
+        return;
+    };
     let destroy = griefing(world);
     let _ = effects.custom_explosion_with_fire(
         mob,
@@ -395,6 +418,61 @@ fn crash_fire_positions(
             if sample() <= 0.45_f32 {
                 place(offset(center, dx, 0, dz));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod protected_crash_candidate_tests {
+    use super::{crash_protects, protected_crash_candidates};
+    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER};
+
+    #[test]
+    fn complete_protection_census_includes_late_live_actors_only() {
+        let ids: Vec<_> = (1000..1300).collect();
+        let protected = protected_crash_candidates(
+            [-19.0, 61.0, -19.0],
+            [19.0, 99.0, 19.0],
+            42,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-19.0, 61.0, -19.0]);
+                assert_eq!(max, [19.0, 99.0, 19.0]);
+                assert_eq!(except, 42);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                assert_eq!(exclude & moddedmc_api::abi::ENTITY_IS_PLAYER, 0);
+                ids.clone()
+            },
+            |id| {
+                let (kind, flags) = match id {
+                    1298 => (ENTITY_LIVING, ENTITY_ALIVE),
+                    1299 => (ENTITY_LIVING | ENTITY_PLAYER, ENTITY_ALIVE),
+                    1297 => (ENTITY_LIVING, 0),
+                    _ => (0, ENTITY_ALIVE),
+                };
+                crash_protects(kind, flags)
+            },
+        );
+        assert_eq!(protected, Some(vec![1298, 1299]));
+    }
+
+    #[test]
+    fn invalid_protection_bounds_do_not_query_or_produce_an_empty_receipt() {
+        for (min, max) in [
+            ([0.0, f64::NAN, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([2.0, 0.0, 0.0], [1.0; 3]),
+        ] {
+            assert_eq!(
+                protected_crash_candidates(
+                    min,
+                    max,
+                    42,
+                    |_, _, _, _| panic!("invalid protection body"),
+                    |_| panic!("no candidates"),
+                ),
+                None
+            );
         }
     }
 }

@@ -2,7 +2,7 @@
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, abi,
-    content::{self, ContentEvent, World},
+    content::World,
     effects,
     entities::{self, Entity},
     interaction, mobs,
@@ -18,7 +18,7 @@ use std::{
 };
 
 use crate::{
-    blocks::storage,
+    compression,
     consumable::{self, Remainder},
     double_chests::Container,
     filters,
@@ -39,6 +39,7 @@ struct Pending {
     target: i32,
     target_uuid: [u8; 16],
     source: crate::double_chests::PlacedSource,
+    compressed: bool,
     upgrade_slot: usize,
     upgrade: Compound,
     source_slot: usize,
@@ -721,12 +722,39 @@ fn eligible(entity: Entity<'_>) -> Option<([u8; 16], f32, f32)> {
 }
 
 pub(crate) fn changed(world: World<'_>, pos: Pos) {
-    let owns_upgrade = Container::load(world, pos).is_some_and(|c| {
+    let container = Container::load(world, pos);
+    let data = container
+        .as_ref()
+        .filter(|c| c.is_tick_owner())
+        .and_then(|c| fastnbt::from_bytes::<Compound>(c.data()).ok());
+    let slots = container.as_ref().zip(data.as_ref()).and_then(|(c, data)| {
+        stack_upgrades::read_slots(data, crate::upgrade_slots::count(c.storage, data))
+    });
+    reconcile_loaded(world, pos, container.as_ref(), slots.as_deref());
+}
+
+pub(crate) fn unload(world: World<'_>, pos: Pos) {
+    if !ACTIVE.load(Ordering::Acquire) {
+        return;
+    }
+    if let Ok(mut run) = RUNNING.lock() {
+        if let Some(p) = run.get_mut(&world.id()) {
+            p.remove(&pos);
+        }
+        ACTIVE.store(run.values().any(|p| !p.is_empty()), Ordering::Release);
+    }
+}
+
+pub(crate) fn reconcile_loaded(
+    world: World<'_>,
+    pos: Pos,
+    container: Option<&Container>,
+    slots: Option<&[Option<Compound>]>,
+) {
+    let owns_upgrade = container.is_some_and(|c| {
         c.position == pos
             && c.is_tick_owner()
-            && c.inventory()
-                .and_then(|inv| installed(&c, &inv))
-                .is_some_and(|slots| slots.iter().flatten().any(is_alchemy))
+            && slots.is_some_and(|slots| slots.iter().flatten().any(is_alchemy))
     });
     if let Ok(mut run) = RUNNING.lock() {
         let positions = run.entry(world.id()).or_default();
@@ -739,21 +767,7 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
     }
 }
 
-pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
-    for event in events {
-        if event.reason == content::UNLOADED {
-            if ACTIVE.load(Ordering::Acquire)
-                && let Ok(mut run) = RUNNING.lock()
-            {
-                if let Some(p) = run.get_mut(&world.id()) {
-                    p.remove(&event.position);
-                }
-                ACTIVE.store(run.values().any(|p| !p.is_empty()), Ordering::Release);
-            }
-        } else if storage(event.state).is_some() || storage(event.previous).is_some() {
-            changed(world, event.position);
-        }
-    }
+pub(crate) fn tick_scheduled(world: World<'_>, now: u64) {
     if !ACTIVE.load(Ordering::Acquire) {
         return;
     }
@@ -797,14 +811,24 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
 }
 
 fn plan(world: World<'_>, pos: Pos, now: u64) -> Option<Pending> {
+    let native = interaction::require_durable_consumable().ok()?;
+    let entities = entities::require().ok()?;
+    let min = [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) - RANGE);
+    let max = [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 1.0 + RANGE);
+    let candidates = entities.entities_matching(world, min, max, -1, abi::ENTITY_NON_LIVING);
+    if candidates.is_empty() {
+        return None;
+    }
     let container = Container::load(world, pos)?;
-    if container.position != pos
-        || !container.is_tick_owner()
-        || crate::compression::blocks_fallback(container.data())
-    {
+    if container.position != pos || !container.is_tick_owner() {
         return None;
     }
     let inventory = container.inventory()?;
+    let compressed = compression::blocks_fallback(container.data())
+        || compression::has_mode(inventory.entity_data());
+    if compressed && !compression::admits_ordinary_alchemy(&container, &inventory) {
+        return None;
+    }
     let upgrades = installed(&container, &inventory)?;
     let entries = upgrades
         .iter()
@@ -831,71 +855,67 @@ fn plan(world: World<'_>, pos: Pos, now: u64) -> Option<Pending> {
     if entries.is_empty() || inventory.occupied().next().is_none() {
         return None;
     }
-    let native = interaction::require_durable_consumable().ok()?;
-    let entities = entities::require().ok()?;
-    let min = [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) - RANGE);
-    let max = [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 1.0 + RANGE);
-    let exclude = abi::ENTITY_NON_LIVING
-        | if entries.iter().any(|entry| entry.3.admits(true)) {
-            0
-        } else {
-            abi::ENTITY_IS_PLAYER
-        };
-    entities
-        .entities_matching(world, min, max, -1, exclude)
-        .into_iter()
-        .find_map(|id| {
-            entities
-                .with_entity(world, id, |entity| {
-                    let (target_uuid, health, max) = eligible(entity)?;
-                    let player = entity.as_player().is_some();
-                    for &(upgrade_slot, upgrade, rules, targets, matching) in &entries {
-                        if !targets.admits(player) {
+    candidates.into_iter().find_map(|id| {
+        entities
+            .with_entity(world, id, |entity| {
+                let (target_uuid, health, max) = eligible(entity)?;
+                let player = entity.as_player().is_some();
+                for &(upgrade_slot, upgrade, rules, targets, matching) in &entries {
+                    if !targets.admits(player) {
+                        continue;
+                    }
+                    for rule in rules {
+                        let Some(sample) = allowed_sample(rule, health, max, |condition| {
+                            activity(condition, entity)
+                        })
+                        .and_then(|sample| Sample::for_target(sample, entity, matching)) else {
                             continue;
-                        }
-                        for rule in rules {
-                            let Some(sample) = allowed_sample(rule, health, max, |condition| {
-                                activity(condition, entity)
-                            })
-                            .and_then(|sample| Sample::for_target(sample, entity, matching)) else {
+                        };
+                        for source_slot in inventory.occupied().map(|s| s as usize) {
+                            if compressed && compression::protected(&inventory, source_slot) {
+                                continue;
+                            }
+                            let Some((source_count, bottle, raw)) = inventory
+                                .preview(source_slot)
+                                .and_then(|(count, raw)| Some((count, decode_stack(&raw)?, raw)))
+                            else {
                                 continue;
                             };
-                            for source_slot in inventory.occupied().map(|s| s as usize) {
-                                let Some((source_count, bottle, raw)) =
-                                    inventory.preview(source_slot).and_then(|(count, raw)| {
-                                        Some((count, decode_stack(&raw)?, raw))
-                                    })
-                                else {
-                                    continue;
-                                };
-                                if !sample.admits(&bottle, &raw, matching) {
-                                    continue;
-                                }
-                                let Some(use_time) = native
-                                    .describe(&raw)
-                                    .map(|use_| use_.ticks)
-                                    .filter(|&ticks| (1..=200).contains(&ticks))
-                                else {
-                                    continue;
-                                };
-                                return Some(Pending {
-                                    target: entity.id(),
-                                    target_uuid,
-                                    source: container.placed_source(),
-                                    upgrade_slot,
-                                    upgrade: upgrade.clone(),
-                                    source_slot,
-                                    source_count,
-                                    bottle,
-                                    due: now.saturating_add(u64::from(use_time)),
-                                });
+                            if !sample.admits(&bottle, &raw, matching) {
+                                continue;
                             }
+                            let Some(use_info) = native.describe(&raw) else {
+                                continue;
+                            };
+                            if !(1..=200).contains(&use_info.ticks)
+                                || compressed
+                                    && (source_count != 1
+                                        || !consumable::compressed_alchemy_dose(
+                                            &raw,
+                                            &use_info.remainder,
+                                        ))
+                            {
+                                continue;
+                            }
+                            return Some(Pending {
+                                target: entity.id(),
+                                target_uuid,
+                                source: container.placed_source(),
+                                compressed,
+                                upgrade_slot,
+                                upgrade: upgrade.clone(),
+                                source_slot,
+                                source_count,
+                                bottle,
+                                due: now.saturating_add(u64::from(use_info.ticks)),
+                            });
                         }
                     }
-                    None
-                })
-                .flatten()
-        })
+                }
+                None
+            })
+            .flatten()
+    })
 }
 
 fn finish(world: World<'_>, pos: Pos, entity: Entity<'_>, pending: Pending) -> Option<()> {
@@ -907,11 +927,20 @@ fn finish(world: World<'_>, pos: Pos, entity: Entity<'_>, pending: Pending) -> O
     if container.position != pos
         || !container.is_tick_owner()
         || container.placed_source() != pending.source
-        || crate::compression::blocks_fallback(container.data())
     {
         return None;
     }
     let inventory = container.inventory()?;
+    let compressed = compression::blocks_fallback(container.data())
+        || compression::has_mode(inventory.entity_data());
+    if compressed != pending.compressed
+        || compressed
+            && (!compression::admits_ordinary_alchemy(&container, &inventory)
+                || compression::protected(&inventory, pending.source_slot)
+                || pending.source_count != 1)
+    {
+        return None;
+    }
     let upgrades = installed(&container, &inventory)?;
     if upgrades.get(pending.upgrade_slot)?.as_ref()? != &pending.upgrade {
         return None;

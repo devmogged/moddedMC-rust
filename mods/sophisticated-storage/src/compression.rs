@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, sync::OnceLock};
 
 pub(super) mod floor;
 mod partitions;
+pub(crate) mod passive_shulker;
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -348,29 +349,52 @@ fn feeding_upgrade(stack: &Compound) -> bool {
     crate::filters::item_id(stack).is_some_and(|id| crate::feeding::label(id).is_some())
 }
 
+fn alchemy_upgrade(stack: &Compound) -> bool {
+    crate::filters::item_id(stack).is_some_and(|id| crate::alchemy::label(id).is_some())
+}
+
 fn placed_auxiliary_upgrade(stack: &Compound) -> bool {
     crate::filters::item_id(stack).is_some_and(|id| {
         crate::workstation::Kind::of(id).is_some()
             || crate::jukebox::Tier::of(id).is_some()
             || crate::feeding::label(id).is_some()
+            || crate::alchemy::label(id).is_some()
     })
 }
 
-fn feeding_pair<'a>(upgrades: impl Iterator<Item = &'a Compound>) -> (usize, usize, usize) {
-    upgrades.fold((0, 0, 0), |(total, compression, feeding), upgrade| {
+fn consumable_pair<'a>(
+    upgrades: impl Iterator<Item = &'a Compound>,
+    companion: fn(&Compound) -> bool,
+) -> (usize, usize, usize) {
+    upgrades.fold((0, 0, 0), |(total, compression, matched), upgrade| {
         (
             total + 1,
             compression + usize::from(is_upgrade(upgrade)),
-            feeding + usize::from(feeding_upgrade(upgrade)),
+            matched + usize::from(companion(upgrade)),
         )
     })
 }
 
-// The initial Feeding/Compression processing scope is precisely one paid
-// wrapper of each family. Other placed auxiliary combinations are unchanged.
+fn feeding_pair<'a>(upgrades: impl Iterator<Item = &'a Compound>) -> (usize, usize, usize) {
+    consumable_pair(upgrades, feeding_upgrade)
+}
+
+fn alchemy_pair<'a>(upgrades: impl Iterator<Item = &'a Compound>) -> (usize, usize, usize) {
+    consumable_pair(upgrades, alchemy_upgrade)
+}
+
+// Each independently admitted Compression consumable family is precisely
+// one paid wrapper of each type. No third or combined consumable wrapper.
+fn consumable_pair_allowed((total, compression, matched): (usize, usize, usize)) -> bool {
+    compression == 0 || matched == 0 || (total, compression, matched) == (2, 1, 1)
+}
+
 pub(crate) fn feeding_pair_allowed<'a>(upgrades: impl Iterator<Item = &'a Compound>) -> bool {
-    let (total, compression, feeding) = feeding_pair(upgrades);
-    compression == 0 || feeding == 0 || (total, compression, feeding) == (2, 1, 1)
+    consumable_pair_allowed(feeding_pair(upgrades))
+}
+
+pub(crate) fn alchemy_pair_allowed<'a>(upgrades: impl Iterator<Item = &'a Compound>) -> bool {
+    consumable_pair_allowed(alchemy_pair(upgrades))
 }
 
 fn saved_upgrades(data: &Compound) -> impl Iterator<Item = &Compound> {
@@ -383,18 +407,28 @@ fn saved_upgrades(data: &Compound) -> impl Iterator<Item = &Compound> {
     })
 }
 
-// Only this newly admitted pair requires both complete paid raw wrappers.
-// Preserve historical single-compression and earlier auxiliary admission.
-fn paid_feeding_pair(data: &Compound) -> bool {
-    let (total, compression, feeding) = feeding_pair(saved_upgrades(data));
-    if compression == 0 || feeding == 0 {
+// Each newly admitted consumable pair requires both complete paid raw
+// wrappers. Preserve historical single-compression and other auxiliaries.
+fn paid_consumable_pair(
+    data: &Compound,
+    (total, compression, matched): (usize, usize, usize),
+) -> bool {
+    if compression == 0 || matched == 0 {
         return true;
     }
-    (total, compression, feeding) == (2, 1, 1)
+    (total, compression, matched) == (2, 1, 1)
         && saved_upgrades(data).all(|upgrade| {
             matches!(upgrade.get("Slot"), Some(Value::Byte(_)))
                 && upgrade.get("count") == Some(&Value::Int(1))
         })
+}
+
+fn paid_feeding_pair(data: &Compound) -> bool {
+    paid_consumable_pair(data, feeding_pair(saved_upgrades(data)))
+}
+
+fn paid_alchemy_pair(data: &Compound) -> bool {
+    paid_consumable_pair(data, alchemy_pair(saved_upgrades(data)))
 }
 
 pub(crate) fn has_placed_auxiliary_upgrades(data: &Compound) -> bool {
@@ -423,9 +457,9 @@ pub(crate) fn paid_auxiliary_slots(data: &Compound, bound: usize) -> bool {
 // portable carriers. A provisional menu route still needs the live cell check.
 pub(crate) fn accepts_placed_auxiliary(view: crate::View, stack: &Compound) -> bool {
     view.compression
-        && view.kind == crate::upgrade_limits::Kind::Barrel
         && view.partner == 0
-        && placed_auxiliary_upgrade(stack)
+        && (view.kind == crate::upgrade_limits::Kind::Barrel && placed_auxiliary_upgrade(stack)
+            || passive_shulker::provisional_menu(view, stack))
 }
 
 // This predicate describes a live, ordinary cell's data, not authorization to
@@ -443,12 +477,16 @@ pub(crate) fn ordinary_auxiliary_data(data: &Compound) -> bool {
         && !data.contains_key(PAIRED_CAPACITY)
         && paid_auxiliary_slots(data, 10)
         && paid_feeding_pair(data)
+        && paid_alchemy_pair(data)
 }
 
 pub(crate) fn ordinary_auxiliary_slot_bound(
     storage: &crate::blocks::Storage,
     data: &Compound,
 ) -> Option<usize> {
+    if passive_shulker::is_holder(storage) {
+        return passive_shulker::slot_bound(storage, data);
+    }
     if storage.family != crate::blocks::Family::Barrel
         || storage.is_limited()
         || !ordinary_auxiliary_data(data)
@@ -471,6 +509,46 @@ pub(crate) fn ordinary_auxiliaries(container: &crate::double_chests::Container) 
         && container.shared_bank_id().is_none()
 }
 
+// Ordinary Iron Shulker custody gets only compression layout authority here.
+// Each placed workstation must pass its exact paid-pair editor gate below.
+// Existing Barrel-specific ticking and other workstation admission stays unchanged.
+pub(crate) fn ordinary_layout_authority(container: &crate::double_chests::Container) -> bool {
+    ordinary_auxiliaries(container)
+        || passive_shulker::is_holder(container.storage)
+            && container.other.is_none()
+            && container.shared_bank_id().is_none()
+}
+
+/// Only an actual live ordinary default Iron Shulker with the exact paid
+/// Compression + Crafting pair may use its existing placed crafting journal.
+/// Any carried/linked/paired bank gets no editor grant.
+pub(crate) fn admits_ordinary_shulker_crafting(
+    container: &crate::double_chests::Container,
+    inventory: &Inventory,
+) -> bool {
+    passive_shulker::is_holder(container.storage)
+        && container.other.is_none()
+        && container.shared_bank_id().is_none()
+        && inventory.ordinary_auxiliary_layout()
+        && passive_shulker::paid_crafting_pair(container.storage, inventory.entity_data())
+        && admits_view(container, inventory)
+}
+
+/// The exact live ordinary Compression + Stonecutter pair may use the
+/// existing placed result/refill journal only with valid local owned state.
+/// Passive custody and carried or shared-bank behavior are unchanged.
+pub(crate) fn admits_ordinary_shulker_stonecutter(
+    container: &crate::double_chests::Container,
+    inventory: &Inventory,
+) -> bool {
+    passive_shulker::is_holder(container.storage)
+        && container.other.is_none()
+        && container.shared_bank_id().is_none()
+        && inventory.ordinary_auxiliary_layout()
+        && passive_shulker::paid_stonecutter_pair(container.storage, inventory.entity_data())
+        && admits_view(container, inventory)
+}
+
 /// A live ordinary placed holder with the exact bounded two-wrapper
 /// combination can quote its edible denominations for the paid food journal.
 pub(crate) fn admits_ordinary_feeding(
@@ -481,6 +559,19 @@ pub(crate) fn admits_ordinary_feeding(
         && inventory.ordinary_auxiliary_layout()
         && has_mode(inventory.entity_data())
         && feeding_pair(saved_upgrades(inventory.entity_data())) == (2, 1, 1)
+        && admits_view(container, inventory)
+}
+
+/// Only the actual ordinary, finite, two-wrapper placed holder can offer a
+/// physical potion to the existing native Alchemy transaction.
+pub(crate) fn admits_ordinary_alchemy(
+    container: &crate::double_chests::Container,
+    inventory: &Inventory,
+) -> bool {
+    ordinary_auxiliaries(container)
+        && inventory.ordinary_auxiliary_layout()
+        && has_mode(inventory.entity_data())
+        && alchemy_pair(saved_upgrades(inventory.entity_data())) == (2, 1, 1)
         && admits_view(container, inventory)
 }
 
@@ -506,6 +597,14 @@ fn prepare(
         .then(|| inventory.ordinary_auxiliary_slots())
         .flatten();
     let allow_auxiliaries = auxiliary_slots.is_some();
+    if passive_shulker::is_holder(storage)
+        && after.iter().flatten().any(placed_auxiliary_upgrade)
+        && (!allow_auxiliaries
+            || !passive_shulker::allows_slots(after.iter().flatten())
+            || !had_mode && config().width != DEFAULT_MAX)
+    {
+        return None;
+    }
     let invalid_auxiliary = |(index, slot): (usize, &Option<Compound>)| {
         slot.as_ref().is_some_and(|s| {
             placed_auxiliary_upgrade(s)
@@ -518,6 +617,7 @@ fn prepare(
         || before.iter().enumerate().any(invalid_auxiliary)
         || after.iter().enumerate().any(invalid_auxiliary)
         || !feeding_pair_allowed(after.iter().flatten())
+        || !alchemy_pair_allowed(after.iter().flatten())
         || after.iter().flatten().any(|s| {
             s.get("count") != Some(&Value::Int(1))
                 || !layout_compatible_upgrade(s, allow_auxiliaries)
@@ -679,7 +779,7 @@ pub(crate) fn admits_view(
     admits_view_in(
         container,
         inventory,
-        ordinary_auxiliaries(container) && inventory.ordinary_auxiliary_layout(),
+        ordinary_layout_authority(container) && inventory.ordinary_auxiliary_layout(),
     )
 }
 
@@ -729,7 +829,7 @@ pub(crate) fn install_menu(
         inventory,
         before,
         after,
-        ordinary_auxiliaries(container),
+        ordinary_layout_authority(container),
     )?;
     if container.other.is_some() && container.shared_bank().is_none() {
         mark_joined(inventory.entity_data_mut(), container.slots());
@@ -752,6 +852,7 @@ pub(crate) fn install(
     let hopper = crate::hopper_upgrades::is_upgrade(&upgrade);
     let cooking = cooking_upgrade(&upgrade);
     let feeding = feeding_upgrade(&upgrade);
+    let alchemy = alchemy_upgrade(&upgrade) || is_upgrade(&upgrade);
     let auxiliary = placed_auxiliary_upgrade(&upgrade);
     if !(is_upgrade(&upgrade)
         || (io_filter(&upgrade)
@@ -809,6 +910,9 @@ pub(crate) fn install(
         if feeding {
             crate::feeding::changed(event.world, event.position);
         }
+        if alchemy {
+            crate::alchemy::changed(event.world, event.position);
+        }
         BlockUseResult::Consume
     } else {
         BlockUseResult::Fail
@@ -823,6 +927,7 @@ pub(crate) struct MenuChange {
     pub(crate) hopper: bool,
     pub(crate) cooking: bool,
     pub(crate) feeding: bool,
+    pub(crate) alchemy: bool,
     pub(crate) voided: bool,
 }
 
@@ -889,9 +994,13 @@ pub(crate) fn change(
         hopper: changed(crate::hopper_upgrades::is_upgrade),
         cooking: changed(cooking_upgrade),
         feeding: changed(feeding_upgrade),
+        alchemy: changed(alchemy_upgrade) || changed(is_upgrade),
         voided: false,
     };
     if after != saved {
+        if !alchemy_pair_allowed(after.iter().flatten()) {
+            return None;
+        }
         let old = layout(
             inventory.entity_data(),
             inventory.ordinary_auxiliary_layout(),
@@ -905,7 +1014,7 @@ pub(crate) fn change(
             &mut inventory,
             &saved,
             &after,
-            ordinary_auxiliaries(container),
+            ordinary_layout_authority(container),
         )?;
         change.view = view.base_limit != limit
             || old.0.iter().any(|p| saved[p.owner] != after[p.owner])
@@ -2946,6 +3055,75 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn ordinary_alchemy_pair_never_admits_other_compression_combinations() {
+        let compression = template(STORAGE_UPGRADE, 1);
+        let alchemy = template("sophisticatedstorage:alchemy_upgrade", 1);
+        let advanced = template("sophisticatedstorage:advanced_alchemy_upgrade", 1);
+        let feeding = template(crate::feeding::BASIC, 1);
+        let unrelated = template("sophisticatedstorage:stack_upgrade_tier_1", 1);
+        assert!(alchemy_pair_allowed([&compression, &alchemy].into_iter()));
+        assert!(alchemy_pair_allowed([&advanced, &compression].into_iter()));
+        assert!(alchemy_pair_allowed([&alchemy, &unrelated].into_iter()));
+        assert!(alchemy_pair_allowed([&compression, &unrelated].into_iter()));
+        for invalid in [
+            [&compression, &alchemy, &unrelated],
+            [&compression, &alchemy, &advanced],
+            [&compression, &alchemy, &compression],
+            [&compression, &alchemy, &feeding],
+        ] {
+            assert!(!alchemy_pair_allowed(invalid.into_iter()));
+        }
+        assert!(!feeding_pair_allowed(
+            [&compression, &alchemy, &feeding].into_iter()
+        ));
+        let mut physical = [compression, advanced];
+        for (slot, upgrade) in physical.iter_mut().enumerate() {
+            upgrade.insert("Slot".into(), Value::Byte(slot as i8));
+        }
+        let saved = |upgrades: &[Compound]| {
+            Compound::from([(
+                "UpgradeItems".into(),
+                Value::List(upgrades.iter().cloned().map(Value::Compound).collect()),
+            )])
+        };
+        assert!(paid_alchemy_pair(&saved(&physical)));
+        assert!(!accepts_beside_partition(&physical[1]));
+        assert!(compatible_menu_upgrade(&physical[1]));
+        let storage = crate::blocks::STORAGE
+            .iter()
+            .find(|storage| storage.id == "sophisticatedstorage:gold_barrel")
+            .unwrap();
+        let mut data = saved(&physical);
+        data.insert(PHYSICAL_MODE.into(), Value::Byte(1));
+        data.insert(BANK_SIZE.into(), Value::Byte(5));
+        let raw = fastnbt::to_bytes(&data).unwrap();
+        let mut ordinary = Inventory::read_storage(&raw, storage).unwrap();
+        assert!(!active_inventory(storage, &ordinary));
+        ordinary.admit_ordinary_auxiliary_layout(storage, &raw);
+        assert!(active_inventory(storage, &ordinary));
+        assert!(ordinary_auxiliary_holder(storage, &data));
+        let mut malformed = physical.clone();
+        malformed[0].remove("Slot");
+        assert!(!paid_alchemy_pair(&saved(&malformed)));
+        malformed = physical.clone();
+        malformed[1].insert("count".into(), Value::Int(2));
+        assert!(!paid_alchemy_pair(&saved(&malformed)));
+        malformed = physical.clone();
+        malformed[1].insert("Slot".into(), Value::Byte(0));
+        let mut duplicate = saved(&malformed);
+        duplicate.insert(PHYSICAL_MODE.into(), Value::Byte(1));
+        duplicate.insert(BANK_SIZE.into(), Value::Byte(5));
+        assert!(!ordinary_auxiliary_holder(storage, &duplicate));
+        let Some(Value::List(upgrades)) = data.get_mut("UpgradeItems") else {
+            panic!("test requires a real paid pair");
+        };
+        let mut third = unrelated;
+        third.insert("Slot".into(), Value::Byte(2));
+        upgrades.push(Value::Compound(third));
+        assert!(!ordinary_auxiliary_holder(storage, &data));
     }
 
     #[test]

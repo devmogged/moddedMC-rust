@@ -27,9 +27,10 @@ if str(_THIS_DIR) not in sys.path:
     sys.path.insert(0, str(_THIS_DIR))
 
 import port_stock_inputs
+from port_jar import safe_path
 
-DEFAULT_GRADLES_SUBPATH = Path("/content/mmc-public-pilot/inputs/stock-gradle-home")
 DEFAULT_PILOT_DIR = Path("/content/mmc-public-pilot")
+DEFAULT_GRADLES_SUBPATH = DEFAULT_PILOT_DIR / "cache" / "stock-gradle-home"
 _PROFILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
@@ -176,6 +177,124 @@ def ensure_modal_sdk() -> dict[str, Any]:
     }
 
 
+def _prune_git_env() -> dict[str, str]:
+    # The working directory is not a repository boundary when Git inherits
+    # another checkout, index or configuration from its caller.
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0",
+               GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1")
+    return env
+
+
+def _prune_git(directory: Path, env: dict[str, str], *args: str, timeout: int = 15):
+    return subprocess.run(
+        ["git", "--no-optional-locks", "-c", "core.fsmonitor=false",
+         "-c", f"core.excludesFile={os.devnull}", *args],
+        cwd=str(directory), env=env, capture_output=True, text=True, timeout=timeout,
+    )
+
+
+def _prune_absent(path: Path) -> bool:
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return True
+    return False
+
+
+def _prune_index_ready(entry: Path, env: dict[str, str], *, standalone: bool) -> bool:
+    # Even a clean porcelain result can hide assume-unchanged, skip-worktree
+    # or unmerged entries. Git's -v lowers the usual tag for assumed entries;
+    # --stage gives the exact mode and stage, and -z keeps paths unquoted.
+    index = _prune_git(entry, env, "ls-files", "-v", "--stage", "-z")
+    if (index.returncode or len(index.stdout) > 8 << 20
+            or (index.stdout and not index.stdout.endswith("\0"))):
+        return False
+    for record in index.stdout.split("\0")[:-1]:
+        metadata, sep, name = record.partition("\t")
+        fields = metadata.split(" ")
+        if (not sep or not name or len(fields) != 4 or fields[0] != "H" or fields[3] != "0"
+                or fields[1] not in ("100644", "100755", "120000", "160000")):
+            return False
+        if fields[1] == "160000":
+            # A raw local deletion cannot protect submodule-owned state. For
+            # linked checkouts, only an absent or empty plain directory proves
+            # the submodule is uninitialized; never inspect its local config.
+            relative = Path(name)
+            if (standalone or relative.is_absolute() or "\\" in name
+                    or any(part in ("", ".", "..") for part in name.split("/"))):
+                return False
+            target = safe_path(entry / relative, directory=True)
+            if not _prune_absent(target) and (not target.is_dir() or any(target.iterdir())):
+                return False
+    return True
+
+
+def _prune_checkout(entry: Path, base: Path, env: dict[str, str]) -> tuple[Path, Path, bool] | None:
+    """Return the actual clean, unlocked, pilot-owned checkout context."""
+    try:
+        safe_path(entry, directory=True)
+        marker = entry / ".git"
+        standalone = marker.is_dir()
+        safe_path(marker, directory=standalone)
+        if not (standalone or marker.is_file()):
+            return None
+        identity = _prune_git(entry, env, "rev-parse", "--show-toplevel", "--absolute-git-dir",
+                              "--path-format=absolute", "--git-common-dir")
+        paths = [Path(line) for line in identity.stdout.splitlines()]
+        if identity.returncode or len(paths) != 3 or not all(
+                path.is_absolute() and safe_path(path, directory=True).is_dir() for path in paths):
+            return None
+        top, gitdir, common = (path.resolve(strict=True) for path in paths)
+        if top != entry or not gitdir.is_relative_to(base) or not common.is_relative_to(base):
+            return None
+        if standalone:
+            # A directory named wt-* is not enough to authorize local removal.
+            if gitdir != marker or common != marker:
+                return None
+            registrations = marker / "worktrees"
+            # The local .git directory can still be the common store of a
+            # different linked checkout. Never delete that shared owner.
+            if not _prune_absent(registrations):
+                safe_path(registrations, directory=True)
+                if not registrations.is_dir() or any(registrations.iterdir()):
+                    return None
+        else:
+            if (common.name != ".git" or gitdir.parent != common / "worktrees"
+                    or gitdir.is_relative_to(entry) or common.is_relative_to(entry)):
+                return None
+            # A linked worktree must belong to this pilot and this exact entry.
+            # Read only its own bounded registration backlink, not other worktrees.
+            backlink = safe_path(gitdir / "gitdir")
+            if not backlink.is_file() or backlink.stat().st_size > 65536:
+                return None
+            registered = Path(backlink.read_text(encoding="utf-8").rstrip("\r\n"))
+            if not registered.is_absolute():
+                registered = gitdir / registered
+            if registered.resolve(strict=True) != marker:
+                return None
+        lock = gitdir / "index.lock"
+        if not _prune_absent(lock):
+            return None
+        # A clean/process filter may run a repository-configured command during
+        # status's index refresh. Read the effective config first, including
+        # worktree config and includes; only a clean no-match is admissible.
+        filters = _prune_git(entry, env, "config", "--includes", "--get-regexp",
+                             r"^filter\..*\.(clean|process)$")
+        if filters.returncode != 1 or filters.stdout or filters.stderr:
+            return None
+        if not _prune_index_ready(entry, env, standalone=standalone):
+            return None
+        status = _prune_git(entry, env, "status", "--porcelain=v1", "--untracked-files=all",
+                            "--ignore-submodules=none")
+        if status.returncode or status.stdout.strip() or not _prune_absent(lock):
+            return None
+        return gitdir, common, standalone
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        return None
+
+
 def prune_stale_worktrees(
     pilot_dir: Path,
     *,
@@ -185,13 +304,20 @@ def prune_stale_worktrees(
 ) -> dict[str, Any]:
     """Identify (and with `apply=True`, safely remove) stale clean `wt-*` worktrees older than `min_age_hours`.
 
-    Never removes dirty worktrees (uncommitted tracked/untracked changes), recent worktrees,
-    `wt-queue`, or directories with an active `.git/index.lock`.
+    Skip recent/kept, dirty, locked or unverified checkouts. The existing
+    skipped_dirty field includes failed verification/removal. Recheck clean
+    checkout identity before removal; a failed linked Git removal never falls
+    back to deleting its directory. This is for disposable pilot checkouts:
+    Git-ignored build artifacts are intentionally treated as disposable, not
+    protected user data. Refuse directory cleanup with registered worktrees,
+    executable clean/process filters, unsafe index flags or initialized or
+    unverified submodules; standalone repositories with any gitlinks are skipped.
     """
     base = Path(pilot_dir).resolve()
     if not base.is_dir():
         return {"pilot_dir": str(base), "scanned": 0, "candidates": [], "removed": [], "skipped_dirty": []}
 
+    git_env = _prune_git_env()
     keep = {"wt-queue"} | set(keep_names or ())
     cutoff = time.time() - max(0.0, min_age_hours) * 3600.0
     scanned = 0
@@ -212,28 +338,35 @@ def prune_stale_worktrees(
             continue
         if not (entry / ".git").exists():
             continue
-        status = subprocess.run(
-            ["git", "--no-optional-locks", "status", "--porcelain"],
-            cwd=str(entry), capture_output=True, text=True, timeout=15,
-        )
-        if status.returncode != 0 or status.stdout.strip():
+        context = _prune_checkout(entry, base, git_env)
+        if context is None:
             skipped_dirty.append(entry.name)
             continue
         candidates.append(entry.name)
         if apply:
-            rm = subprocess.run(
-                ["git", "worktree", "remove", str(entry)],
-                cwd=str(base / "source") if (base / "source" / ".git").exists() else str(entry),
-                capture_output=True, text=True, timeout=60,
-            )
-            if rm.returncode != 0:
-                def _onexc(func, path, exc):
-                    try:
-                        os.chmod(path, 0o700)
-                        func(path)
-                    except OSError:
-                        raise exc
-                shutil.rmtree(entry, onexc=_onexc)
+            # This is a fresh clean-state/identity observation, not an atomic
+            # filesystem lock spanning the subsequent removal.
+            if _prune_checkout(entry, base, git_env) != context:
+                skipped_dirty.append(entry.name)
+                continue
+            _, common, standalone = context
+            try:
+                if standalone:
+                    # Preserve the existing local-repository cleanup, only
+                    # after proving its own .git directory and clean status.
+                    shutil.rmtree(entry)
+                else:
+                    rm = _prune_git(common.parent, git_env, f"--git-dir={common}", "worktree",
+                                    "remove", "--", str(entry), timeout=60)
+                    if rm.returncode:
+                        skipped_dirty.append(entry.name)
+                        continue
+                if not _prune_absent(entry):
+                    skipped_dirty.append(entry.name)
+                    continue
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                skipped_dirty.append(entry.name)
+                continue
             removed.append(entry.name)
 
     return {
@@ -249,7 +382,7 @@ def prune_stale_worktrees(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--gradle-home", type=Path, default=DEFAULT_GRADLES_SUBPATH,
                         help="Private Gradle home for pinned Minecraft 26.4.1 stock assets")
     parser.add_argument("--modal-volume", default=port_stock_inputs.DEFAULT_MODAL_STOCK_VOLUME,
@@ -259,13 +392,135 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--modal-remote-path", default=port_stock_inputs.DEFAULT_MODAL_STOCK_REMOTE_PATH)
     parser.add_argument("--routing-policy", default="colab_first_then_modal",
                         choices=("colab_first_then_modal", "modal_heavy_burst"))
-    parser.add_argument("--skip-stock", action="store_true", help="Only restore Modal config + SDK")
+    runtime = parser.add_mutually_exclusive_group()
+    runtime.add_argument("--runtime-archive", type=Path, help="separate reviewed private runtime-code tar")
+    runtime.add_argument("--runtime-remote-path", help="separate runtime-code tar in the explicit private Modal volume")
+    parser.add_argument("--runtime-archive-sha256", help="required separate SHA-256 pin of the runtime-code tar")
+    parser.add_argument("--runtime-manifest-sha256", help="required independent SHA-256 pin of its reviewed manifest")
+    parser.add_argument("--runtime-archive-bytes", type=int, help="required exact byte count for remote runtime-code tar")
+    parser.add_argument("--runtime-modal-workspace", help="explicit expected hydrated workspace for remote runtime recovery")
+    parser.add_argument("--runtime-ready-receipt-sha256", help="exact SHA-256 pin of the canonical remote runtime READY receipt")
+    parser.add_argument("--runtime-ready-receipt-bytes", type=int, help="exact byte count of the canonical remote runtime READY receipt")
+    parser.add_argument("--stock-code-inputs", nargs="+", choices=tuple(port_stock_inputs.STOCK_CODE_INPUTS),
+                        help="Restore separately pinned original code-input archives, not a runtime cache")
+    parser.add_argument("--stock-code-input-dir", type=Path,
+                        help="Explicit private directory for selected Stock code-input archives")
+    parser.add_argument("--stock-code-modal-workspace",
+                        help="Explicit expected hydrated Modal workspace for selected code inputs")
+    parser.add_argument("--backup-stock-code-inputs", action="store_true",
+                        help="Nonoverwriting backup of selected verified local code inputs")
+    parser.add_argument("--skip-stock", action="store_true", help="Skip game asset recovery")
     parser.add_argument("--skip-pip", action="store_true", help="Skip pip check/install of modal SDK")
     parser.add_argument("--prune-worktrees", action="store_true", help="Audit stale clean wt-* worktrees")
     parser.add_argument("--apply-prune", action="store_true", help="Actually remove stale clean wt-* worktrees")
     parser.add_argument("--pilot-dir", type=Path, default=DEFAULT_PILOT_DIR)
     parser.add_argument("--min-age-hours", type=float, default=12.0)
     args = parser.parse_args(argv)
+    runtime_requested = any(value is not None for value in (
+        args.runtime_archive, args.runtime_remote_path, args.runtime_archive_sha256,
+        args.runtime_manifest_sha256, args.runtime_archive_bytes, args.runtime_modal_workspace,
+        args.runtime_ready_receipt_sha256, args.runtime_ready_receipt_bytes))
+    if runtime_requested:
+        if (not args.skip_stock or not args.skip_pip or args.prune_worktrees or args.apply_prune
+                or args.stock_code_inputs or args.stock_code_input_dir or args.stock_code_modal_workspace
+                or args.backup_stock_code_inputs):
+            parser.error("runtime-code recovery is separate; use --skip-stock --skip-pip without code-input transfer or pruning")
+        if args.runtime_archive is None and args.runtime_remote_path is None:
+            parser.error("runtime-code recovery requires an explicit archive source")
+        try:
+            port_stock_inputs._runtime_pin(args.runtime_archive_sha256)
+            port_stock_inputs._runtime_manifest_pin(args.runtime_manifest_sha256)
+            asset_sha = os.environ.get("MMC_STOCK_ASSETS_SHA256", "").strip()
+            if not port_stock_inputs._SHA256_RE.fullmatch(asset_sha):
+                raise ValueError("runtime recovery requires the separate explicit game asset archive SHA-256")
+            if args.runtime_archive_bytes is not None:
+                port_stock_inputs._runtime_archive_size(args.runtime_archive_bytes)
+            if args.runtime_remote_path is not None:
+                if args.runtime_manifest_sha256 != port_stock_inputs._RUNTIME_PROOF_MANIFEST_SHA:
+                    raise ValueError("remote runtime recovery requires the independently verified original manifest")
+                port_stock_inputs._runtime_modal_request(
+                    args.modal_volume, args.modal_profile, args.runtime_remote_path, args.runtime_modal_workspace)
+                port_stock_inputs._runtime_archive_size(args.runtime_archive_bytes)
+                port_stock_inputs._runtime_ready_pin(args.runtime_ready_receipt_bytes, args.runtime_ready_receipt_sha256)
+                if args.runtime_remote_path == args.modal_remote_path:
+                    raise ValueError("runtime and game asset archives must be separate")
+            elif any(value is not None for value in (args.runtime_modal_workspace, args.runtime_ready_receipt_sha256,
+                                                       args.runtime_ready_receipt_bytes)):
+                raise ValueError("runtime Modal workspace and READY receipt require a separate remote runtime archive")
+        except ValueError as exc:
+            parser.error(str(exc))
+        # Existing asset recovery is a separate explicit operation. Verify
+        # the actual pinned client, index and objects before installing any
+        # runtime metadata. Never restore general credentials, write a
+        # routing policy, install packages, or overwrite a game asset here.
+        report: dict[str, Any] = {}
+        try:
+            home = port_stock_inputs._runtime_private_home(args.gradle_home)
+            report["asset_verification"] = port_stock_inputs.verify(home)
+            game = report["asset_verification"]
+            if (not game["client_verified"] or not game["index_verified"] or game["objects_expected"] != 5404
+                    or game["objects_verified"] != 5404 or game["missing"] or game["changed"]):
+                raise ValueError("runtime recovery requires the original complete 5,404 asset objects")
+            if args.runtime_remote_path is not None:
+                report["runtime_recovery"] = port_stock_inputs.restore_runtime_archive(
+                    home, expected_sha256=args.runtime_archive_sha256,
+                    expected_manifest_sha256=args.runtime_manifest_sha256,
+                    expected_bytes=args.runtime_archive_bytes, modal_volume=args.modal_volume,
+                    modal_profile=args.modal_profile, modal_remote_path=args.runtime_remote_path,
+                    modal_workspace=args.runtime_modal_workspace,
+                    expected_ready_bytes=args.runtime_ready_receipt_bytes,
+                    expected_ready_sha256=args.runtime_ready_receipt_sha256)
+            else:
+                kwargs = {"expected_bytes": args.runtime_archive_bytes} if args.runtime_archive_bytes is not None else {}
+                report["runtime_recovery"] = port_stock_inputs.restore_runtime_archive(
+                    home, expected_sha256=args.runtime_archive_sha256,
+                    expected_manifest_sha256=args.runtime_manifest_sha256,
+                    archive_path=args.runtime_archive, **kwargs)
+        except (ValueError, RuntimeError) as exc:
+            report["runtime_recovery"] = {"error": str(exc), "offline_verified": False}
+        except OSError:
+            report["runtime_recovery"] = {"error": "runtime-code archive IO failed", "offline_verified": False}
+        report["ok"] = (report["runtime_recovery"].get("status") == "restored" and
+                        report["runtime_recovery"].get("manifest_sha256") == args.runtime_manifest_sha256 and
+                        (args.runtime_remote_path is None or
+                         (report["runtime_recovery"].get("remote_identity_verified") is True and
+                          report["runtime_recovery"].get("remote_named_pair_readback_verified") is True and
+                          report["runtime_recovery"].get("remote_ready_receipt_verified") is True and
+                          report["runtime_recovery"].get("remote_ready_receipt_sha256") == args.runtime_ready_receipt_sha256)) and
+                        report["runtime_recovery"].get("offline_verified") is False)
+        report["runtime_ready"] = False
+        print(json.dumps(report, indent=2))
+        return 0 if report["ok"] else 1
+    if args.stock_code_inputs:
+        if not (args.stock_code_input_dir and args.modal_profile and args.stock_code_modal_workspace):
+            parser.error("Stock code inputs require explicit --stock-code-input-dir, --modal-profile and --stock-code-modal-workspace")
+        if len(set(args.stock_code_inputs)) != len(args.stock_code_inputs):
+            parser.error("select each Stock code input once")
+        if not args.skip_stock or not args.skip_pip or args.prune_worktrees or args.apply_prune:
+            parser.error("Stock code input transfer is separate; use --skip-stock --skip-pip without pruning")
+        # The code-only operation uses the already authorized explicit profile.
+        # Do not restore a general credential file, write a routing policy,
+        # change the game asset cache, or prune worktrees as a side effect.
+        code_report: dict[str, Any] = {}
+        try:
+            code_report["stock_code_inputs"] = port_stock_inputs.stock_code_inputs(
+                args.stock_code_input_dir, args.stock_code_inputs, volume=args.modal_volume,
+                profile=args.modal_profile, workspace=args.stock_code_modal_workspace,
+                backup=args.backup_stock_code_inputs,
+            )
+        except (ValueError, RuntimeError) as exc:
+            code_report["stock_code_inputs"] = {"error": str(exc), "runtime_ready": False}
+        except OSError:
+            code_report["stock_code_inputs"] = {"error": "Stock code input IO failed", "runtime_ready": False}
+        code = code_report["stock_code_inputs"]
+        rows = code.get("inputs", [])
+        ok = (code.get("identity_verified") is True and len(rows) == len(args.stock_code_inputs)
+              and all(row["status"] in ("verified_local", "restored", "backed_up") for row in rows))
+        code_report["ok"] = ok
+        print(json.dumps(code_report, indent=2))
+        return 0 if ok else 1
+    elif args.stock_code_input_dir or args.stock_code_modal_workspace or args.backup_stock_code_inputs:
+        parser.error("select --stock-code-inputs explicitly")
 
     report: dict[str, Any] = {}
     modal_cfg = restore_modal_config(routing_policy=args.routing_policy)
