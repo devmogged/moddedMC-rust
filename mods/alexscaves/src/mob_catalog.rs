@@ -27,9 +27,7 @@ pub(crate) fn released_enemy(entity: Entity<'_>, kind: &str) -> bool {
 // This SDK slot is module-wide, even though each kind registers it separately.
 pub(crate) fn before_hurt(world: World<'_>, mob: Entity<'_>, source: &str, amount: f32) -> bool {
     match logical_entity_id(mob) {
-        crate::ferrouslime::ID | crate::watcher::ID | crate::magnetron::ID => {
-            source != "minecraft:fall"
-        }
+        crate::ferrouslime::ID | crate::magnetron::ID => source != "minecraft:fall",
         crate::forsaken::ID => crate::forsaken::before_hurt(mob, source),
         crate::underzealot::ID => source != "minecraft:in_wall",
         crate::corrodent::ID => source != "minecraft:in_wall",

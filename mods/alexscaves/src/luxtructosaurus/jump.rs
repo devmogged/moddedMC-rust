@@ -37,11 +37,11 @@ fn near_terminal_node(mut endpoint: [f64; 3], target: [f64; 3], width: f32) -> b
         <= 3.
 }
 
-// LuxtructosaurusEntity overrides the native ground-impact damage check.
-// This is not a general damage-type immunity: explicit external fall
-// damage, gravity, and the released landing attack remain unchanged.
+// LuxtructosaurusEntity and WatcherEntity override the native ground-impact
+// damage check. This is not a general damage-type immunity: explicit external
+// fall damage, gravity, and the released landing attack remain unchanged.
 pub(super) fn living_fall(kind: &str, mut fall: LivingFall) -> LivingFall {
-    if kind == super::ID {
+    if matches!(kind, super::ID | crate::watcher::ID) {
         fall.distance = 0.;
     }
     fall
@@ -135,15 +135,19 @@ mod tests {
     }
 
     #[test]
-    fn registered_lux_ignores_only_the_native_fall_distance() {
+    fn registered_lux_and_watcher_ignore_only_the_native_fall_distance() {
         let fall = LivingFall {
             distance: 30.,
             velocity_y: -1.,
         };
         let boss = living_fall(super::super::ID, fall);
         assert_eq!((boss.distance, boss.velocity_y), (0., -1.));
-        let vanilla = living_fall("minecraft:ravager", fall);
-        assert_eq!((vanilla.distance, vanilla.velocity_y), (30., -1.));
+        let watcher = living_fall(crate::watcher::ID, fall);
+        assert_eq!((watcher.distance, watcher.velocity_y), (0., -1.));
+        for kind in ["minecraft:ravager", "minecraft:enderman"] {
+            let vanilla = living_fall(kind, fall);
+            assert_eq!((vanilla.distance, vanilla.velocity_y), (30., -1.));
+        }
     }
 
     #[test]
