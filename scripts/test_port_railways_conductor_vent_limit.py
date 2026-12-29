@@ -1,5 +1,6 @@
 """Opt-in vent startup fixture checks; do not start a server or bot."""
 from pathlib import Path
+import re
 import tomllib
 import unittest
 
@@ -18,7 +19,12 @@ UUID = r"await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get
 MATERIAL = 'await-cmd 8 block data: "minecraft:polished_andesite"$ && data get block 2309 100 2317 Material.Name'
 CAP_INVENTORY = r"await-cmd 8 entity data: \[\{.*VentProof: 41.*\}\]$ && data get entity tester Inventory"
 RETURN_INVENTORY = r"await-cmd 8 entity data: \[\{.*VentProof: 31.*\}\]$ && data get entity tester Inventory"
-STOP_GUARD = "reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)"
+STORAGE_FAILURE = (
+    r"Failed to save|Failed flushing (?:chunk data|entity data|due regions)"
+    r"|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file"
+    r"|Failed to join map save task(?::| during shutdown:)"
+)
+STOP_GUARD = "reject-log (?-i:" + STORAGE_FAILURE + ")"
 
 
 class RailwaysVentStartupFixtureTest(unittest.TestCase):
@@ -66,6 +72,22 @@ class RailwaysVentStartupFixtureTest(unittest.TestCase):
                 "cmd save-all flush", "await 15 Saved the game", "bot quit", "stop", STOP_GUARD,
             ])
         self.assertTrue(steps[-1].startswith("reject-log (?i)panicked"))
+
+    def test_stop_guard_recognizes_native_storage_diagnostics_not_network_flushes(self):
+        pattern = re.compile(STORAGE_FAILURE)
+        for diagnostic in (
+            "Failed to save world", "Failed flushing chunk data",
+            "Failed flushing entity data", "Failed flushing due regions",
+            "Failed syncing idle regions", "Failed writing Chunk to disk",
+            "Failed writing region file", "Failed to join map save task: error",
+            "Failed to join map save task during shutdown: error",
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                self.assertRegex(diagnostic, pattern)
+        for unrelated in ("Failed to flush packets for client", "failed writing Chunk to disk",
+                          "saved the game", "normal player disconnect"):
+            with self.subTest(unrelated=unrelated):
+                self.assertNotRegex(unrelated, pattern)
 
     def test_actor_payment_and_restoration_controls_are_ordered(self):
         steps, _ = fast_scenario.read_strict_scenario(SCENE)
