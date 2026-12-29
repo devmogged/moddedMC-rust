@@ -90,6 +90,29 @@ class LegendaryAssetStaging(unittest.TestCase):
         with ZipFile(self.output) as result:
             self.assertEqual(result.read(self.template), b"retry fixture")
 
+    def test_falling_cloud_items_keep_their_own_models_and_shared_sprite_reference(self):
+        # In 2.2.4 ThrownItemRenderer uses the two item models. CloudRender
+        # and SmallCloudRender use a different atlas for different entities.
+        sprite = "legendary_monsters:item/falling_cloud_projectile"
+        item_texture = stage.PREFIX + "textures/item/falling_cloud_projectile.png"
+        originals = {
+            stage.PREFIX + "textures/entity/falling_cloud.png": b"entity atlas",
+            stage.PREFIX + "textures/entity/falling_cloud_angry.png": b"thunder atlas",
+        }
+        for item, scale in (("falling_cloud_projectile", 1.5), ("falling_cloud_small_projectile", 1)):
+            originals[stage.PREFIX + f"models/item/{item}.json"] = json.dumps({
+                "textures": {"1": sprite, "particle": sprite},
+                "display": {"ground": {"scale": [scale] * 3}},
+            }).encode()
+        with ZipFile(self.release, "a") as release:
+            for name, data in originals.items():
+                release.writestr(name, data)
+        self.run_stage(lambda *_: iter(()))
+        with ZipFile(self.output) as staged:
+            for name, data in originals.items():
+                self.assertEqual(staged.read(name), data)
+            self.assertNotIn(item_texture, staged.namelist())
+
     def test_rig_and_original_texture_reach_the_same_zip(self):
         texture = "legendary_monsters:textures/entity/fixture.png"
         path = stage.PREFIX + "textures/entity/fixture.png"
