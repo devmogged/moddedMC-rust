@@ -30,6 +30,53 @@ const PUSH_IGNORED: [&EntityType; 7] = [
     &EntityType::MARKER,
     &EntityType::OMINOUS_ITEM_SPAWNER,
 ];
+/// Common non-living entity types that never implement `LivingEntity`.
+/// Used to skip upgrading `Weak` handles inside `EntityIndex` when `ENTITY_NON_LIVING` is excluded.
+const NON_LIVING_FAST: [u16; 27] = [
+    EntityType::ITEM.id,
+    EntityType::EXPERIENCE_ORB.id,
+    EntityType::ARROW.id,
+    EntityType::SPECTRAL_ARROW.id,
+    EntityType::TRIDENT.id,
+    EntityType::FALLING_BLOCK.id,
+    EntityType::TNT.id,
+    EntityType::FIREBALL.id,
+    EntityType::SMALL_FIREBALL.id,
+    EntityType::DRAGON_FIREBALL.id,
+    EntityType::SNOWBALL.id,
+    EntityType::EGG.id,
+    EntityType::ENDER_PEARL.id,
+    EntityType::EYE_OF_ENDER.id,
+    EntityType::FIREWORK_ROCKET.id,
+    EntityType::LIGHTNING_BOLT.id,
+    EntityType::EXPERIENCE_BOTTLE.id,
+    EntityType::SPLASH_POTION.id,
+    EntityType::LINGERING_POTION.id,
+    EntityType::LLAMA_SPIT.id,
+    EntityType::SHULKER_BULLET.id,
+    EntityType::WITHER_SKULL.id,
+    EntityType::FISHING_BOBBER.id,
+    EntityType::LEASH_KNOT.id,
+    EntityType::END_CRYSTAL.id,
+    EntityType::EVOKER_FANGS.id,
+    EntityType::WIND_CHARGE.id,
+];
+
+#[inline]
+fn type_allowed_for_exclude(ty: &'static EntityType, exclude: u32) -> bool {
+    if exclude & abi::ENTITY_HANGING != 0 && HANGING.contains(&ty) {
+        return false;
+    }
+    if exclude & abi::ENTITY_PUSH_IGNORED != 0 && PUSH_IGNORED.contains(&ty) {
+        return false;
+    }
+    if exclude & abi::ENTITY_NON_LIVING != 0
+        && (NON_LIVING_FAST.contains(&ty.id) || HANGING.contains(&ty) || PUSH_IGNORED.contains(&ty))
+    {
+        return false;
+    }
+    true
+}
 
 pub unsafe extern "C" fn flags(raw: abi::EntityRef) -> u32 {
     // SAFETY: the entity is live for the callback.
@@ -141,6 +188,7 @@ fn collect_flags(base: &dyn EntityBase, mask: u32, first_only: bool) -> u32 {
         } else if mask & abi::ENTITY_NO_MOD_EQUIPMENT != 0
             && !equipment.equipment.values().any(|stack| {
                 !stack.is_empty()
+                    && stack.item.id >= pumpkin_data::item::Item::VANILLA_COUNT
                     && stack.item.registry_key.contains(':')
                     && !stack.item.registry_key.starts_with("minecraft:")
             })
@@ -219,15 +267,26 @@ pub unsafe extern "C" fn entities_matching(
         && max.z >= 30_000_000.0
     {
         let skip_non_living = exclude & abi::ENTITY_NON_LIVING != 0;
-        for found in world.entities.load().iter() {
+        world.entities.for_each_live(|found| {
             if skip_non_living && found.get_living_entity().is_none() {
-                continue;
+                return;
             }
             if found.get_entity().bounding_box.load().intersects(&aabb) {
                 pumpkin_core::world::entity_islands::check_reached(found.get_entity().entity_id);
                 visit(found.as_ref());
             }
-        }
+        });
+    } else if exclude & (abi::ENTITY_HANGING | abi::ENTITY_PUSH_IGNORED | abi::ENTITY_NON_LIVING)
+        != 0
+    {
+        world.visit_entities_of_type_at_box(
+            &aabb,
+            |ty| type_allowed_for_exclude(ty, exclude),
+            |found| {
+                visit(found.as_ref());
+                std::ops::ControlFlow::Continue(())
+            },
+        );
     } else {
         world.visit_entities_at_box(&aabb, |found| {
             visit(found.as_ref());

@@ -58,3 +58,5 @@ await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 bot quit
 stop
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)

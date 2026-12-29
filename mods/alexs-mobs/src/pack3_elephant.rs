@@ -173,11 +173,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         );
     }
     if charging && let Some(body) = mob.body() {
-        for id in api.entities_in(
+        for id in api.entities_matching(
             world,
             body.min.map(|v| v - 1.),
             body.max.map(|v| v + 1.),
             mob.id(),
+            entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
         ) {
             let hit = api
                 .with_entity(world, id, |other| {

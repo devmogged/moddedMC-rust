@@ -28,7 +28,7 @@ UNLOCKED = re.compile(PREFIX + r"Unlocked 1 recipe")
 FOUND = re.compile(PREFIX + r"Found ([1-9][0-9]*) matching item")
 NONE = re.compile(PREFIX + r"No items were found")
 FORBIDDEN = re.compile(
-    r"panicked|trapped|failed to register|\[bot\] error", re.IGNORECASE
+    r"panicked|(?<!INFO moddedmc: registered content block quark:)trapped|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|\[bot\] error", re.IGNORECASE
 )
 
 

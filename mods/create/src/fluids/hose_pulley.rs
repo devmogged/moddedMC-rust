@@ -660,7 +660,10 @@ fn below(position: Pos, distance: f32) -> Pos {
 
 /// Decode the ordinary retracted internal buffer without silently clamping
 /// an overfilled or otherwise unrecognized saved fluid image.
-fn retracted_buffer(data: &HashMap<String, Value>) -> Option<TankInventory> {
+fn retracted_buffer(
+    data: &HashMap<String, Value>,
+    allow_registered_dye: impl Fn(&str) -> bool,
+) -> Option<TankInventory> {
     if data.contains_key("AffectedArea") {
         return None;
     }
@@ -683,10 +686,10 @@ fn retracted_buffer(data: &HashMap<String, Value>) -> Option<TankInventory> {
             return None;
         }
     }
-    if tank
-        .fluid()
-        .is_some_and(|fluid| !is_vanilla_liquid(&fluid.id) || fluid.components.is_some())
-    {
+    if tank.fluid().is_some_and(|fluid| {
+        fluid.components.is_some()
+            || (!is_vanilla_liquid(&fluid.id) && !allow_registered_dye(&fluid.id))
+    }) {
         return None;
     }
     Some(tank)
@@ -701,6 +704,7 @@ pub(super) fn retracted_hatch_buffer(
     kinetics: &Kinetics,
     position: Pos,
     expected: &EntitySnapshot,
+    allow_registered_dye: impl Fn(&str) -> bool,
 ) -> Option<(HashMap<String, Value>, TankInventory)> {
     if !is_pulley(expected.state)
         || crate::states()?.kind(expected.state) != kinetics.kind(position)
@@ -722,7 +726,7 @@ pub(super) fn retracted_hatch_buffer(
         return None;
     }
     let data = fastnbt::from_bytes(&expected.nbt).ok()?;
-    let tank = retracted_buffer(&data)?;
+    let tank = retracted_buffer(&data, allow_registered_dye)?;
     Some((data, tank))
 }
 
@@ -1398,14 +1402,14 @@ mod hatch_buffer_tests {
     #[test]
     fn retracted_hatch_buffer_accepts_only_exact_ordinary_saved_fluid() {
         let mut data = HashMap::new();
-        assert_eq!(retracted_buffer(&data).unwrap().capacity(), 1500);
+        assert_eq!(retracted_buffer(&data, |_| false).unwrap().capacity(), 1500);
         data.insert(
             "Offset".into(),
             fastnbt::nbt!({"Value":0.0f32,"Target":0.0f32,"Speed":0.0f32}),
         );
         let ordinary = fastnbt::nbt!({"Fluid":{"id":"minecraft:water","amount":250i32}});
         data.insert("Tank".into(), ordinary.clone());
-        let tank = retracted_buffer(&data).unwrap();
+        let tank = retracted_buffer(&data, |_| false).unwrap();
         assert_eq!(tank.amount(), 250);
         assert_eq!(tank.content_nbt(), ordinary);
         for denied in [
@@ -1415,13 +1419,42 @@ mod hatch_buffer_tests {
             fastnbt::nbt!({"Fluid":{"id":"minecraft:water","amount":250i32},"Unknown":9i32}),
         ] {
             data.insert("Tank".into(), denied);
-            assert!(retracted_buffer(&data).is_none());
+            assert!(retracted_buffer(&data, |_| false).is_none());
         }
         data.insert("Tank".into(), ordinary);
         data.insert("Offset".into(), fastnbt::nbt!({"Value":1.0f32}));
-        assert!(retracted_buffer(&data).is_none());
+        assert!(retracted_buffer(&data, |_| false).is_none());
         data.remove("Offset");
         data.insert("AffectedArea".into(), Value::Int(1));
-        assert!(retracted_buffer(&data).is_none());
+        assert!(retracted_buffer(&data, |_| false).is_none());
+    }
+
+    #[test]
+    fn retracted_hatch_stored_dye_needs_the_explicit_source_classifier() {
+        let approved = |id: &str| id == "create_dragons_plus:blue_dye";
+        let mut data = HashMap::new();
+        let ordinary = fastnbt::nbt!({
+            "Fluid": {"id": "create_dragons_plus:blue_dye", "amount": 1000i32}
+        });
+        data.insert("Tank".into(), ordinary.clone());
+        assert!(retracted_buffer(&data, |_| false).is_none());
+        let tank = retracted_buffer(&data, approved).unwrap();
+        assert_eq!(tank.amount(), 1000);
+        assert_eq!(tank.content_nbt(), ordinary);
+        for denied in [
+            fastnbt::nbt!({"Fluid":{"id":"create_dragons_plus:flowing_blue_dye","amount":250i32}}),
+            fastnbt::nbt!({"Fluid":{"id":"other:blue_dye","amount":250i32}}),
+            fastnbt::nbt!({"Fluid":{"id":"create_dragons_plus:blue_dye","amount":250i32,"components":{"Marker":7i32}}}),
+            fastnbt::nbt!({"Fluid":{"id":"create_dragons_plus:blue_dye","amount":1501i32}}),
+        ] {
+            data.insert("Tank".into(), denied);
+            assert!(retracted_buffer(&data, approved).is_none());
+        }
+        data.insert("Tank".into(), ordinary);
+        data.insert("Offset".into(), fastnbt::nbt!({"Value":1.0f32}));
+        assert!(retracted_buffer(&data, approved).is_none());
+        data.remove("Offset");
+        data.insert("AffectedArea".into(), Value::Int(1));
+        assert!(retracted_buffer(&data, approved).is_none());
     }
 }

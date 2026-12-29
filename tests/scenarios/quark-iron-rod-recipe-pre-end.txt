@@ -123,6 +123,6 @@ await 10 ^No items were found
 cmd clear tester quark:iron_rod 0
 await 10 ^Found 1 matching item
 await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IR_PRE_END_COLD_END$ && execute if data entity tester Inventory[{id:"quark:iron_rod",count:1}] unless data entity tester Inventory[{id:"minecraft:iron_ingot"}] unless data entity tester Inventory[{id:"minecraft:end_rod"}] run say IR_PRE_END_COLD_END
-reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+reject-log (?i)panicked|(?<!INFO moddedmc: registered content block quark:)trapped|trapped(?!_[a-z0-9_]+_chest \(24 states\)$)|failed to register|\[bot\] error
 bot quit
 stop

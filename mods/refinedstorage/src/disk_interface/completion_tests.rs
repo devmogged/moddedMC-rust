@@ -523,3 +523,106 @@ fn paid_full_extract_waits_for_space_and_creative_is_not_full() -> Result<(), &'
     }
     Ok(())
 }
+
+#[test]
+fn owned_stack_extract_admits_only_payment_of_a_complete_sole_eligible_row()
+-> Result<(), &'static str> {
+    let iron = Stack::of("minecraft:iron_ingot").ok_or("iron")?;
+    let dirt = Stack::of("minecraft:dirt").ok_or("dirt")?;
+    let rows = [
+        disk::Record {
+            sample: iron.clone(),
+            count: 7,
+        },
+        disk::Record {
+            sample: dirt,
+            count: 64,
+        },
+    ];
+    let admitted = |item: &Stack| item.same_item(&iron);
+    let planned = bounded_stack_work_rows(&rows, 64, 64, true, admitted).ok_or("sole row")?;
+    assert_eq!(planned.len(), 1);
+    assert_eq!(planned[0].count, 7);
+    assert!(planned[0].sample.same_item(&iron));
+    // Existing insert/native Barrel admission remains multi-row only.
+    assert!(stack_work_rows(&rows, 64, 64, admitted).is_none());
+    assert!(bounded_stack_work_rows(&rows, 6, 64, true, admitted).is_none());
+    assert!(bounded_stack_work_rows(&rows, 64, 6, true, admitted).is_none());
+    assert!(bounded_stack_work_rows(&rows, 64, 64, true, |_| false).is_none());
+    assert!(bounded_stack_work_rows(&rows, 64, 64, true, |_| true).is_none());
+    let duplicate = [rows[0].clone(), rows[0].clone()];
+    assert!(bounded_stack_work_rows(&duplicate, 64, 64, true, admitted).is_none());
+    Ok(())
+}
+
+#[test]
+fn paid_owned_single_extract_rechecks_the_exact_staged_source_before_ejecting()
+-> Result<(), &'static str> {
+    let iron = Stack::of("minecraft:iron_ingot").ok_or("iron")?;
+    let dirt = Stack::of("minecraft:dirt").ok_or("dirt")?;
+    let gold = Stack::of("minecraft:gold_ingot").ok_or("gold")?;
+    let empty = marked_disk(57, 0).ok_or("empty cartridge")?;
+    let mut state = Interface {
+        extract: true,
+        ..Interface::default()
+    };
+    state
+        .policy
+        .upgrades
+        .push(Stack::of("refinedstorage:stack_upgrade").ok_or("stack upgrade")?);
+    assert!(state.policy.filters.set(0, Some(&dirt)));
+    let mut source = disk::Disk::empty(disk::Tier::OneK);
+    assert_eq!(source.insert(&iron, 7), 7);
+    assert_eq!(source.insert(&dirt, 4), 4);
+    let mut cartridge = disk::load_cartridge(&empty).ok_or("cartridge")?;
+    assert_eq!(transfer_quota(&cartridge, &state.policy), 64);
+    assert!(!owned_extract_ready(&cartridge, &source, &state, |_| true));
+
+    // A partially paid sole row still has eligible source stock.
+    let mut partial = source.clone();
+    assert_eq!(partial.withdraw(&iron, 6), 6);
+    assert!(!owned_extract_ready(&cartridge, &partial, &state, |_| true));
+    assert_eq!(source.withdraw(&iron, 7), 7);
+    assert_eq!(cartridge.insert(&iron, 7), 7);
+    assert!(cartridge.remaining() > 0);
+    assert_eq!(source.used(), 4);
+    assert!(owned_extract_ready(&cartridge, &source, &state, |_| true));
+    let mut other = source.clone();
+    assert_eq!(other.insert(&gold, 1), 1);
+    assert!(!owned_extract_ready(&cartridge, &other, &state, |_| true));
+
+    let paid = disk::replace_cartridge_contents(&empty, &cartridge).ok_or("paid cartridge")?;
+    let occupied = marked_disk(58, 1).ok_or("occupied")?;
+    let complete = |state: &Interface| {
+        if owned_extract_ready(&cartridge, &source, state, |_| true) {
+            InputResult::TransferComplete(paid.clone(), ())
+        } else {
+            InputResult::Transfer(paid.clone(), ())
+        }
+    };
+    state.disks[0] = Some(empty.clone());
+    state.disks[INPUTS] = Some(occupied.clone());
+    assert_eq!(
+        state.prepare_work(|_, _, state| complete(state)),
+        Some(Some(()))
+    );
+    assert!(state.disks[0].is_none());
+    assert_eq!(state.disks[INPUTS].as_ref().unwrap().raw, occupied.raw);
+    assert_eq!(state.disks[INPUTS + 1].as_ref().unwrap().raw, paid.raw);
+
+    state.disks[0] = Some(empty);
+    for slot in &mut state.disks[INPUTS..] {
+        *slot = Some(occupied.clone());
+    }
+    assert_eq!(
+        state.prepare_work(|_, _, state| complete(state)),
+        Some(Some(()))
+    );
+    assert_eq!(state.disks[0].as_ref().unwrap().raw, paid.raw);
+    assert!(
+        state.disks[INPUTS..]
+            .iter()
+            .all(|slot| slot.as_ref().is_some_and(|item| item.raw == occupied.raw))
+    );
+    Ok(())
+}

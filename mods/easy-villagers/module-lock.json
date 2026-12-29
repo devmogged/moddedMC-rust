@@ -11,6 +11,13 @@
       },
       "sha256": "006bef5a188796d4d6e7979be2e7b04a21527253004cf7e6f8bf40fb95635313"
     },
+    "persisted": {
+      "path": "src/release_saved_fields.rs",
+      "rules": {
+        "persisted-rules.json": "0814c2b31f429785925aa38716b2c7f98e45471e2388ade0bf503f04649171ae"
+      },
+      "sha256": "dd5c926c98de7f9df2df303210e907d9ae9f1a597be82fefe369b547a91e17bd"
+    },
     "startup_id_lists": {
       "path": "src/release_startup_id_lists.rs",
       "rules": {
