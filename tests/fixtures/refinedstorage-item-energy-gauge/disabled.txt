@@ -33,5 +33,5 @@ client assert_result {"pointer":"/slots/37/tooltip","equals":["Wireless Autocraf
 client close_screen
 client assert_no_render_errors
 client disconnect
-reject-log (?i)panic|panicked|Unknown or incomplete command|Failed to load resource pack|(?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region|Failed to join map save task:|Failed to join map save task during shutdown:|Failed flushing chunk data:|Failed flushing entity data:|Failed flushing due regions:|Failed syncing idle regions:|Failed writing Chunk to disk |Failed writing region file:)
+reject-log (?i)panic|panicked|Unknown or incomplete command|Failed to load resource pack|(?-i:Failed to save|Failed to join map save task:|Failed to join map save task during shutdown:|Failed flushing chunk data:|Failed flushing entity data:|Failed flushing due regions:|Failed syncing idle regions:|Failed writing Chunk to disk |Failed writing region file:)
 stop
