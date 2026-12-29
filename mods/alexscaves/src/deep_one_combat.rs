@@ -66,6 +66,8 @@ pub(crate) fn register_goals_with_navigator<G: StatefulGoal>(
         .set_daylight_burning(reg, kind, false)?;
     ai.replace_goals(reg, kind)?;
     ai.configure_navigator(reg, kind, navigator)?;
+    // The three kinds inherit DeepOneBaseEntity's in-wall-only immunity.
+    ai.on_hurt(reg, kind, crate::mob_catalog::before_hurt)?;
     mobs::require_behavior()
         .map_err(missing)?
         .configure_move_control(reg, kind, crate::mob_catalog::move_control)?;

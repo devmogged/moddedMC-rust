@@ -33,6 +33,9 @@ pub(crate) fn before_hurt(world: World<'_>, mob: Entity<'_>, source: &str, amoun
         crate::forsaken::ID => crate::forsaken::before_hurt(mob, source),
         crate::underzealot::ID => source != "minecraft:in_wall",
         crate::corrodent::ID => source != "minecraft:in_wall",
+        crate::deep_one_combat::ID
+        | crate::deep_one_knight::ID
+        | crate::deep_one_mage::ID => source != "minecraft:in_wall",
         crate::luxtructosaurus::ID => crate::luxtructosaurus::mitigate(world, mob, source, amount),
         crate::gum_worm::ID => crate::gum_worm::vulnerable(source),
         crate::hullbreaker::ID => crate::hullbreaker::before_hurt(mob, source, amount),
@@ -69,7 +72,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::tick(world, mob),
         Some(crate::gummy_bear::ID) => crate::gummy_bear::tick(world, mob),
-        Some(crate::confection_oven::MAN) => crate::confection_oven::tick_man(mob),
+        Some(crate::confection_oven::MAN) => crate::confection_oven::tick_man(world, mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         Some(crate::deep_one_knight::ID) => crate::deep_one_knight::idle_retrieval(world, mob),
         Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),

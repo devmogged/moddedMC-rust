@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:telecore"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.telecore.title",
+      "fallback": "Teletor's Telecore"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.telecore.desc",
+      "fallback": "Obtain a Telecore"
+    }
+  },
+  "parent": "alexscaves:alexscaves/neodymium_ingot",
+  "criteria": {
+    "limestone": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:telecore"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
