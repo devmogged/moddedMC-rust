@@ -134,11 +134,17 @@ def loaded_packages(packages):
     return " && ".join(rf"moddedmc: loaded {p}\s" for p in dict.fromkeys(packages))
 
 
-def scenario(name, reports, count, support=(), *, steps=None):
+def scenario(name, reports, count, support=(), *, steps=None, reject_native_stop_errors=False):
     loaded = loaded_packages([r["package"] for r in reports] + list(support))
     # The console can accept commands before all of the mods have registered theirs.
     ready = rf"moddedmc: registered command /port_check_{name}\s"
     lines = ["start", f"await-all 30 {loaded} && {ready}", *(steps or commands(name, count)), "stop"]
+    if reject_native_stop_errors:
+        # Check both boots after the normal stop has drained server output. These
+        # are native storage diagnostics, not network packet/flush errors.
+        lines.append(r"reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)"
+                     r"|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file"
+                     r"|Failed to join map save task during shutdown)")
     return "\n".join(lines) + "\n"
 
 
@@ -163,7 +169,8 @@ def responses(name, log, queries, results):
             yield group, results[status]
 
 
-def run(name, probe, entries, args, prepare, apply_results, success, *, changes=None, steps=None):
+def run(name, probe, entries, args, prepare, apply_results, success, *, changes=None, steps=None,
+        reject_native_stop_errors=False):
     start = time.monotonic()
     directory = new_workspace(name + "-")
     packages = getattr(args, "verify_" + name)
@@ -171,7 +178,9 @@ def run(name, probe, entries, args, prepare, apply_results, success, *, changes=
     support = {p: stage_package(p, directory, packages, probe) for p in args.with_package}
     recipe = directory / f"{name}.txt"
     staged = [directory / "mods" / f"{p}.mmc" for p in support]
-    script = scenario(name, reports, len(queries), support, steps=steps(queries, staged) if steps else None)
+    scenario_options = {"reject_native_stop_errors": True} if reject_native_stop_errors else {}
+    script = scenario(name, reports, len(queries), support,
+                      steps=steps(queries, staged) if steps else None, **scenario_options)
     recipe.write_text(script, encoding="utf-8")
     built = build_and_run(directory, [probe], recipe, args, [r["jar"] for r in reports])
     apply_results((directory / "scenario.log").read_text(encoding="utf-8"), queries)

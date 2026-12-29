@@ -672,11 +672,15 @@ fn follow(world: World<'_>, mob: Entity<'_>, s: &mut State, phase: u32) -> bool 
         if s.leader.is_none() {
             // Prefer an existing nearby pack leader, cap at six, otherwise choose
             // the lowest entity id to avoid reciprocal follower cycles.
-            let ids = e.entities_in(
+            let ids = e.entities_matching(
                 world,
                 v.position.map(|x| x - 60.),
                 v.position.map(|x| x + 60.),
                 mob.id(),
+                entities::ENTITY_HANGING
+                    | entities::ENTITY_PUSH_IGNORED
+                    | entities::ENTITY_NON_LIVING
+                    | entities::ENTITY_IS_PLAYER,
             );
             let mut candidates = Vec::new();
             let mut followers = std::collections::HashMap::new();
