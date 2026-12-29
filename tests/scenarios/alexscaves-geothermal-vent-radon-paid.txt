@@ -140,7 +140,7 @@ await 20 ^\[bot\] did: look-at 1032\.5 153\.45 1032\.26$
 bot use 1032 153 1032 north
 await 20 ^\[bot\] did: use 1032 153 1032 north$
 cmd tick sprint 2t
-await-all 20 ^\[bot\] sound: minecraft:item.bottle.fill$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-all 20 ^\[bot\] sound: item\.bottle\.fill$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
 await 15 The game is frozen
 await-cmd 45 ^Completed overworld game time 61092009: 14 tick\(s\)$ && tick query completed 61092009
@@ -224,7 +224,7 @@ await 20 ^\[bot\] did: look-at 1032\.5 153\.45 1032\.26$
 bot use 1032 153 1032 north
 await 20 ^\[bot\] did: use 1032 153 1032 north$
 cmd tick sprint 2t
-await-all 20 ^\[bot\] sound: minecraft:item.bottle.fill$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-all 20 ^\[bot\] sound: item\.bottle\.fill$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
 await 15 The game is frozen
 await-cmd 45 ^Completed overworld game time 61092017: 30 tick\(s\)$ && tick query completed 61092017
