@@ -7,7 +7,7 @@ use moddedmc_api::{
     block_physics::BlockPhysics,
     content::{
         Block, BlockMaterial, Content, NeighborShape, Place, Placement, State,
-        VanillaStairSelectors, World,
+        VanillaPillarSelectors, VanillaSlabSelectors, VanillaStairSelectors, World,
     },
     interaction::RedstoneQuery,
     items::{Item, Items},
@@ -454,24 +454,18 @@ pub(crate) fn register_passive_block(
 }
 
 pub(crate) fn slabs(path: &str, double: &str) -> Vec<Variant> {
-    let mut variants = Vec::with_capacity(6);
-    for (kind, model) in [
-        ("bottom", path.to_owned()),
-        ("top", format!("{path}_top")),
-        ("double", double.to_owned()),
-    ] {
-        for wet in [false, true] {
-            let properties = format!("type={kind},waterlogged={wet}");
-            variants.push(Variant {
-                physical: format!("minecraft:stone_slab[{properties}]"),
-                properties,
-                model: format!("alexscaves:block/{model}"),
-                x: 0,
-                y: 0,
-            });
-        }
-    }
-    variants
+    let top = format!("{path}_top");
+    let models = [path, top.as_str(), double];
+    VanillaSlabSelectors::ROWS
+        .into_iter()
+        .map(|row| Variant {
+            physical: row.stone_physical.to_owned(),
+            properties: row.properties.to_owned(),
+            model: format!("alexscaves:block/{}", models[row.model_index]),
+            x: 0,
+            y: 0,
+        })
+        .collect()
 }
 
 pub(crate) fn stair_variants(path: &str) -> Vec<Variant> {
@@ -492,14 +486,14 @@ pub(crate) fn stair_variants(path: &str) -> Vec<Variant> {
 fn pillar_variants() -> Vec<Variant> {
     const MODELS: [&str; 4] = ["single", "start", "end", "middle"];
     let mut variants = Vec::with_capacity(12);
-    for (axis, x, y) in [("y", 0, 0), ("x", 90, 90), ("z", 90, 0)] {
+    for row in VanillaPillarSelectors::Y_X_Z {
         for shape in [3, 0, 1, 2] {
             variants.push(Variant {
-                properties: format!("axis={axis},shape={shape}"),
-                physical: format!("{DEEPSLATE}[axis={axis}]"),
+                properties: format!("{},shape={shape}", row.properties),
+                physical: format!("{DEEPSLATE}[{}]", row.properties),
                 model: format!("alexscaves:block/galena_pillar_{}", MODELS[shape]),
-                x,
-                y,
+                x: row.x,
+                y: row.y,
             });
         }
     }

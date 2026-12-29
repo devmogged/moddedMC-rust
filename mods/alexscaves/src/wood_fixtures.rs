@@ -2,7 +2,7 @@ use moddedmc_api::{
     RegistrationError, Registry,
     abi::CollisionBox,
     block_physics::BlockPhysics,
-    content::{Content, VanillaTrapdoorSelectors},
+    content::{Content, VanillaFenceGateSelectors, VanillaTrapdoorSelectors},
 };
 
 use crate::galena::{Material, register_block, whole_block};
@@ -42,18 +42,17 @@ pub(crate) fn register(
         let gate_id = format!("alexscaves:{gate}");
         let mut variants = Vec::with_capacity(32);
         let mut shapes = Vec::with_capacity(32);
-        for (facing, y) in FACINGS {
+        for (direction, (facing, y)) in FACINGS.into_iter().enumerate() {
             for in_wall in [false, true] {
                 for open in [false, true] {
                     let wall_suffix = if in_wall { "_wall" } else { "" };
                     let open_suffix = if open { "_open" } else { "" };
                     let model = format!("{gate}{wall_suffix}{open_suffix}");
                     for powered in [false, true] {
-                        let props = format!(
-                            "facing={facing},in_wall={in_wall},open={open},powered={powered}"
-                        );
-                        let mut variant = whole_block(&model, &format!("{physical}[{props}]"))
-                            .with_properties(props);
+                        let row =
+                            VanillaFenceGateSelectors::for_state(direction, in_wall, open, powered);
+                        let mut variant = whole_block(&model, row.physical(physical).as_ref())
+                            .with_properties(row.properties.to_owned());
                         variant.y = (y + 180) % 360;
                         variants.push(variant);
                         shapes.push((matches!(facing, "east" | "west"), in_wall, open));

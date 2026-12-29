@@ -17,15 +17,18 @@ LIMIT = 1 << 20
 # Explicit saved-world DataVersion and actual clientbound map_item_data ID.
 # Preserve the historical 26.3 profile for its exact retained fixture.
 PROFILES = {"26.3": (5023, 52), "26.4.1": (5141, 53)}
-# Preserve the existing historical Server::finish_stop guard. The current
-# engine can also log map-task join, region, and entity/chunk flush failures
-# without a matching prefix; the wrapper exit code alone cannot exclude them.
-NATIVE_STOP_FAILURES = (
-    "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
-    "Failed to join map save task:", "Failed to join map save task during shutdown:",
+# Preserve the already-reviewed historical guard for the historical profile.
+# Current pinned native save errors are different from normal client-packet
+# disconnect flush warnings; a wrapper exit code alone cannot exclude them.
+CURRENT_NATIVE_STOP_FAILURES = (
+    "Failed to save", "Failed to join map save task:", "Failed to join map save task during shutdown:",
     "Failed flushing chunk data:", "Failed flushing entity data:",
     "Failed flushing due regions:", "Failed syncing idle regions:",
     "Failed writing Chunk to disk ", "Failed writing region file:",
+)
+NATIVE_STOP_FAILURES = (
+    "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+    *CURRENT_NATIVE_STOP_FAILURES[1:],
 )
 
 
@@ -229,7 +232,8 @@ def verify_wire(assignments, document, log):
 
 def verify_run_log(log, version="26.3"):
     _, packet_id = profile(version)
-    if any(marker in log for marker in NATIVE_STOP_FAILURES):
+    stop_failures = CURRENT_NATIVE_STOP_FAILURES if version == "26.4.1" else NATIVE_STOP_FAILURES
+    if any(marker in log for marker in stop_failures):
         raise ValueError("native boot log reports save or flush failure")
     boots = re.findall(r"(?m)^\[scenario\] packaged-assets-only=1 boot=(\d+)\s*$", log)
     stops = re.findall(r"(?m)^\[scenario\] normal-stop exit-code=(\d+)\s*$", log)
@@ -410,11 +414,25 @@ def self_test():
         verify_run_log(valid, version)
         epochs = valid.split(stop)
         assert len(epochs) == 3
-        for marker in NATIVE_STOP_FAILURES:
+        failures = CURRENT_NATIVE_STOP_FAILURES if version == "26.4.1" else NATIVE_STOP_FAILURES
+        for marker in failures:
             for boot in (0, 1):
-                bad = epochs.copy()
-                bad[boot] += f"00:00:00 ERROR {marker} synthetic stop failure\n"
-                refuse(lambda: verify_run_log(stop.join(bad), version))
+                for suffix in ("", " synthetic stop failure"):
+                    bad = epochs.copy()
+                    bad[boot] += f"00:00:00 ERROR {marker}{suffix}\n"
+                    refuse(lambda: verify_run_log(stop.join(bad), version))
+        # The current engine has both of these normal-close network warnings;
+        # only the explicitly historical profile retains its earlier broad guard.
+        for warning in ("Failed to flush packet for client 1: closed",
+                        "Failed to flush packets for client 1: closed"):
+            for boot in (0, 1):
+                warned = epochs.copy()
+                warned[boot] += f"00:00:00 WARN {warning}\n"
+                joined = stop.join(warned)
+                if version == "26.4.1":
+                    verify_run_log(joined, version)
+                else:
+                    refuse(lambda: verify_run_log(joined, version))
         # Preserve case-sensitive spelling and avoid rejecting unrelated logs.
         for unrelated in (
             "failed to save", "failed to join map save task:",

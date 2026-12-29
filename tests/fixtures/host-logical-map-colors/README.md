@@ -44,10 +44,12 @@ both ordered boots; it does not infer version from the receipt or substitute
 the other profile's packet ID. Other packets can use either numeric ID, so the
 caller must still establish independently matched host/bot provenance; raw
 traffic counters do not identify the protocol or map pixels by themselves.
-The raw terminal guard preserves the historical four case-sensitive stop
-markers and recognizes the current engine's explicit map-save-task join,
-chunk/entity flush, due/idle region sync and region/chunk write failures.
-A normal wrapper exit does not prove those operations succeeded.
+The raw terminal guard preserves the already-reviewed historical case-sensitive
+stop policy only for the historical profile. The explicit current profile
+recognizes the pinned native save, map-save-task join, chunk/entity flush,
+due/idle region sync and region/chunk write failures, but does not mistake the
+current engine's normal client-packet disconnect flush warnings for a storage
+failure. A normal wrapper exit does not prove those operations succeeded.
 The new scene preserves all historical placement, paid-map,
 cold selection, carrier and raster checks, changing only its version marker
 and the two traffic awaits. This is **unrun current-version fixture
