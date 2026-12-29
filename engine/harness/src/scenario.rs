@@ -1771,7 +1771,9 @@ mod one_tunnel_scenario_tests {
     #[test]
     fn joined_peer_menu_mark_requires_exact_arity() -> Result<(), String> {
         let scenario = |input: &str| {
-            format!("area 0 0 0 1 1 1\nstart\nbot join tester\nbot tester {input}\nstop")
+            format!(
+                "area 0 0 0 1 1 1\nstart\nbot join tester\nbot tester {input}\nexpect fixture\nstop"
+            )
         };
         for input in ["menu-mark", "menu-mark closed"] {
             let parsed = parse_client(&scenario(input))?;
