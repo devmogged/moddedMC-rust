@@ -34,9 +34,10 @@ def require(condition: bool, message: str) -> None:
 
 
 def verify(log: str) -> str:
-    lines = [line.strip() for line in log.lstrip("\ufeff").splitlines()]
+    raw_lines = log.lstrip("\ufeff").splitlines()
+    lines = [line.strip() for line in raw_lines]
     require(not any(FORBIDDEN.search(line) for line in lines), "server or bot failure")
-    require(not any(message in line for line in lines for message in NATIVE_STOP_FAILURES),
+    require(not any(message in line for line in raw_lines for message in NATIVE_STOP_FAILURES),
             "native storage failure")
     stop_lines = [(i, line) for i, line in enumerate(lines) if line.startswith(STOP_PREFIX)]
     require([line for _, line in stop_lines] == [NORMAL_STOP, NORMAL_STOP],
