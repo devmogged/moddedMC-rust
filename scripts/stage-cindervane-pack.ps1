@@ -586,7 +586,32 @@ if ($AllDragons) {
     )) {
         $copies["$assets/$path"] = "$assets/$path"
     }
+    # Scale blocks use the same nested model for their placed and inventory forms.
+    foreach ($name in @('atroxiia','cindervane','hakuguma','ignivorus','raevyx','stegonaut','varasuchus','volitans')) {
+        $model = "$assets/models/block/$name/${name}_scale_block.json"
+        $copies[$model] = $model
+    }
+    foreach ($food in @(
+        'atroxiia_flesh', 'cindervane_meat', 'hakuguma_meat', 'ignivorus_meat', 'nulljaw_meat',
+        'raevyx_meat', 'stegonaut_meat', 'varasuchus_ribs', 'volitans_meat'
+    )) {
+        foreach ($state in 'raw', 'cooked') {
+            $model = "$assets/models/item/${state}_$food.json"
+            $copies[$model] = $model
+        }
+    }
+    # The release models name absent base/shade layers. Use each set's complete
+    # released sprite and retain the legacy model under original/models.
+    foreach ($name in @('raevyx','varasuchus','volitans')) {
+        $files["$assets/models/item/${name}_armor_set.json"] = @{
+            parent = 'minecraft:item/generated'
+            textures = @{ layer0 = "saintsdragons:item/$name/${name}_armor_set" }
+        } | ConvertTo-Json -Compress
+    }
     $dropTextures = [ordered]@{
+        dragon_armor_template = 'dragon_armor_template'
+        hakuguma_scale = 'hakuguma/hakuguma_scale'
+        hakuguma_tuft = 'hakuguma/hakuguma_tuft'
         bucket_of_pagif = 'bucket_of_pagif'
         cooked_pagif = 'cooked_pagif'
         raw_pagif = 'raw_pagif'
