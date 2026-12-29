@@ -137,6 +137,70 @@ pub struct State<'a> {
     pub shape: &'a [ShapeBox],
 }
 
+impl<'a> State<'a> {
+    /// The native vanilla ladder physical template, in the established
+    /// north/east/south/west then dry/wet registration order.
+    /// Only the caller's model changes; placement and material are separate.
+    pub fn vanilla_ladder_states(model: &'a str) -> [Self; 8] {
+        macro_rules! ladder_state {
+            ($facing:literal, $wet:literal, $y:literal) => {
+                Self {
+                    properties: concat!("facing=", $facing, ",waterlogged=", $wet),
+                    physical: concat!(
+                        "minecraft:ladder[facing=",
+                        $facing,
+                        ",waterlogged=",
+                        $wet,
+                        "]"
+                    ),
+                    model,
+                    rotating_model: "",
+                    x: 0,
+                    y: $y,
+                    orientation: [0.0, 0.0, 0.0, 1.0],
+                    shape: &[],
+                }
+            };
+        }
+        [
+            ladder_state!("north", false, 0),
+            ladder_state!("north", true, 0),
+            ladder_state!("east", false, 90),
+            ladder_state!("east", true, 90),
+            ladder_state!("south", false, 180),
+            ladder_state!("south", true, 180),
+            ladder_state!("west", false, 270),
+            ladder_state!("west", true, 270),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod ladder_state_tests {
+    use super::State;
+
+    #[test]
+    fn vanilla_ladder_states_preserve_native_selectors_and_render_fields() {
+        let model = String::from("example:block/ladder");
+        let states = State::vanilla_ladder_states(&model);
+        // The previous three native registration loops used this exact order
+        // and the same physical selector constructed from the property string.
+        for (index, state) in states.iter().enumerate() {
+            let (facing, rotation) =
+                [("north", 0), ("east", 90), ("south", 180), ("west", 270)][index / 2];
+            let wet = index % 2 != 0;
+            let properties = format!("facing={facing},waterlogged={wet}");
+            assert_eq!(state.properties, properties);
+            assert_eq!(state.physical, format!("minecraft:ladder[{properties}]"));
+            assert_eq!(state.model, model);
+            assert_eq!(state.rotating_model, "");
+            assert_eq!((state.x, state.y), (0, rotation));
+            assert_eq!(state.orientation, [0.0, 0.0, 0.0, 1.0]);
+            assert!(state.shape.is_empty());
+        }
+    }
+}
+
 /// Block world functions added after the first ABI 1 release. Require the ones a mod uses in
 /// `Mod::start`, so an older server skips the mod instead of running it without them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
