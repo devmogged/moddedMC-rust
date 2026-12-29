@@ -91,6 +91,13 @@ fn pickup_ready(world: World<'_>, mob: Entity<'_>) -> bool {
     world.game_time().unwrap_or(0) >= until
 }
 
+fn direct_meal_cost(health: Option<(f32, f32)>, creative: bool) -> Option<u32> {
+    let (current, max) = health?;
+    // EntityRaccoon.mobInteract shrinks once explicitly and again via usePlayerItem.
+    // Both skip Creative. The hand's saturating shrink also accepts a single item.
+    (current < max).then_some(if creative { 0 } else { 2 })
+}
+
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let bond = super::blue_jay::interact_raccoon(click);
     if bond != UseResult::Pass {
@@ -178,12 +185,12 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         };
     }
     if stack.as_deref().is_some_and(food) {
-        if mobs.health(mob).is_some_and(|(health, max)| health < max) {
+        if let Some(cost) = direct_meal_cost(mobs.health(mob), click.creative) {
             state.stack = stack.unwrap_or_default();
             on_eat(click.world, mob, mobs);
             items::finish_food(click.world, mob, &mut state);
-            if !click.creative {
-                click.stack.shrink(1);
+            if cost != 0 {
+                click.stack.shrink(cost);
             }
             return UseResult::Success;
         }
@@ -838,6 +845,20 @@ mod tests {
             stack: fastnbt::to_bytes(&stack).unwrap(),
             timer,
             ..Held::default()
+        }
+    }
+
+    #[test]
+    fn injured_raccoon_charges_both_survival_shrinks_but_still_eats_in_creative() {
+        assert_eq!(direct_meal_cost(Some((8., 9.)), false), Some(2));
+        assert_eq!(direct_meal_cost(Some((8., 9.)), true), Some(0));
+    }
+
+    #[test]
+    fn full_health_or_missing_health_refuses_a_direct_meal() {
+        for creative in [false, true] {
+            assert_eq!(direct_meal_cost(Some((9., 9.)), creative), None);
+            assert_eq!(direct_meal_cost(None, creative), None);
         }
     }
 

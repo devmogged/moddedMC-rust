@@ -1,0 +1,57 @@
+# EntityRaccoon.mobInteract (1.22.9) shrinks the hand explicitly and via usePlayerItem.
+# Sugar is raccoon food but neither breeding nor teaming food. The owner is offline.
+mods target/mods/alexs-mobs.mmc
+start frozen
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1028 1028
+await-cmd 40 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 192 1039 minecraft:air
+botstart tester
+await-all 40 \[bot\] joined as tester && tester joined the game
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 1028.5 185 1026.5 0 0
+await 20 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd clear tester
+cmd summon minecraft:fox 1028.5 185 1028.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["meal_pet"],attributes:[{id:"minecraft:max_health",base:9.0d}],data:{moddedmc:{mob:"alexsmobs:raccoon"},"alexsmobs:pack2_held":{owner:[B;-76b,-53b,-79b,-125b,-59b,-4b,54b,94b,-95b,81b,-87b,-11b,78b,-72b,-105b,9b]}}}
+cmd tick sprint 4t
+await 40 commands\.tick\.sprint\.report
+bot expect entity-within 20 minecraft:fox near 1028.5 185 1028.5 within 0.8 count 1
+await 25 ^\[bot\] expect entity ok minecraft:fox
+cmd data merge entity @e[tag=meal_pet,limit=1] {Health:2f}
+cmd item replace entity tester hotbar.0 with minecraft:sugar[minecraft:custom_data={MealMarker:731}] 3
+bot hotbar 0
+await-cmd 12 RACCOON_MEAL_READY$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:sugar",count:3,components:{"minecraft:custom_data":{MealMarker:731}}}] if entity @e[type=alexsmobs:raccoon,tag=meal_pet,nbt={Health:2f}] run say RACCOON_MEAL_READY
+bot use-entity fox 1028.5 185 1028.5 main
+await 10 \[bot\] did: use-entity fox
+await-cmd 12 RACCOON_MEAL_PAID$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:sugar",count:1,components:{"minecraft:custom_data":{MealMarker:731}}}] if data entity @e[tag=meal_pet,limit=1] {Health:9f,InLove:0} unless data entity @e[tag=meal_pet,limit=1] equipment.mainhand.id unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6] run say RACCOON_MEAL_PAID
+await-cmd 8 Found 1 matching item && clear tester minecraft:sugar 0
+
+# Fence the refused click with a hotbar change before inspecting the last sugar.
+bot use-entity fox 1028.5 185 1028.5 main
+await 10 \[bot\] did: use-entity fox
+bot hotbar 1
+await-cmd 12 RACCOON_MEAL_FULL$ && execute if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:0b,id:"minecraft:sugar",count:1,components:{"minecraft:custom_data":{MealMarker:731}}}] if data entity @e[tag=meal_pet,limit=1] {Health:9f,InLove:0} run say RACCOON_MEAL_FULL
+
+# Reset only health between meals. Creative heals without spending the last sugar.
+cmd gamemode creative tester
+cmd data merge entity @e[tag=meal_pet,limit=1] {Health:2f}
+bot hotbar 0
+await-cmd 12 RACCOON_CREATIVE_READY$ && execute if entity @a[name=tester,gamemode=creative] if data entity tester {SelectedItemSlot:0} if data entity @e[tag=meal_pet,limit=1] {Health:2f} run say RACCOON_CREATIVE_READY
+bot use-entity fox 1028.5 185 1028.5 main
+await 10 \[bot\] did: use-entity fox
+await-cmd 12 RACCOON_CREATIVE_FED$ && execute if data entity @e[tag=meal_pet,limit=1] {Health:9f} if data entity tester Inventory[{Slot:0b,id:"minecraft:sugar",count:1,components:{"minecraft:custom_data":{MealMarker:731}}}] run say RACCOON_CREATIVE_FED
+
+# A singleton still heals in Survival and cannot draw a second item from another slot.
+cmd gamemode survival tester
+cmd data merge entity @e[tag=meal_pet,limit=1] {Health:2f}
+cmd item replace entity tester hotbar.2 with minecraft:sugar[minecraft:custom_data={MealMarker:732}] 2
+await-cmd 12 RACCOON_SINGLE_READY$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:0} if data entity @e[tag=meal_pet,limit=1] {Health:2f} if data entity tester Inventory[{Slot:2b,id:"minecraft:sugar",count:2,components:{"minecraft:custom_data":{MealMarker:732}}}] run say RACCOON_SINGLE_READY
+bot use-entity fox 1028.5 185 1028.5 main
+await 10 \[bot\] did: use-entity fox
+await-cmd 12 RACCOON_SINGLE_FED$ && execute if data entity @e[tag=meal_pet,limit=1] {Health:9f,InLove:0} unless data entity tester Inventory[{Slot:0b}] if data entity tester Inventory[{Slot:2b,id:"minecraft:sugar",count:2,components:{"minecraft:custom_data":{MealMarker:732}}}] unless entity @e[type=minecraft:item,x=1028.5,y=185,z=1028.5,distance=..6] run say RACCOON_SINGLE_FED
+await-cmd 8 Found 2 matching item && clear tester minecraft:sugar 0
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
