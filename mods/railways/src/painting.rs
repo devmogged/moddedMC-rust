@@ -8,7 +8,7 @@ use moddedmc_api::{
     entities::{self, EntitiesExtension},
     interaction::{BlockUseResult, UseBlock},
     multi_entity_cas,
-    player_transactions::SlotEdit,
+    player_transactions::{self, BlockEntityEdit, SlotEdit},
     stacks, tags,
 };
 
@@ -48,19 +48,38 @@ pub(super) fn use_brush(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         .0;
     let content = content::require().ok()?;
     let world = context.world;
-    let mut plan = vec![paint_cell(
-        world,
-        content,
-        context.position,
-        context.state,
-        color,
-    )?];
-    match other_door_half(world, content, context.position, context.state, color) {
-        Ok(Some(other)) => plan.push(other),
-        Ok(None) => {}
-        Err(()) => return Some(BlockUseResult::Fail),
-    }
-    let cells = plan.iter().map(Repaint::edit).collect::<Vec<_>>();
+    let mut plan = Vec::new();
+    let copycat = if let Some(kind) = super::copycat::copycat_kind(content, context.state) {
+        // This new path is the ordinary paid two-hand operation. Keep other
+        // Copycat owners, creative material, and the projectile path separate.
+        if context.creative || !can_paint(kind) {
+            return None;
+        }
+        Some(super::copycat::plan_brush_repaint(
+            world,
+            content,
+            context.position,
+            context.state,
+            |material| {
+                repainted_state(content, &content.describe_state(material)?, color)
+                    .map(|(_, state)| state)
+            },
+        )?)
+    } else {
+        plan.push(paint_cell(
+            world,
+            content,
+            context.position,
+            context.state,
+            color,
+        )?);
+        match other_door_half(world, content, context.position, context.state, color) {
+            Ok(Some(other)) => plan.push(other),
+            Ok(None) => {}
+            Err(()) => return Some(BlockUseResult::Fail),
+        }
+        None
+    };
     let (brush_after, paint_after) = if context.creative {
         (brush.clone(), offhand.clone())
     } else {
@@ -80,9 +99,27 @@ pub(super) fn use_brush(context: &UseBlock<'_>) -> Option<BlockUseResult> {
             replacement: &paint_after,
         },
     ];
-    let applied = multi_entity_cas::require_player_replacement()
-        .ok()?
-        .replace(world, player, &slots, &cells, None);
+    let applied = if let Some((expected, replacement)) = copycat {
+        let applied = player_transactions::require().ok()?.compare(
+            world,
+            player,
+            &slots,
+            Some(BlockEntityEdit {
+                position: context.position,
+                expected: &expected,
+                replacement: &replacement,
+            }),
+        );
+        if applied {
+            super::copycat::refresh(world, content, context.position);
+        }
+        applied
+    } else {
+        let cells = plan.iter().map(Repaint::edit).collect::<Vec<_>>();
+        multi_entity_cas::require_player_replacement()
+            .ok()?
+            .replace(world, player, &slots, &cells, None)
+    };
     Some(if applied {
         BlockUseResult::Success
     } else {

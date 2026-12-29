@@ -1,0 +1,361 @@
+# packages: create.mmc railways.mmc
+# Railways 1.7.3 ordinary direct Survival Wrench hit, native armor and paid casing heal.
+seed 20270122
+area 0 148 0 15 158 15
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd forceload add 0 0 15 15
+client join {"timeout_ms":90000}
+client wait_resource_pack
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15] run say RailWrenchArena
+expect \bRailWrenchArena$
+cmd fill 0 148 0 15 148 15 minecraft:smooth_stone
+cmd fill 0 149 0 15 157 15 minecraft:air
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd tp TestClient 4.5 149 7.5 180 0
+client wait_position {"pos":[4.5,149,7.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=4.5,y=149,z=7.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[4\.5d,\s*149d,\s*7\.5d\]$
+client assert_model {"pos":[4,148,7],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+cmd item replace entity TestClient hotbar.0 with create:andesite_casing[minecraft:custom_data={RailWrench:4401}] 1
+cmd item replace entity TestClient hotbar.1 with railways:blue_conductor_cap[minecraft:custom_data={RailWrench:4402}] 1
+cmd item replace entity TestClient hotbar.2 with create:wrench[minecraft:custom_data={RailWrench:4403}] 1
+cmd item replace entity TestClient hotbar.3 with create:andesite_casing[minecraft:custom_data={RailWrench:4404}] 3
+cmd item replace entity TestClient hotbar.7 with minecraft:stick[minecraft:custom_data={RailWrench:4407}] 1
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:0b,id:"create:andesite_casing",count:1,components:{"minecraft:custom_data":{RailWrench:4401}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{RailWrench:4404}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[4] unless data entity TestClient Inventory[5] if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone run say RailWrenchCasingOffer
+expect \bRailWrenchCasingOffer$
+client look_at {"pos":[4.5,148.999,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,148,4],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{RailWrench:4404}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[3] unless data entity TestClient Inventory[4] if block 4 149 4 create:andesite_casing run say RailWrenchCasingPaid
+expect \bRailWrenchCasingPaid$
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,149.5,4.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,4],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if data entity TestClient {SelectedItemSlot:1} if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchConductorPaid
+expect \bRailWrenchConductorPaid$
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:1} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchFullArmorPreimage
+expect \bRailWrenchFullArmorPreimage$
+client entity_bounds {"entity":{"pos":[4,149,4],"type":"minecraft:iron_golem"},"expected":{"logical_type":"railways:conductor","pickable":true},"ranges":{"health":[19.998,20.002]}}
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob
+expect has the following entity data: "railways:conductor"$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Pos
+expect has the following entity data: \[4\.5d,\s*149d,\s*4\.5d\]$
+cmd execute if entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head
+expect has the following entity data: \{.*\}$
+cmd attribute @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] minecraft:armor get
+expect ^The value of attribute Armor for entity .+ is 8(?:\.0)?$
+cmd attribute @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] minecraft:armor_toughness get
+expect ^The value of attribute Armor Toughness for entity .+ is 8(?:\.0)?$
+cmd attribute @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] minecraft:max_health get
+expect ^The value of attribute Max Health for entity .+ is 20(?:\.0)?$
+client hotbar_select {"slot":8}
+cmd attribute TestClient minecraft:attack_damage get
+expect ^The value of attribute Attack Damage for entity TestClient is 1(?:\.0)?$
+client look_at {"pos":[4.5,149.85,4.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client attack {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:8} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:19.31f} run say RailWrenchOrdinaryPunch
+expect \bRailWrenchOrdinaryPunch$
+client entity_bounds {"entity":{"pos":[4,149,4],"type":"minecraft:iron_golem"},"expected":{"logical_type":"railways:conductor","pickable":true},"ranges":{"health":[19.308,19.311999999999998]}}
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+expect has the following entity data: 19\.31f$
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+client hotbar_select {"slot":3}
+client look_at {"pos":[4.5,149.85,4.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:3} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchCasingHealsOrdinary
+expect \bRailWrenchCasingHealsOrdinary$
+client entity_bounds {"entity":{"pos":[4,149,4],"type":"minecraft:iron_golem"},"expected":{"logical_type":"railways:conductor","pickable":true},"ranges":{"health":[19.998,20.002]}}
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+expect has the following entity data: 20f$
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+client look_at {"pos":[4.5,149.85,4.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 4 use {"phase":"tap"}
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:3} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchFullHealthRefusal
+expect \bRailWrenchFullHealthRefusal$
+client entity_bounds {"entity":{"pos":[4,149,4],"type":"minecraft:iron_golem"},"expected":{"logical_type":"railways:conductor","pickable":true},"ranges":{"health":[19.998,20.002]}}
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 48 tick\(s\)$
+client hotbar_select {"slot":2}
+cmd attribute TestClient minecraft:attack_damage get
+expect ^The value of attribute Attack Damage for entity TestClient is 1(?:\.0)?$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchMainOffer
+expect \bRailWrenchMainOffer$
+client look_at {"pos":[4.5,149.85,4.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client attack {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:12.200001f} run say RailWrenchMainDirectTenBeforeArmor
+expect \bRailWrenchMainDirectTenBeforeArmor$
+client entity_bounds {"entity":{"pos":[4,149,4],"type":"minecraft:iron_golem"},"expected":{"logical_type":"railways:conductor","pickable":true},"ranges":{"health":[12.197999999999999,12.202]}}
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+expect has the following entity data: 12\.200001f$
+completed-clock
+cmd time query gametime
+expect ^The game time is 48 tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob
+expect has the following entity data: "railways:conductor"$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Pos
+expect has the following entity data: \[4\.5d,\s*149d,\s*4\.5d\]$
+cmd execute if entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head
+expect has the following entity data: \{.*\}$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[4.5,149,7.5],"tolerance":0.02}
+cmd data get entity @a[name=TestClient,x=4.5,y=149,z=7.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[4\.5d,\s*149d,\s*7\.5d\]$
+client assert_model {"pos":[4,148,7],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 48 tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob
+expect has the following entity data: "railways:conductor"$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Pos
+expect has the following entity data: \[4\.5d,\s*149d,\s*4\.5d\]$
+cmd execute if entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head
+expect has the following entity data: \{.*\}$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:2,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:12.200001f} run say RailWrenchColdSameHurt
+expect \bRailWrenchColdSameHurt$
+client entity_bounds {"entity":{"pos":[4,149,4],"type":"minecraft:iron_golem"},"expected":{"logical_type":"railways:conductor","pickable":true},"ranges":{"health":[12.197999999999999,12.202]}}
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+expect has the following entity data: 12\.200001f$
+client hotbar_select {"slot":3}
+client look_at {"pos":[4.5,149.85,4.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:1,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:3} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchCasingHealsWrench
+expect \bRailWrenchCasingHealsWrench$
+client entity_bounds {"entity":{"pos":[4,149,4],"type":"minecraft:iron_golem"},"expected":{"logical_type":"railways:conductor","pickable":true},"ranges":{"health":[19.998,20.002]}}
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+expect has the following entity data: 20f$
+completed-clock
+cmd time query gametime
+expect ^The game time is 48 tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 68 tick\(s\)$
+client hotbar_select {"slot":2}
+client-step 2 key_press {"mapping":"key.swapOffhand","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 70 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:-106b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:1,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchOffhandOffer
+expect \bRailWrenchOffhandOffer$
+cmd attribute TestClient minecraft:attack_damage get
+expect ^The value of attribute Attack Damage for entity TestClient is 1(?:\.0)?$
+client look_at {"pos":[4.5,149.85,4.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client attack {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:-106b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:andesite_casing",count:1,components:{"minecraft:custom_data":{RailWrench:4404}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:19.31f} run say RailWrenchOffhandOrdinaryPunch
+expect \bRailWrenchOffhandOrdinaryPunch$
+client entity_bounds {"entity":{"pos":[4,149,4],"type":"minecraft:iron_golem"},"expected":{"logical_type":"railways:conductor","pickable":true},"ranges":{"health":[19.308,19.311999999999998]}}
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+expect has the following entity data: 19\.31f$
+completed-clock
+cmd time query gametime
+expect ^The game time is 70 tick\(s\)$
+client hotbar_select {"slot":3}
+client look_at {"pos":[4.5,149.85,4.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:-106b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:3} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchFinalPaidHeal
+expect \bRailWrenchFinalPaidHeal$
+client entity_bounds {"entity":{"pos":[4,149,4],"type":"minecraft:iron_golem"},"expected":{"logical_type":"railways:conductor","pickable":true},"ranges":{"health":[19.998,20.002]}}
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+expect has the following entity data: 20f$
+completed-clock
+cmd time query gametime
+expect ^The game time is 70 tick\(s\)$
+client hotbar_select {"slot":2}
+client-step 2 key_press {"mapping":"key.swapOffhand","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 72 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchReturnedOriginalTool
+expect \bRailWrenchReturnedOriginalTool$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob
+expect has the following entity data: "railways:conductor"$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Pos
+expect has the following entity data: \[4\.5d,\s*149d,\s*4\.5d\]$
+cmd execute if entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head
+expect has the following entity data: \{.*\}$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[4.5,149,7.5],"tolerance":0.02}
+cmd data get entity @a[name=TestClient,x=4.5,y=149,z=7.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[4\.5d,\s*149d,\s*7\.5d\]$
+client assert_model {"pos":[4,148,7],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 72 tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob
+expect has the following entity data: "railways:conductor"$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Pos
+expect has the following entity data: \[4\.5d,\s*149d,\s*4\.5d\]$
+cmd execute if entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head
+expect has the following entity data: \{.*\}$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity TestClient {SelectedItemSlot:2} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} run say RailWrenchColdFinalConductor
+expect \bRailWrenchColdFinalConductor$
+client entity_bounds {"entity":{"pos":[4,149,4],"type":"minecraft:iron_golem"},"expected":{"logical_type":"railways:conductor","pickable":true},"ranges":{"health":[19.998,20.002]}}
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+expect has the following entity data: 20f$
+# Independent ordinary vanilla NoAI control: administrative setup only, not a paid Conductor creation.
+cmd summon minecraft:iron_golem 10.5 149 4.5 {NoAI:1b,PersistenceRequired:1b}
+cmd tp TestClient 10.5 149 7.5 180 0
+client wait_position {"pos":[10.5,149,7.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=10.5,y=149,z=7.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[10\.5d,\s*149d,\s*7\.5d\]$
+client assert_model {"pos":[10,148,7],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 92 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} if entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] unless data entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head if data entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] {NoAI:1b} if data entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:100f} if data entity TestClient {SelectedItemSlot:2} unless data entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob run say RailWrenchVanillaControlPreimage
+expect \bRailWrenchVanillaControlPreimage$
+cmd data get entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[10,149,4],"type":"minecraft:iron_golem"},"expected":{"logical_type":"minecraft:iron_golem","pickable":true},"ranges":{"health":[99.998,100.002]}}
+cmd attribute @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] minecraft:armor get
+expect ^The value of attribute Armor for entity .+ is 0(?:\.0)?$
+cmd attribute @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] minecraft:armor_toughness get
+expect ^The value of attribute Armor Toughness for entity .+ is 0(?:\.0)?$
+cmd attribute TestClient minecraft:attack_damage get
+expect ^The value of attribute Attack Damage for entity TestClient is 1(?:\.0)?$
+client look_at {"pos":[10.5,149.85,4.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client attack {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{RailWrench:4403}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RailWrench:4407}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] if entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{RailWrench:4402}}}}} if block 4 149 4 minecraft:air if block 4 148 4 minecraft:smooth_stone if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Pos:[4.5d,149d,4.5d]} if data entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:20f} if data entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] {Health:99f} if data entity TestClient {SelectedItemSlot:2} unless data entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob run say RailWrenchVanillaCarrierOrdinary
+expect \bRailWrenchVanillaCarrierOrdinary$
+cmd data get entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[10,149,4],"type":"minecraft:iron_golem"},"expected":{"logical_type":"minecraft:iron_golem","pickable":true},"ranges":{"health":[98.998,99.002]}}
+cmd data get entity @e[type=minecraft:iron_golem,x=10.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+expect has the following entity data: 99f$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Health
+expect has the following entity data: 20f$
+completed-clock
+cmd time query gametime
+expect ^The game time is 92 tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] data.moddedmc.mob
+expect has the following entity data: "railways:conductor"$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] Pos
+expect has the following entity data: \[4\.5d,\s*149d,\s*4\.5d\]$
+cmd execute if entity @e[type=minecraft:iron_golem,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+expect ^Test passed\. Count: 2$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity @e[type=minecraft:iron_golem,x=4.5,y=149,z=4.5,distance=..0.4,limit=1] equipment.head
+expect has the following entity data: \{.*\}$
+client assert_no_render_errors
+stop
