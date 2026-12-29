@@ -1714,7 +1714,6 @@ impl Recruit {
                 if !matches!(class, Class::PatrolLeader | Class::Captain)
                     || owner.is_none()
                     || order != Order::Wander
-                    || original_villager.is_some()
                 {
                     return None;
                 }

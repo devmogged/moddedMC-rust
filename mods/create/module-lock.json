@@ -7,9 +7,9 @@
     "block_defaults": {
       "path": "src/release_block_defaults.rs",
       "rules": {
-        "block_defaults-rules.json": "8160b770da146a7d17da2955711d438daf78c6c8c5ca463018728e1b41ef6fb6"
+        "block_defaults-rules.json": "e3c2e8d37c668f59bf02cb20f5e523c2d4e937580f4eaf2d6b077dee62d14807"
       },
-      "sha256": "b1a8cd804252ded9734125b81ecf75f61746a4756347806e1edfd35d5be80dca"
+      "sha256": "8ac38b91136e9aadc897284a17704037667ad5c497482e63f4ce2e6880d6c4dd"
     },
     "block_shapes": {
       "path": "src/release_block_shapes.rs",
@@ -53,9 +53,9 @@
         "resources/data/create/fluid_transfer_sound/honey.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
       },
       "rules": {
-        "fluids-rules.json": "30bfd8e1f2b4dd770adbcaaca8ddf6eb2eacfb61ff8f8eeb50b8da5dc75f86ae"
+        "fluids-rules.json": "6cc97640fef0089e0b2d551333edfea5e35273ec5e1642c0aa650d8b0639433d"
       },
-      "sha256": "7a46f88ad72d4de3d305b06c4edf3db44edd763ecc267217f4a5b6216395b109"
+      "sha256": "0e33326193fe59970fb505ee5a1159725a30c0b665d9640ac7d4d68c5d274b35"
     },
     "item_stack_limits": {
       "path": "src/release_item_stack_limits.rs",
@@ -155,9 +155,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "a747b97aa5d108800823c7a9af9d5575778ac5f406ec890500d84bc0250dd116"
+        "settings-rules.json": "fb2308be2168cab27030297ba435d462947b5ae30883e2dc39860ac72f58c1ea"
       },
-      "sha256": "18d13fe5ee480f555eb22629fa28013762c80803118e5916ad47dc1566fe3768"
+      "sha256": "2f65bf1eea23cefb264a06a55df648d89ac42c3b35b0d2f48bb0386224848aab"
     },
     "stress": {
       "path": "src/release_stress.rs",

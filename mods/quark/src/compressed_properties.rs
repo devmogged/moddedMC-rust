@@ -10,9 +10,9 @@ struct Config {
     enabled: bool,
     blaze_lantern: bool,
     burns_forever: bool,
-    charcoal_fuel: u16,
-    blaze_fuel: u16,
-    stick_fuel: u16,
+    charcoal_fuel: i32,
+    blaze_fuel: i32,
+    stick_fuel: i32,
 }
 
 impl Default for Config {
@@ -33,7 +33,11 @@ impl Config {
         let value: serde_json::Value = serde_json::from_str(text).ok()?;
         let mut config = Self::default();
         for (key, value) in value.as_object()? {
-            let ticks = || u16::try_from(value.as_u64()?).ok();
+            let ticks = || {
+                i32::try_from(value.as_i64()?)
+                    .ok()
+                    .filter(|ticks| *ticks >= 0)
+            };
             match key.as_str() {
                 "enabled" => config.enabled = value.as_bool()?,
                 "enableBlazeLantern" => config.blaze_lantern = value.as_bool()?,
@@ -119,6 +123,15 @@ const COMPOSTABLE: &[&str] = &[
     "quark:glowberry_sack",
 ];
 
+fn fuel_defaults(ticks: i32) -> Result<Vec<u8>, RegistrationError> {
+    fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "minecraft:paper",
+        "count": 1i32,
+        "components": {"minecraft:cooking_fuel": {"burn_time": ticks}}
+    }))
+    .map_err(|_| RegistrationError::InvalidDefinition)
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let unavailable = |_| RegistrationError::InvalidDefinition;
     let fire = block_fire::require().map_err(unavailable)?;
@@ -146,13 +159,58 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         if ticks == 0 {
             continue;
         }
-        let defaults = fastnbt::to_bytes(&fastnbt::nbt!({
-            "id": "minecraft:paper",
-            "count": 1i32,
-            "components": {"minecraft:cooking_fuel": {"burn_time": i32::from(ticks)}}
-        }))
-        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        let defaults = fuel_defaults(ticks)?;
         fuel.set(registry, id, &defaults)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_nonnegative_fuel_values_preserve_other_settings() {
+        let config = Config::parse(
+            r#"{"enabled":false,"enableBlazeLantern":false,"burnsForever":false,"charcoalBlockFuelTime":72000,"blazeLanternFuelTime":2147483647,"stickBlockFuelTime":0}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            config,
+            Config {
+                enabled: false,
+                blaze_lantern: false,
+                burns_forever: false,
+                charcoal_fuel: 72_000,
+                blaze_fuel: i32::MAX,
+                stick_fuel: 0,
+            }
+        );
+        assert_eq!(Config::parse("{}"), Some(Config::default()));
+        for field in [
+            "charcoalBlockFuelTime",
+            "blazeLanternFuelTime",
+            "stickBlockFuelTime",
+        ] {
+            for value in ["-1", "2147483648", "5.5", "null", r#""72000""#] {
+                assert!(Config::parse(&format!(r#"{{"{field}":{value}}}"#)).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn fuel_component_keeps_the_exact_signed_int_payload() {
+        for ticks in [1, 65_535, 65_536, 72_000, i32::MAX] {
+            let bytes = fuel_defaults(ticks).unwrap();
+            let value = fastnbt::from_bytes::<fastnbt::Value>(&bytes).unwrap();
+            assert_eq!(
+                value,
+                fastnbt::nbt!({
+                    "id": "minecraft:paper",
+                    "count": 1i32,
+                    "components": {"minecraft:cooking_fuel": {"burn_time": ticks}}
+                })
+            );
+        }
+    }
 }
