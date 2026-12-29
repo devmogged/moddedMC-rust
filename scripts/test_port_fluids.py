@@ -190,6 +190,70 @@ class NativeRegistrations(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "deferred declaration"):
             fluids.deferred_binding({target: [*decl[:2], ("GETSTATIC", *target), *decl[3:]]}, target)
 
+    def test_reviewed_native_lifecycle_glue_keeps_data_order_and_selects_exact_abi(self):
+        from unittest import mock
+
+        fields = {("demo/Fluids", name.upper(), f"L{fluids.ENTRY};"): name
+                  for name in ("fizz", "amber")}
+        names = ("fizz", "amber")  # Preserve declaration order, not bucket sort order.
+        reg = SimpleNamespace(
+            labels={"demo": {f"item.demo.{name}_bucket": f"{name.title()} Bucket" for name in names}},
+            models={f"demo:{name}_bucket" for name in names},
+        )
+        release = SimpleNamespace(hashes={
+            ("assets", f"assets/demo/{path}"): "reviewed"
+            for name in names
+            for path in (f"blockstates/{name}.json", f"textures/block/{name}_still.png",
+                         f"textures/block/{name}_flowing.png")
+        })
+
+        def native(methods, declaration, *, sound_fields=None):
+            return (declaration, f"{declaration}_flowing", declaration, f"{declaration}_bucket",
+                    [f"block/{declaration}_still", f"block/{declaration}_flowing"], {"viscosity": 1250})
+
+        def bucket(methods, declaration, library):
+            return {"minecraft:max_stack_size": 1}, None, "minecraft:bucket"
+
+        with (mock.patch.object(fluids, "assignments", return_value=fields),
+              mock.patch.object(fluids, "registrate_native", side_effect=native),
+              mock.patch.object(fluids, "registrate_bucket", side_effect=bucket)):
+            for abi, backend in ((1, "require_native"), (2, "require_placement")):
+                with self.subTest(abi=abi):
+                    policy = dict(namespace="demo", abi=abi, rows=[
+                        dict(field=f"demo/Fluids#{name.upper()}") for name in names
+                    ], bucket_items={})
+                    old = fluids.select_native(release, reg, {}, policy)
+                    chosen = fluids.select_native(release, reg, {}, policy | {"registration_glue": True})
+                    self.assertEqual(chosen, old | {"native_registration_glue": True})
+                    legacy = fluids.module(old)
+                    generated = fluids.module(chosen)
+                    suffix = (
+                        "\npub(crate) fn register_native_fluids(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {\n"
+                        f"    let fluids = moddedmc_api::fluid_world::{backend}()\n"
+                        "        .map_err(|_| RegistrationError::InvalidDefinition)?;\n"
+                        "    register_bucket_items(registry)?;\n"
+                        "    for fluid in RELEASE_FLUIDS {\n"
+                        "        fluids.register(registry, fluid)?;\n"
+                        "    }\n"
+                        "    Ok(())\n"
+                        "}\n"
+                    ).encode()
+                    self.assertEqual(generated, legacy + suffix)
+                    self.assertLess(generated.index(b'source: "demo:fizz"'),
+                                    generated.index(b'source: "demo:amber"'))
+                    self.assertEqual(fluids.module(old | {"native_registration_glue": False}), legacy)
+                    self.assertEqual(fluids.summary(chosen)["resources"], 0)
+                    fluids.check_update(old, chosen)
+                    for invalid in (None, {"demo:other_bucket": old["native_buckets"]["demo:fizz_bucket"]},
+                                    {"demo:fizz_bucket": old["native_buckets"]["demo:fizz_bucket"]}):
+                        with self.assertRaisesRegex(ValueError, "complete bucket items"):
+                            fluids.native_module(chosen["native_rows"], abi, invalid, registration_glue=True)
+                    without_buckets = {k: v for k, v in policy.items() if k != "bucket_items"}
+                    with self.assertRaisesRegex(ValueError, "requires reviewed bucket items"):
+                        fluids.select_native(release, reg, {}, without_buckets | {"registration_glue": True})
+                    with self.assertRaisesRegex(ValueError, "reviewed rows"):
+                        fluids.select_native(release, reg, {}, policy | {"registration_glue": 1})
+
     def test_native_updates_keep_registry_identities_and_generate_no_asset_files(self):
         ids = ["demo:fizz", "demo:fizz_flowing", "demo:fizz", "demo:fizz_bucket",
                "demo:block/fizz_still", "demo:block/fizz_flowing"]

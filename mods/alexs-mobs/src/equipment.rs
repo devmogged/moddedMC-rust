@@ -296,11 +296,12 @@ fn tick_rocky(world: World<'_>, player: Entity<'_>, worn: bool, now: i64) {
             moddedmc_api::mobs::require(),
             player.body(),
         ) {
-            for id in es.entities_in(
+            for id in es.entities_matching(
                 world,
                 body.min.map(|x| x - 1.),
                 body.max.map(|x| x + 1.),
                 player.id(),
+                moddedmc_api::abi::ENTITY_NON_LIVING,
             ) {
                 es.with_entity(world, id, |other| {
                     if other.view().is_some_and(|v| {

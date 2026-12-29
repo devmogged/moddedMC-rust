@@ -344,7 +344,7 @@ def released_strength_module(jar, policy, expected):
 
     _strength_policy(policy)
     release = Release(jar, normalize=False)
-    if release.sha256 != expected or policy["namespace"] not in java_ids(jar):
+    if release.sha256 != expected or policy["namespace"] not in java_ids(jar, hashes=release.hashes):
         raise ValueError("changed released strength source or namespace")
     if any(release.hashes.get(("class", owner + ".class")) != digest
            for owner, digest in policy["classes"].items()):

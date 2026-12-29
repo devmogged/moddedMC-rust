@@ -30,7 +30,7 @@ const ATTRIBUTES: &[(&str, f64)] = &[
     ("minecraft:attack_damage", 2.),
 ];
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct Circle {
     center: [f64; 3],
     time: u16,
@@ -61,7 +61,7 @@ impl Circle {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     leader: Option<[u8; 16]>,
@@ -91,10 +91,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn join(&mut self, uuid: [u8; 16]) -> bool {
         if self.leader.is_some()
@@ -155,11 +155,15 @@ fn nearby(world: World<'_>, mob: Entity<'_>, radius: f64) -> Vec<i32> {
     let (Ok(es), Some(v)) = (entities::require(), mob.view()) else {
         return Vec::new();
     };
-    es.entities_in(
+    es.entities_matching(
         world,
         v.position.map(|x| x - radius),
         v.position.map(|x| x + radius),
         mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
     )
 }
 fn leader(world: World<'_>, s: &State) -> Option<([f64; 3], Option<Circle>)> {

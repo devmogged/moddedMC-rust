@@ -299,11 +299,12 @@ fn spikes(host: &Host, world: World<'_>, mob: Entity<'_>) {
     let Some(body) = mob.body() else { return };
     let [x, y, z] = body.min;
     let [xx, yy, zz] = body.max;
-    for id in host.entities.entities_in(
+    for id in host.entities.entities_matching(
         world,
         [x - 0.2, y, z - 0.2],
         [xx + 0.2, yy, zz + 0.2],
         mob.id(),
+        abi::ENTITY_NON_LIVING,
     ) {
         host.entities.with_entity(world, id, |target| {
             if target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)

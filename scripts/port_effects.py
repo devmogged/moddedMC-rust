@@ -113,7 +113,7 @@ def providers(jars, packages, *, plain_pins=()):
                 props(kind, name, raw)
 
         release = Release(path, visit, normalize=False)
-        matching = java_ids(path) & native
+        matching = java_ids(path, hashes=release.hashes) & native
         if not matching:
             raise ValueError(f"{path} requires a matching native --dependency")
         if overlap := seen & matching:
@@ -180,10 +180,12 @@ def bindings(providers, release):
 
 
 def drink_bindings(providers, release):
-    if ("class", port_item_profiles.CONSUMABLE + ".class") in release.hashes:
+    parent = port_item_profiles.CONSUMABLE
+    shadowed = class_members(release.hashes).numeric_shadows
+    if ("class", parent + ".class") in release.hashes or parent in shadowed:
         return {}
     return {name: profile for name, profile in getattr(providers, "drinks", {}).items()
-            if ("class", name + ".class") not in release.hashes}
+            if ("class", name + ".class") not in release.hashes and name not in shadowed}
 
 
 def used(providers, items):

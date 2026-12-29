@@ -4,6 +4,7 @@ from port_crafting import item
 from port_jar import CONDITIONS
 
 MAX_NATIVE_I32 = (1 << 31) - 1
+_MAX_FINITE_F32 = float.fromhex("0x1.fffffep+127")
 
 
 def key(value):
@@ -226,6 +227,14 @@ def raw_jigsaw_metadata(structure):
         value = structure.get(field)
         if value is not None and type(value) not in allowed:
             raise ValueError(f"review invalid shared structure field {field}")
+    # Both ignored probability fields are Option<f32> in the shared native
+    # structure model. Review any magnitude outside finite binary32 rather
+    # than admit arbitrary Python integers the native JSON reader may reject.
+    # This is conservative admission, not a probability or codec range.
+    for field in ("cluster_probability", "large_probability"):
+        value = structure.get(field)
+        if value is not None and not -_MAX_FINITE_F32 <= value <= _MAX_FINITE_F32:
+            raise ValueError(f"review shared structure field {field} outside finite f32 admission")
     # setups is a defaulted Vec, not an Option. Only the absent/empty form is
     # admitted for Jigsaw; portal-specific setup contents require review.
     if "setups" in structure and structure["setups"] != []:
