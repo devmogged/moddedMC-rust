@@ -10,7 +10,8 @@ qualified**. Do not close either issue from its creation or a source test.
 
 Build the fixture from the same checkout as the selected native server and
 Companion/testkit (all three merged changes must be present). Use an authorized
-isolated 26.3 client and the normal existing harness; no owner game directory,
+isolated client matching the pinned server's Minecraft version (26.4.1 here)
+and the normal existing harness; no owner game directory,
 original asset pack, or other mods. Example using an independently chosen
 scratch build and fresh mods directory:
 
