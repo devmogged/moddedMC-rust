@@ -29,7 +29,7 @@ cmd tp tester 1025.5 105 1027.5 0 0
 await 20 Teleported tester
 cmd time set midnight
 cmd cindervane spawn 1025 105 1025
-cmd data merge entity @e[type=minecraft:ravager,x=1025,y=105,z=1025,distance=..2,limit=1] {Tags:["binder_probe"],CustomName:"Ember",Health:63f}
+cmd data merge entity @e[type=minecraft:ravager,x=1025,y=105,z=1025,distance=..2,limit=1] {Tags:["binder_probe"],CustomName:"Ember"}
 cmd item replace entity tester hotbar.0 with saintsdragons:cindervane_binder
 bot expect entity-within 15 minecraft:ravager near 1025.5 105 1025.5 within 2 count 1
 await 20 \[bot\] expect entity ok minecraft:ravager
@@ -42,6 +42,9 @@ wait 0.4
 bot use-entity ravager 1025.5 105 1025.5 main
 await 10 Dragon tamed
 cmd gamemode survival tester
+# Wild Cindervanes recover 1 HP every 20 eligible ticks. Injure Ember only after taming.
+cmd data merge entity @e[tag=binder_probe,limit=1] {Health:63f}
+await-cmd 10 ^Ember has the following entity data: 63f$ && data get entity @e[tag=binder_probe,limit=1] Health
 cmd data get entity @e[tag=binder_probe,limit=1] UUID
 wait 0.5
 expect Ember has the following entity data: \[I;
@@ -53,6 +56,7 @@ await 10 Bound Ember in the binder
 cmd execute unless entity @e[tag=binder_probe]
 wait 0.5
 expect Test passed
+await-cmd 10 ^tester has the following entity data: 63f$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".CindervaneData.Health
 cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".IsBound
 wait 0.5
 expect following entity data: 1b$
@@ -66,6 +70,7 @@ stop
 start
 botstart tester
 wait 3
+await-cmd 10 ^tester has the following entity data: 63f$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".CindervaneData.Health
 cmd item replace entity tester weapon.offhand with saintsdragons:cindervane_binder[minecraft:custom_data={IsBound:1b,BoundOwnerUUID:[I;1,2,3,4]}]
 wait 0.5
 bot use-item off
@@ -81,11 +86,12 @@ await-cmd 10 ^Test passed$ && execute unless entity @e[tag=binder_probe]
 cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".IsBound
 wait 0.5
 expect following entity data: 1b$
+await-cmd 10 ^tester has the following entity data: 63f$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".CindervaneData.Health
 cmd fill 1024 105 1029 1028 108 1031 minecraft:air
 wait 0.5
 bot use 1025 104 1029 up
 await 10 Released Ember from the binder
-await-cmd 10 following entity data: 63f$ && data get entity @e[tag=binder_probe,limit=1] Health
+await-cmd 10 ^Ember has the following entity data: 63f$ && data get entity @e[tag=binder_probe,limit=1] Health
 cmd data get entity @e[tag=binder_probe,limit=1] CustomName
 wait 0.5
 expect following entity data: "Ember"
@@ -96,6 +102,7 @@ bot expect entity-within 15 minecraft:ravager near 1025.5 105 1029.5 within 2 co
 await 20 \[bot\] expect entity ok minecraft:ravager
 bot use-entity ravager 1025.5 105 1029.5 main
 await 10 Bound Ember in the binder
+await-cmd 10 ^tester has the following entity data: 63f$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".CindervaneData.Health
 # Wait out the two-tick duplicate use guard.
 wait 0.25
 cmd tick freeze
@@ -105,6 +112,7 @@ await 10 Released Ember from the binder
 cmd tick step 4t
 await-cmd 10 ^Test passed && execute if entity @e[tag=binder_probe,x=1025,y=105,z=1031,distance=..4]
 await-cmd 10 following entity data: 1b$ && data get entity @e[tag=binder_probe,limit=1] data."saintsdragons:cindervane_flight".flying
+await-cmd 10 ^Ember has the following entity data: 63f$ && data get entity @e[tag=binder_probe,limit=1] Health
 cmd tick unfreeze
 cmd data get entity @e[tag=binder_probe,limit=1] UUID
 wait 0.5
