@@ -10,8 +10,8 @@ use std::{
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     abi::{
-        ENTITY_ALIVE, ENTITY_LIVING, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW,
-        SET_MOTION, death_drop_flags, native_target_predicate,
+        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, EntityChange, EntityView, SET_BODY_YAW,
+        SET_HEAD_YAW, SET_MOTION, death_drop_flags, native_target_predicate,
     },
     content::{Content, World, WorldExtension},
     effects::{self, SOUND_HOSTILE},
@@ -159,6 +159,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::CombatRandom,
         EntitiesExtension::IncomingDamage,
         EntitiesExtension::DamageAccepted,
+        EntitiesExtension::Players,
+        EntitiesExtension::PerceptionState,
     ] {
         es.require_extension(feature)?;
     }
@@ -178,7 +180,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require_timed_goals()?;
     mob_ai::require_stateful_goals()?;
     mobs::require_living_falls()?;
-    mobs::require_lifecycle()?;
+    mobs::require_lifecycle()?.require_monster_class()?;
     mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
     mobs::require_health()?.require_death_animation()?;
     mobs::require_loot()?.require_deferred_death_drops()?;
@@ -529,7 +531,76 @@ fn voice_pitch(mob: Entity<'_>) -> f32 {
     1. + (one - two) * 0.2
 }
 
+// Released nearest-player search includes survival, creative, and adventure
+// players (even dead ones), but excludes spectators. The cutoff is strict.
+fn player_prevents_healing(mode: i32, own: [f64; 3], player: [f64; 3]) -> Option<bool> {
+    match mode {
+        3 => Some(false),
+        0..=2 => {
+            let [x, y, z] = difference(player, own);
+            let squared = x * x + y * y + z * z;
+            squared.is_finite().then_some(squared < 150. * 150.)
+        }
+        _ => None,
+    }
+}
+
+fn heal_without_nearby_player(world: World<'_>, mob: Entity<'_>) {
+    let (Some(age), Ok(lifecycle)) = (
+        mob.perception_state().map(|state| state.age),
+        mobs::require_lifecycle(),
+    ) else {
+        return;
+    };
+    if age % 10 != 0 || mob.flags() & ENTITY_ALIVE == 0 || lifecycle.no_ai(mob) != Some(false) {
+        return;
+    }
+    let (Some(own), Ok(ai), Ok(entities), Ok(native)) = (
+        mob.view(),
+        mob_ai::require_goal_control(),
+        entities::require(),
+        mobs::require(),
+    ) else {
+        return;
+    };
+    if !own.position.into_iter().all(f64::is_finite) {
+        return;
+    }
+    let Some(target) = ai.target(mob) else {
+        return;
+    };
+    if entities.with_entity(world, target, |other| {
+        other.flags() & ENTITY_ALIVE != 0
+            && other.view().is_some_and(|view| {
+                view.kind & ENTITY_LIVING != 0 && view.kind & ENTITY_PLAYER == 0
+            })
+    }) != Some(true)
+    {
+        return;
+    }
+    for player in entities.players(world) {
+        let nearby = entities
+            .with_entity(world, player, |other| {
+                let view = other.view()?;
+                if view.kind & ENTITY_PLAYER == 0 {
+                    return None;
+                }
+                player_prevents_healing(native.game_mode(other)?, own.position, view.position)
+            })
+            .flatten();
+        if nearby != Some(false) {
+            return;
+        }
+    }
+    native.heal(mob, 6.);
+}
+
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
+    tick_encounter(world, mob);
+    heal_without_nearby_player(world, mob);
+}
+
+fn tick_encounter(world: World<'_>, mob: Entity<'_>) {
     let clock = key(world, mob).zip(world.game_time());
     let grounded_late_jump = clock.is_some_and(|(key, now)| {
         active(key, now).is_some_and(|beat| {
@@ -862,6 +933,28 @@ fn knockback(target: Entity<'_>, at: [f64; 3], push: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_healing_player_range_excludes_only_spectators_and_uses_strict_radius() {
+        let origin = [0.; 3];
+        for mode in 0..=2 {
+            assert_eq!(
+                player_prevents_healing(mode, origin, [149.999, 0., 0.]),
+                Some(true)
+            );
+            assert_eq!(
+                player_prevents_healing(mode, origin, [150., 0., 0.]),
+                Some(false)
+            );
+            assert_eq!(
+                player_prevents_healing(mode, origin, [90., 120., 0.]),
+                Some(false)
+            );
+        }
+        assert_eq!(player_prevents_healing(3, origin, [0.; 3]), Some(false));
+        assert_eq!(player_prevents_healing(4, origin, [0.; 3]), None);
+        assert_eq!(player_prevents_healing(0, origin, [f64::NAN, 0., 0.]), None);
+    }
 
     #[test]
     fn released_ground_and_width_select_distinct_attack_windows() {

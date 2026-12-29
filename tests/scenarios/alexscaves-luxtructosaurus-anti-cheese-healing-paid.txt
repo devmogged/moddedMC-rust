@@ -1,0 +1,185 @@
+# Alex's Caves 2.0.2 ordinary anti-mob-cheese healing, exact actual target and paid actors.
+# Real two marked eggs; stationary and injury setup stimuli explicitly administrative.
+# No admin healing, no natural acquisition, no claim that the AI target is persisted.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:universal_anger false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1247 1055
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 180 \bLUX_HEAL_SETUP_CHUNKS$ && execute if loaded 1024 0 1024 if loaded 1024 0 1040 if loaded 1040 0 1024 if loaded 1040 0 1040 if loaded 1056 0 1024 if loaded 1056 0 1040 if loaded 1072 0 1024 if loaded 1072 0 1040 if loaded 1088 0 1024 if loaded 1088 0 1040 if loaded 1104 0 1024 if loaded 1104 0 1040 if loaded 1120 0 1024 if loaded 1120 0 1040 if loaded 1136 0 1024 if loaded 1136 0 1040 if loaded 1152 0 1024 if loaded 1152 0 1040 if loaded 1168 0 1024 if loaded 1168 0 1040 if loaded 1184 0 1024 if loaded 1184 0 1040 if loaded 1200 0 1024 if loaded 1200 0 1040 if loaded 1216 0 1024 if loaded 1216 0 1040 if loaded 1232 0 1024 if loaded 1232 0 1040 run say LUX_HEAL_SETUP_CHUNKS
+cmd fill 1030 149 1030 1090 149 1050 minecraft:bedrock
+cmd fill 1030 150 1030 1090 160 1050 minecraft:air
+cmd fill 1237 149 1037 1244 149 1044 minecraft:bedrock
+cmd fill 1237 150 1037 1244 155 1044 minecraft:air
+await-cmd 45 \bLUX_HEAL_SAFE_WORLD$ && execute if block 1040 149 1044 minecraft:bedrock if block 1040 150 1044 minecraft:air if block 1040 151 1044 minecraft:air unless entity @e[x=1040.5,y=150,z=1044.5,distance=..2] if block 1040 149 1040 minecraft:bedrock if block 1040 150 1040 minecraft:air if block 1040 158 1040 minecraft:air if block 1080 149 1040 minecraft:bedrock if block 1080 150 1040 minecraft:air if block 1240 149 1040 minecraft:bedrock if block 1240 150 1040 minecraft:air unless entity @e[type=alexscaves:luxtructosaurus] unless entity @e[type=minecraft:cow,x=1030,y=149,z=1030,dx=60,dy=12,dz=20] run say LUX_HEAL_SAFE_WORLD
+await-cmd 45 ^Game rule respawn_radius is now set to 0$ && gamerule minecraft:respawn_radius 0
+await-cmd 45 ^Set the world spawn point to 1040, 150, 1044 .* in minecraft:overworld$ && setworldspawn 1040 150 1044
+botstart lux_heal_witness
+await 30 \[bot\] joined as lux_heal_witness
+bot physics manual
+await-cmd 45 ^.+ has the following entity data: 20f$ && data get entity lux_heal_witness Health
+await-cmd 45 ^lux_heal_witness has the following entity data: \[1040\.5d,\s*150d,\s*1044\.5d\]$ && data get entity lux_heal_witness Pos
+cmd gamemode survival lux_heal_witness
+cmd tp lux_heal_witness 1040.5 150 1044.5 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1040 149 1040 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1040 149 1040 bedrock$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+await-cmd 45 ^lux_heal_witness has the following entity data: \[1040\.5d,\s*150d,\s*1044\.5d\]$ && data get entity lux_heal_witness Pos
+await-cmd 45 ^Completed overworld game time 67527001: 0 tick\(s\)$ && tick query completed 67527001
+await-cmd 45 ^The game time is 0 tick\(s\)$ && time query gametime
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity lux_heal_witness UUID
+await-cmd 45 ^lux_heal_witness has the following entity data: \[\]$ && data get entity lux_heal_witness Inventory
+cmd item replace entity lux_heal_witness hotbar.0 with alexscaves:spawn_egg_luxtructosaurus[minecraft:custom_data={LuxHealPaid:6752701}]
+cmd item replace entity lux_heal_witness hotbar.1 with minecraft:cow_spawn_egg[minecraft:custom_data={LuxHealPaid:6752702}]
+cmd item replace entity lux_heal_witness hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={LuxHealControl:6752799}]
+await-cmd 45 \bLUX_HEAL_FUNDED$ && execute if entity @a[name=lux_heal_witness,gamemode=survival,x=1040.5,y=150,z=1044.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} if data entity lux_heal_witness Inventory[{Slot:0b,id:"alexscaves:spawn_egg_luxtructosaurus",count:1,components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] if data entity lux_heal_witness Inventory[{Slot:1b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] unless entity @e[type=alexscaves:luxtructosaurus] unless entity @e[type=minecraft:cow,x=1030,y=149,z=1030,dx=60,dy=12,dz=20] run say LUX_HEAL_FUNDED
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+bot look-at 1040.5 149.99 1040.5
+await 20 ^\[bot\] did: look-at 1040\.5 149\.99 1040\.5$
+bot use 1040 149 1040 up
+await 20 ^\[bot\] did: use 1040 149 1040 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 67527002: 2 tick\(s\)$ && tick query completed 67527002
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67527003: 2 tick\(s\)$ && tick query completed 67527003
+await-cmd 45 ^The game time is 2 tick\(s\)$ && time query gametime
+await-cmd 45 \bLUX_HEAL_BOSS_PAID$ && execute if entity @a[name=lux_heal_witness,gamemode=survival,x=1040.5,y=150,z=1044.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}}] if data entity lux_heal_witness Inventory[{Slot:1b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] if entity @e[type=alexscaves:luxtructosaurus,x=1040.5,y=150,z=1040.5,distance=..1,limit=1] unless entity @e[type=minecraft:cow,x=1030,y=149,z=1030,dx=60,dy=12,dz=20] run say LUX_HEAL_BOSS_PAID
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus]
+cmd tag @e[type=alexscaves:luxtructosaurus,limit=1] add lux_heal_paid_boss
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] 1040.5 150 1040.5 270 0
+cmd attribute @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] minecraft:armor base set 0
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] UUID
+await-cmd 45 ^.+ has the following entity data: 600f$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] Health
+cmd tp lux_heal_witness 1080.5 150 1043.5 0 0
+await 25 \[bot\] teleported to
+bot expect block-within 25 1080 149 1040 minecraft:bedrock
+await 30 ^\[bot\] expect block ok 1080 149 1040 bedrock$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+await-cmd 45 ^lux_heal_witness has the following entity data: \[1080\.5d,\s*150d,\s*1043\.5d\]$ && data get entity lux_heal_witness Pos
+bot hotbar 1
+await 20 ^\[bot\] did: hotbar 1$
+bot look-at 1080.5 149.99 1040.5
+await 20 ^\[bot\] did: look-at 1080\.5 149\.99 1040\.5$
+bot use 1080 149 1040 up
+await 20 ^\[bot\] did: use 1080 149 1040 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 67527004: 4 tick\(s\)$ && tick query completed 67527004
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67527005: 4 tick\(s\)$ && tick query completed 67527005
+await-cmd 45 ^The game time is 4 tick\(s\)$ && time query gametime
+await-cmd 45 \bLUX_HEAL_COW_PAID$ && execute if entity @a[name=lux_heal_witness,gamemode=survival,x=1080.5,y=150,z=1043.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}}] if entity @e[type=minecraft:cow,x=1080.5,y=150,z=1040.5,distance=..1,limit=1] if data entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {Health:600f,NoAI:1b,PersistenceRequired:1b} run say LUX_HEAL_COW_PAID
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,x=1030,y=149,z=1030,dx=60,dy=12,dz=20]
+cmd tag @e[type=minecraft:cow,x=1080.5,y=150,z=1040.5,distance=..1,limit=1] add lux_heal_paid_cow
+cmd data merge entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] 1080.5 150 1040.5 0 0
+cmd attribute @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] UUID
+await-cmd 45 ^.+ has the following entity data: 10f$ && data get entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] Health
+cmd gamemode creative lux_heal_witness
+await-cmd 45 \bLUX_HEAL_NEAR_CREATIVE_BEFORE_INJURY$ && execute if entity @a[name=lux_heal_witness,gamemode=creative,x=1080.5,y=150,z=1043.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}}] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,x=1040.5,y=150,z=1040.5,distance=..1,limit=1] if entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,x=1080.5,y=150,z=1040.5,distance=..1,limit=1] if data entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {Health:600f,NoAI:1b,PersistenceRequired:1b} run say LUX_HEAL_NEAR_CREATIVE_BEFORE_INJURY
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {NoAI:0b}
+cmd damage @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] 20 minecraft:mob_attack by @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1]
+await-cmd 45 ^.+ has the following entity data: 580f$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] Health
+await-cmd 45 \bLUX_HEAL_ACTUAL_NONPLAYER_DAMAGE$ && execute if entity @a[name=lux_heal_witness,gamemode=creative,x=1080.5,y=150,z=1043.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}}] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,x=1040.5,y=150,z=1040.5,distance=..1,limit=1] if entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,x=1080.5,y=150,z=1040.5,distance=..1,limit=1] if data entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {Health:580f,DeathTime:0s,PersistenceRequired:1b} unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,nbt={NoAI:1b}] if data entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] last_hurt_by_mob run say LUX_HEAL_ACTUAL_NONPLAYER_DAMAGE
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] last_hurt_by_mob
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 67527006: 14 tick\(s\)$ && tick query completed 67527006
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67527007: 14 tick\(s\)$ && tick query completed 67527007
+await-cmd 45 ^The game time is 14 tick\(s\)$ && time query gametime
+await-cmd 45 \bLUX_HEAL_COW_IS_ACTUAL_TARGET_NEAR$ && execute as @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] on target if entity @s[type=minecraft:cow,tag=lux_heal_paid_cow] run say LUX_HEAL_COW_IS_ACTUAL_TARGET_NEAR
+await-cmd 45 \bLUX_HEAL_CREATIVE_NEAR_PREVENTS$ && execute if entity @a[name=lux_heal_witness,gamemode=creative,x=1080.5,y=150,z=1043.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}}] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,x=1040.5,y=150,z=1040.5,distance=..1,limit=1] if entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,x=1080.5,y=150,z=1040.5,distance=..1,limit=1] if data entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {Health:580f,DeathTime:0s,PersistenceRequired:1b} unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,nbt={NoAI:1b}] run say LUX_HEAL_CREATIVE_NEAR_PREVENTS
+await-cmd 45 ^.+ has the following entity data: 580f$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] Health
+cmd tp lux_heal_witness 1240.5 150 1040.5 0 0
+await 25 \[bot\] teleported to
+await-cmd 45 ^lux_heal_witness has the following entity data: \[1240\.5d,\s*150d,\s*1040\.5d\]$ && data get entity lux_heal_witness Pos
+await-cmd 45 \bLUX_HEAL_NO_NONSPECTATOR_WITHIN_RADIUS$ && execute if entity @a[name=lux_heal_witness,gamemode=creative,x=1240.5,y=150,z=1040.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}}] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,x=1040.5,y=150,z=1040.5,distance=..1,limit=1] if entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,x=1080.5,y=150,z=1040.5,distance=..1,limit=1] if data entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {Health:580f,DeathTime:0s,PersistenceRequired:1b} unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,nbt={NoAI:1b}] unless entity @a[x=1040.5,y=150,z=1040.5,distance=..150,gamemode=!spectator] run say LUX_HEAL_NO_NONSPECTATOR_WITHIN_RADIUS
+await-cmd 45 \bLUX_HEAL_COW_TARGET_BEFORE_FAR$ && execute as @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] on target if entity @s[type=minecraft:cow,tag=lux_heal_paid_cow] run say LUX_HEAL_COW_TARGET_BEFORE_FAR
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 67527008: 24 tick\(s\)$ && tick query completed 67527008
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67527009: 24 tick\(s\)$ && tick query completed 67527009
+await-cmd 45 ^The game time is 24 tick\(s\)$ && time query gametime
+await-cmd 45 \bLUX_HEAL_COW_IS_ACTUAL_TARGET_FAR$ && execute as @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] on target if entity @s[type=minecraft:cow,tag=lux_heal_paid_cow] run say LUX_HEAL_COW_IS_ACTUAL_TARGET_FAR
+await-cmd 45 \bLUX_HEAL_FAR_EXACT_SIX$ && execute if entity @a[name=lux_heal_witness,gamemode=creative,x=1240.5,y=150,z=1040.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}}] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,x=1040.5,y=150,z=1040.5,distance=..1,limit=1] if entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,x=1080.5,y=150,z=1040.5,distance=..1,limit=1] if data entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {Health:586f,DeathTime:0s,PersistenceRequired:1b} unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,nbt={NoAI:1b}] unless entity @a[x=1040.5,y=150,z=1040.5,distance=..150,gamemode=!spectator] run say LUX_HEAL_FAR_EXACT_SIX
+await-cmd 45 ^.+ has the following entity data: 586f$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] Health
+cmd tp lux_heal_witness 1080.5 150 1043.5 0 0
+await 25 \[bot\] teleported to
+await-cmd 45 ^lux_heal_witness has the following entity data: \[1080\.5d,\s*150d,\s*1043\.5d\]$ && data get entity lux_heal_witness Pos
+await-cmd 45 \bLUX_HEAL_COW_TARGET_BEFORE_NEAR_AGAIN$ && execute as @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] on target if entity @s[type=minecraft:cow,tag=lux_heal_paid_cow] run say LUX_HEAL_COW_TARGET_BEFORE_NEAR_AGAIN
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 67527010: 34 tick\(s\)$ && tick query completed 67527010
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67527011: 34 tick\(s\)$ && tick query completed 67527011
+await-cmd 45 ^The game time is 34 tick\(s\)$ && time query gametime
+await-cmd 45 \bLUX_HEAL_COW_TARGET_NEAR_AGAIN$ && execute as @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] on target if entity @s[type=minecraft:cow,tag=lux_heal_paid_cow] run say LUX_HEAL_COW_TARGET_NEAR_AGAIN
+await-cmd 45 \bLUX_HEAL_RETURN_NEAR_PREVENTS$ && execute if entity @a[name=lux_heal_witness,gamemode=creative,x=1080.5,y=150,z=1043.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}}] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,x=1040.5,y=150,z=1040.5,distance=..1,limit=1] if entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,x=1080.5,y=150,z=1040.5,distance=..1,limit=1] if data entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {Health:586f,DeathTime:0s,PersistenceRequired:1b} unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,nbt={NoAI:1b}] run say LUX_HEAL_RETURN_NEAR_PREVENTS
+await-cmd 45 ^.+ has the following entity data: 586f$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] Health
+cmd gamemode spectator lux_heal_witness
+await-cmd 45 \bLUX_HEAL_SPECTATOR_NEAR_CONTROL$ && execute if entity @a[name=lux_heal_witness,gamemode=spectator,x=1080.5,y=150,z=1043.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}}] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,x=1040.5,y=150,z=1040.5,distance=..1,limit=1] if entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,x=1080.5,y=150,z=1040.5,distance=..1,limit=1] if data entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {Health:586f,DeathTime:0s,PersistenceRequired:1b} unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,nbt={NoAI:1b}] unless entity @a[x=1040.5,y=150,z=1040.5,distance=..150,gamemode=!spectator] run say LUX_HEAL_SPECTATOR_NEAR_CONTROL
+await-cmd 45 \bLUX_HEAL_COW_TARGET_BEFORE_SPECTATOR$ && execute as @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] on target if entity @s[type=minecraft:cow,tag=lux_heal_paid_cow] run say LUX_HEAL_COW_TARGET_BEFORE_SPECTATOR
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 67527012: 44 tick\(s\)$ && tick query completed 67527012
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 67527013: 44 tick\(s\)$ && tick query completed 67527013
+await-cmd 45 ^The game time is 44 tick\(s\)$ && time query gametime
+await-cmd 45 \bLUX_HEAL_COW_TARGET_WITH_SPECTATOR$ && execute as @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] on target if entity @s[type=minecraft:cow,tag=lux_heal_paid_cow] run say LUX_HEAL_COW_TARGET_WITH_SPECTATOR
+await-cmd 45 \bLUX_HEAL_SPECTATOR_NEAR_EXACT_SIX$ && execute if entity @a[name=lux_heal_witness,gamemode=spectator,x=1080.5,y=150,z=1043.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}}] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,x=1040.5,y=150,z=1040.5,distance=..1,limit=1] if entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,x=1080.5,y=150,z=1040.5,distance=..1,limit=1] if data entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {Health:592f,DeathTime:0s,PersistenceRequired:1b} unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,nbt={NoAI:1b}] unless entity @a[x=1040.5,y=150,z=1040.5,distance=..150,gamemode=!spectator] run say LUX_HEAL_SPECTATOR_NEAR_EXACT_SIX
+await-cmd 45 ^.+ has the following entity data: 592f$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] Health
+cmd tp lux_heal_witness 1060.5 150 1044.5 0 0
+await 25 \[bot\] teleported to
+await-cmd 45 ^lux_heal_witness has the following entity data: \[1060\.5d,\s*150d,\s*1044\.5d\]$ && data get entity lux_heal_witness Pos
+cmd gamemode survival lux_heal_witness
+await-cmd 45 \bLUX_HEAL_CUSTODY_WARM$ && execute if entity @a[name=lux_heal_witness,gamemode=survival,x=1060.5,y=150,z=1044.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}}] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,x=1040.5,y=150,z=1040.5,distance=..1,limit=1] if entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,x=1080.5,y=150,z=1040.5,distance=..1,limit=1] if data entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {Health:592f,DeathTime:0s,PersistenceRequired:1b} unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,nbt={NoAI:1b}] unless entity @e[type=minecraft:item,x=1030,y=149,z=1030,dx=60,dy=12,dz=20] run say LUX_HEAL_CUSTODY_WARM
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] UUID
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] UUID
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity lux_heal_witness UUID
+await-cmd 45 ^lux_heal_witness has the following entity data: \[.+\]$ && data get entity lux_heal_witness Inventory
+bot quit
+stop
+start frozen
+botstart lux_heal_witness
+await 30 \[bot\] joined as lux_heal_witness
+bot physics manual
+await-cmd 45 ^.+ has the following entity data: 20f$ && data get entity lux_heal_witness Health
+await-cmd 45 ^lux_heal_witness has the following entity data: \[1060\.5d,\s*150d,\s*1044\.5d\]$ && data get entity lux_heal_witness Pos
+await-cmd 45 ^Completed overworld game time 67527014: 44 tick\(s\)$ && tick query completed 67527014
+await-cmd 45 ^The game time is 44 tick\(s\)$ && time query gametime
+await-cmd 45 \bLUX_HEAL_COLD_LOADED$ && execute if loaded 1040 0 1040 if loaded 1080 0 1040 if loaded 1060 0 1040 if block 1060 149 1044 minecraft:bedrock run say LUX_HEAL_COLD_LOADED
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] UUID
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] UUID
+await-cmd 45 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity lux_heal_witness UUID
+await-cmd 45 ^lux_heal_witness has the following entity data: \[.+\]$ && data get entity lux_heal_witness Inventory
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus]
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,x=1030,y=149,z=1030,dx=60,dy=12,dz=20]
+await-cmd 45 \bLUX_HEAL_CUSTODY_COLD$ && execute if entity @a[name=lux_heal_witness,gamemode=survival,x=1060.5,y=150,z=1044.5,distance=..0.05,limit=1] if data entity lux_heal_witness {Health:20f,DeathTime:0s} if data entity lux_heal_witness Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{LuxHealControl:6752799}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752701}}}}] unless data entity lux_heal_witness Inventory[{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxHealPaid:6752702}}}}] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,x=1040.5,y=150,z=1040.5,distance=..1,limit=1] if entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,x=1080.5,y=150,z=1040.5,distance=..1,limit=1] if data entity @e[type=minecraft:cow,tag=lux_heal_paid_cow,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,limit=1] {Health:592f,DeathTime:0s,PersistenceRequired:1b} unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_heal_paid_boss,nbt={NoAI:1b}] unless entity @e[type=minecraft:item,x=1030,y=149,z=1030,dx=60,dy=12,dz=20] run say LUX_HEAL_CUSTODY_COLD
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop
