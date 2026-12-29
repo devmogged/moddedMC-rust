@@ -202,6 +202,28 @@ fn choose(
         .filter(|head| distance(origin, head.position) >= minimum)
 }
 
+fn caravan_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    radius: f64,
+    requester: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    if !radius.is_finite()
+        || radius < 0.0
+        || (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i])
+    {
+        return Vec::new();
+    }
+    let inflate = [radius, radius / 2., radius];
+    let min = std::array::from_fn(|i| min[i] - inflate[i]);
+    let max = std::array::from_fn(|i| max[i] + inflate[i]);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, requester, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let rules = match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
         Some(kind) if kind == ELEPHANT.kind => ELEPHANT,
@@ -231,14 +253,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         // Goals are recreated on load; discard any saved previous head before rejoining.
         leave(world, mob, own.uuid, rules);
         let Some(body) = mob.body() else { return false };
-        let inflate = [rules.radius, rules.radius / 2., rules.radius];
-        let candidates = entities
-            .entities_in(
-                world,
-                std::array::from_fn(|i| body.min[i] - inflate[i]),
-                std::array::from_fn(|i| body.max[i] + inflate[i]),
-                mob.id(),
-            )
+        let query = |min, max, except, exclude| {
+            entities.entities_matching(world, min, max, except, exclude)
+        };
+        let candidates = caravan_candidates(body.min, body.max, rules.radius, mob.id(), query)
             .into_iter()
             .filter_map(|id| {
                 entities
@@ -302,4 +320,51 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         );
     }
     true
+}
+
+#[cfg(test)]
+mod caravan_query_tests {
+    use super::{ELEPHANT, GORILLA, caravan_candidates};
+
+    #[test]
+    fn caravan_query_preserves_both_species_body_ranges_and_candidate_order() {
+        for (rules, expected_min, expected_max) in [
+            (ELEPHANT, [-22.0, 4.0, -2.0], [46.0, 40.0, 66.0]),
+            (GORILLA, [-5.0, 12.5, 15.0], [29.0, 31.5, 49.0]),
+        ] {
+            let ids = caravan_candidates(
+                [10.0, 20.0, 30.0],
+                [14.0, 24.0, 34.0],
+                rules.radius,
+                701,
+                |min, max, except, exclude| {
+                    assert_eq!(min, expected_min);
+                    assert_eq!(max, expected_max);
+                    assert_eq!(except, 701);
+                    assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                    (1..=300).collect()
+                },
+            );
+            assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn malformed_caravan_bounds_never_query() {
+        for (min, max, radius) in [
+            ([f64::NAN, 0.0, 0.0], [1.0; 3], 15.0),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0], 32.0),
+            ([0.0, 2.0, 0.0], [1.0; 3], 15.0),
+            ([0.0; 3], [1.0; 3], f64::NAN),
+            ([0.0; 3], [1.0; 3], -1.0),
+            ([-f64::MAX; 3], [f64::MAX; 3], f64::MAX),
+        ] {
+            assert!(
+                caravan_candidates(min, max, radius, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
+    }
 }

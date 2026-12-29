@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Deterministic Create Crafts & Additions Rolling Mill component recipes",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

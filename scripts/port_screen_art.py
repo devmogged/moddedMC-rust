@@ -3,8 +3,55 @@
 import io
 import re
 import struct
+import zipfile
 
 from port_jar import decode, identifier, safe_path
+
+
+def required_screens(lines):
+    """Only explicit fixture requirements block packaged-only trials."""
+    screens = []
+    for raw in lines:
+        line = raw.strip()
+        if not re.match(r"^#\s*pack-screen\s*:", line):
+            continue
+        match = re.fullmatch(r"# pack-screen: ([a-z0-9_.-]+):([a-z0-9_./-]+)", line)
+        if not match or not identifier(match[1]):
+            raise ValueError("expected # pack-screen: namespace:layout")
+        screens.append(match.groups())
+    return screens
+
+
+def check_screens(screens, packages):
+    """PackScreen falls back to a vanilla container if any required texture is absent."""
+    if not screens:
+        return
+    catalogs = {}
+    files = set()
+    wanted = {f"assets/{ns}/moddedmc/screens.json" for ns, _ in screens}
+    for path in packages:
+        with zipfile.ZipFile(safe_path(path)) as archive:
+            for entry in archive.infolist():
+                if entry.is_dir() or not entry.file_size:
+                    continue
+                name = entry.filename
+                files.add(name)
+                if name in wanted:
+                    if name in catalogs or entry.file_size > 256 * 1024:
+                        raise ValueError(f"ambiguous or oversized pack screen catalog {name}")
+                    catalogs[name] = decode(archive.read(entry), name)[0]
+    for ns, key in screens:
+        catalog = catalogs.get(f"assets/{ns}/moddedmc/screens.json")
+        screen = catalog.get(key) if isinstance(catalog, dict) else None
+        if not isinstance(screen, dict) or not isinstance(screen.get("atlases", {}), dict):
+            raise ValueError(f"missing or invalid pack screen {ns}:{key}")
+        layers = [screen, *screen.get("atlases", {}).values()]
+        if not all(isinstance(layer, dict) for layer in layers):
+            raise ValueError(f"invalid pack screen atlas {ns}:{key}")
+        missing = sorted({texture(ns, layer.get("texture")) for layer in layers} - files)
+        if missing:
+            raise ValueError(f"pack screen {ns}:{key} missing {', '.join(missing[:3])}. "
+                             "Supply the exact packaged art or inspect locally with --verify-client --release-art.")
 
 
 def texture(namespace, path):
@@ -14,7 +61,7 @@ def texture(namespace, path):
     return f"assets/{namespace}/{path}"
 
 
-def roots(resources, read):
+def roots(resources, read, *, observe=None):
     targets = {}
     for path in sorted((resources / "assets").glob("*/moddedmc/*.json")):
         if path.name not in {"screens.json", "local_client_assets.json"}:
@@ -42,7 +89,10 @@ def roots(resources, read):
                     raise ValueError(f"invalid atlas in {name} {key}")
                 targets[texture(ns, atlas["texture"])] = f"{name} {key}"
     rules = safe_path(resources.parent / "screen-art.json")
-    recipes = decode(rules.read_bytes(), rules)[0] if rules.exists() else {}
+    raw = rules.read_bytes() if rules.exists() else None
+    if observe is not None:
+        observe(rules, None, raw)
+    recipes = decode(raw, rules)[0] if raw is not None else {}
     if not isinstance(recipes, dict) or not recipes.keys() <= targets.keys() or len(recipes) > 32:
         raise ValueError(f"{rules}: expected declared screen texture targets")
     return targets, recipes

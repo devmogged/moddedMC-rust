@@ -2,27 +2,13 @@
 use super::*;
 use moddedmc_api::player_transactions::InventorySnapshot;
 
+use crate::release_settings::JsonInceptionConfig as Config;
+
 const FIELD: &str = "sophisticatedbackpacks:inventory_order";
 pub(super) const ORDER: u64 = 322;
 pub(super) const TOGGLE: u64 = 326;
 const ENABLED: &str = "sophisticatedcore:enabled";
 
-#[derive(Clone, Copy, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct Config {
-    upgrades_use_inventories_of_backpacks_in_backpack: bool,
-    upgrades_in_contained_backpacks_are_functional: bool,
-}
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            upgrades_use_inventories_of_backpacks_in_backpack:
-                crate::release_settings::UPGRADES_USE_INVENTORIES_OF_BACKPACKS_IN_BACKPACK,
-            upgrades_in_contained_backpacks_are_functional:
-                crate::release_settings::UPGRADES_IN_CONTAINED_BACKPACKS_ARE_FUNCTIONAL,
-        }
-    }
-}
 static CONFIG: OnceLock<Config> = OnceLock::new();
 
 pub(super) fn configure() {
@@ -108,7 +94,9 @@ pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
     let Ok(_lock) = STORE_LOCK.lock() else { return };
     let Some(snapshot) = ACTIVE.lock().ok().and_then(|views| {
         let view = views.get(&ctx.bag)?;
-        (view.context == ctx).then(|| view.bag.clone()).flatten()
+        (view.context == ctx && !view.pending_upgrade_redraw)
+            .then(|| view.bag.clone())
+            .flatten()
     }) else {
         return;
     };
@@ -361,5 +349,30 @@ mod tests {
             tank::field(&raw, FIELD),
             Some(Some(Value::String("incepted_first".into())))
         );
+    }
+
+    #[test]
+    fn generated_inception_config_retains_independent_boolean_admission()
+    -> Result<(), serde_json::Error> {
+        let default: Config = serde_json::from_str("{}")?;
+        assert!(default.upgrades_use_inventories_of_backpacks_in_backpack);
+        assert!(default.upgrades_in_contained_backpacks_are_functional);
+        let selected: Config = serde_json::from_str(
+            r#"{"upgradesUseInventoriesOfBackpacksInBackpack":false,"other":1}"#,
+        )?;
+        assert!(!selected.upgrades_use_inventories_of_backpacks_in_backpack);
+        assert!(selected.upgrades_in_contained_backpacks_are_functional);
+        assert!(
+            serde_json::from_str::<Config>(r#"{"upgradesInContainedBackpacksAreFunctional":0}"#)
+                .is_err()
+        );
+        assert!(
+            serde_json::from_str::<Config>(
+                r#"{"upgradesInContainedBackpacksAreFunctional":true,
+                    "upgradesInContainedBackpacksAreFunctional":false}"#
+            )
+            .is_err()
+        );
+        Ok(())
     }
 }

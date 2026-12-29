@@ -249,6 +249,19 @@ pub(crate) fn register_custom(
         .set(reg, &id, 0, burn, false, false)
 }
 
+const VERTICAL_SLAB_PROPERTIES: [&str; 10] = [
+    "type=north,waterlogged=false",
+    "type=north,waterlogged=true",
+    "type=south,waterlogged=false",
+    "type=south,waterlogged=true",
+    "type=west,waterlogged=false",
+    "type=west,waterlogged=true",
+    "type=east,waterlogged=false",
+    "type=east,waterlogged=true",
+    "type=double,waterlogged=false",
+    "type=double,waterlogged=true",
+];
+
 fn register_geometry(
     content: Content,
     reg: &mut Registry<'_>,
@@ -258,34 +271,26 @@ fn register_geometry(
     let placement = placement::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let path = format!("{}_vertical_slab", spec.parent);
     let id = format!("quark:{path}");
-    let properties: Vec<_> = (0..10)
-        .map(|i| format!("type={},waterlogged={}", TYPES[i / 2], i % 2 != 0))
-        .collect();
-    let physical: Vec<_> = (0..10)
-        .map(|i| {
-            format!(
-                "{material}[type={},waterlogged={}]",
-                if i < 8 { "bottom" } else { "double" },
-                i % 2 != 0
-            )
-        })
-        .collect();
-    let states: Vec<_> = (0..10)
-        .map(|i| State {
-            properties: &properties[i],
-            physical: &physical[i],
-            model: if i < 8 {
-                spec.half_model
-            } else {
-                spec.double_model
-            },
-            rotating_model: "",
-            x: 0,
-            y: ROTATIONS[i / 2],
-            orientation: IDENTITY,
-            shape: std::slice::from_ref(&SHAPES[i / 2]),
-        })
-        .collect();
+    let physical = [
+        format!("{material}[type=bottom,waterlogged=false]"),
+        format!("{material}[type=bottom,waterlogged=true]"),
+        format!("{material}[type=double,waterlogged=false]"),
+        format!("{material}[type=double,waterlogged=true]"),
+    ];
+    let states: [State<'_>; 10] = std::array::from_fn(|i| State {
+        properties: VERTICAL_SLAB_PROPERTIES[i],
+        physical: &physical[if i < 8 { i % 2 } else { 2 + i % 2 }],
+        model: if i < 8 {
+            spec.half_model
+        } else {
+            spec.double_model
+        },
+        rotating_model: "",
+        x: 0,
+        y: ROTATIONS[i / 2],
+        orientation: IDENTITY,
+        shape: std::slice::from_ref(&SHAPES[i / 2]),
+    });
     content.add_block(
         reg,
         &Block {

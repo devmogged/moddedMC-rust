@@ -81,3 +81,14 @@ pub(crate) fn recipe_input(
         moddedmc_processing_results::predicate_component,
     )
 }
+
+pub(crate) fn decode_item_result(
+    raw: &serde_json::Value,
+) -> Option<(moddedmc_processing_results::ItemTemplate, i32, f32)> {
+    let (id, count, chance) = result_fields(raw)?;
+    if !(1..=99).contains(&count) || !chance.is_finite() || chance <= 0. {
+        return None;
+    }
+    let stack = result_template(id, raw.get("components"))?;
+    Some((stack, count, chance))
+}

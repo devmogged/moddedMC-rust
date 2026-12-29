@@ -16,3 +16,32 @@ pub(crate) fn read_sleeping_bag_color(data: &HashMap<String, Value>) -> Option<O
 pub(crate) fn write_sleeping_bag_color(data: &mut HashMap<String, Value>, value: i32) {
     data.insert(SLEEPING_BAG_COLOR.into(), Value::Int(value));
 }
+
+/// Native custom-data write path: ensure_revive. Item identity and payment remain caller-owned.
+pub(crate) fn stack_custom_data_mut_sleeping_bag_color(
+    stack: &mut HashMap<String, Value>,
+) -> Option<&mut HashMap<String, Value>> {
+    let Value::Compound(components) = stack
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    components.remove("!minecraft:custom_data");
+    let Value::Compound(data) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    Some(data)
+}
+
+pub(crate) fn write_stack_sleeping_bag_color(
+    stack: &mut HashMap<String, Value>,
+    value: i32,
+) -> Option<&mut HashMap<String, Value>> {
+    let data = stack_custom_data_mut_sleeping_bag_color(stack)?;
+    write_sleeping_bag_color(data, value);
+    Some(data)
+}

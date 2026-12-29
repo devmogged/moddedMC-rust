@@ -1,0 +1,251 @@
+# -Seed 20270110
+# Ordinary completed Item Drain hand reclaim: real marked cargo lands on the blocked drain, nonempty fluid use retains cargo, empty main/offhand pays selected exact saved row and player together. Merge, first-free and immediate cold; unsupported nonempty/sneak/processing remains existing legacy.
+mods target/mods/create.mmc
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7893001: [0-9]+ tick\(s\)$ && tick query completed 7893001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 160 15
+await-cmd 30 \bDrainReclaimArena$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimArena
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 160 15 minecraft:air
+cmd setblock 4 150 4 create:item_drain
+cmd setblock 10 150 4 create:item_drain
+cmd setblock 3 150 4 minecraft:smooth_stone
+cmd setblock 5 150 4 minecraft:smooth_stone
+cmd setblock 4 150 3 minecraft:smooth_stone
+cmd setblock 4 150 5 minecraft:smooth_stone
+cmd setblock 9 150 4 minecraft:smooth_stone
+cmd setblock 11 150 4 minecraft:smooth_stone
+cmd setblock 10 150 3 minecraft:smooth_stone
+cmd setblock 10 150 5 minecraft:smooth_stone
+cmd tp tester 7.5 150.0 8.5 0 30
+await 15 \[bot\] teleported to .*
+bot expect pos 7.5 150 8.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[7\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$ && data get entity tester Pos
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7893002: [0-9]+ tick\(s\)$ && tick query completed 7893002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bDrainReclaimBothClean$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone unless data entity tester Inventory[0] unless data block 4 150 4 HeldItem unless data block 10 150 4 HeldItem unless data block 4 150 4 Tanks[0].TankContent.Fluid unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimBothClean
+await-cmd 30 Replaced a slot on tester with \[Stick\]$ && item replace entity tester hotbar.8 with minecraft:stick[minecraft:custom_data={DrainReclaim:9309}] 1
+await-cmd 30 Replaced a slot on tester with \[Copper Ingot\]$ && item replace entity tester hotbar.5 with minecraft:copper_ingot[minecraft:custom_data={DrainReclaim:9301}] 1
+await-cmd 30 ^Test passed$ && execute if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}}]
+await-cmd 30 Replaced a slot on tester with \[Copper Ingot\]$ && item replace entity tester hotbar.1 with minecraft:copper_ingot[minecraft:custom_data={DrainReclaim:9301}] 1
+await-cmd 30 Replaced a slot on tester with \[Water Bucket\]$ && item replace entity tester hotbar.6 with minecraft:water_bucket 1
+cmd tp tester 3.9 151.0 4.5 -90 70
+await 15 \[bot\] teleported to .*
+bot expect pos 3.9 151 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[3\.9d,\s*151(?:\.0)?d,\s*4\.5d\]$ && data get entity tester Pos
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+bot look -90 70
+await 8 ^\[bot\] did: look
+await-cmd 30 following entity data: \[-90(?:\.0)?f,\s*70(?:\.0)?f\]$ && data get entity tester Rotation
+await-cmd 30 \bDrainReclaimFirstPaidOffer$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[4] unless data block 4 150 4 HeldItem unless data block 10 150 4 HeldItem unless data block 4 150 4 Tanks[0].TankContent.Fluid unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimFirstPaidOffer
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 7893003: [0-9]+ tick\(s\)$ && tick query completed 7893003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot drop-item
+await 8 ^\[bot\] did: drop-item$
+await-cmd 30 \bDrainReclaimFirstRealDrop$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[3] unless data block 4 150 4 HeldItem unless data block 4 150 4 Tanks[0].TankContent.Fluid if entity @e[type=minecraft:item,limit=1,x=3.9,y=152.32,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}}}] run say DrainReclaimFirstRealDrop
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,limit=1,x=3.9,y=152.32,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}}}] Thrower
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,limit=1,x=3.9,y=152.32,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}}}] Item
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,limit=1,x=3.9,y=152.32,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}}}] UUID
+await-cmd 30 following entity data: \[[^;\]]+d,\s*[^;\]]+d,\s*[^;\]]+d\]$ && data get entity @e[type=minecraft:item,limit=1,x=3.9,y=152.32,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}}}] Pos
+await-cmd 45 ^Completed overworld game time 7893004: [0-9]+ tick\(s\)$ && tick query completed 7893004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 7.5 150.0 8.5 0 30
+await 15 \[bot\] teleported to .*
+bot expect pos 7.5 150 8.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[7\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$ && data get entity tester Pos
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7893005: [0-9]+ tick\(s\)$ && tick query completed 7893005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bDrainReclaimFirstStationaryPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[3] if data block 4 150 4 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}},Pos:1.0f}} unless data block 4 150 4 Tanks[0].TankContent.Fluid unless data block 10 150 4 HeldItem unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimFirstStationaryPaid
+await-cmd 30 ^4, 150, 4 has the following block data: 1(?:\.0)?f$ && data get block 4 150 4 HeldItem.Pos
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+cmd tp tester 3.9 151.0 4.5 -90 70
+await 15 \[bot\] teleported to .*
+bot expect pos 3.9 151 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[3\.9d,\s*151(?:\.0)?d,\s*4\.5d\]$ && data get entity tester Pos
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:6}
+bot look -90 70
+await 8 ^\[bot\] did: look
+await-cmd 30 following entity data: \[-90(?:\.0)?f,\s*70(?:\.0)?f\]$ && data get entity tester Rotation
+await-cmd 45 ^Completed overworld game time 7893006: [0-9]+ tick\(s\)$ && tick query completed 7893006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 4.5 150.8125 4.5
+await 8 ^\[bot\] did: look-at
+bot use 4 150 4 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7893007: [0-9]+ tick\(s\)$ && tick query completed 7893007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bDrainReclaimFluidBeforePickup$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[3] if data block 4 150 4 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}},Pos:1.0f}} if data block 4 150 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 150 4 Tanks[1] unless data block 10 150 4 HeldItem unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimFluidBeforePickup
+await-cmd 30 ^4, 150, 4 has the following block data: 1(?:\.0)?f$ && data get block 4 150 4 HeldItem.Pos
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^4, 150, 4 has the following block data: \[\{.*\}\]$ && data get block 4 150 4 Tanks
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+bot look -90 70
+await 8 ^\[bot\] did: look
+await-cmd 30 following entity data: \[-90(?:\.0)?f,\s*70(?:\.0)?f\]$ && data get entity tester Rotation
+await-cmd 30 \bDrainReclaimFirstEmptyHandPreimage$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[3] if data entity tester {SelectedItemSlot:1} if data block 4 150 4 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DrainReclaim:9301}}},Pos:1.0f}} if data block 4 150 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 150 4 Tanks[1] unless data block 10 150 4 HeldItem unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimFirstEmptyHandPreimage
+await-cmd 45 ^Completed overworld game time 7893008: [0-9]+ tick\(s\)$ && tick query completed 7893008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 4.5 150.8125 4.5
+await 8 ^\[bot\] did: look-at
+bot use 4 150 4 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7893009: [0-9]+ tick\(s\)$ && tick query completed 7893009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bDrainReclaimFirstMergePaid$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[3] unless data block 4 150 4 HeldItem if data block 4 150 4 {ProcessingTicks:0} unless data block 10 150 4 HeldItem if data block 4 150 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 150 4 Tanks[1] unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimFirstMergePaid
+await-cmd 30 ^Found 2 matching item\(s\) on player tester$ && clear tester minecraft:copper_ingot 0
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^4, 150, 4 has the following block data: \[\{.*\}\]$ && data get block 4 150 4 Tanks
+await-cmd 45 ^Completed overworld game time 7893010: [0-9]+ tick\(s\)$ && tick query completed 7893010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 90 ^Test passed$ && execute if loaded 4 150 4 if loaded 10 150 4
+await-cmd 45 ^Completed overworld game time 7893011: [0-9]+ tick\(s\)$ && tick query completed 7893011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bDrainReclaimFirstImmediateCold$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[3] unless data block 4 150 4 HeldItem if data block 4 150 4 {ProcessingTicks:0} unless data block 10 150 4 HeldItem if data block 4 150 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 150 4 Tanks[1] unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimFirstImmediateCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^4, 150, 4 has the following block data: \[\{.*\}\]$ && data get block 4 150 4 Tanks
+cmd tp tester 3.9 151.0 4.5 -90 70
+await 15 \[bot\] teleported to .*
+bot expect pos 3.9 151 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[3\.9d,\s*151(?:\.0)?d,\s*4\.5d\]$ && data get entity tester Pos
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+bot look -90 70
+await 8 ^\[bot\] did: look
+await-cmd 30 following entity data: \[-90(?:\.0)?f,\s*70(?:\.0)?f\]$ && data get entity tester Rotation
+await-cmd 45 ^Completed overworld game time 7893012: [0-9]+ tick\(s\)$ && tick query completed 7893012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 4.5 150.8125 4.5
+await 8 ^\[bot\] did: look-at
+bot use 4 150 4 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7893013: [0-9]+ tick\(s\)$ && tick query completed 7893013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bDrainReclaimEmptySecondClickNoCopy$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[3] unless data block 4 150 4 HeldItem if data block 4 150 4 {ProcessingTicks:0} unless data block 10 150 4 HeldItem if data block 4 150 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 150 4 Tanks[1] unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimEmptySecondClickNoCopy
+await-cmd 30 Replaced a slot on tester with \[Amethyst Shard\]$ && item replace entity tester hotbar.2 with minecraft:amethyst_shard[minecraft:custom_data={DrainReclaim:9302}] 1
+cmd tp tester 9.9 151.0 4.5 -90 70
+await 15 \[bot\] teleported to .*
+bot expect pos 9.9 151 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[9\.9d,\s*151(?:\.0)?d,\s*4\.5d\]$ && data get entity tester Pos
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+bot look -90 70
+await 8 ^\[bot\] did: look
+await-cmd 30 following entity data: \[-90(?:\.0)?f,\s*70(?:\.0)?f\]$ && data get entity tester Rotation
+await-cmd 30 \bDrainReclaimSecondPaidOffer$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainReclaim:9302}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[4] unless data block 4 150 4 HeldItem if data block 4 150 4 {ProcessingTicks:0} unless data block 10 150 4 HeldItem if data block 4 150 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 150 4 Tanks[1] unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimSecondPaidOffer
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 7893014: [0-9]+ tick\(s\)$ && tick query completed 7893014
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot drop-item
+await 8 ^\[bot\] did: drop-item$
+await-cmd 30 \bDrainReclaimSecondRealDrop$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[3] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:2b}] unless data block 4 150 4 HeldItem if data block 4 150 4 {ProcessingTicks:0} unless data block 10 150 4 HeldItem if data block 4 150 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 150 4 Tanks[1] unless data block 10 150 4 Tanks[0].TankContent.Fluid if entity @e[type=minecraft:item,limit=1,x=9.9,y=152.32,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainReclaim:9302}}}}] run say DrainReclaimSecondRealDrop
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,limit=1,x=9.9,y=152.32,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainReclaim:9302}}}}] Thrower
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,limit=1,x=9.9,y=152.32,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainReclaim:9302}}}}] Item
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,limit=1,x=9.9,y=152.32,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainReclaim:9302}}}}] UUID
+await-cmd 30 following entity data: \[[^;\]]+d,\s*[^;\]]+d,\s*[^;\]]+d\]$ && data get entity @e[type=minecraft:item,limit=1,x=9.9,y=152.32,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainReclaim:9302}}}}] Pos
+await-cmd 45 ^Completed overworld game time 7893015: [0-9]+ tick\(s\)$ && tick query completed 7893015
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 7.5 150.0 8.5 0 30
+await 15 \[bot\] teleported to .*
+bot expect pos 7.5 150 8.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[7\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$ && data get entity tester Pos
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7893016: [0-9]+ tick\(s\)$ && tick query completed 7893016
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bDrainReclaimSecondStationaryPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[3] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:2b}] unless data block 4 150 4 HeldItem if data block 4 150 4 {ProcessingTicks:0} if data block 10 150 4 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainReclaim:9302}}},Pos:1.0f}} if data block 4 150 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 150 4 Tanks[1] unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimSecondStationaryPaid
+await-cmd 30 ^10, 150, 4 has the following block data: 1(?:\.0)?f$ && data get block 10 150 4 HeldItem.Pos
+await-cmd 30 ^10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+cmd tp tester 9.9 151.0 4.5 -90 70
+await 15 \[bot\] teleported to .*
+bot expect pos 9.9 151 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[9\.9d,\s*151(?:\.0)?d,\s*4\.5d\]$ && data get entity tester Pos
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+bot look -90 70
+await 8 ^\[bot\] did: look
+await-cmd 30 following entity data: \[-90(?:\.0)?f,\s*70(?:\.0)?f\]$ && data get entity tester Rotation
+await-cmd 30 \bDrainReclaimSecondEmptyHandPreimage$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[3] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester {SelectedItemSlot:2} unless data block 4 150 4 HeldItem if data block 4 150 4 {ProcessingTicks:0} if data block 10 150 4 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainReclaim:9302}}},Pos:1.0f}} if data block 4 150 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 150 4 Tanks[1] unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimSecondEmptyHandPreimage
+await-cmd 45 ^Completed overworld game time 7893017: [0-9]+ tick\(s\)$ && tick query completed 7893017
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 10.5 150.8125 4.5
+await 8 ^\[bot\] did: look-at
+bot use 10 150 4 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7893018: [0-9]+ tick\(s\)$ && tick query completed 7893018
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bDrainReclaimSecondFirstFreePaid$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainReclaim:9302}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[4] unless data block 4 150 4 HeldItem if data block 4 150 4 {ProcessingTicks:0} unless data block 10 150 4 HeldItem if data block 10 150 4 {ProcessingTicks:0} if data block 4 150 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 150 4 Tanks[1] unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimSecondFirstFreePaid
+await-cmd 30 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:amethyst_shard 0
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 ^10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+await-cmd 45 ^Completed overworld game time 7893019: [0-9]+ tick\(s\)$ && tick query completed 7893019
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 90 ^Test passed$ && execute if loaded 4 150 4 if loaded 10 150 4
+await-cmd 45 ^Completed overworld game time 7893020: [0-9]+ tick\(s\)$ && tick query completed 7893020
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bDrainReclaimSecondImmediateCold$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:item_drain if block 10 150 4 create:item_drain if block 3 150 4 minecraft:smooth_stone if block 5 150 4 minecraft:smooth_stone if block 4 150 3 minecraft:smooth_stone if block 4 150 5 minecraft:smooth_stone if block 9 150 4 minecraft:smooth_stone if block 11 150 4 minecraft:smooth_stone if block 10 150 3 minecraft:smooth_stone if block 10 150 5 minecraft:smooth_stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DrainReclaim:9309}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{DrainReclaim:9301}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainReclaim:9302}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[4] unless data block 4 150 4 HeldItem if data block 4 150 4 {ProcessingTicks:0} unless data block 10 150 4 HeldItem if data block 10 150 4 {ProcessingTicks:0} if data block 4 150 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 150 4 Tanks[1] unless data block 10 150 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say DrainReclaimSecondImmediateCold
+await-cmd 30 ^Found 2 matching item\(s\) on player tester$ && clear tester minecraft:copper_ingot 0
+await-cmd 30 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:amethyst_shard 0
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^4, 150, 4 has the following block data: \[\{.*\}\]$ && data get block 4 150 4 Tanks
+await-cmd 30 ^10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+await-cmd 45 ^Completed overworld game time 7893021: [0-9]+ tick\(s\)$ && tick query completed 7893021
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

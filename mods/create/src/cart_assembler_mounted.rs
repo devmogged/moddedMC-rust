@@ -686,6 +686,7 @@ impl Ride {
         }
         let changed = &mut archive.loads[index].blocks;
         std::mem::swap(&mut self.load.blocks.block_list, &mut changed.block_list);
+        self.load.blocks.invalidate_geometry();
         std::mem::swap(
             &mut self.load.blocks.dispensing_actors,
             &mut changed.dispensing_actors,

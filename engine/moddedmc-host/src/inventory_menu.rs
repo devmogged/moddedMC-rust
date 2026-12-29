@@ -1,5 +1,5 @@
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     ptr,
     sync::{
@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use moddedmc_api::abi::{self, Reg, Str, code};
+use moddedmc_api::abi::{self, Str};
 use pumpkin_core::entity::player::Player;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::{
@@ -31,10 +31,16 @@ pub mod openers;
 pub mod paid_control;
 pub mod presentation;
 pub mod recipe_book;
+mod registration;
 pub mod worn_cargo;
 pub mod worn_cargo_session;
 pub use presentation::{
     LIVE_TEXT_TABLE as NATIVE_SCREEN_TEXT_PREVIEW, TEXT_TABLE as NATIVE_SCREEN_TEXT,
+};
+pub use registration::register;
+use registration::{
+    stage_action, stage_catalogue_insert, stage_catalogue_preview, stage_catalogue_wheel,
+    stage_kind, stage_managed,
 };
 
 /// Resolve a GUI hover to the current server-owned stack. Managed screen
@@ -96,6 +102,7 @@ enum ControlPress<'a> {
         quick_move: bool,
         result: Option<&'a AtomicU64>,
         cursor_offer: Option<ItemStack>,
+        primary_result_cursor: Option<ItemStack>,
         paid_view: Option<Arc<AtomicU64>>,
     },
     Hotbar(u8),
@@ -149,10 +156,16 @@ thread_local! {
     static IN_CALLBACK: Cell<bool> = const { Cell::new(false) };
     static CATALOGUE_DISPATCH: Cell<Option<CatalogueDispatch>> = const { Cell::new(None) };
     static BUCKET_RESULT: Cell<Option<(CatalogueDispatch, bool)>> = const { Cell::new(None) };
+    // An actual primary result control owns the exact cursor at its click,
+    // including an empty cursor. None still denotes a legacy/deferred call.
+    static PRIMARY_RESULT_CURSOR: RefCell<Option<ItemStack>> = const { RefCell::new(None) };
 }
 
 // Keep normal result callbacks separate from the typed catalogue's V7/V8 token.
-struct BucketResultGuard(Option<(CatalogueDispatch, bool)>);
+struct BucketResultGuard {
+    previous: Option<(CatalogueDispatch, bool)>,
+    previous_cursor: Option<ItemStack>,
+}
 
 impl BucketResultGuard {
     fn enter(
@@ -162,8 +175,10 @@ impl BucketResultGuard {
         slot: usize,
         quick: bool,
         view_marker: Option<&AtomicU64>,
+        primary_cursor: Option<ItemStack>,
     ) -> Self {
         let previous = BUCKET_RESULT.take();
+        let previous_cursor = PRIMARY_RESULT_CURSOR.with(|scope| scope.replace(primary_cursor));
         if previous.is_none()
             && let Some(marker) = view_marker
             && let Ok(current) = player.current_screen_handler.try_lock()
@@ -189,13 +204,19 @@ impl BucketResultGuard {
                 quick,
             )));
         }
-        Self(previous)
+        Self {
+            previous,
+            previous_cursor,
+        }
     }
 }
 
 impl Drop for BucketResultGuard {
     fn drop(&mut self) {
-        BUCKET_RESULT.set(self.0);
+        BUCKET_RESULT.set(self.previous);
+        PRIMARY_RESULT_CURSOR.with(|scope| {
+            let _ = scope.replace(self.previous_cursor.take());
+        });
     }
 }
 
@@ -473,140 +494,6 @@ fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
 unsafe extern "C" fn gamemaster(raw: abi::PlayerRef) -> bool {
     // SAFETY: the player is borrowed for this call.
     unsafe { native::player(raw) }.is_some_and(|player| is_gamemaster(player))
-}
-
-unsafe extern "C" fn stage_kind(
-    reg: Reg,
-    callback: abi::InventoryMenuCallback,
-    out: *mut u64,
-) -> i32 {
-    if out.is_null() {
-        return code::INVALID_DEFINITION;
-    }
-    // SAFETY: the staging argument and output belong to the current registration.
-    let staging = unsafe { native::staging(reg) };
-    if staging.inventory_menu.binding.is_some() {
-        return code::DUPLICATE_ID;
-    }
-    let id = NEXT_KIND.fetch_add(1, Ordering::Relaxed);
-    staging.inventory_menu.binding = Some((id, callback));
-    staging.inventory_menu.last_managed = false;
-    // SAFETY: a successful registration receives the assigned ID in the caller's output.
-    unsafe { out.write(id) };
-    code::OK
-}
-
-unsafe extern "C" fn stage_managed(
-    reg: Reg,
-    callback: abi::InventoryMenuManagedCallback,
-    out: *mut u64,
-) -> i32 {
-    if out.is_null() {
-        return code::INVALID_DEFINITION;
-    }
-    // SAFETY: the staging context and output belong to the current registration.
-    let staging = &mut unsafe { native::staging(reg) }.inventory_menu;
-    if staging.managed.is_some() {
-        return code::DUPLICATE_ID;
-    }
-    let id = NEXT_KIND.fetch_add(1, Ordering::Relaxed);
-    staging.managed = Some((id, callback));
-    staging.last_managed = true;
-    // SAFETY: the caller supplies a valid output for the assigned kind.
-    unsafe { out.write(id) };
-    code::OK
-}
-
-/// Only the module's currently staged managed kind may elect to receive new input.
-unsafe extern "C" fn stage_catalogue_wheel(reg: Reg, kind: u64) -> i32 {
-    // SAFETY: the SDK lends the current module's staging context during registration.
-    let staged = &mut unsafe { native::staging(reg) }.inventory_menu;
-    enable_staged_input(staged, kind, |staging| &mut staging.catalogue_wheel)
-}
-
-unsafe extern "C" fn stage_catalogue_insert(reg: Reg, kind: u64) -> i32 {
-    // SAFETY: the caller lends this module's live registration context.
-    let staged = &mut unsafe { native::staging(reg) }.inventory_menu;
-    enable_staged_input(staged, kind, |staging| &mut staging.catalogue_insert)
-}
-
-unsafe extern "C" fn stage_catalogue_preview(reg: Reg, kind: u64) -> i32 {
-    // SAFETY: the caller lends this module's live registration context.
-    let staged = &mut unsafe { native::staging(reg) }.inventory_menu;
-    enable_staged_input(staged, kind, |staging| &mut staging.catalogue_preview)
-}
-
-fn enable_staged_input(
-    staged: &mut Registration,
-    kind: u64,
-    field: fn(&mut Registration) -> &mut bool,
-) -> i32 {
-    if staged.managed.is_none_or(|(id, _)| id != kind) {
-        return code::INVALID_DEFINITION;
-    }
-    let flag = field(staged);
-    if *flag {
-        return code::DUPLICATE_ID;
-    }
-    *flag = true;
-    code::OK
-}
-
-unsafe extern "C" fn stage_action(reg: Reg, callback: abi::InventoryMenuActionCallback) -> i32 {
-    // SAFETY: the caller borrows the staging context during registration.
-    let staged = &mut unsafe { native::staging(reg) }.inventory_menu;
-    if staged.binding.is_none() && staged.managed.is_none() {
-        return code::INVALID_DEFINITION;
-    }
-    let action = if staged.last_managed {
-        &mut staged.managed_action
-    } else {
-        &mut staged.legacy_action
-    };
-    if action.is_some() {
-        return code::DUPLICATE_ID;
-    }
-    *action = Some(callback);
-    code::OK
-}
-
-pub fn register(owner: &'static str, mod_idx: usize, registration: Registration) {
-    if let Some((id, callback)) = registration.binding {
-        KINDS
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(
-                id,
-                Kind {
-                    owner,
-                    mod_idx,
-                    callback: Some(callback),
-                    managed: None,
-                    action: registration.legacy_action,
-                    catalogue_wheel: false,
-                    catalogue_insert: false,
-                    catalogue_preview: false,
-                },
-            );
-    }
-    if let Some((id, callback)) = registration.managed {
-        KINDS
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(
-                id,
-                Kind {
-                    owner,
-                    mod_idx,
-                    callback: None,
-                    managed: Some(callback),
-                    action: registration.managed_action,
-                    catalogue_wheel: registration.catalogue_wheel,
-                    catalogue_insert: registration.catalogue_insert,
-                    catalogue_preview: registration.catalogue_preview,
-                },
-            );
-    }
 }
 
 const fn decode_access(access: u8) -> Option<SlotAccess> {
@@ -958,6 +845,7 @@ fn open_menu(
                         quick_move: false,
                         result: None,
                         cursor_offer: None,
+                        primary_result_cursor: None,
                         paid_view: None,
                     },
                 );
@@ -1053,15 +941,24 @@ fn menu_actions(
                 if world.uuid != id.0 {
                     return;
                 }
-                let (quick_move, hotbar, result, cursor_offer, paid_view) = match press {
-                    ControlPress::Click {
-                        quick_move,
-                        result,
-                        cursor_offer,
-                        paid_view,
-                    } => (quick_move, u8::MAX, result, cursor_offer, paid_view),
-                    ControlPress::Hotbar(slot) => (false, slot, None, None, None),
-                };
+                let (quick_move, hotbar, result, cursor_offer, primary_cursor, paid_view) =
+                    match press {
+                        ControlPress::Click {
+                            quick_move,
+                            result,
+                            cursor_offer,
+                            primary_result_cursor,
+                            paid_view,
+                        } => (
+                            quick_move,
+                            u8::MAX,
+                            result,
+                            cursor_offer,
+                            primary_result_cursor,
+                            paid_view,
+                        ),
+                        ControlPress::Hotbar(slot) => (false, slot, None, None, None, None),
+                    };
                 let cursor_debit_ticket = cursor_offer
                     .and_then(|offer| hotbar_debit::capture(player, id, index, None, offer, result))
                     .unwrap_or(0);
@@ -1101,7 +998,15 @@ fn menu_actions(
                     cursor_debit_ticket,
                 };
                 let _scope = (hotbar == u8::MAX).then(|| {
-                    BucketResultGuard::enter(player, id, kind.mod_idx, index, quick_move, result)
+                    BucketResultGuard::enter(
+                        player,
+                        id,
+                        kind.mod_idx,
+                        index,
+                        quick_move,
+                        result,
+                        primary_cursor,
+                    )
                 });
                 let _paid = paid_control::Guard::enter(
                     player,
@@ -1307,6 +1212,31 @@ pub fn withdrawal_view(
         }
     }
     Some(screen)
+}
+
+/// A synchronous physical primary result must still be in its original
+/// managed handler with the exact cursor captured on that click. If that
+/// result marker could not be admitted, never fall back to a same-ID screen.
+/// Older deferred and non-primary callers keep the existing view path.
+pub fn legacy_menu_result_view(
+    player: &Player,
+    menu: (u64, u64),
+    expected: &ItemStack,
+) -> Option<ScreenView> {
+    match primary_result_cursor_matches(expected) {
+        Some(true) => bucket_result_view(player, menu, false, |_| true),
+        Some(false) => None,
+        None => withdrawal_view(player, menu, true),
+    }
+}
+
+fn primary_result_cursor_matches(expected: &ItemStack) -> Option<bool> {
+    PRIMARY_RESULT_CURSOR.with(|scope| {
+        scope
+            .borrow()
+            .as_ref()
+            .map(|captured| crate::player_transactions::same(captured, expected))
+    })
 }
 
 /// A player-only menu result may also be owned by one current managed
@@ -1866,4 +1796,32 @@ fn persist_player_only(
         player.menu_checkpoint.store(metadata);
     }
     true
+}
+
+#[cfg(test)]
+mod physical_result_tests {
+    use super::{ItemStack, PRIMARY_RESULT_CURSOR, primary_result_cursor_matches};
+    use pumpkin_data::item::Item;
+
+    #[test]
+    fn an_actual_empty_cursor_is_not_an_absent_primary_result_scope() {
+        let offer = ItemStack::new(2, &Item::HONEYCOMB);
+        let restored = ItemStack::new(64, &Item::HONEYCOMB);
+        let previous = PRIMARY_RESULT_CURSOR.with(|scope| scope.replace(None));
+        let absent = primary_result_cursor_matches(ItemStack::EMPTY);
+        let _ = PRIMARY_RESULT_CURSOR.with(|scope| scope.replace(Some(offer.clone())));
+        let exact = primary_result_cursor_matches(&offer);
+        let wrong_empty = primary_result_cursor_matches(ItemStack::EMPTY);
+        let wrong_count = primary_result_cursor_matches(&restored);
+        let _ = PRIMARY_RESULT_CURSOR.with(|scope| scope.replace(Some(ItemStack::EMPTY.clone())));
+        let empty = primary_result_cursor_matches(ItemStack::EMPTY);
+        let wrong_offer = primary_result_cursor_matches(&offer);
+        let _ = PRIMARY_RESULT_CURSOR.with(|scope| scope.replace(previous));
+        assert_eq!(absent, None);
+        assert_eq!(exact, Some(true));
+        assert_eq!(wrong_empty, Some(false));
+        assert_eq!(wrong_count, Some(false));
+        assert_eq!(empty, Some(true));
+        assert_eq!(wrong_offer, Some(false));
+    }
 }

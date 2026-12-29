@@ -17,7 +17,7 @@ pub const TARGET: u64 = 640207;
 pub const MELEE: u64 = 640208;
 pub const FLEE_LIGHT: u64 = 640209;
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     target: Option<(i32, [u8; 16])>,
@@ -31,10 +31,10 @@ struct State {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
 }
 

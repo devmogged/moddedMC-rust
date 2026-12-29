@@ -101,7 +101,183 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
         patterns.len(),
         patterns.iter().map(|p| &p.layout),
         |consumer, index| Some(patterns.get(consumer)?.ingredients.get(&index)?.entries()),
+        shared_water_coproduct(task, root).is_some(),
+        shared_marked_item_coproduct(task, root),
     )
+}
+
+fn selected_amount(pattern: &TaskPattern<Resource>, key: &Resource) -> Option<u64> {
+    pattern
+        .ingredients
+        .values()
+        .flat_map(|selected| selected.entries())
+        .filter(|(resource, _)| resource == key)
+        .try_fold(0u64, |total, (_, amount)| total.checked_add(*amount))
+}
+
+fn output_amount(layout: &Layout<Resource>, key: &Resource) -> Option<u64> {
+    layout
+        .outputs
+        .iter()
+        .filter(|(resource, _)| resource == key)
+        .try_fold(0u64, |total, (_, amount)| total.checked_add(*amount))
+}
+
+fn plain_water(resource: &Resource) -> bool {
+    matches!(resource, Resource::Fluid(fluid)
+        if fluid.id == "minecraft:water" && fluid.components.is_empty())
+}
+
+/// A released task keeps all dispatched child outputs in one exact resource
+/// list. Two already-required external producers may therefore supply the
+/// same plain water to one downstream iteration, without inventing an
+/// attribution or a second custody record. Both uniquely needed item
+/// co-products and the complete selected water must come from the children,
+/// not from an initial stock reservation. Other ambiguous graphs stay out.
+fn shared_water_coproduct(task: &Task<Resource>, root: usize) -> Option<()> {
+    let consumer = task.patterns.get(root)?;
+    let mut children = task
+        .patterns
+        .iter()
+        .enumerate()
+        .filter_map(|(index, pattern)| (index != root).then_some(pattern));
+    let first = children.next()?;
+    let second = children.next()?;
+    if children.next().is_some()
+        || ![consumer, first, second].iter().all(|pattern| {
+            pattern.layout.external
+                && pattern
+                    .layout
+                    .ingredients
+                    .iter()
+                    .all(|ingredient| ingredient.inputs.len() == 1)
+                && matches!(&pattern.progress, crate::task::Progress::External(work)
+                    if work.original_iterations == 1)
+        })
+    {
+        return None;
+    }
+    let water = Resource::Fluid(crate::fluid_storage::Resource::vanilla("minecraft:water"));
+    let first_water = output_amount(&first.layout, &water)?;
+    let second_water = output_amount(&second.layout, &water)?;
+    if first_water == 0
+        || second_water == 0
+        || task.initial_requirements.get(&water) != 0
+        || selected_amount(consumer, &water)? != first_water.checked_add(second_water)?
+    {
+        return None;
+    }
+    let necessary_item = |producer: &TaskPattern<Resource>, other: &TaskPattern<Resource>| {
+        producer.layout.outputs.iter().any(|(key, _)| {
+            matches!(key, Resource::Item(_))
+                && task.initial_requirements.get(key) == 0
+                && output_amount(&other.layout, key) == Some(0)
+                && output_amount(&consumer.layout, key) == Some(0)
+                && selected_amount(consumer, key).is_some_and(|amount| {
+                    amount > 0 && output_amount(&producer.layout, key) == Some(amount)
+                })
+        })
+    };
+    (necessary_item(first, second) && necessary_item(second, first)).then_some(())
+}
+
+fn exact_single_input(
+    pattern: &TaskPattern<Resource>,
+    index: usize,
+    amount: u64,
+) -> Option<&Resource> {
+    let ingredient = pattern.layout.ingredients.get(index)?;
+    let [key] = ingredient.inputs.as_slice() else {
+        return None;
+    };
+    let [(selected, selected_amount)] = pattern.ingredients.get(&index)?.entries() else {
+        return None;
+    };
+    (ingredient.amount == amount && selected == key && *selected_amount == amount).then_some(key)
+}
+
+/// Only the ordinary measured three-pattern case: two separately paid item
+/// inputs feed two independently needed children. Each emits its own unique
+/// item and one identical marked item; the ordered root consumes both unique
+/// outputs and exactly both shared outputs, returning one full plain water
+/// measure. The fluid result retains measured custody through final settlement.
+/// The released task list already attributes receipts to dispatched children
+/// by exact key.
+/// A different component, initial shared credit or any other ambiguous
+/// measured graph does not receive this admission exception.
+fn shared_marked_item_coproduct(task: &Task<Resource>, root: usize) -> Option<&Resource> {
+    let consumer = task.patterns.get(root)?;
+    let mut children = task
+        .patterns
+        .iter()
+        .enumerate()
+        .filter_map(|(index, pattern)| (index != root).then_some(pattern));
+    let mut first = children.next()?;
+    let mut second = children.next()?;
+    if children.next().is_some()
+        || task.amount != 1_000
+        || !plain_water(&task.resource)
+        || ![consumer, first, second].iter().all(|pattern| {
+            pattern.layout.external
+                && pattern.layout.byproducts.is_empty()
+                && pattern.ingredients.len() == pattern.layout.ingredients.len()
+                && matches!(&pattern.progress, crate::task::Progress::External(work)
+                    if work.original_iterations == 1)
+        })
+        || consumer.layout.ingredients.len() != 3
+        || consumer.layout.outputs.len() != 1
+        || output_amount(&consumer.layout, &task.resource) != Some(1_000)
+    {
+        return None;
+    }
+    let first_item = exact_single_input(consumer, 0, 1)?;
+    let second_item = exact_single_input(consumer, 1, 1)?;
+    let common = exact_single_input(consumer, 2, 2)?;
+    let common_item = common.item()?;
+    let fastnbt::Value::Compound(components) = common_item.key.get("components")? else {
+        return None;
+    };
+    let fastnbt::Value::Compound(mark) = components.get("minecraft:custom_data")? else {
+        return None;
+    };
+    if mark.is_empty() || components.len() != 1 || common_item.key.len() != 2 {
+        return None;
+    }
+
+    if output_amount(&first.layout, first_item) != Some(1) {
+        std::mem::swap(&mut first, &mut second);
+    }
+    if first.layout.ingredients.len() != 1
+        || second.layout.ingredients.len() != 1
+        || first.layout.outputs.len() != 2
+        || second.layout.outputs.len() != 2
+        || output_amount(&first.layout, first_item) != Some(1)
+        || output_amount(&second.layout, second_item) != Some(1)
+        || output_amount(&first.layout, common) != Some(1)
+        || output_amount(&second.layout, common) != Some(1)
+    {
+        return None;
+    }
+    let first_paid = exact_single_input(first, 0, 1)?;
+    let second_paid = exact_single_input(second, 0, 1)?;
+    let ids = [
+        &first_item.item()?.id,
+        &second_item.item()?.id,
+        &common_item.id,
+        &first_paid.item()?.id,
+        &second_paid.item()?.id,
+    ];
+    if ids
+        .iter()
+        .enumerate()
+        .any(|(index, id)| !id.starts_with("minecraft:") || ids[..index].contains(id))
+        || task.initial_requirements.entries().len() != 2
+        || task.initial_requirements.get(first_paid) != 1
+        || task.initial_requirements.get(second_paid) != 1
+    {
+        return None;
+    }
+    Some(common)
 }
 
 fn connected_intermediates<'a>(
@@ -109,6 +285,8 @@ fn connected_intermediates<'a>(
     count: usize,
     layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
     selected: impl Fn(usize, usize) -> Option<&'a [(Resource, u64)]>,
+    shared_water: bool,
+    shared_marked_item: Option<&Resource>,
 ) -> bool {
     fn identity(key: &Resource) -> (bool, &str) {
         match key {
@@ -158,12 +336,15 @@ fn connected_intermediates<'a>(
                     if produced != wanted {
                         continue;
                     }
-                    // Distinct exact alternatives can legitimately have
-                    // different providers. Still refuse competing producers
-                    // of the very same exact resource, and actual cycles.
+                    // The measured co-product exceptions already prove both
+                    // producers have their own unique item dependency. They
+                    // need no new graph edge or return attribution.
                     if provider == consumer
                         || provider == root
-                        || supplier.is_some_and(|known| known != provider)
+                        || (supplier.is_some_and(|known| known != provider)
+                            && !(consumer == root
+                                && ((shared_water && plain_water(wanted))
+                                    || shared_marked_item == Some(wanted))))
                     {
                         return false;
                     }
@@ -621,7 +802,10 @@ impl Machines<'_, '_> {
         if !fluid.components.is_empty()
             || !matches!(
                 id.as_str(),
-                "minecraft:cauldron" | "minecraft:water_cauldron" | "minecraft:lava_cauldron"
+                "minecraft:cauldron"
+                    | "minecraft:water_cauldron"
+                    | "minecraft:water_cauldron[level=3]"
+                    | "minecraft:lava_cauldron"
             )
             || fluid_handlers::require()
                 .ok()?
@@ -1222,206 +1406,4 @@ impl ResourceReceipts {
 }
 
 #[cfg(test)]
-mod chain_admission {
-    use super::*;
-    use crate::{Stack, fluid_storage, task::Ingredient};
-
-    fn connected_intermediates<'a>(
-        root: usize,
-        count: usize,
-        layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
-    ) -> bool {
-        super::connected_intermediates(root, count, layouts, |_, _| None)
-    }
-
-    fn fluid(id: &str) -> Resource {
-        Resource::Fluid(fluid_storage::Resource::vanilla(id))
-    }
-    fn stage(input: Resource, output: Resource) -> Layout<Resource> {
-        Layout {
-            external: true,
-            ingredients: vec![Ingredient {
-                amount: 1,
-                inputs: vec![input],
-            }],
-            outputs: vec![(output, 1)],
-            byproducts: vec![],
-        }
-    }
-
-    #[test]
-    fn admission_follows_a_component_preserving_item_between_measured_stages() {
-        let marked = |variant| {
-            use fastnbt::Value;
-            let stack = Stack::of("minecraft:stick").unwrap();
-            let mut nbt: crate::settings::Compound = fastnbt::from_bytes(&stack.raw).unwrap();
-            nbt.insert(
-                "components".into(),
-                Value::Compound(std::collections::HashMap::from([(
-                    "minecraft:custom_data".into(),
-                    Value::Compound(std::collections::HashMap::from([(
-                        "PatternSeal".into(),
-                        Value::Int(variant),
-                    )])),
-                )])),
-            );
-            Resource::Item(Stack::parse(&fastnbt::to_bytes(&nbt).unwrap()).unwrap())
-        };
-        let mut middle = stage(marked(11), fluid("minecraft:water"));
-        let first = stage(fluid("minecraft:lava"), marked(11));
-        let last = stage(
-            fluid("minecraft:water"),
-            Resource::Item(Stack::of("minecraft:water_bucket").unwrap()),
-        );
-        assert!(connected_intermediates(
-            2,
-            3,
-            [&first, &middle, &last].into_iter()
-        ));
-        middle.ingredients[0].inputs[0] = marked(12);
-        assert!(!connected_intermediates(
-            2,
-            3,
-            [&first, &middle, &last].into_iter()
-        ));
-    }
-
-    #[test]
-    fn links_three_external_providers_by_exact_intermediates_not_listing_order() {
-        let water = fluid("minecraft:water");
-        let lava = fluid("minecraft:lava");
-        let honey = fluid("create:honey");
-        let result = Resource::Item(Stack::of("minecraft:water_bucket").unwrap());
-        let mut layouts = [
-            stage(water.clone(), result),
-            stage(honey, lava.clone()),
-            stage(lava, water.clone()),
-        ];
-        assert!(connected_intermediates(0, 3, layouts.iter()));
-        let Resource::Fluid(typed) = &mut layouts[0].ingredients[0].inputs[0] else {
-            unreachable!()
-        };
-        typed
-            .components
-            .insert("test:variant".into(), fastnbt::Value::Int(1));
-        assert!(!connected_intermediates(0, 3, layouts.iter()));
-    }
-
-    #[test]
-    fn competing_producers_fuzzy_links_and_cycles_are_not_paid() {
-        let a = fluid("minecraft:water");
-        let b = fluid("minecraft:lava");
-        let stock = fluid("create:honey");
-        let result = Resource::Item(Stack::of("minecraft:bucket").unwrap());
-        let root = stage(a.clone(), result);
-        let first = stage(stock.clone(), a.clone());
-        let duplicate = stage(b.clone(), a.clone());
-        assert!(!connected_intermediates(
-            0,
-            3,
-            [&root, &first, &duplicate].into_iter()
-        ));
-        let mut alternative = root.clone();
-        alternative.ingredients[0].inputs.push(stock.clone());
-        assert!(!connected_intermediates(
-            0,
-            2,
-            [&alternative, &first].into_iter()
-        ));
-        let cycle_a = stage(b.clone(), a.clone());
-        let cycle_b = stage(a, b);
-        assert!(!connected_intermediates(
-            0,
-            3,
-            [&root, &cycle_a, &cycle_b].into_iter()
-        ));
-    }
-
-    #[test]
-    fn selected_alternatives_can_split_between_initial_stock_and_a_typed_dependency() {
-        let coal = Resource::Item(Stack::of("minecraft:coal").unwrap());
-        let charcoal = Resource::Item(Stack::of("minecraft:charcoal").unwrap());
-        let torch = Resource::Item(Stack::of("minecraft:torch").unwrap());
-        let mut root = stage(coal.clone(), torch);
-        root.external = false;
-        root.ingredients[0].inputs.push(charcoal.clone());
-        let child = stage(fluid("minecraft:lava"), charcoal.clone());
-        let layouts = [&root, &child];
-        let chosen = [(coal.clone(), 1), (charcoal.clone(), 1)];
-        assert!(super::connected_intermediates(
-            0,
-            2,
-            layouts.into_iter(),
-            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice())
-        ));
-        // A permitted but unallocated output is not an edge.
-        let unchosen = [(coal.clone(), 2)];
-        assert!(!super::connected_intermediates(
-            0,
-            2,
-            layouts.into_iter(),
-            |consumer, index| (consumer == 0 && index == 0).then_some(unchosen.as_slice())
-        ));
-        let absent = Resource::Item(Stack::of("minecraft:iron_ingot").unwrap());
-        let wrong = [(coal, 1), (absent, 1)];
-        assert!(!super::connected_intermediates(
-            0,
-            2,
-            layouts.into_iter(),
-            |consumer, index| (consumer == 0 && index == 0).then_some(wrong.as_slice())
-        ));
-        assert!(!super::connected_intermediates(
-            0,
-            3,
-            [&root, &child, &child].into_iter(),
-            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice())
-        ));
-    }
-
-    #[test]
-    fn two_independently_paid_returns_join_only_at_the_exact_root_pattern() {
-        let water = fluid("minecraft:water");
-        let lava = fluid("minecraft:lava");
-        let seal = Resource::Item(Stack::of("minecraft:stick").unwrap());
-        let mut root = stage(
-            water.clone(),
-            Resource::Item(Stack::of("minecraft:water_bucket").unwrap()),
-        );
-        root.ingredients.push(Ingredient {
-            amount: 1,
-            inputs: vec![seal.clone()],
-        });
-        let first = stage(fluid("create:honey"), seal);
-        let second = stage(lava, water);
-        assert!(connected_intermediates(
-            1,
-            3,
-            [&first, &root, &second].into_iter()
-        ));
-    }
-
-    #[test]
-    fn one_supplier_can_feed_two_consumers_but_the_root_cannot_supply_itself() {
-        let water = fluid("minecraft:water");
-        let lava = fluid("minecraft:lava");
-        let honey = fluid("create:honey");
-        let item = Resource::Item(Stack::of("minecraft:bucket").unwrap());
-        let mut layouts = [
-            stage(water.clone(), item.clone()),
-            stage(honey, lava.clone()),
-            stage(lava.clone(), water.clone()),
-        ];
-        layouts[0].ingredients.push(Ingredient {
-            amount: 1,
-            inputs: vec![lava],
-        });
-        assert!(connected_intermediates(0, 3, layouts.iter()));
-        layouts[0].ingredients.pop();
-        layouts[1].outputs.push((item.clone(), 1));
-        layouts[2].ingredients.push(Ingredient {
-            amount: 1,
-            inputs: vec![item],
-        });
-        assert!(!connected_intermediates(0, 3, layouts.iter()));
-    }
-}
+mod chain_admission;

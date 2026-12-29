@@ -1,0 +1,70 @@
+# One real paid conductor remains on its paid seat; add a separate passenger to it.
+# The current engine supports only a single direct leaf rider for this durable edit.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd forceload add 2445 2446 2456 2455
+botstart tester
+await 30 \[bot\] joined as tester
+steps railways-mounted-job-prepare
+steps railways-mounted-job-approach
+steps railways-mounted-job-identity
+cmd summon minecraft:pig 2450.5 101 2449.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;3079,9,0,1],Tags:["qa_3079_child"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:pig,tag=qa_3079_child]
+cmd ride @e[type=minecraft:pig,tag=qa_3079_child,limit=1] mount @e[type=railways:conductor,tag=qa_3079_rider,limit=1]
+await-cmd 12 NestedMount$ && execute as @e[type=minecraft:pig,tag=qa_3079_child,limit=1] on vehicle if entity @s[type=railways:conductor,tag=qa_3079_rider] run say NestedMount
+await-cmd 12 entity data: \[I;\s*3079,\s*9,\s*0,\s*1\]$ && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].Passengers[0].UUID
+await-cmd 12 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] data.moddedmc.state
+steps railways-mounted-job-identity
+bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+# The unsupported click must not reach the first journal decision boundary.
+# An actual attempt to commit the transfer here terminates the isolated host and fails this test.
+start-crash host_before_transfer_commit
+cmd forceload add 2445 2446 2456 2455
+botstart tester
+await 30 \[bot\] joined as tester
+steps railways-mounted-job-approach
+steps railways-mounted-job-identity
+await-cmd 12 NestedArmed$ && execute as @e[type=minecraft:pig,tag=qa_3079_child,limit=1] on vehicle if entity @s[type=railways:conductor,tag=qa_3079_rider] run say NestedArmed
+await-cmd 12 entity data: \[I;\s*3079,\s*9,\s*0,\s*1\]$ && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].Passengers[0].UUID
+bot use-entity minecraft:iron_golem 2450.5 101.0625 2449.5 main
+await 10 \[bot\] did: use-entity minecraft:iron_golem 2450\.5 101\.0625 2449\.5 main
+# Wait for actual server ticks after the sent interaction without moving or repairing any actor.
+cmd summon minecraft:item 2454.5 103 2453.5 {Item:{id:"minecraft:paper",count:1},Age:0s,PickupDelay:32767s,NoGravity:1b,Tags:["qa_3079_clock"]}
+await-cmd 20 entity data: (?:[2-9][0-9]|[1-9][0-9]{2,})s$ && data get entity @e[type=minecraft:item,tag=qa_3079_clock,limit=1] Age
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:redstone_link",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:3,components:{"minecraft:custom_data":{Marker:3079}}}]
+await-cmd 12 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] data.moddedmc.state
+await-cmd 12 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].data.moddedmc.state
+await-cmd 12 entity data: \[I;\s*3079,\s*9,\s*0,\s*1\]$ && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].Passengers[0].UUID
+steps railways-mounted-job-identity
+bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+# The armed server stopped normally. The next boot is unarmed for the supported click.
+start
+cmd forceload add 2445 2446 2456 2455
+botstart tester
+await 30 \[bot\] joined as tester
+steps railways-mounted-job-approach
+steps railways-mounted-job-identity
+await-cmd 12 NestedAfterRestart$ && execute as @e[type=minecraft:pig,tag=qa_3079_child,limit=1] on vehicle if entity @s[type=railways:conductor,tag=qa_3079_rider] run say NestedAfterRestart
+await-cmd 12 entity data: \[I;\s*3079,\s*9,\s*0,\s*1\]$ && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].Passengers[0].UUID
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:redstone_link",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:3,components:{"minecraft:custom_data":{Marker:3079}}}]
+await-cmd 12 82b, 69b, 68b, 83b, 84b, 79b, 78b, 69b, 95b, 79b, 80b, 69b, 82b, 65b, 84b, 79b, 82b && data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] data.moddedmc.state
+# Remove only its attached child; the original conductor remains on the same seat.
+cmd ride @e[type=minecraft:pig,tag=qa_3079_child,limit=1] dismount
+await-cmd 12 ^Test passed$ && execute unless data entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].Passengers[0] if data entity tester Inventory[{Slot:1b,id:"create:redstone_link",count:1}]
+await-cmd 12 entity data: \[I;\s*3079,\s*9,\s*0,\s*1\]$ && data get entity @e[type=minecraft:pig,tag=qa_3079_child,limit=1] UUID
+steps railways-mounted-job-identity
+bot use-entity minecraft:iron_golem 2450.5 101.0625 2449.5 main
+await 10 \[bot\] did: use-entity minecraft:iron_golem 2450\.5 101\.0625 2449\.5 main
+await-cmd 20 ^Test passed$ && execute unless data entity tester Inventory[{Slot:1b,id:"create:redstone_link"}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:3,components:{"minecraft:custom_data":{Marker:3079}}}]
+await-cmd 12 82b, 69b, 77b, 79b, 84b, 69b, 95b, 67b, 79b, 78b, 84b, 82b, 79b, 76b && data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] data.moddedmc.state
+await-cmd 12 82b, 69b, 77b, 79b, 84b, 69b, 95b, 67b, 79b, 78b, 84b, 82b, 79b, 76b && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[0].data.moddedmc.state
+steps railways-mounted-job-identity
+bot quit
+stop
+reject-log (?i)injected process termination|panicked|actor transfer requires recovery|failed to save|failed.*recovery|\[bot\] error:

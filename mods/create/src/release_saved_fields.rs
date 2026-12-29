@@ -32,6 +32,19 @@ impl SavedFields {
     }
 }
 
+pub(crate) mod analog_lever {
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(default)]
+    pub(crate) struct SavedFields {
+        #[serde(rename = "State")]
+        pub(crate) strength: i32,
+        #[serde(rename = "ChangeTimer")]
+        pub(crate) timer: i32,
+    }
+}
+
 pub(crate) mod gauge {
     use std::collections::HashMap;
 

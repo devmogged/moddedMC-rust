@@ -36,6 +36,34 @@ cmd execute positioned 8.5 152 16 at @e[type=minecraft:item,distance=..6,limit=1
 cmd tick step 25
 await-cmd 10 data: 2$ && data get entity Gunner Inventory[{Slot:1b}].count
 await-cmd 10 ^Test passed$ && execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:sweet_berries",components:{"minecraft:custom_data":{Recovery:97}}}}]
+# Distinct unenchanted cannon and marked stew use the actual offhand-ammo priority.
+# Keep the paid and recovered split-volley items in their existing slots.
+cmd tp Gunner 8.5 150 4.5 0 0
+await 10 ^\[bot\] teleported to .*8\.5.*4\.5
+cmd item replace entity Gunner hotbar.2 with create:potato_cannon[minecraft:custom_data={FallbackCannon:98}]
+cmd item replace entity Gunner weapon.offhand with minecraft:suspicious_stew[minecraft:custom_data={FallbackStew:99}] 1
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 8 ^.*\bFallbackOffer$ && execute if data entity Gunner {SelectedItemSlot:2} if data entity Gunner Inventory[{Slot:0b,id:"create:potato_cannon",components:{"minecraft:damage":1}}] if data entity Gunner Inventory[{Slot:1b,id:"minecraft:sweet_berries",count:2,components:{"minecraft:custom_data":{Recovery:97}}}] if data entity Gunner Inventory[{Slot:2b,id:"create:potato_cannon",count:1,components:{"minecraft:custom_data":{FallbackCannon:98}}}] unless data entity Gunner Inventory[{Slot:2b}].components."minecraft:enchantments" if data entity Gunner equipment.offhand{id:"minecraft:suspicious_stew",count:1,components:{"minecraft:custom_data":{FallbackStew:99}}} unless data entity Gunner Inventory[{id:"minecraft:bowl"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] run say FallbackOffer
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+cmd tick step 28
+await-cmd 10 ^.*\bFallbackDebit$ && execute if data entity Gunner Inventory[{Slot:2b,id:"create:potato_cannon",components:{"minecraft:damage":1,"minecraft:custom_data":{FallbackCannon:98}}}] unless data entity Gunner Inventory[{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}] unless entity @e[type=minecraft:interaction] run say FallbackDebit
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 8.5 152 16 if entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:bowl",count:1}}]
+await-cmd 10 ^Test passed$ && execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}}]
+cmd execute positioned 8.5 152 16 at @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:bowl",count:1}},limit=1] run tp Gunner ~ ~ ~
+cmd tick step 25
+await-cmd 10 ^Found 1 matching item\(s\) on player Gunner$ && clear Gunner minecraft:bowl 0
+await-cmd 10 ^.*\bFallbackPaidOnce$ && execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:suspicious_stew"}}] if data entity Gunner Inventory[{Slot:0b,id:"create:potato_cannon",components:{"minecraft:damage":1}}] if data entity Gunner Inventory[{Slot:1b,id:"minecraft:sweet_berries",count:2,components:{"minecraft:custom_data":{Recovery:97}}}] run say FallbackPaidOnce
+bot quit
+stop
+start frozen
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+cmd forceload add 0 0 16 32
+await-cmd 20 ^Test passed && execute if loaded 8 150 16 if entity @a[name=Gunner,gamemode=survival]
+await-cmd 10 ^Found 1 matching item\(s\) on player Gunner$ && clear Gunner minecraft:bowl 0
+await-cmd 10 ^.*\bFallbackColdOnce$ && execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:suspicious_stew"}}] unless entity @e[type=minecraft:interaction] if data entity Gunner Inventory[{Slot:0b,id:"create:potato_cannon",components:{"minecraft:damage":1}}] if data entity Gunner Inventory[{Slot:1b,id:"minecraft:sweet_berries",count:2,components:{"minecraft:custom_data":{Recovery:97}}}] if data entity Gunner Inventory[{Slot:2b,id:"create:potato_cannon",components:{"minecraft:damage":1,"minecraft:custom_data":{FallbackCannon:98}}}] unless data entity Gunner Inventory[{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}] run say FallbackColdOnce
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

@@ -1,6 +1,7 @@
 """Tests for parallel --jobs execution in port_checks and port_clients."""
 
 import argparse
+import os
 import json
 import sys
 import tempfile
@@ -105,11 +106,13 @@ class ParallelVerifyTests(unittest.TestCase):
             }
             barrier = threading.Barrier(2, timeout=5.0)
             seen_ports = []
+            seen_slots = []
             lock = threading.Lock()
 
             def fake_run(row, run_root, srv, b, h, env, port):
                 with lock:
                     seen_ports.append(port)
+                    seen_slots.append(env.get("MMC_CLIENT_SLOTS"))
                 barrier.wait()
                 row.update(status="passed", steps=1, total_steps=1, seconds=0.01)
 
@@ -126,6 +129,7 @@ class ParallelVerifyTests(unittest.TestCase):
             with (
                 mock.patch.object(port_clients, "select", return_value=fake_report),
                 mock.patch.object(port_clients, "preflight"),
+                mock.patch.object(port_clients, "preflight_syntax"),
                 mock.patch.object(port_clients.port_trial, "binaries", return_value=(server, bot)),
                 mock.patch.object(port_clients.port_trial, "ROOT", root),
                 mock.patch.object(port_clients.port_checks, "boot_dependencies", return_value=[]),
@@ -135,6 +139,8 @@ class ParallelVerifyTests(unittest.TestCase):
 
             self.assertEqual(rc, 0)
             self.assertEqual(sorted(seen_ports), [27100, 27102])
+            if sys.platform.startswith("linux") and not os.environ.get("MMC_CLIENT_SLOTS"):
+                self.assertEqual(seen_slots, ["2", "2"])
             self.assertEqual(fake_report["status"], "client checks passed")
 
 
@@ -196,6 +202,7 @@ class WarmClientBatchTests(unittest.TestCase):
             with (
                 mock.patch.object(port_clients, "select", return_value=fake_report),
                 mock.patch.object(port_clients, "preflight"),
+                mock.patch.object(port_clients, "preflight_syntax"),
                 mock.patch.object(port_clients.port_trial, "binaries", return_value=(server, bot)),
                 mock.patch.object(port_clients.port_trial, "ROOT", root),
                 mock.patch.object(port_clients.port_checks, "boot_dependencies", return_value=[]),

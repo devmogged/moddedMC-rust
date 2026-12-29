@@ -26,13 +26,12 @@ use moddedmc_api::{
     tags, worldgen_lookup,
 };
 
-use crate::{CONTENT, abyssal_altar::Nbt};
+use crate::{CONTENT, abyssal_altar::Nbt, release_saved_fields::volcanic_core::SavedFields};
 
-pub(crate) const CORE: &str = "alexscaves:volcanic_core";
+pub(crate) const CORE: &str = crate::release_machine_owners::VOLCANIC_CORE[0];
 const COOLED: &str = "alexscaves:flood_basalt";
 const CATALYST: &str = crate::release_ground_routes::OMINOUS_CATALYST_DROP_ITEMS[0];
 const BOSS: &str = "alexscaves:luxtructosaurus";
-const TIMER: &str = "BossSpawnCooldown";
 const PAID: &str = "moddedmc:PendingVolcanoAwakening";
 const AWAKENING: &str = "alexscaves:summon_luxtructosaurus";
 const WAIT: i32 = 24_000;
@@ -206,10 +205,7 @@ fn snapshot(world: World<'_>, at: Pos) -> Option<(EntitySnapshot, Nbt)> {
 }
 
 fn remaining(nbt: &Nbt) -> i32 {
-    match nbt.get(TIMER) {
-        Some(Value::Int(value)) => (*value).max(0),
-        _ => 0,
-    }
+    SavedFields::read(nbt).cooldown.max(0)
 }
 
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
@@ -332,7 +328,7 @@ fn advance(world: World<'_>, at: Pos) -> Option<i32> {
         return Some(left);
     }
     let after = left - 1;
-    nbt.insert(TIMER.to_owned(), Value::Int(after));
+    SavedFields { cooldown: after }.write_to(&mut nbt);
     let bytes = fastnbt::to_bytes(&nbt).ok()?;
     // A changed preimage must be reread on the next actual serial tick.
     Some(if world.compare_entity(at, &before, &bytes) {
@@ -405,7 +401,7 @@ fn charge(world: World<'_>, item: Entity<'_>, cores: &[Pos]) -> Option<()> {
     // Never publish a speculative actor while the physical source is refusing.
     // The payment and obligation are the *same* real ground/block settlement.
     summit(world, pos)?;
-    nbt.insert(TIMER.to_owned(), Value::Int(WAIT));
+    SavedFields { cooldown: WAIT }.write_to(&mut nbt);
     nbt.insert(PAID.to_owned(), Value::Byte(1));
     let after = fastnbt::to_bytes(&nbt).ok()?;
     if !tx.compare(
@@ -486,6 +482,21 @@ fn summit(world: World<'_>, core: Pos) -> Option<[f64; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_boss_cooldown_keeps_exact_type_and_paid_marker() {
+        let mut nbt = Nbt::new();
+        assert_eq!(remaining(&nbt), 0);
+        nbt.insert("BossSpawnCooldown".into(), Value::String("wrong".into()));
+        assert_eq!(remaining(&nbt), 0);
+        nbt.insert("BossSpawnCooldown".into(), Value::Int(-3));
+        assert_eq!(remaining(&nbt), 0);
+        nbt.insert(PAID.into(), Value::Byte(1));
+        SavedFields { cooldown: 17 }.write_to(&mut nbt);
+        assert_eq!(remaining(&nbt), 17);
+        assert_eq!(nbt.get("BossSpawnCooldown"), Some(&Value::Int(17)));
+        assert_eq!(nbt.get(PAID), Some(&Value::Byte(1)));
+    }
 
     #[test]
     fn volcano_attraction_preserves_previous_motion_and_has_strict_box_edges() {

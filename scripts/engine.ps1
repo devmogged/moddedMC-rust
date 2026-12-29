@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 if (-not $env:PUMPKIN_MINECRAFT_SERVER_JAR) {
-    $jar = Join-Path $root 'cache\mc-26.3\server.jar'
+    $jar = Join-Path $root 'cache\mc-26.4.1\server.jar'
     if (Test-Path $jar) { $env:PUMPKIN_MINECRAFT_SERVER_JAR = $jar }
 }
 Push-Location (Join-Path $root 'engine')

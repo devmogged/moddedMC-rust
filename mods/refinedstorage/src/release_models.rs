@@ -352,3 +352,31 @@ impl State {
         }
     }
 }
+
+#[rustfmt::skip]
+pub(crate) const GRID_NATIVE_POSE_ROWS: [(u8, bool, &str); 24] = [
+    (2, false, "active=false,direction=north"),
+    (2, true, "active=true,direction=north"),
+    (1, false, "active=false,direction=up_north"),
+    (1, true, "active=true,direction=up_north"),
+    (0, false, "active=false,direction=down_north"),
+    (0, true, "active=true,direction=down_north"),
+    (5, false, "active=false,direction=east"),
+    (5, true, "active=true,direction=east"),
+    (1, false, "active=false,direction=up_east"),
+    (1, true, "active=true,direction=up_east"),
+    (0, false, "active=false,direction=down_east"),
+    (0, true, "active=true,direction=down_east"),
+    (3, false, "active=false,direction=south"),
+    (3, true, "active=true,direction=south"),
+    (1, false, "active=false,direction=up_south"),
+    (1, true, "active=true,direction=up_south"),
+    (0, false, "active=false,direction=down_south"),
+    (0, true, "active=true,direction=down_south"),
+    (4, false, "active=false,direction=west"),
+    (4, true, "active=true,direction=west"),
+    (1, false, "active=false,direction=up_west"),
+    (1, true, "active=true,direction=up_west"),
+    (0, false, "active=false,direction=down_west"),
+    (0, true, "active=true,direction=down_west"),
+];

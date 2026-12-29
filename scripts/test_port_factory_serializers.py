@@ -23,7 +23,7 @@ def consumer_class(name, root, preferred, fallback):
 
 
 class SerializerHolderFields(JavaFixture):
-    def fixture(self):
+    def fixture(self, contender=None):
         self.compile_fixture({
             "net/minecraft/core/Registry": """
                 import java.util.Optional;
@@ -119,12 +119,17 @@ class SerializerHolderFields(JavaFixture):
                     public static final StreamCodec CHOSEN = ByteBufCodecs.holder(Keys.SOURCE, DIRECT);
                     public static final EntityDataSerializer<Holder> FIELD = EntityDataSerializer.forValueType(CHOSEN);
                     public static EntityDataSerializer MUTABLE = EntityDataSerializer.forValueType(CHOSEN);
+                    /*STORED_SUPPLIER*/
                     public static void init() {
                         Hook.wrapper("serializer_spelling", () -> FIELD);
                         Hook.wrapper("mutable", () -> MUTABLE);
                         Hook.other("wrong_root", () -> FIELD);
+                        /*SECOND_REGISTRATION*/
                     }
-                }""",
+                }""".replace("/*STORED_SUPPLIER*/", "" if contender is None else """
+                    static final java.util.function.Supplier<EntityDataSerializer> STORED = () -> FIELD;
+                """).replace("/*SECOND_REGISTRATION*/", "" if contender is None else
+                             f'Hook.{contender[0]}("{contender[1]}", STORED);'),
             "demo/BaseMob": """
                 import net.minecraft.core.RegistryAccess;
                 import net.minecraft.network.syncher.SynchedEntityData;
@@ -179,6 +184,29 @@ class SerializerHolderFields(JavaFixture):
         self.assertEqual(use["fallback"]["operation"][1], "getAny")
         self.assertEqual(use["fallback"]["order"], "unresolved")
         self.assertEqual({r["path"] for r in data["factories"]}, {"mutable", "serializer_spelling", "wrong_root"})
+
+    def stored_supplier_report(self, route, path):
+        self.fixture((route, path))
+        data, _ = port_factories.scan(self.archive())
+        self.assertEqual(len(data["factories"]), 3)
+        self.assertEqual({r["path"] for r in data["factories"]},
+                         {"mutable", "serializer_spelling", "wrong_root"})
+        return data
+
+    def test_duplicate_literal_on_proven_wrapper_or_terminal_is_ambiguous(self):
+        for route in ("wrapper", "terminal"):
+            with self.subTest(route=route):
+                data = self.stored_supplier_report(route, "serializer_spelling")
+                self.assertNotIn("serializer_holder_fields", data)
+
+    def test_distinct_literal_or_other_root_keeps_proven_serializer(self):
+        for route, path in (("wrapper", "different_name"), ("other", "serializer_spelling")):
+            with self.subTest(route=route, path=path):
+                data = self.stored_supplier_report(route, path)
+                [row] = data["serializer_holder_fields"]
+                self.assertEqual(row["id"], "demo:serializer_spelling")
+                self.assertEqual(row["initial_holder_registry"], "demo:actual_registry")
+                self.assertEqual([use["entity_class"] for use in row["consumers"]], ["demo/Consumer"])
 
     def test_untracked_writer_absent_data_and_mixed_loader_decline(self):
         self.fixture()

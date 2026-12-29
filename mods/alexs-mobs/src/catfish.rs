@@ -5,7 +5,6 @@ use moddedmc_api::{
     effects,
     entities::{self, Entity},
     interaction::{self, UseMob, UseOnBlock, UseResult},
-    items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks, tags,
@@ -412,11 +411,12 @@ fn nearest(
 ) -> Option<i32> {
     let es = entities::require().ok()?;
     let at = e.view()?.position;
-    es.entities_in(
+    es.entities_matching(
         world,
         at.map(|x| x - radius),
         at.map(|x| x + radius),
         e.id(),
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_IS_PLAYER,
     )
     .into_iter()
     .filter_map(|id| {
@@ -959,15 +959,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "Medium Catfish Bucket",
         "Large Catfish Bucket",
     ]) {
-        items::require().map_err(missing)?.add_item(
-            reg,
-            &Item {
-                id,
-                display_name,
-                carrier: "minecraft:cod_bucket",
-                model: "minecraft:item/cod_bucket",
-            },
-        )?;
+        super::fish_bucket::register_cod_carrier(reg, id, display_name)?;
     }
     interaction::require()
         .map_err(missing)?

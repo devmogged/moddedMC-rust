@@ -11,6 +11,7 @@ use crate::{
     AXES, DIRECTIONS, SHAFT, StateIds,
     contraption::{PaletteEntry, StructureTransform},
     kinetics::{Belt, Kind, Part, Slope, face_axis, offset, positive},
+    release_block_defaults::{BELT_PART_NATIVE_PROPERTIES, BELT_SLOPE_NATIVE_PROPERTIES},
     states, with_world,
 };
 
@@ -45,11 +46,27 @@ fn all_states() -> impl Iterator<Item = (Belt, bool)> {
 
 pub fn properties(belt: Belt, wet: bool) -> String {
     format!(
-        "facing={},part={},slope={},waterlogged={wet}",
+        "facing={},{},{},waterlogged={wet}",
         DIRECTIONS[usize::from(belt.facing)],
-        belt.part.name(),
-        belt.slope.name()
+        BELT_PART_NATIVE_PROPERTIES[belt.part as usize],
+        BELT_SLOPE_NATIVE_PROPERTIES[belt.slope as usize]
     )
+}
+
+#[cfg(test)]
+#[test]
+fn released_belt_fragments_preserve_existing_selectors() {
+    for (belt, wet) in all_states() {
+        assert_eq!(
+            properties(belt, wet),
+            format!(
+                "facing={},part={},slope={},waterlogged={wet}",
+                DIRECTIONS[usize::from(belt.facing)],
+                belt.part.name(),
+                belt.slope.name()
+            )
+        );
+    }
 }
 
 pub(crate) fn casing_properties(belt: Belt, wet: bool, cased: bool) -> String {

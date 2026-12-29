@@ -1,0 +1,170 @@
+# Real managed recipe transfer from a custom nested datapack item tag, not compiled vanilla tags.
+# One actual Survival payer, three different paid tag ingredients, exact wrong-component and nonmember refusals.
+# The same placed Request Table performs real selection and output pickup after cold restart; no authored product.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/storagenetwork-recipe-limit/limited.toml storagenetwork/server.toml
+world-file ../scenarios/polymorph-fixtures/conflicts/pack.mcmeta datapacks/ssn_live/pack.mcmeta
+world-file fixtures/jei/ssn_custom_inner.json datapacks/ssn_live/data/ssn_live/tags/item/inner.json
+world-file fixtures/jei/ssn_custom_outer.json datapacks/ssn_live/data/ssn_live/tags/item/payload.json
+world-file fixtures/jei/ssn_custom_tag_recipe.json datapacks/ssn_live/data/ssn_live/recipe/custom_tag_choice.json
+start
+cmd datapack enable "file/ssn_live" last
+restart
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd forceload add -6 -6 6 6
+tick 50
+cmd execute if loaded -6 149 -6 if loaded -6 149 6 if loaded 6 149 -6 if loaded 6 149 6 run say SSN_TAG_LOADED_1
+expect \bSSN_TAG_LOADED_1$
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd setblock 0 150 0 storagenetwork:request
+cmd setblock 1 150 0 storagenetwork:master
+cmd setblock 2 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 3 150 0 minecraft:barrel
+tick 10
+cmd execute if block 0 150 0 storagenetwork:request if block 1 150 0 storagenetwork:master if block 2 150 0 storagenetwork:storage_kabel[east=inventory] if block 3 150 0 minecraft:barrel unless data block 3 150 0 Items[0] run say SSN_TAG_EMPTY_BANK
+expect \bSSN_TAG_EMPTY_BANK$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 0.5 150 -2.5 0 15
+client wait_chunks
+cmd gamemode survival TestClient
+cmd clear TestClient
+client read_tag {"registry":"item","tag":"ssn_live:payload","entry":"minecraft:birch_planks"}
+client assert_result {"pointer":"/members","equals":["minecraft:acacia_planks","minecraft:birch_planks","minecraft:oak_planks","minecraft:spruce_planks"]}
+client assert_result {"pointer":"/contains","equals":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:birch_planks 1
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_planks 1
+cmd item replace entity TestClient hotbar.2 with minecraft:spruce_planks 1
+cmd item replace entity TestClient hotbar.3 with minecraft:acacia_planks[minecraft:custom_data={SSNCustomTagDecoy:1804}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:jungle_planks 1
+cmd item replace entity TestClient hotbar.7 with minecraft:diamond[minecraft:custom_data={SSNCustomTagActor:1804}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:birch_planks",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_planks",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:spruce_planks",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:acacia_planks",count:1,components:{"minecraft:custom_data":{SSNCustomTagDecoy:1804}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:jungle_planks",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SSNCustomTagActor:1804}}}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say SSN_TAG_PHYSICAL_FUNDS
+expect \bSSN_TAG_PHYSICAL_FUNDS$
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 3 150 0 Items[{id:"minecraft:birch_planks",count:1}] if data block 3 150 0 Items[{id:"minecraft:oak_planks",count:1}] if data block 3 150 0 Items[{id:"minecraft:spruce_planks",count:1}] if data block 3 150 0 Items[{id:"minecraft:acacia_planks",count:1,components:{"minecraft:custom_data":{SSNCustomTagDecoy:1804}}}] if data block 3 150 0 Items[{id:"minecraft:jungle_planks",count:1}] unless data block 3 150 0 Items[5] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SSNCustomTagActor:1804}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] run say SSN_TAG_BANK_PAID
+expect \bSSN_TAG_BANK_PAID$
+client-step 16 screen_click {"managed_recipe":"ssn_live:custom_tag_choice"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:birch_planks"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:recovery_compass"}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+cmd execute unless data block 3 150 0 Items[{id:"minecraft:birch_planks"}] if data block 3 150 0 Items[{id:"minecraft:oak_planks",count:1}] if data block 3 150 0 Items[{id:"minecraft:spruce_planks",count:1}] if data block 3 150 0 Items[{id:"minecraft:acacia_planks",count:1,components:{"minecraft:custom_data":{SSNCustomTagDecoy:1804}}}] if data block 3 150 0 Items[{id:"minecraft:jungle_planks",count:1}] unless data block 3 150 0 Items[4] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SSNCustomTagActor:1804}}}] run say SSN_TAG_NESTED_FIRST_PAID
+expect \bSSN_TAG_NESTED_FIRST_PAID$
+client-step 12 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:recovery_compass"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:recovery_compass"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:recovery_compass",count:1}] unless data block 3 150 0 Items[{id:"minecraft:birch_planks"}] if data block 3 150 0 Items[{id:"minecraft:oak_planks",count:1}] if data block 3 150 0 Items[{id:"minecraft:spruce_planks",count:1}] if data block 3 150 0 Items[{id:"minecraft:acacia_planks",count:1,components:{"minecraft:custom_data":{SSNCustomTagDecoy:1804}}}] if data block 3 150 0 Items[{id:"minecraft:jungle_planks",count:1}] unless data block 3 150 0 Items[4] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SSNCustomTagActor:1804}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:recovery_compass"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:acacia_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:jungle_planks"}}] run say SSN_TAG_WARM_PRODUCT
+expect \bSSN_TAG_WARM_PRODUCT$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add -6 -6 6 6
+tick 50
+cmd execute if loaded -6 149 -6 if loaded -6 149 6 if loaded 6 149 -6 if loaded 6 149 6 run say SSN_TAG_LOADED_2
+expect \bSSN_TAG_LOADED_2$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 0.5 150 -2.5 0 15
+client wait_chunks
+client read_tag {"registry":"item","tag":"ssn_live:payload","entry":"minecraft:birch_planks"}
+client assert_result {"pointer":"/members","equals":["minecraft:acacia_planks","minecraft:birch_planks","minecraft:oak_planks","minecraft:spruce_planks"]}
+client assert_result {"pointer":"/contains","equals":true}
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:recovery_compass",count:1}] unless data block 3 150 0 Items[{id:"minecraft:birch_planks"}] if data block 3 150 0 Items[{id:"minecraft:oak_planks",count:1}] if data block 3 150 0 Items[{id:"minecraft:spruce_planks",count:1}] if data block 3 150 0 Items[{id:"minecraft:acacia_planks",count:1,components:{"minecraft:custom_data":{SSNCustomTagDecoy:1804}}}] if data block 3 150 0 Items[{id:"minecraft:jungle_planks",count:1}] unless data block 3 150 0 Items[4] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SSNCustomTagActor:1804}}}] run say SSN_TAG_COLD_FIRST_PRODUCT
+expect \bSSN_TAG_COLD_FIRST_PRODUCT$
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client-step 16 screen_click {"managed_recipe":"ssn_live:custom_tag_choice"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:recovery_compass"}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+cmd execute unless data block 3 150 0 Items[{id:"minecraft:birch_planks"}] unless data block 3 150 0 Items[{id:"minecraft:oak_planks"}] if data block 3 150 0 Items[{id:"minecraft:spruce_planks",count:1}] if data block 3 150 0 Items[{id:"minecraft:acacia_planks",count:1,components:{"minecraft:custom_data":{SSNCustomTagDecoy:1804}}}] if data block 3 150 0 Items[{id:"minecraft:jungle_planks",count:1}] unless data block 3 150 0 Items[3] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SSNCustomTagActor:1804}}}] run say SSN_TAG_NESTED_SECOND_PAID
+expect \bSSN_TAG_NESTED_SECOND_PAID$
+client-step 12 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:recovery_compass"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":55,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:recovery_compass"}
+client-step 16 screen_click {"managed_recipe":"ssn_live:custom_tag_choice"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:spruce_planks"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:recovery_compass"}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+cmd execute unless data block 3 150 0 Items[{id:"minecraft:birch_planks"}] unless data block 3 150 0 Items[{id:"minecraft:oak_planks"}] unless data block 3 150 0 Items[{id:"minecraft:spruce_planks"}] if data block 3 150 0 Items[{id:"minecraft:acacia_planks",count:1,components:{"minecraft:custom_data":{SSNCustomTagDecoy:1804}}}] if data block 3 150 0 Items[{id:"minecraft:jungle_planks",count:1}] unless data block 3 150 0 Items[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SSNCustomTagActor:1804}}}] run say SSN_TAG_DIRECT_MEMBER_PAID
+expect \bSSN_TAG_DIRECT_MEMBER_PAID$
+client-step 12 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:recovery_compass"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":56,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:recovery_compass"}
+client-step 16 screen_click {"managed_recipe":"ssn_live:custom_tag_choice"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/38/count","equals":0}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data block 3 150 0 Items[{id:"minecraft:birch_planks"}] unless data block 3 150 0 Items[{id:"minecraft:oak_planks"}] unless data block 3 150 0 Items[{id:"minecraft:spruce_planks"}] if data block 3 150 0 Items[{id:"minecraft:acacia_planks",count:1,components:{"minecraft:custom_data":{SSNCustomTagDecoy:1804}}}] if data block 3 150 0 Items[{id:"minecraft:jungle_planks",count:1}] unless data block 3 150 0 Items[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SSNCustomTagActor:1804}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:recovery_compass",count:1}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:recovery_compass",count:1}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:recovery_compass",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:recovery_compass"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:acacia_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:jungle_planks"}}] run say SSN_TAG_WRONG_COMPONENT_AND_NONMEMBER_REFUSED
+expect \bSSN_TAG_WRONG_COMPONENT_AND_NONMEMBER_REFUSED$
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add -6 -6 6 6
+tick 50
+cmd execute if loaded -6 149 -6 if loaded -6 149 6 if loaded 6 149 -6 if loaded 6 149 6 run say SSN_TAG_LOADED_3
+expect \bSSN_TAG_LOADED_3$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 0.5 150 -2.5 0 15
+client wait_chunks
+client read_tag {"registry":"item","tag":"ssn_live:payload","entry":"minecraft:birch_planks"}
+client assert_result {"pointer":"/members","equals":["minecraft:acacia_planks","minecraft:birch_planks","minecraft:oak_planks","minecraft:spruce_planks"]}
+client assert_result {"pointer":"/contains","equals":true}
+cmd execute unless data block 3 150 0 Items[{id:"minecraft:birch_planks"}] unless data block 3 150 0 Items[{id:"minecraft:oak_planks"}] unless data block 3 150 0 Items[{id:"minecraft:spruce_planks"}] if data block 3 150 0 Items[{id:"minecraft:acacia_planks",count:1,components:{"minecraft:custom_data":{SSNCustomTagDecoy:1804}}}] if data block 3 150 0 Items[{id:"minecraft:jungle_planks",count:1}] unless data block 3 150 0 Items[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{SSNCustomTagActor:1804}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:recovery_compass",count:1}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:recovery_compass",count:1}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:recovery_compass",count:1}] unless data entity TestClient Inventory[{id:"minecraft:acacia_planks"}] unless data entity TestClient Inventory[{id:"minecraft:jungle_planks"}] unless data entity TestClient Inventory[{id:"minecraft:birch_planks"}] unless data entity TestClient Inventory[{id:"minecraft:oak_planks"}] unless data entity TestClient Inventory[{id:"minecraft:spruce_planks"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:recovery_compass"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:acacia_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:jungle_planks"}}] run say SSN_TAG_FINAL_COLD
+expect \bSSN_TAG_FINAL_COLD$
+cmd clear TestClient minecraft:recovery_compass 0
+expect Found 3 matching item
+client assert_no_render_errors
+client disconnect
+stop

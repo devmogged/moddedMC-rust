@@ -511,6 +511,14 @@ pub type ChunkRequest = unsafe extern "C" fn(
     completed: ChunkCompletion,
 ) -> bool;
 
+pub type RegionQuery = unsafe extern "C" fn(
+    dimension: Str,
+    region_x: i32,
+    region_z: i32,
+    ctx: *mut c_void,
+    complete: unsafe extern "C" fn(*mut c_void, Str),
+) -> bool;
+
 #[repr(C)]
 pub struct ChunksV1 {
     pub size: usize,
@@ -534,6 +542,9 @@ pub struct ChunksV1 {
     /// A successful callback indicates removal. No generation or ticket acquisition.
     pub trim_saved:
         unsafe extern "C" fn(Str, i32, i32, ChunkTrim, *mut c_void, ChunkCompletion) -> bool,
+    /// Same callback lifetime and row order as region_status. Each byte contains
+    /// a status in the low two bits and the REGION_* metadata flags below.
+    pub region_metadata: RegionQuery,
 }
 
 /// Bounds and age threshold for a saved chunk trim request.
@@ -550,6 +561,17 @@ pub const REGION_STATUS_UNKNOWN: u8 = 0;
 pub const REGION_STATUS_EMPTY: u8 = 1;
 pub const REGION_STATUS_PARTIAL: u8 = 2;
 pub const REGION_STATUS_FULL: u8 = 3;
+pub const REGION_STATUS_MASK: u8 = 3;
+/// The saved NBT contains isLightOn, including when its value is false.
+pub const REGION_LIGHT_TAG: u8 = 1 << 2;
+/// The saved NBT contains a positive LastUpdate long.
+pub const REGION_POSITIVE_UPDATE: u8 = 1 << 3;
+/// Saved DataVersion is at least the host's current version.
+pub const REGION_CURRENT_VERSION: u8 = 1 << 4;
+/// Native PUMP header. No Java NBT save tags are implied.
+pub const REGION_PUMP: u8 = 1 << 5;
+/// A loaded or queued chunk supersedes disk. No saved fields are implied.
+pub const REGION_IN_MEMORY: u8 = 1 << 6;
 
 pub const CHUNK_TICKETS: &str = "moddedmc:chunk_tickets";
 
@@ -2305,6 +2327,15 @@ pub struct ItemWearGaugeDefinition {
     pub offset: u16,
 }
 
+/// Presentation-only long energy value and positive configuration capacity.
+#[repr(C)]
+pub struct ItemEnergyGaugeDefinition {
+    pub data_key: Str,
+    pub capacity: i64,
+    /// Optional caller-owned translation key; empty uses the built-in fallback.
+    pub tooltip_key: Str,
+}
+
 #[repr(C)]
 pub struct ItemsV1 {
     pub size: usize,
@@ -2327,6 +2358,12 @@ pub struct ItemsV1 {
     ) -> i32,
     /// Omit an owned standalone item from the server's Creative catalog.
     pub hide_from_creative: unsafe extern "C" fn(reg: Reg, item: Str) -> i32,
+    /// Read-only long energy presentation, distinct from legacy compact and wear gauges.
+    pub item_energy_gauge: unsafe extern "C" fn(
+        reg: Reg,
+        item: Str,
+        definition: *const ItemEnergyGaugeDefinition,
+    ) -> i32,
 }
 
 pub const ITEMS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemsV1, item_durability);
@@ -2691,6 +2728,18 @@ pub struct BlockWorldV1 {
     /// Its existing occupants are released normally without a raider after payment.
     pub bottle_full_beehive:
         unsafe extern "C" fn(WorldRef, Pos, u32, HiveBottlePayment, *mut std::ffi::c_void) -> bool,
+    /// Find the nearest loaded block matching a block tag within horizontal Chebyshev radius
+    /// across `y_offsets`, ordered by `(radius, offset_idx, dx, dz)`.
+    /// Returns 1 when found (writing `*out`), 0 when absent, or -1 on invalid/unavailable input.
+    pub find_tagged_block: unsafe extern "C" fn(
+        world: WorldRef,
+        origin: Pos,
+        radius: i32,
+        y_offsets: *const i32,
+        y_offset_count: usize,
+        tag: Str,
+        out: *mut Pos,
+    ) -> i32,
 }
 
 /// Synchronous local container payment; false refuses the world action.
@@ -2701,6 +2750,7 @@ fn block_world_entity_ticking_layout() {
     use std::mem::offset_of;
     assert_eq!(offset_of!(BlockWorldV1, ring_bell), 840);
     assert_eq!(offset_of!(BlockWorldV1, entity_ticking), 848);
+    assert_eq!(offset_of!(BlockWorldV1, find_tagged_block), 872);
 }
 
 pub const MAX_SURFACE_MAP_COLORS: usize = 512;
@@ -3572,6 +3622,33 @@ pub struct EntitiesV1 {
     pub incoming_hit_region: unsafe extern "C" fn(EntityRef) -> i32,
     /// Attack from a loaded entity after disabling only a genuinely blocking player item.
     pub hurt_by_disabling_shield: unsafe extern "C" fn(EntityRef, i32, Str, f32, u32) -> bool,
+    /// Observe native incoming living damage after immunity gates and before shield/mitigation.
+    /// The callback is non-vetoing and receives the exact scoped source via MobAiV1.
+    pub on_incoming_damage: unsafe extern "C" fn(Reg, DamageObservedFn) -> i32,
+    /// Register juvenile proportions for an already-staged owned logical body.
+    /// On success writes an opaque capability usable after registration commits.
+    pub register_juvenile_geometry: unsafe extern "C" fn(Reg, Str, f32, *mut u64) -> i32,
+    /// Publish a persistent -24000-age offspring of that exact registered logical body.
+    pub spawn_registered_juvenile: unsafe extern "C" fn(WorldRef, u64, Vec3) -> i32,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn incoming_damage_observer_extends_entities_without_changing_existing_tail() {
+    assert_eq!(
+        std::mem::offset_of!(EntitiesV1, hurt_by_disabling_shield),
+        1024
+    );
+    assert_eq!(std::mem::offset_of!(EntitiesV1, on_incoming_damage), 1032);
+    assert_eq!(
+        std::mem::offset_of!(EntitiesV1, register_juvenile_geometry),
+        1040
+    );
+    assert_eq!(
+        std::mem::offset_of!(EntitiesV1, spawn_registered_juvenile),
+        1048
+    );
+    assert_eq!(std::mem::size_of::<EntitiesV1>(), 1056);
 }
 
 #[repr(C)]
@@ -3872,6 +3949,22 @@ pub const ENTITY_NONPLAYER_SPRINTING: u32 = 1 << 18;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 
+pub const TIMED_USE_ANIMATION: &str = "moddedmc:timed_use_animation";
+pub const TIMED_USE_EAT: u8 = 0;
+pub const TIMED_USE_BOW: u8 = 1;
+
+/// Client-only timed-use presentation for an owned registered item.
+/// The server's existing use callback still supplies its timer and result.
+#[repr(C)]
+pub struct TimedUseAnimationV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, u16, u8) -> i32,
+}
+const _: () = {
+    assert!(std::mem::offset_of!(TimedUseAnimationV1, register) == size_of::<usize>());
+    assert!(size_of::<TimedUseAnimationV1>() == 2 * size_of::<usize>());
+};
+
 /// The player's held stack, borrowed for one callback.
 pub type StackRef = *mut c_void;
 
@@ -4124,6 +4217,9 @@ pub struct InteractionV1 {
     /// dropped stack at the native point of contact, then emit plant growth.
     pub settle_growth_at_use_ray:
         unsafe extern "C" fn(WorldRef, EntityRef, *const UseRayGrowth) -> bool,
+    /// An owned held item can opt into the ordinary Java entity packet's block-range fallback.
+    /// Only a failed vanilla range check may fall back; native target validation is unchanged.
+    pub register_entity_reach_from_blocks: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 /// A paid physical-hand growth attempt on the active native use ray.
@@ -4422,7 +4518,11 @@ fn player_melee_admission_extends_interaction_after_entity_hit() {
         std::mem::offset_of!(InteractionV1, settle_growth_at_use_ray),
         496
     );
-    assert_eq!(std::mem::size_of::<InteractionV1>(), 504);
+    assert_eq!(
+        std::mem::offset_of!(InteractionV1, register_entity_reach_from_blocks),
+        504
+    );
+    assert_eq!(std::mem::size_of::<InteractionV1>(), 512);
 }
 
 /// Return false to veto the action. State is the intended placement or existing destruction
@@ -6018,6 +6118,15 @@ pub type CraftingFinishFn = unsafe extern "C" fn(
 /// Size of the crafting table before `enumerate_recipes` was appended.
 pub const CRAFTING_V1_BASE_SIZE: usize = std::mem::offset_of!(CraftingV1, enumerate_recipes);
 pub const RECIPE_CATALOG_OUTPUT_KEY: u64 = 256;
+/// Optional fixed crafting catalog provenance and ordered ingredient proof.
+/// Old sinks ignore this key (legacy ingredient keys are at most 255).
+/// Version 1: version, source (0 compiled, 1 native dynamic), cell count,
+/// then each cell's LE u16 item count (0 empty, MAX unavailable) and that
+/// many length-prefixed UTF-8 item identifiers (LE u16 length).
+pub const RECIPE_CATALOG_ORDERED_SOURCE_KEY: u64 = 257;
+pub const RECIPE_CATALOG_ORDER_MAX_BYTES: usize = 1024 * 1024;
+pub const RECIPE_CATALOG_ORDER_MAX_MEMBERS: usize = 4096;
+pub const RECIPE_CATALOG_ORDER_MAX_ID_BYTES: usize = 256;
 pub const CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY: u64 = 256;
 
 /// Bounded, opt-in exclusions for a packaged mod's own recipes, re-evaluated on datapack load.
@@ -8001,6 +8110,46 @@ const _: () = {
     );
 };
 
+/// Two direct ordinary owned item banks with their exact local and source route images.
+#[repr(C)]
+pub struct LinkedCatalogueItemPairEdit {
+    /// Grid, Receiver, local Storage Block.
+    pub local: [ContentEntityEdit; 3],
+    /// Transmitter, Controller, source Storage Block.
+    pub remote: [ContentEntityEdit; 3],
+    pub moved: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+}
+
+/// Version 23 commits one uncharged ordinary item gesture across both worlds.
+#[repr(C)]
+pub struct NativeInventoryTransferV23 {
+    pub base: NativeInventoryTransferV22,
+    pub transfer_linked_catalogue_item_pair: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueItemPairEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV23, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV23,
+            transfer_linked_catalogue_item_pair
+        ) == size_of::<NativeInventoryTransferV22>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV23>()
+            == size_of::<NativeInventoryTransferV22>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
@@ -9973,6 +10122,30 @@ pub struct NamedProjectilesV3 {
     pub assign: unsafe extern "C" fn(EntityRef, Str) -> bool,
 }
 
+/// Optional visual-only presentation of a named, registered nonliving actor.
+pub const NAMED_ACTOR_PRESENTATION: &str = "moddedmc:named_actor_presentation";
+
+/// Borrowed visual fields for the complete replacement profile. No actor physics is changed.
+#[repr(C)]
+pub struct NamedActorVisual {
+    pub pose: Str,
+    pub variant: Str,
+    /// -1 links no fallback; otherwise the live stock block-display entity ID.
+    pub fallback: i32,
+    /// 0 preserves motion-oriented rendering; 1 fixes the rig upright in world axes.
+    pub orientation: u8,
+    /// 0 cutout (opaque tint only); 1 translucent (any alpha).
+    pub material: u8,
+    pub argb: u32,
+}
+
+/// Independently named optional visual-only presentation table.
+#[repr(C)]
+pub struct NamedActorPresentationV1 {
+    pub size: usize,
+    pub set: unsafe extern "C" fn(EntityRef, *const NamedActorVisual) -> bool,
+}
+
 /// The saved stack is borrowed for the callback; return the exact count consumed.
 pub type DispenseItemFn = unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> u8;
 
@@ -11551,6 +11724,19 @@ pub struct MobStorageV2 {
         unsafe extern "C" fn(WorldRef, Str, Str, Vec3, f32, *const OutputArchiveEdit) -> bool,
 }
 
+/// Read-only snapshots of ordinary live, unmounted, storable living roots.
+#[repr(C)]
+pub struct MobStorageV3 {
+    pub base: MobStorageV2,
+    /// Canonical named-root NBT (at most MAX_STACK_BYTES), never player data,
+    /// passengers or a removed entity. No mutation, transfer or restoration.
+    pub snapshot_living_root: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MobStorageV3, snapshot_living_root) == size_of::<MobStorageV2>());
+};
+
 pub const FISH_BUCKETS: &str = "moddedmc:fish_buckets";
 
 #[repr(C)]
@@ -12190,6 +12376,26 @@ pub struct MobLifecycleV1WitchCarrier {
     pub base: MobLifecycleV1Push,
     pub suppress_witch_self_drink: unsafe extern "C" fn(Reg, Str) -> i32,
 }
+
+/// Apply a registered kind's released integer reduction to physical fall damage.
+#[repr(C)]
+pub struct MobLifecycleV1FallDamageReduction {
+    pub base: MobLifecycleV1WitchCarrier,
+    /// Register a positive reduction of 1..=64 on this mod's own staged kind.
+    pub set_fall_damage_reduction: unsafe extern "C" fn(Reg, Str, u8) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MobLifecycleV1FallDamageReduction, base) == 0);
+    assert!(
+        std::mem::offset_of!(MobLifecycleV1FallDamageReduction, set_fall_damage_reduction)
+            == size_of::<MobLifecycleV1WitchCarrier>()
+    );
+    assert!(
+        size_of::<MobLifecycleV1FallDamageReduction>()
+            == size_of::<MobLifecycleV1WitchCarrier>() + size_of::<usize>()
+    );
+};
 
 const _: () = {
     assert!(std::mem::offset_of!(MobLifecycleV1WitchCarrier, base) == 0);
@@ -12837,11 +13043,19 @@ pub const LIVING_KNOCKBACK: &str = "moddedmc:living_knockback";
 /// Return the adjusted strength before native knockback resistance is applied.
 pub type LivingKnockbackFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, f64, f64) -> f64;
 
+/// Native damage-linked living knockback: victim, exact direct source, causing entity,
+/// original and current pre-resistance strength. Missing entities are null.
+pub type LivingKnockbackWithSourceFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, EntityRef, f64, f64) -> f64;
+
 /// Independent living knockback strength policy interface.
 #[repr(C)]
 pub struct LivingKnockbackV1 {
     pub size: usize,
     pub on_strength: unsafe extern "C" fn(Reg, LivingKnockbackFn) -> i32,
+    /// Optional source-aware policy for the native damage-linked living knockback.
+    /// Runs after the legacy policy; explicit extra attacks do not invoke it.
+    pub on_strength_with_source: unsafe extern "C" fn(Reg, LivingKnockbackWithSourceFn) -> i32,
 }
 
 pub const MANAGED_RECIPE_BOOK: &str = "moddedmc:managed_recipe_book";
@@ -15258,6 +15472,24 @@ pub type SuccessfulWeaponHitFn = unsafe extern "C" fn(
     damage_dealt: f32,
 );
 
+pub const MELEE_WEAR_SURVIVING: u8 = 0;
+pub const MELEE_WEAR_BROKEN: u8 = 1;
+pub const MELEE_WEAR_UNAVAILABLE: u8 = 2;
+pub const MELEE_WEAR_LEGACY_REGION: u8 = 3;
+
+/// An accepted living hit: direct post-wear, or legacy multipart pre-wear.
+/// A surviving stack is the committed or verified untouched canonical stack.
+/// All other outcomes lend empty bytes. The snapshot is read-only.
+pub type SuccessfulWeaponWearFn = unsafe extern "C" fn(
+    world: WorldRef,
+    item: Str,
+    attacker: EntityRef,
+    target: EntityRef,
+    damage_dealt: f32,
+    outcome: u8,
+    surviving_stack: Str,
+);
+
 /// A living entity is blocking with the registered item when damage arrives.
 /// Attacker is nullable; direct reports whether cause and direct source coincide.
 /// Return additional durability damage for the active item, before native blocking.
@@ -15366,6 +15598,8 @@ pub struct EquipmentV1 {
     pub living_slot_stack: unsafe extern "C" fn(EntityRef, i32, Sink) -> bool,
     /// Apply native durability only to the same four-slot armor stack the caller observed.
     pub wear_armor_slot: unsafe extern "C" fn(EntityRef, i32, Str, u32) -> bool,
+    /// Observe direct post-wear or the original accepted multipart pre-wear phase.
+    pub on_successful_weapon_wear: unsafe extern "C" fn(Reg, Str, SuccessfulWeaponWearFn) -> i32,
 }
 
 /// Borrowed profile name, UUID, exact stack NBT and stable equipment slot index.

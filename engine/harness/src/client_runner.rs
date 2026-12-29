@@ -1,7 +1,8 @@
 //! Graphical scenario execution against a native subject or a Java oracle.
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
+    io::{BufRead, BufReader},
     path::{Path, PathBuf},
     process::Command,
     thread,
@@ -12,8 +13,8 @@ use moddedmc_harness::{
     client_disconnect::{disconnect_for_reuse, require_disconnected},
     client_process::{OwnedLauncher, ProcessSample, gpu_metrics},
     client_run::{
-        ClientReport, ClientSlot, Metrics, RunArtifacts, Status, StepReport, drain_owned_client,
-        prepare_warm_client_reuse,
+        ClientBundlePins, ClientReport, ClientSlot, Metrics, RunArtifacts, Status, StepReport,
+        drain_owned_client, prepare_warm_client_reuse,
     },
     client_shutdown::shutdown_owned_client,
     client_wire::{Reply, Wire},
@@ -26,10 +27,11 @@ use crate::{
     oracle,
     process::{Server, ServerProgram},
     runner::{Bot, expect, rejection},
-    scenario::{self, Action, ClientAction, Fixture, Scenario},
+    scenario::{self, Action, ClientAction, Fixture, LogRejection, Scenario, StatePredicate},
 };
 
 const USERNAME: &str = "TestClient";
+const PENDING_LOG_REJECTION: &str = "pending complete owned server console assertion";
 
 pub struct Options {
     pub subject: ServerProgram,
@@ -54,6 +56,7 @@ struct Ready {
 
 struct Client {
     launcher: OwnedLauncher,
+    launcher_log: PathBuf,
     wire: Wire,
     pid: u32,
     initial_sample: Option<ProcessSample>,
@@ -65,6 +68,7 @@ impl Client {
         artifacts: &RunArtifacts,
         scenario: &Scenario,
     ) -> Result<Self, String> {
+        let bundle = ClientBundlePins::from_environment()?;
         // Three independently generated UUIDs provide more than 256 random bits.
         let token = format!(
             "{}{}{}",
@@ -97,8 +101,8 @@ impl Client {
         if let Some(dir) = &fixtures {
             command.arg("-ConfigFixtureDir").arg(dir.path());
         }
-        let mut launcher =
-            OwnedLauncher::spawn_client(command, &artifacts.directory.join("launcher.log"))?;
+        let launcher_log = artifacts.directory.join("launcher.log");
+        let mut launcher = OwnedLauncher::spawn_client(command, &launcher_log)?;
         let deadline = Instant::now() + options.startup_timeout;
         let ready = loop {
             if let Some(status) = launcher.exited()? {
@@ -126,10 +130,14 @@ impl Client {
             }
             thread::sleep(Duration::from_millis(100));
         };
+        if let Some(bundle) = bundle {
+            bundle.verify(&artifacts.client_directory)?;
+        }
         let mut wire = Wire::connect(ready.port, Duration::from_secs(3))?;
         wire.hello(&token)?;
         Ok(Self {
             launcher,
+            launcher_log,
             wire,
             pid: ready.pid,
             initial_sample: ProcessSample::capture(ready.pid),
@@ -151,12 +159,54 @@ impl Client {
     }
 }
 
+#[derive(Clone)]
+struct ClientOrigin {
+    launcher_log: PathBuf,
+    game_pid: u32,
+    reused: bool,
+}
+
+impl ClientOrigin {
+    fn from_client(client: &Client, reused: bool) -> Self {
+        Self {
+            launcher_log: client.launcher_log.clone(),
+            game_pid: client.pid,
+            reused,
+        }
+    }
+
+    fn retain(&self, report: &mut ClientReport) -> Result<(), String> {
+        let relative = PathBuf::from("client/warm-origin.json");
+        fs::create_dir_all(report.directory.join("client")).map_err(|error| error.to_string())?;
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(report.directory.join(&relative))
+            .map_err(|error| error.to_string())?;
+        serde_json::to_writer(
+            file,
+            &json!({
+                "schema": 2,
+                "origin_launcher_log": self.launcher_log,
+                "game_pid": self.game_pid,
+                "reused": self.reused,
+            }),
+        )
+        .map_err(|error| error.to_string())?;
+        report.artifacts.push(relative);
+        Ok(())
+    }
+}
+
 struct Run<'a> {
     options: &'a Options,
     scenario: &'a Scenario,
     artifacts: &'a RunArtifacts,
     server: Option<Server>,
     client: Option<Client>,
+    // Captured only from the authenticated, live client at this case's Start.
+    // Its ownership evidence survives normal final Stop taking the client.
+    client_origin: Option<ClientOrigin>,
     peers: BTreeMap<String, Bot>,
     peer_logs: Vec<PathBuf>,
     elapsed: u64,
@@ -198,6 +248,22 @@ impl Run<'_> {
         Ok(())
     }
 
+    fn start_case_client(&mut self) -> Result<(), String> {
+        if let Some(client) = self.client.as_mut() {
+            if let Some(status) = client.launcher.exited()? {
+                return Err(format!(
+                    "warm client launcher exited before case start: {status}"
+                ));
+            }
+            self.client_origin = Some(ClientOrigin::from_client(client, true));
+        } else {
+            let client = Client::start(self.options, self.artifacts, self.scenario)?;
+            self.client_origin = Some(ClientOrigin::from_client(&client, false));
+            self.client = Some(client);
+        }
+        Ok(())
+    }
+
     fn step(
         &mut self,
         action: &Action,
@@ -217,9 +283,7 @@ impl Run<'_> {
                 )?;
                 server.prepare(self.scenario)?;
                 self.server = Some(server);
-                if self.client.is_none() {
-                    self.client = Some(Client::start(self.options, self.artifacts, self.scenario)?);
-                }
+                self.start_case_client()?;
                 None
             }
             Action::Stop => {
@@ -250,37 +314,26 @@ impl Run<'_> {
                 None
             }
             Action::Command(command) | Action::Probe(command) => {
-                let command = if matches!(self.options.subject, ServerProgram::Oracle(_)) {
-                    oracle::rewrite(command, &self.scenario.ids, true)
-                } else {
-                    command.clone()
-                };
-                let server = self.server.as_mut().ok_or("server is not running")?;
-                let output = server.command(&command)?;
-                if rejection(&output) {
-                    return Ok((
-                        Status::Fail,
-                        Some(json!({"output":output})),
-                        Some("server rejected command".into()),
-                    ));
-                }
-                Some(json!({"output":output}))
+                return self.command_receipt(command);
             }
-            Action::Expect(regex) => {
-                let server = self.server.as_mut().ok_or("server is not running")?;
-                // Drain pending console feedback through the existing fence.
-                server.command("time query gametime")?;
-                let found = expect(server, regex);
-                if found.is_none() {
-                    return Ok((
-                        Status::Fail,
-                        None,
-                        Some(format!("console did not match {regex}")),
-                    ));
-                }
-                Some(json!({"line":found}))
-            }
+            Action::Expect(regex) => return self.console_receipt(regex),
             Action::ExpectStartup(regex) => return self.startup_receipt(regex),
+            Action::QueuedGoals {
+                command,
+                kind,
+                timeout_ms,
+            } => Some(self.queued_goals_receipt(command, kind, *timeout_ms)?),
+            Action::AwaitConsole(regex) => Some(self.await_console_receipt(regex)?),
+            Action::AwaitState {
+                timeout_ms,
+                predicate,
+            } => Some(self.await_state_receipt(predicate.as_ref(), *timeout_ms)?),
+            Action::RejectLog(_) => {
+                // Do not claim success from a live partial console or history.
+                // Keep executing through the authored normal disconnect/stop.
+                return Ok((Status::NotRun, None, Some(PENDING_LOG_REJECTION.into())));
+            }
+            Action::CompletedClock => Some(self.completed_clock()?),
             Action::Tick(count) => {
                 let server = self.server.as_mut().ok_or("server is not running")?;
                 advance(server, &mut self.elapsed, *count)?;
@@ -300,6 +353,101 @@ impl Run<'_> {
             }
         };
         Ok((Status::Pass, result, None))
+    }
+
+    fn command_receipt(
+        &mut self,
+        command: &str,
+    ) -> Result<(Status, Option<Value>, Option<String>), String> {
+        let command = if matches!(self.options.subject, ServerProgram::Oracle(_)) {
+            oracle::rewrite(command, &self.scenario.ids, true)
+        } else {
+            command.to_owned()
+        };
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let output = server.command(&command)?;
+        if rejection(&output) {
+            return Ok((
+                Status::Fail,
+                Some(json!({"output":output})),
+                Some("server rejected command".into()),
+            ));
+        }
+        Ok((Status::Pass, Some(json!({"output":output})), None))
+    }
+
+    fn console_receipt(
+        &mut self,
+        regex: &regex::Regex,
+    ) -> Result<(Status, Option<Value>, Option<String>), String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        // Drain pending console feedback through the existing fence.
+        server.command("time query gametime")?;
+        let found = expect(server, regex);
+        if found.is_none() {
+            return Ok((
+                Status::Fail,
+                None,
+                Some(format!("console did not match {regex}")),
+            ));
+        }
+        Ok((Status::Pass, Some(json!({"line":found})), None))
+    }
+
+    fn queued_goals_receipt(
+        &mut self,
+        command: &str,
+        kind: &str,
+        timeout_ms: u64,
+    ) -> Result<Value, String> {
+        if self.live.is_some() || !matches!(self.options.subject, ServerProgram::Pumpkin(_)) {
+            return Err("await-console requires a frozen native goals query".into());
+        }
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let age = server.verify_queued_goals_clock(self.elapsed)?;
+        let fence = server.queue_goals_observation(command, kind, timeout_ms)?;
+        Ok(json!({"command_sent":true,"queued_console_fence":fence,"frozen_game_time":age}))
+    }
+
+    fn await_console_receipt(&mut self, regex: &regex::Regex) -> Result<Value, String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let line = server.await_goals_observation(regex)?;
+        let age = server.verify_queued_goals_clock(self.elapsed)?;
+        Ok(json!({"line":line,"frozen_game_time":age}))
+    }
+
+    fn await_state_receipt(
+        &mut self,
+        predicate: Option<&StatePredicate>,
+        timeout_ms: u64,
+    ) -> Result<Value, String> {
+        if self.live.is_some()
+            || !self.connected
+            || !matches!(self.options.subject, ServerProgram::Pumpkin(_))
+        {
+            return Err("await-state requires an active authenticated stock actor and frozen native subject".into());
+        }
+        let predicate = predicate.ok_or("unbound paid state predicate")?;
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let receipt = server.await_paid_state(predicate, self.elapsed, timeout_ms)?;
+        Ok(json!({
+            "predicate": predicate.query(),
+            "marker": predicate.marker(),
+            "frozen_game_time": receipt.game_time,
+            "before_completed_receipt": receipt.before_receipt,
+            "after_completed_receipt": receipt.after_receipt,
+            "attempts": receipt.attempts,
+            "response": receipt.response,
+        }))
+    }
+
+    fn completed_clock(&mut self) -> Result<Value, String> {
+        if self.live.is_some() || !matches!(self.options.subject, ServerProgram::Pumpkin(_)) {
+            return Err("completed-clock requires a frozen native subject".into());
+        }
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let (game_time, receipt) = server.await_completed_clock(self.elapsed)?;
+        Ok(json!({"completed_game_time":game_time,"receipt":receipt}))
     }
 
     fn startup_receipt(
@@ -473,6 +621,7 @@ impl Run<'_> {
         if command == "disconnect" {
             self.client_teardown_failed = true;
         }
+        let action_deadline = Instant::now() + Duration::from_millis(timeout_ms);
         let reply = client.wire.request_with(command, &args, timeout_ms, || {
             if action.server_ticks != 0 {
                 advance(server, &mut self.elapsed, action.server_ticks)?;
@@ -482,15 +631,18 @@ impl Run<'_> {
         if live.is_none() {
             server.verify_clock(self.elapsed)?;
         }
-        let status = match reply.status.as_str() {
-            "PASS" => Status::Pass,
-            "FAIL" => Status::Fail,
-            "BLOCKED" => Status::Blocked,
-            "MANUAL_REVIEW" => Status::ManualReview,
-            _ => return Err("unrecognized client status".into()),
-        };
+        let status = client_reply_status(&reply)?;
         if command == "disconnect" && status == Status::ManualReview {
             return Err("client did not acknowledge a disconnected state".into());
+        }
+        if status == Status::Pass
+            && command == "hotbar_select"
+            && matches!(self.options.subject, ServerProgram::Pumpkin(_))
+        {
+            require_native_hotbar_receipt(server, &args, &reply, self.connected, action_deadline)?;
+            if live.is_none() {
+                server.verify_clock(self.elapsed)?;
+            }
         }
         if status == Status::Pass {
             match command {
@@ -513,6 +665,38 @@ impl Run<'_> {
                 .map(|error| format!("{}: {}", error.code, error.message)),
         ))
     }
+}
+
+fn client_reply_status(reply: &Reply) -> Result<Status, String> {
+    Ok(match reply.status.as_str() {
+        "PASS" => Status::Pass,
+        "FAIL" => Status::Fail,
+        "BLOCKED" => Status::Blocked,
+        "MANUAL_REVIEW" => Status::ManualReview,
+        _ => return Err("unrecognized client status".into()),
+    })
+}
+
+fn require_native_hotbar_receipt(
+    server: &mut Server,
+    args: &Value,
+    reply: &Reply,
+    connected: bool,
+    action_deadline: Instant,
+) -> Result<(), String> {
+    let slot = args["slot"]
+        .as_u64()
+        .and_then(|slot| u8::try_from(slot).ok())
+        .filter(|slot| *slot <= 8)
+        .ok_or("invalid stock hotbar slot")?;
+    if !connected || reply.result["slot"].as_u64() != Some(u64::from(slot)) {
+        return Err("stock hotbar local receipt or active actor did not match the request".into());
+    }
+    let deadline = action_deadline.min(Instant::now() + Duration::from_secs(5));
+    // A real key selection and its outbound client sync are not a native
+    // acknowledgement. Wait only for the actual read-only server receipt,
+    // without advancing a frozen scenario's game clock.
+    server.await_selected_hotbar(USERNAME, slot, deadline)
 }
 
 fn map_client_ids(value: &mut Value, ids: &BTreeMap<String, String>) {
@@ -615,6 +799,51 @@ fn record_metrics(metrics: &mut Metrics, command: &str, reply: &Reply) {
     }
 }
 
+#[test]
+fn batch_ports_reserve_every_pair_without_wrapping() {
+    assert_eq!(batch_port(40000, 0), Ok(40000));
+    assert_eq!(batch_port(40000, 6), Ok(40012));
+    assert_eq!(batch_port(65532, 1), Ok(65534));
+    assert!(batch_port(65532, 2).is_err());
+}
+
+#[test]
+fn final_reused_case_retains_captured_origin_after_client_stop()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let first = temp.path().join("first");
+    let second = temp.path().join("second");
+    fs::create_dir(&first)?;
+    fs::create_dir(&second)?;
+    // These are independent per-case report owners, not a live process test.
+    // The snapshot exists independently of the Client taken by final Stop.
+    let origin = ClientOrigin {
+        launcher_log: first.join("launcher.log"),
+        game_pid: 4242,
+        reused: false,
+    };
+    let mut first_report = ClientReport::new(PathBuf::from("first.txt"), first);
+    origin.retain(&mut first_report)?;
+    let reused = ClientOrigin {
+        reused: true,
+        ..origin
+    };
+    let mut final_report = ClientReport::new(PathBuf::from("last.txt"), second.clone());
+    reused.retain(&mut final_report)?;
+    let retained: Value =
+        serde_json::from_slice(&fs::read(second.join("client/warm-origin.json"))?)?;
+    assert_eq!(retained["schema"], 2);
+    assert_eq!(retained["game_pid"], 4242);
+    assert_eq!(retained["reused"], true);
+    assert_eq!(retained["origin_launcher_log"], json!(reused.launcher_log));
+    assert_eq!(
+        final_report.artifacts,
+        vec![PathBuf::from("client/warm-origin.json")]
+    );
+    assert!(reused.retain(&mut final_report).is_err());
+    Ok(())
+}
+
 const MAX_FIXTURE_BYTES: u64 = 64 << 20;
 
 fn resolve_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> {
@@ -656,6 +885,49 @@ fn resolve_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> 
         }
         file.source = source;
     }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn client_preflight_uses_actual_parser_and_fixtures() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::tempdir()?;
+    let dir = root.path().join("tests/client");
+    fs::create_dir_all(&dir)?;
+    let path = dir.join("fixture.txt");
+    let setup = "area 0 0 0 1 1 1\n";
+    let valid = "start\nexpect ready\nstop\n";
+    fs::write(&path, format!("{setup}{valid}"))?;
+    validate(&path)?;
+    for (invalid, diagnostic) in [
+        ("start\nexpect (?=ready)\nstop\n", "look-around"),
+        (
+            "start\nfreeze\nexpect ready\nstop\n",
+            "invalid step 'freeze'",
+        ),
+        (
+            "start\nlive 120000\nclient-step 10 wait_ticks\nexpect ready\nstop\n",
+            "freeze the live visual window",
+        ),
+        (
+            "start\nconfig-update missing.toml demo.toml\nexpect ready\nstop\n",
+            "destination staged by config-file",
+        ),
+    ] {
+        fs::write(&path, format!("{setup}{invalid}"))?;
+        assert!(
+            validate(&path)
+                .err()
+                .is_some_and(|error| error.contains(diagnostic))
+        );
+    }
+    fs::write(
+        &path,
+        format!("{setup}config-file fixture.toml demo.toml\n{valid}"),
+    )?;
+    assert!(validate(&path).is_err());
+    fs::write(dir.join("fixture.toml"), "value = 1\n")?;
+    validate(&path)?;
     Ok(())
 }
 
@@ -714,10 +986,20 @@ fn stage_client_fixtures(
     Ok(Some(dir))
 }
 
-pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
+fn load_client_scenario(path: &Path) -> Result<(String, Scenario), String> {
     let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
     let mut scenario = scenario::parse_client(&source)?;
     resolve_fixtures(path, &mut scenario)?;
+    Ok((source, scenario))
+}
+
+/// Parser and fixture resolution only: no server preparation, client slot or artifacts.
+pub fn validate(path: &Path) -> Result<(), String> {
+    load_client_scenario(path).map(|_| ())
+}
+
+pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
+    let (source, scenario) = load_client_scenario(path)?;
     let artifacts = RunArtifacts::new(path, &options.target, &options.cache)?;
     let mut report = ClientReport::new(path.to_path_buf(), artifacts.directory.clone());
     let slot = ClientSlot::acquire();
@@ -727,6 +1009,7 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
         artifacts: &artifacts,
         server: None,
         client: None,
+        client_origin: None,
         peers: BTreeMap::new(),
         peer_logs: Vec::new(),
         elapsed: 0,
@@ -750,7 +1033,19 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
 /// Run multiple graphical client scenarios sequentially while reusing one warm
 /// Minecraft Fabric JVM across consecutive scenarios that have no custom client
 /// config fixtures. Eliminates repeated ~25-40s JVM cold boots across a batch.
+fn batch_port(base: u16, index: usize) -> Result<u16, String> {
+    u16::try_from(index)
+        .ok()
+        .and_then(|index| index.checked_mul(2))
+        .and_then(|offset| base.checked_add(offset))
+        .filter(|port| *port < u16::MAX)
+        .ok_or_else(|| "client batch port pairs exceed 65535".into())
+}
+
 pub fn run_batch(paths: &[PathBuf], options: &Options) -> Result<Vec<ClientReport>, String> {
+    if let Some(last) = paths.len().checked_sub(1) {
+        batch_port(options.port, last)?;
+    }
     let slot = ClientSlot::acquire();
     let mut reports = Vec::with_capacity(paths.len());
     let mut shared: Option<(Client, PathBuf)> = None;
@@ -792,9 +1087,7 @@ fn run_batch_item(
     slot_error: Option<&String>,
     shared: &mut Option<(Client, PathBuf)>,
 ) -> Result<ClientReport, String> {
-    let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let mut scenario = scenario::parse_client(&source)?;
-    resolve_fixtures(path, &mut scenario)?;
+    let (source, scenario) = load_client_scenario(path)?;
     let reusable = scenario.client_fixtures.is_empty();
     if !reusable {
         drain_shared_client(shared, &options.cache)?;
@@ -806,9 +1099,7 @@ fn run_batch_item(
     } else {
         (None, artifacts.client_directory.clone())
     };
-    let offset_port = options
-        .port
-        .saturating_add((index as u16).saturating_mul(2));
+    let offset_port = batch_port(options.port, index)?;
     let scenario_options = Options {
         subject: options.subject.clone(),
         mods: options.mods.clone(),
@@ -816,11 +1107,7 @@ fn run_batch_item(
         bot: options.bot.clone(),
         target: options.target.clone(),
         cache: options.cache.clone(),
-        port: if offset_port >= 65534 {
-            options.port
-        } else {
-            offset_port
-        },
+        port: offset_port,
         startup_timeout: options.startup_timeout,
         uncapped: options.uncapped,
     };
@@ -831,6 +1118,7 @@ fn run_batch_item(
         artifacts: &artifacts,
         server: None,
         client: initial_client,
+        client_origin: None,
         peers: BTreeMap::new(),
         peer_logs: Vec::new(),
         elapsed: 0,
@@ -873,6 +1161,7 @@ fn finish_batch_item(
     keep_alive: bool,
     shared: &mut Option<(Client, PathBuf)>,
 ) -> Result<(), String> {
+    let warm_origin = state.client_origin.clone();
     let mut can_keep = keep_alive
         && !state.client_teardown_failed
         && report.error.is_none()
@@ -890,9 +1179,15 @@ fn finish_batch_item(
     }
     if can_keep {
         let mut client = state.client.take().ok_or("warm client is missing")?;
-        if let Err(error) =
-            finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, false)
-        {
+        if let Err(error) = finish_run_with_client_dir(
+            artifacts,
+            active_client_dir,
+            warm_origin.as_ref(),
+            state,
+            report,
+            prune,
+            false,
+        ) {
             return match client.stop(&mut report.metrics) {
                 Ok(()) => Err(error),
                 Err(cleanup) => Err(format!("{error}; client shutdown failed: {cleanup}")),
@@ -916,12 +1211,45 @@ fn finish_batch_item(
         report.save()?;
         stopped?;
     } else {
-        finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, true)?;
+        finish_run_with_client_dir(
+            artifacts,
+            active_client_dir,
+            warm_origin.as_ref(),
+            state,
+            report,
+            prune,
+            true,
+        )?;
         if state.client_shutdown_failed {
             return Err("client shutdown failed; batch stopped and owned cache retained".into());
         }
     }
     Ok(())
+}
+
+fn paid_tap_observed(steps: &[StepReport]) -> bool {
+    let Some(last) = steps.last() else {
+        return false;
+    };
+    let tap = if last.step.starts_with("client read_screen ") {
+        if last.status != Status::Pass
+            || !last
+                .result
+                .as_ref()
+                .is_some_and(|value| value.get("class").is_some_and(Value::is_null))
+        {
+            return false;
+        }
+        steps.get(steps.len().saturating_sub(2))
+    } else {
+        Some(last)
+    };
+    tap.is_some_and(|step| {
+        step.status == Status::Pass
+            && step.result.as_ref().is_some_and(|value| {
+                value["mapping"] == "key.use" && value["phase"] == "tap" && value["ticks"] == 1
+            })
+    })
 }
 
 fn run_steps(
@@ -935,6 +1263,14 @@ fn run_steps(
         let start = Instant::now();
         let (status, result, detail) = if skip {
             (Status::NotRun, None, None)
+        } else if matches!(step.action, Action::AwaitState { .. })
+            && !paid_tap_observed(&report.steps)
+        {
+            (
+                Status::Fail,
+                None,
+                Some("await-state needs an actual successful current use tap receipt".into()),
+            )
         } else {
             match state.step(&step.action, &mut report.metrics) {
                 Ok(result) => result,
@@ -990,11 +1326,380 @@ fn finish_run(
     finish_run_with_client_dir(
         artifacts,
         &artifacts.client_directory,
+        None,
         state,
         report,
         prune,
         true,
     )
+}
+
+// Stable Unix ownership only; a multiply linked file cannot establish a
+// distinct complete boot-console record. This is not a path-race guarantee.
+#[cfg(unix)]
+fn exclusive_console_file(metadata: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    metadata.is_file() && metadata.nlink() == 1
+}
+
+#[test]
+fn paid_state_requires_real_current_use_tap_and_optional_exact_closed_screen_receipt() {
+    let report_step = |step: &str, status, result| StepReport {
+        line: 1,
+        step: step.into(),
+        status,
+        detail: None,
+        elapsed_ms: 0,
+        result,
+        artifacts: Vec::new(),
+    };
+    let use_tap = || {
+        report_step(
+            r#"client use {"phase":"tap"}"#,
+            Status::Pass,
+            Some(json!({"mapping":"key.use","phase":"tap","ticks":1})),
+        )
+    };
+    let read = || {
+        report_step(
+            r#"client read_screen {"expected_class":null}"#,
+            Status::Pass,
+            Some(json!({"class":null})),
+        )
+    };
+    assert!(paid_tap_observed(&[use_tap()]));
+    assert!(paid_tap_observed(&[use_tap(), read()]));
+    assert!(!paid_tap_observed(&[]));
+    assert!(!paid_tap_observed(&[read()]));
+    assert!(!paid_tap_observed(&[
+        use_tap(),
+        report_step("tick 1", Status::Pass, None)
+    ]));
+    assert!(!paid_tap_observed(&[report_step(
+        "client use",
+        Status::ManualReview,
+        Some(json!({"mapping":"key.use","phase":"tap","ticks":1}))
+    )]));
+    assert!(!paid_tap_observed(&[report_step(
+        "client use",
+        Status::Pass,
+        Some(json!({"mapping":"key.attack","phase":"tap","ticks":1}))
+    )]));
+    assert!(!paid_tap_observed(&[
+        use_tap(),
+        report_step(
+            r#"client read_screen {"expected_class":null}"#,
+            Status::Pass,
+            Some(json!({"class":"Screen"}))
+        )
+    ]));
+}
+
+fn reject_complete_console(
+    directory: &Path,
+    restarts: usize,
+    rejection: &LogRejection,
+) -> Result<Vec<String>, String> {
+    let server = directory.join("server");
+    if !fs::symlink_metadata(&server)
+        .map_err(|error| error.to_string())?
+        .is_dir()
+    {
+        return Err("missing or linked owned server console directory".into());
+    }
+    let names: Vec<_> = (1..=restarts)
+        .map(|index| format!("console-{index}.log"))
+        .chain(std::iter::once("console.log".into()))
+        .collect();
+    let expected: BTreeSet<_> = names.iter().cloned().collect();
+    let mut actual = BTreeSet::new();
+    for entry in fs::read_dir(&server).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name == "console.log" || (name.starts_with("console-") && name.ends_with(".log")) {
+            actual.insert(name.into_owned());
+        }
+    }
+    if actual != expected {
+        return Err("incomplete or unexpected owned per-boot server console logs".into());
+    }
+    for name in &names {
+        let path = server.join(name);
+        let metadata = fs::symlink_metadata(&path).map_err(|error| error.to_string())?;
+        if !metadata.is_file() {
+            return Err(format!("missing or linked owned server console: {name}"));
+        }
+        #[cfg(unix)]
+        if !exclusive_console_file(&metadata) {
+            return Err(format!("hardlinked owned server console: {name}"));
+        }
+        let file = fs::File::open(&path).map_err(|error| format!("reading {name}: {error}"))?;
+        #[cfg(unix)]
+        {
+            let opened = file
+                .metadata()
+                .map_err(|error| format!("reading {name}: {error}"))?;
+            if !exclusive_console_file(&opened) {
+                return Err(format!(
+                    "invalid or hardlinked opened server console: {name}"
+                ));
+            }
+        }
+        let mut nonempty = false;
+        for (index, line) in BufReader::new(file).lines().enumerate() {
+            let line = line.map_err(|error| format!("reading {name}: {error}"))?;
+            nonempty = true;
+            if rejection.rejects(&line) {
+                return Err(format!(
+                    "{name}:{} matched rejected server console pattern {}",
+                    index + 1,
+                    rejection.pattern()
+                ));
+            }
+        }
+        if !nonempty {
+            return Err(format!("empty owned server console: {name}"));
+        }
+    }
+    Ok(names)
+}
+
+fn finalize_log_rejections(scenario: &Scenario, report: &mut ClientReport, restarts: usize) {
+    if !scenario
+        .steps
+        .iter()
+        .any(|step| matches!(step.action, Action::RejectLog(_)))
+    {
+        return;
+    }
+    if report.steps.len() != scenario.steps.len() {
+        append_cleanup_error(report, "incomplete terminal console assertion steps".into());
+        return;
+    }
+    let stopped = scenario
+        .steps
+        .iter()
+        .zip(&report.steps)
+        .all(|(authored, observed)| {
+            authored.line == observed.line
+                && (!matches!(
+                    authored.action,
+                    Action::Start | Action::Restart | Action::Stop
+                ) || observed.status == Status::Pass)
+        });
+    for (authored, observed) in scenario.steps.iter().zip(&mut report.steps) {
+        let Action::RejectLog(rejection) = &authored.action else {
+            continue;
+        };
+        if observed.status == Status::NotRun && observed.detail.is_none() {
+            continue; // An earlier failure truly skipped this authored step.
+        }
+        let start = Instant::now();
+        let checked = if observed.status == Status::NotRun
+            && observed.detail.as_deref() == Some(PENDING_LOG_REJECTION)
+            && stopped
+        {
+            reject_complete_console(&report.directory, restarts, rejection)
+        } else {
+            Err("terminal console assertion requires all authored normal stops".into())
+        };
+        match checked {
+            Ok(logs) => {
+                observed.status = Status::Pass;
+                observed.detail = None;
+                observed.result = Some(json!({"checked_server_console_logs": logs}));
+            }
+            Err(error) => {
+                observed.status = Status::Fail;
+                observed.detail = Some(error);
+                observed.result = None;
+            }
+        }
+        observed.elapsed_ms += start.elapsed().as_millis() as u64;
+    }
+}
+
+#[cfg(test)]
+fn stock_log_guard_report(scenario: &Scenario, source: &str, directory: &Path) -> ClientReport {
+    let mut report = ClientReport::new(PathBuf::from("fixture.txt"), directory.to_path_buf());
+    for authored in &scenario.steps {
+        let pending = matches!(authored.action, Action::RejectLog(_));
+        report.steps.push(StepReport {
+            line: authored.line,
+            step: source
+                .lines()
+                .nth(authored.line - 1)
+                .unwrap_or_default()
+                .into(),
+            status: if pending {
+                Status::NotRun
+            } else {
+                Status::Pass
+            },
+            detail: pending.then(|| PENDING_LOG_REJECTION.into()),
+            elapsed_ms: 0,
+            result: None,
+            artifacts: Vec::new(),
+        });
+    }
+    report
+}
+
+#[cfg(all(test, unix))]
+fn assert_linked_console_is_rejected(
+    scenario: &Scenario,
+    make_report: &dyn Fn() -> ClientReport,
+    first: &Path,
+    last: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    fs::remove_file(first)?;
+    std::os::unix::fs::symlink(last, first)?;
+    let mut linked = make_report();
+    finalize_log_rejections(scenario, &mut linked, 1);
+    linked.finalize();
+    assert_eq!(linked.status, Status::Fail);
+    fs::remove_file(first)?;
+    fs::write(first, "ordinary\n")?;
+    Ok(())
+}
+
+#[test]
+fn reached_stock_log_rejection_checks_all_complete_boot_logs_before_report_pass()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = concat!(
+        "area 0 0 0 1 1 1\nstart\nexpect ordinary\nrestart\n",
+        r#"reject-log {"pattern":"(?i)panicked|trapped|carrier slots exhausted","ignore_registered_info":["moddedmc: registered content block quark:trapped_acacia_chest (24 states)"]}"#,
+        "\nstop"
+    );
+    let scenario = scenario::parse_client(source)?;
+    let temp = tempfile::tempdir()?;
+    let server = temp.path().join("server");
+    fs::create_dir(&server)?;
+    let first = server.join("console-1.log");
+    let last = server.join("console.log");
+    let make_report = || stock_log_guard_report(&scenario, source, temp.path());
+    fs::write(
+        &first,
+        "20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)\nordinary first boot\n",
+    )?;
+    fs::write(&last, "ordinary final stop\n")?;
+    let mut report = make_report();
+    report.finalize();
+    assert_eq!(report.status, Status::NotRun);
+    finalize_log_rejections(&scenario, &mut report, 1);
+    report.finalize();
+    assert_eq!(report.status, Status::Pass);
+    assert_eq!(
+        report.steps[3].result,
+        Some(json!({
+            "checked_server_console_logs": ["console-1.log", "console.log"]
+        }))
+    );
+    for (path, bytes) in [
+        (&first, b"native hook trapped\n".as_slice()),
+        (&last, b"ordinary\ncarrier slots exhausted\n".as_slice()),
+        (&last, b"20:26:25 ERROR moddedmc: registered content block quark:trapped_acacia_chest (24 states)\n".as_slice()),
+        (&last, b"".as_slice()),
+        (&last, b"\xff\n".as_slice()),
+    ] {
+        fs::write(path, bytes)?;
+        let mut report = make_report();
+        finalize_log_rejections(&scenario, &mut report, 1);
+        report.finalize();
+        assert_eq!(report.status, Status::Fail);
+        assert_eq!(report.steps[3].status, Status::Fail);
+        fs::write(path, "ordinary\n")?;
+    }
+    fs::remove_file(&first)?;
+    let mut missing = make_report();
+    finalize_log_rejections(&scenario, &mut missing, 1);
+    missing.finalize();
+    assert_eq!(missing.status, Status::Fail);
+    fs::write(&first, "ordinary\n")?;
+    let extra = server.join("console-2.log");
+    fs::write(&extra, "ordinary\n")?;
+    let mut extra_report = make_report();
+    finalize_log_rejections(&scenario, &mut extra_report, 1);
+    extra_report.finalize();
+    assert_eq!(extra_report.status, Status::Fail);
+    fs::remove_file(extra)?;
+    #[cfg(unix)]
+    assert_linked_console_is_rejected(&scenario, &make_report, &first, &last)?;
+    let mut no_stop = make_report();
+    no_stop.steps[4].status = Status::NotRun;
+    finalize_log_rejections(&scenario, &mut no_stop, 1);
+    no_stop.finalize();
+    assert_eq!(no_stop.status, Status::Fail);
+    let mut skipped = make_report();
+    skipped.steps[3].detail = None;
+    finalize_log_rejections(&scenario, &mut skipped, 1);
+    skipped.finalize();
+    assert_eq!(skipped.status, Status::NotRun);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn stock_log_rejection_requires_distinct_single_link_boot_files()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = "area 0 0 0 1 1 1\nstart\nexpect ordinary\nrestart\nreject-log panicked\nstop";
+    let scenario = scenario::parse_client(source)?;
+    let temp = tempfile::tempdir()?;
+    let server = temp.path().join("server");
+    fs::create_dir(&server)?;
+    let first = server.join("console-1.log");
+    let last = server.join("console.log");
+    let outside = temp.path().join("outside-fixture.txt");
+    fs::write(&outside, "ordinary unrelated synthetic text\n")?;
+    fs::hard_link(&outside, &first)?;
+    fs::write(&last, "ordinary final boot\n")?;
+    let make_report = || stock_log_guard_report(&scenario, source, temp.path());
+    let verify_refusal = || {
+        let mut linked = make_report();
+        finalize_log_rejections(&scenario, &mut linked, 1);
+        linked.finalize();
+        assert_eq!(linked.status, Status::Fail);
+        assert_eq!(linked.steps[3].status, Status::Fail);
+        assert!(linked.steps[3].result.is_none());
+        assert!(
+            linked.steps[3]
+                .detail
+                .as_deref()
+                .is_some_and(|detail| detail.contains("hardlinked owned server console"))
+        );
+    };
+    verify_refusal();
+    assert_eq!(
+        fs::read_to_string(&outside)?,
+        "ordinary unrelated synthetic text\n"
+    );
+    fs::remove_file(&first)?;
+    fs::write(&first, "ordinary first boot\n")?;
+    fs::remove_file(&last)?;
+    // The expected names exist, but sharing the inode cannot establish two
+    // distinct owned boot files.
+    fs::hard_link(&first, &last)?;
+    verify_refusal();
+    assert_eq!(fs::read_to_string(&first)?, "ordinary first boot\n");
+
+    fs::remove_file(&last)?;
+    fs::write(&last, "ordinary final boot\n")?;
+    let mut ordinary = make_report();
+    finalize_log_rejections(&scenario, &mut ordinary, 1);
+    ordinary.finalize();
+    assert_eq!(ordinary.status, Status::Pass);
+    assert_eq!(
+        ordinary.steps[3].result,
+        Some(json!({
+            "checked_server_console_logs": ["console-1.log", "console.log"]
+        }))
+    );
+    assert_eq!(
+        fs::read_to_string(&outside)?,
+        "ordinary unrelated synthetic text\n"
+    );
+    Ok(())
 }
 
 fn append_cleanup_error(report: &mut ClientReport, error: String) {
@@ -1009,6 +1714,7 @@ fn append_cleanup_error(report: &mut ClientReport, error: String) {
 fn finish_run_with_client_dir(
     artifacts: &RunArtifacts,
     client_directory: &Path,
+    warm_origin: Option<&ClientOrigin>,
     state: &mut Run<'_>,
     report: &mut ClientReport,
     prune: bool,
@@ -1055,6 +1761,11 @@ fn finish_run_with_client_dir(
             step.detail = Some("expected screenshot was not collected".into());
         }
     }
+    if let Some(origin) = warm_origin
+        && let Err(error) = origin.retain(report)
+    {
+        append_cleanup_error(report, format!("writing client origin receipt: {error}"));
+    }
     for path in std::iter::once(PathBuf::from("launcher.log"))
         .chain(std::iter::once(PathBuf::from("server/console.log")))
         .chain((1..=state.restarts).map(|n| PathBuf::from(format!("server/console-{n}.log"))))
@@ -1064,6 +1775,9 @@ fn finish_run_with_client_dir(
             report.artifacts.push(path);
         }
     }
+    // Stop/restart joined the raw console writers; scan before any success,
+    // evidence publication, cleanup or warm-client reuse can be authorized.
+    finalize_log_rejections(state.scenario, report, state.restarts);
     report.finalize();
     report.save()?;
     // Preserve source evidence until the report is finalized and saved successfully.

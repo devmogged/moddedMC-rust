@@ -802,11 +802,12 @@ fn damage_at(world: World<'_>, mob: Entity<'_>, at: [f64; 3], impact: Impact) {
         return;
     };
     let radius = impact.radius;
-    for id in entities.entities_in(
+    for id in entities.entities_matching(
         world,
         at.map(|a| a - radius),
         at.map(|a| a + radius),
         mob.id(),
+        moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         entities.with_entity(world, id, |target| {
             let Some(candidate) = target.view() else {
