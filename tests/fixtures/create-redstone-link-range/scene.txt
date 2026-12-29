@@ -52,7 +52,7 @@ await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2790
 cmd save-all flush
 await 30 \b(?-i:Saved the game)$
 stop
-reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 
 start
@@ -93,7 +93,7 @@ await-cmd 12 \b(?-i:LINK_RANGE_NOT_HOT_RELOADED_STABLE)$ && execute if block 279
 cmd save-all flush
 await 30 \b(?-i:Saved the game)$
 stop
-reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 
 start
@@ -127,5 +127,5 @@ await-cmd 12 \b(?-i:LINK_RANGE_CONTROLLER_RELEASED)$ && execute if block 2815 28
 cmd save-all flush
 await 30 \b(?-i:Saved the game)$
 stop
-reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
