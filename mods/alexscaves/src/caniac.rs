@@ -200,11 +200,12 @@ fn sweep(world: World<'_>, mob: Entity<'_>, pose: abi::EntityView, hand: usize) 
     let center = hand_center(pose.position, pose.body_yaw, scale, hand);
     let strong = roll < 0.1;
     let amount = damage as f32 * if strong { 1.5 } else { 1.0 };
-    for id in entities.entities_in(
+    for id in entities.entities_matching(
         world,
         center.map(|x| x - 1.0),
         center.map(|x| x + 1.0),
         mob.id(),
+        moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         let contact = entities.with_entity(world, id, |other| {
             if !mobs.health(other).is_some_and(|(health, _)| health > 0.0)
@@ -383,7 +384,7 @@ impl StatefulGoal for WolfAvoid {
             return false;
         };
         let nearest = api
-            .entities_in(
+            .entities_matching(
                 world,
                 [
                     own.position[0] - 10.0,
@@ -396,6 +397,7 @@ impl StatefulGoal for WolfAvoid {
                     own.position[2] + 10.0,
                 ],
                 mob.id(),
+                moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
             )
             .into_iter()
             .filter_map(|id| {
