@@ -1,0 +1,302 @@
+# packages: alexscaves.mmc
+# Alex's Caves 2.0.2 ordinary Gum Worm lost preceding link and cold body custody.
+# Two real marked native egg uses; admin ordinary nonliving segment removal is a lifecycle stimulus, not a paid action.
+seed 12345
+area 1024 149 1024 1311 158 1151
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1151 1151
+cmd forceload add 1184 1024 1311 1151
+cmd forceload add 1152 1088 1183 1119
+cmd execute if loaded 1032 151 1032 if loaded 1032 151 1048 if loaded 1032 151 1064 if loaded 1032 151 1080 if loaded 1032 151 1096 if loaded 1032 151 1112 if loaded 1032 151 1128 if loaded 1032 151 1144 if loaded 1048 151 1032 if loaded 1048 151 1048 if loaded 1048 151 1064 if loaded 1048 151 1080 if loaded 1048 151 1096 if loaded 1048 151 1112 if loaded 1048 151 1128 if loaded 1048 151 1144 if loaded 1064 151 1032 if loaded 1064 151 1048 if loaded 1064 151 1064 if loaded 1064 151 1080 if loaded 1064 151 1096 if loaded 1064 151 1112 if loaded 1064 151 1128 if loaded 1064 151 1144 if loaded 1080 151 1032 if loaded 1080 151 1048 if loaded 1080 151 1064 if loaded 1080 151 1080 if loaded 1080 151 1096 if loaded 1080 151 1112 if loaded 1080 151 1128 if loaded 1080 151 1144 if loaded 1096 151 1032 if loaded 1096 151 1048 if loaded 1096 151 1064 if loaded 1096 151 1080 if loaded 1096 151 1096 if loaded 1096 151 1112 if loaded 1096 151 1128 if loaded 1096 151 1144 if loaded 1112 151 1032 if loaded 1112 151 1048 if loaded 1112 151 1064 if loaded 1112 151 1080 if loaded 1112 151 1096 if loaded 1112 151 1112 if loaded 1112 151 1128 if loaded 1112 151 1144 if loaded 1128 151 1032 if loaded 1128 151 1048 if loaded 1128 151 1064 if loaded 1128 151 1080 if loaded 1128 151 1096 if loaded 1128 151 1112 if loaded 1128 151 1128 if loaded 1128 151 1144 if loaded 1144 151 1032 if loaded 1144 151 1048 if loaded 1144 151 1064 if loaded 1144 151 1080 if loaded 1144 151 1096 if loaded 1144 151 1112 if loaded 1144 151 1128 if loaded 1144 151 1144 if loaded 1192 151 1032 if loaded 1192 151 1048 if loaded 1192 151 1064 if loaded 1192 151 1080 if loaded 1192 151 1096 if loaded 1192 151 1112 if loaded 1192 151 1128 if loaded 1192 151 1144 if loaded 1208 151 1032 if loaded 1208 151 1048 if loaded 1208 151 1064 if loaded 1208 151 1080 if loaded 1208 151 1096 if loaded 1208 151 1112 if loaded 1208 151 1128 if loaded 1208 151 1144 if loaded 1224 151 1032 if loaded 1224 151 1048 if loaded 1224 151 1064 if loaded 1224 151 1080 if loaded 1224 151 1096 if loaded 1224 151 1112 if loaded 1224 151 1128 if loaded 1224 151 1144 if loaded 1240 151 1032 if loaded 1240 151 1048 if loaded 1240 151 1064 if loaded 1240 151 1080 if loaded 1240 151 1096 if loaded 1240 151 1112 if loaded 1240 151 1128 if loaded 1240 151 1144 if loaded 1256 151 1032 if loaded 1256 151 1048 if loaded 1256 151 1064 if loaded 1256 151 1080 if loaded 1256 151 1096 if loaded 1256 151 1112 if loaded 1256 151 1128 if loaded 1256 151 1144 if loaded 1272 151 1032 if loaded 1272 151 1048 if loaded 1272 151 1064 if loaded 1272 151 1080 if loaded 1272 151 1096 if loaded 1272 151 1112 if loaded 1272 151 1128 if loaded 1272 151 1144 if loaded 1288 151 1032 if loaded 1288 151 1048 if loaded 1288 151 1064 if loaded 1288 151 1080 if loaded 1288 151 1096 if loaded 1288 151 1112 if loaded 1288 151 1128 if loaded 1288 151 1144 if loaded 1304 151 1032 if loaded 1304 151 1048 if loaded 1304 151 1064 if loaded 1304 151 1080 if loaded 1304 151 1096 if loaded 1304 151 1112 if loaded 1304 151 1128 if loaded 1304 151 1144 if loaded 1160 151 1096 if loaded 1160 151 1112 if loaded 1176 151 1096 if loaded 1176 151 1112 run say GUM_ORPHAN_LOADED
+expect \bGUM_ORPHAN_LOADED$
+cmd fill 1024 149 1024 1087 150 1151 minecraft:bedrock
+cmd fill 1088 149 1024 1151 150 1151 minecraft:bedrock
+cmd fill 1024 151 1024 1055 157 1151 minecraft:air
+cmd fill 1056 151 1024 1087 157 1151 minecraft:air
+cmd fill 1088 151 1024 1119 157 1151 minecraft:air
+cmd fill 1120 151 1024 1151 157 1151 minecraft:air
+cmd fill 1184 149 1024 1247 150 1151 minecraft:bedrock
+cmd fill 1248 149 1024 1311 150 1151 minecraft:bedrock
+cmd fill 1184 151 1024 1215 157 1151 minecraft:air
+cmd fill 1216 151 1024 1247 157 1151 minecraft:air
+cmd fill 1248 151 1024 1279 157 1151 minecraft:air
+cmd fill 1280 151 1024 1311 157 1151 minecraft:air
+cmd fill 1152 149 1088 1183 150 1119 minecraft:bedrock
+cmd fill 1152 151 1088 1183 157 1119 minecraft:air
+cmd execute if block 1168 150 1100 minecraft:bedrock if block 1168 151 1100 minecraft:air if block 1168 152 1100 minecraft:air unless entity @e[x=1168.5,y=151,z=1100.5,distance=..2] run say GUM_INITIAL_SPAWN_SUPPORTED
+expect \bGUM_INITIAL_SPAWN_SUPPORTED$
+cmd setworldspawn 1168 151 1100
+expect ^Set the world spawn point to 1168, 151, 1100 .* in minecraft:overworld$
+client join
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1168.5,151,1100.5],"tolerance":0.05}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1168\.5d,\s*151d,\s*1100\.5d\]$
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1168.5 151 1100.5 0 0
+client wait_position {"pos":[1168.5,151,1100.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1168,150,1100],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1168.5,151,1100.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1168.5,y=151,z=1100.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1168\.5d,\s*151d,\s*1100\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_gum_worm[minecraft:custom_data={GumPaid:6742700}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_gum_worm[minecraft:custom_data={GumPaid:6742701}]
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={GumKeeper:6742799}]
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{GumPaid:6742700}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{GumPaid:6742701}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=minecraft:item,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=alexscaves:gum_worm,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=alexscaves:gum_worm,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=alexscaves:gum_worm_segment,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=alexscaves:gum_worm_segment,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=alexscaves:gum_worm] unless entity @e[type=alexscaves:gum_worm_segment] run say GUM_ORPHAN_FUNDED
+expect \bGUM_ORPHAN_FUNDED$
+cmd tp TestClient 1088.5 151 1085.5 0 0
+client wait_position {"pos":[1088.5,151,1085.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1088,150,1085],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1088.5,151,1085.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1088.5,y=151,z=1085.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1088\.5d,\s*151d,\s*1085\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{GumPaid:6742700}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{GumPaid:6742701}}}] if block 1088 150 1088 minecraft:bedrock unless entity @e[type=alexscaves:gum_worm,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=alexscaves:gum_worm_segment,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] run say GUM_A_REAL_PRE
+expect \bGUM_A_REAL_PRE$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1088.5,150.99,1088.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1088,150,1088],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 2 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742700}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742700}}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{GumPaid:6742701}}}] if entity @e[type=alexscaves:gum_worm,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=minecraft:item,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] if entity @e[type=alexscaves:gum_worm,x=1088.5,y=151,z=1088.5,distance=..3] run say GUM_A_EGG_PAID
+expect \bGUM_A_EGG_PAID$
+cmd execute if entity @e[type=alexscaves:gum_worm,x=1024,y=149,z=1024,dx=127,dy=9,dz=127]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gum_worm,x=1024,y=149,z=1024,dx=127,dy=9,dz=127,limit=1] add gum_a
+cmd data merge entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] 1088.5 151 1088.5 0 0
+cmd execute if entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742700}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742700}}}}] run say GUM_A_ADMIN_STABLE
+expect \bGUM_A_ADMIN_STABLE$
+cmd tp TestClient 1248.5 151 1085.5 0 0
+client wait_position {"pos":[1248.5,151,1085.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1248,150,1085],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1248.5,151,1085.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1248.5,y=151,z=1085.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1248\.5d,\s*151d,\s*1085\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{GumPaid:6742701}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742700}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742700}}}}] if block 1248 150 1088 minecraft:bedrock unless entity @e[type=alexscaves:gum_worm,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=alexscaves:gum_worm_segment,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] run say GUM_B_REAL_PRE
+expect \bGUM_B_REAL_PRE$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1248.5,150.99,1088.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1248,150,1088],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742701}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742700}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742700}}}}] if entity @e[type=alexscaves:gum_worm,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=minecraft:item,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] if entity @e[type=alexscaves:gum_worm,x=1248.5,y=151,z=1088.5,distance=..3] run say GUM_B_EGG_PAID
+expect \bGUM_B_EGG_PAID$
+cmd execute if entity @e[type=alexscaves:gum_worm,x=1184,y=149,z=1024,dx=127,dy=9,dz=127]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gum_worm,x=1184,y=149,z=1024,dx=127,dy=9,dz=127,limit=1] add gum_b
+cmd data merge entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] 1248.5 151 1088.5 0 0
+cmd execute if entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742701}}}}] run say GUM_B_ADMIN_STABLE
+expect \bGUM_B_ADMIN_STABLE$
+cmd tp TestClient 1168.5 151 1100.5 0 0
+client wait_position {"pos":[1168.5,151,1100.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1168,150,1100],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1168.5,151,1100.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1168.5,y=151,z=1100.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1168\.5d,\s*151d,\s*1100\.5d\]$
+tick 24
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742700}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742700}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742701}}}}] if entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:gum_worm_segment,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] if entity @e[type=alexscaves:gum_worm_segment,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=minecraft:item,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] run say GUM_TWO_PAID_BODIES
+expect \bGUM_TWO_PAID_BODIES$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1]
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1]
+cmd execute if entity @e[type=alexscaves:gum_worm_segment]
+expect ^Test passed\. Count: 3[0-8]$
+cmd execute if entity @e[type=alexscaves:gum_worm_segment,x=1024,y=149,z=1024,dx=127,dy=9,dz=127]
+expect ^Test passed\. Count: 1[5-9]$
+cmd execute at @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] run tag @e[type=alexscaves:gum_worm_segment,distance=..8,sort=nearest,limit=1] add gum_a_first
+cmd execute if entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:gum_worm_segment,tag=gum_a_first,limit=1] if data entity @e[type=alexscaves:gum_worm_segment,tag=gum_a_first,limit=1] {data:{moddedmc:{native_actor_type:"alexscaves:gum_worm_segment"}}} run say GUM_A_FIRST_IDENTIFIED
+expect \bGUM_A_FIRST_IDENTIFIED$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm_segment,tag=gum_a_first,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] data."alexscaves:gum_worm_body".Segments
+expect ^.+ has the following entity data: \[\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\](?:,\s*\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]){14,18}\]$
+cmd execute as @e[type=alexscaves:gum_worm_segment,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] run data get entity @s UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gum_worm_segment,x=1184,y=149,z=1024,dx=127,dy=9,dz=127]
+expect ^Test passed\. Count: 1[5-9]$
+cmd execute at @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] run tag @e[type=alexscaves:gum_worm_segment,distance=..8,sort=nearest,limit=1] add gum_b_first
+cmd execute if entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] if data entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] {data:{moddedmc:{native_actor_type:"alexscaves:gum_worm_segment"}}} run say GUM_B_FIRST_IDENTIFIED
+expect \bGUM_B_FIRST_IDENTIFIED$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] data."alexscaves:gum_worm_body".Segments
+expect ^.+ has the following entity data: \[\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\](?:,\s*\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]){14,18}\]$
+cmd execute as @e[type=alexscaves:gum_worm_segment,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] run data get entity @s UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client disconnect
+restart
+cmd forceload add 1024 1024 1151 1151
+cmd forceload add 1184 1024 1311 1151
+cmd forceload add 1152 1088 1183 1119
+cmd execute if loaded 1032 151 1032 if loaded 1032 151 1048 if loaded 1032 151 1064 if loaded 1032 151 1080 if loaded 1032 151 1096 if loaded 1032 151 1112 if loaded 1032 151 1128 if loaded 1032 151 1144 if loaded 1048 151 1032 if loaded 1048 151 1048 if loaded 1048 151 1064 if loaded 1048 151 1080 if loaded 1048 151 1096 if loaded 1048 151 1112 if loaded 1048 151 1128 if loaded 1048 151 1144 if loaded 1064 151 1032 if loaded 1064 151 1048 if loaded 1064 151 1064 if loaded 1064 151 1080 if loaded 1064 151 1096 if loaded 1064 151 1112 if loaded 1064 151 1128 if loaded 1064 151 1144 if loaded 1080 151 1032 if loaded 1080 151 1048 if loaded 1080 151 1064 if loaded 1080 151 1080 if loaded 1080 151 1096 if loaded 1080 151 1112 if loaded 1080 151 1128 if loaded 1080 151 1144 if loaded 1096 151 1032 if loaded 1096 151 1048 if loaded 1096 151 1064 if loaded 1096 151 1080 if loaded 1096 151 1096 if loaded 1096 151 1112 if loaded 1096 151 1128 if loaded 1096 151 1144 if loaded 1112 151 1032 if loaded 1112 151 1048 if loaded 1112 151 1064 if loaded 1112 151 1080 if loaded 1112 151 1096 if loaded 1112 151 1112 if loaded 1112 151 1128 if loaded 1112 151 1144 if loaded 1128 151 1032 if loaded 1128 151 1048 if loaded 1128 151 1064 if loaded 1128 151 1080 if loaded 1128 151 1096 if loaded 1128 151 1112 if loaded 1128 151 1128 if loaded 1128 151 1144 if loaded 1144 151 1032 if loaded 1144 151 1048 if loaded 1144 151 1064 if loaded 1144 151 1080 if loaded 1144 151 1096 if loaded 1144 151 1112 if loaded 1144 151 1128 if loaded 1144 151 1144 if loaded 1192 151 1032 if loaded 1192 151 1048 if loaded 1192 151 1064 if loaded 1192 151 1080 if loaded 1192 151 1096 if loaded 1192 151 1112 if loaded 1192 151 1128 if loaded 1192 151 1144 if loaded 1208 151 1032 if loaded 1208 151 1048 if loaded 1208 151 1064 if loaded 1208 151 1080 if loaded 1208 151 1096 if loaded 1208 151 1112 if loaded 1208 151 1128 if loaded 1208 151 1144 if loaded 1224 151 1032 if loaded 1224 151 1048 if loaded 1224 151 1064 if loaded 1224 151 1080 if loaded 1224 151 1096 if loaded 1224 151 1112 if loaded 1224 151 1128 if loaded 1224 151 1144 if loaded 1240 151 1032 if loaded 1240 151 1048 if loaded 1240 151 1064 if loaded 1240 151 1080 if loaded 1240 151 1096 if loaded 1240 151 1112 if loaded 1240 151 1128 if loaded 1240 151 1144 if loaded 1256 151 1032 if loaded 1256 151 1048 if loaded 1256 151 1064 if loaded 1256 151 1080 if loaded 1256 151 1096 if loaded 1256 151 1112 if loaded 1256 151 1128 if loaded 1256 151 1144 if loaded 1272 151 1032 if loaded 1272 151 1048 if loaded 1272 151 1064 if loaded 1272 151 1080 if loaded 1272 151 1096 if loaded 1272 151 1112 if loaded 1272 151 1128 if loaded 1272 151 1144 if loaded 1288 151 1032 if loaded 1288 151 1048 if loaded 1288 151 1064 if loaded 1288 151 1080 if loaded 1288 151 1096 if loaded 1288 151 1112 if loaded 1288 151 1128 if loaded 1288 151 1144 if loaded 1304 151 1032 if loaded 1304 151 1048 if loaded 1304 151 1064 if loaded 1304 151 1080 if loaded 1304 151 1096 if loaded 1304 151 1112 if loaded 1304 151 1128 if loaded 1304 151 1144 if loaded 1160 151 1096 if loaded 1160 151 1112 if loaded 1176 151 1096 if loaded 1176 151 1112 run say GUM_COLD_PRE_LOADED
+expect \bGUM_COLD_PRE_LOADED$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742700}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742700}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742701}}}}] if entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:gum_worm_segment,tag=gum_a_first,limit=1] if data entity @e[type=alexscaves:gum_worm_segment,tag=gum_a_first,limit=1] {data:{moddedmc:{native_actor_type:"alexscaves:gum_worm_segment"}}} if entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] if data entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] {data:{moddedmc:{native_actor_type:"alexscaves:gum_worm_segment"}}} unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=minecraft:item,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] run say GUM_COLD_BOTH_UNCHANGED
+expect \bGUM_COLD_BOTH_UNCHANGED$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1]
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1]
+cmd execute if entity @e[type=alexscaves:gum_worm_segment]
+expect ^Test passed\. Count: 3[0-8]$
+cmd execute if entity @e[type=alexscaves:gum_worm_segment,x=1024,y=149,z=1024,dx=127,dy=9,dz=127]
+expect ^Test passed\. Count: 1[5-9]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm_segment,tag=gum_a_first,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] data."alexscaves:gum_worm_body".Segments
+expect ^.+ has the following entity data: \[\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\](?:,\s*\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]){14,18}\]$
+cmd execute as @e[type=alexscaves:gum_worm_segment,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] run data get entity @s UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gum_worm_segment,x=1184,y=149,z=1024,dx=127,dy=9,dz=127]
+expect ^Test passed\. Count: 1[5-9]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] data."alexscaves:gum_worm_body".Segments
+expect ^.+ has the following entity data: \[\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\](?:,\s*\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]){14,18}\]$
+cmd execute as @e[type=alexscaves:gum_worm_segment,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] run data get entity @s UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] unless data entity TestClient Inventory[1] if entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:gum_worm_segment,tag=gum_a_first,limit=1] if data entity @e[type=alexscaves:gum_worm_segment,tag=gum_a_first,limit=1] {data:{moddedmc:{native_actor_type:"alexscaves:gum_worm_segment"}}} if entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] if data entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] {data:{moddedmc:{native_actor_type:"alexscaves:gum_worm_segment"}}} run say GUM_ADMIN_STIMULUS_PRE
+expect \bGUM_ADMIN_STIMULUS_PRE$
+cmd kill @e[type=alexscaves:gum_worm_segment,tag=gum_a_first,limit=1]
+cmd execute unless entity @e[type=alexscaves:gum_worm_segment,tag=gum_a_first,limit=1] if entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:gum_worm_segment,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] if entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] if data entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] {data:{moddedmc:{native_actor_type:"alexscaves:gum_worm_segment"}}} if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=minecraft:item,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] run say GUM_ADMIN_FIRST_LINK_REMOVED
+expect \bGUM_ADMIN_FIRST_LINK_REMOVED$
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is 68 tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless entity @e[type=alexscaves:gum_worm_segment,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] if entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] if data entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] {data:{moddedmc:{native_actor_type:"alexscaves:gum_worm_segment"}}} if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742700}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742700}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742701}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=minecraft:item,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] run say GUM_A_PAID_HEAD_REMAINS_TAIL_RETIRED
+expect \bGUM_A_PAID_HEAD_REMAINS_TAIL_RETIRED$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1]
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1]
+cmd execute if entity @e[type=alexscaves:gum_worm_segment]
+expect ^Test passed\. Count: 1[5-9]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] data."alexscaves:gum_worm_body".Segments
+expect ^.+ has the following entity data: \[\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\](?:,\s*\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]){14,18}\]$
+cmd execute if entity @e[type=alexscaves:gum_worm_segment,x=1184,y=149,z=1024,dx=127,dy=9,dz=127]
+expect ^Test passed\. Count: 1[5-9]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] data."alexscaves:gum_worm_body".Segments
+expect ^.+ has the following entity data: \[\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\](?:,\s*\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]){14,18}\]$
+cmd execute as @e[type=alexscaves:gum_worm_segment,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] run data get entity @s UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client disconnect
+restart
+cmd forceload add 1024 1024 1151 1151
+cmd forceload add 1184 1024 1311 1151
+cmd forceload add 1152 1088 1183 1119
+cmd execute if loaded 1032 151 1032 if loaded 1032 151 1048 if loaded 1032 151 1064 if loaded 1032 151 1080 if loaded 1032 151 1096 if loaded 1032 151 1112 if loaded 1032 151 1128 if loaded 1032 151 1144 if loaded 1048 151 1032 if loaded 1048 151 1048 if loaded 1048 151 1064 if loaded 1048 151 1080 if loaded 1048 151 1096 if loaded 1048 151 1112 if loaded 1048 151 1128 if loaded 1048 151 1144 if loaded 1064 151 1032 if loaded 1064 151 1048 if loaded 1064 151 1064 if loaded 1064 151 1080 if loaded 1064 151 1096 if loaded 1064 151 1112 if loaded 1064 151 1128 if loaded 1064 151 1144 if loaded 1080 151 1032 if loaded 1080 151 1048 if loaded 1080 151 1064 if loaded 1080 151 1080 if loaded 1080 151 1096 if loaded 1080 151 1112 if loaded 1080 151 1128 if loaded 1080 151 1144 if loaded 1096 151 1032 if loaded 1096 151 1048 if loaded 1096 151 1064 if loaded 1096 151 1080 if loaded 1096 151 1096 if loaded 1096 151 1112 if loaded 1096 151 1128 if loaded 1096 151 1144 if loaded 1112 151 1032 if loaded 1112 151 1048 if loaded 1112 151 1064 if loaded 1112 151 1080 if loaded 1112 151 1096 if loaded 1112 151 1112 if loaded 1112 151 1128 if loaded 1112 151 1144 if loaded 1128 151 1032 if loaded 1128 151 1048 if loaded 1128 151 1064 if loaded 1128 151 1080 if loaded 1128 151 1096 if loaded 1128 151 1112 if loaded 1128 151 1128 if loaded 1128 151 1144 if loaded 1144 151 1032 if loaded 1144 151 1048 if loaded 1144 151 1064 if loaded 1144 151 1080 if loaded 1144 151 1096 if loaded 1144 151 1112 if loaded 1144 151 1128 if loaded 1144 151 1144 if loaded 1192 151 1032 if loaded 1192 151 1048 if loaded 1192 151 1064 if loaded 1192 151 1080 if loaded 1192 151 1096 if loaded 1192 151 1112 if loaded 1192 151 1128 if loaded 1192 151 1144 if loaded 1208 151 1032 if loaded 1208 151 1048 if loaded 1208 151 1064 if loaded 1208 151 1080 if loaded 1208 151 1096 if loaded 1208 151 1112 if loaded 1208 151 1128 if loaded 1208 151 1144 if loaded 1224 151 1032 if loaded 1224 151 1048 if loaded 1224 151 1064 if loaded 1224 151 1080 if loaded 1224 151 1096 if loaded 1224 151 1112 if loaded 1224 151 1128 if loaded 1224 151 1144 if loaded 1240 151 1032 if loaded 1240 151 1048 if loaded 1240 151 1064 if loaded 1240 151 1080 if loaded 1240 151 1096 if loaded 1240 151 1112 if loaded 1240 151 1128 if loaded 1240 151 1144 if loaded 1256 151 1032 if loaded 1256 151 1048 if loaded 1256 151 1064 if loaded 1256 151 1080 if loaded 1256 151 1096 if loaded 1256 151 1112 if loaded 1256 151 1128 if loaded 1256 151 1144 if loaded 1272 151 1032 if loaded 1272 151 1048 if loaded 1272 151 1064 if loaded 1272 151 1080 if loaded 1272 151 1096 if loaded 1272 151 1112 if loaded 1272 151 1128 if loaded 1272 151 1144 if loaded 1288 151 1032 if loaded 1288 151 1048 if loaded 1288 151 1064 if loaded 1288 151 1080 if loaded 1288 151 1096 if loaded 1288 151 1112 if loaded 1288 151 1128 if loaded 1288 151 1144 if loaded 1304 151 1032 if loaded 1304 151 1048 if loaded 1304 151 1064 if loaded 1304 151 1080 if loaded 1304 151 1096 if loaded 1304 151 1112 if loaded 1304 151 1128 if loaded 1304 151 1144 if loaded 1160 151 1096 if loaded 1160 151 1112 if loaded 1176 151 1096 if loaded 1176 151 1112 run say GUM_FINAL_COLD_LOADED
+expect \bGUM_FINAL_COLD_LOADED$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 68 tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless entity @e[type=alexscaves:gum_worm_segment,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] if entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] if data entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] {data:{moddedmc:{native_actor_type:"alexscaves:gum_worm_segment"}}} if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GumKeeper:6742799}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742700}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742700}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{GumPaid:6742701}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumPaid:6742701}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=127,dy=9,dz=127] unless entity @e[type=minecraft:item,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] run say GUM_FINAL_COLD_CUSTODY
+expect \bGUM_FINAL_COLD_CUSTODY$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1]
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1]
+cmd execute if entity @e[type=alexscaves:gum_worm_segment]
+expect ^Test passed\. Count: 1[5-9]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] data."alexscaves:gum_worm_body".Segments
+expect ^.+ has the following entity data: \[\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\](?:,\s*\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]){14,18}\]$
+cmd execute if entity @e[type=alexscaves:gum_worm_segment,x=1184,y=149,z=1024,dx=127,dy=9,dz=127]
+expect ^Test passed\. Count: 1[5-9]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm_segment,tag=gum_b_first,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gum_worm,tag=gum_b,limit=1] data."alexscaves:gum_worm_body".Segments
+expect ^.+ has the following entity data: \[\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\](?:,\s*\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]){14,18}\]$
+cmd execute as @e[type=alexscaves:gum_worm_segment,x=1184,y=149,z=1024,dx=127,dy=9,dz=127] run data get entity @s UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+stop
