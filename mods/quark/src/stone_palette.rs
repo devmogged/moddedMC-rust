@@ -1,14 +1,17 @@
 //! Vanilla-derived families from MoreStoneVariantsModule (Quark 4.1-489).
 //! Zeta's variants copy the brick's properties and inherit vanilla shape behavior.
 
-use std::{fs, io::ErrorKind, sync::OnceLock};
+use std::{fs, io::ErrorKind};
 
 use moddedmc_api::{
     RegistrationError, Registry,
     abi::ContentModelPositionNoiseTint,
     block_fire,
     block_physics::BlockPhysics,
-    content::{Block, Content, State},
+    content::{
+        Block, Content, State, VanillaSlabSelectors, VanillaStairSelectors, VanillaWallOrder,
+        VanillaWallSelectors,
+    },
     items, resources, villager_trades,
 };
 
@@ -1298,58 +1301,14 @@ fn register_horizontal_slab(
     let base = shape.material.path;
     let bottom = format!("quark:block/{base}_slab");
     let top = format!("quark:block/{base}_slab_top");
-    let variants = [
-        ("type=bottom,waterlogged=false", bottom.as_str()),
-        ("type=bottom,waterlogged=true", bottom.as_str()),
-        ("type=top,waterlogged=false", top.as_str()),
-        ("type=top,waterlogged=true", top.as_str()),
-        ("type=double,waterlogged=false", shape.double_model),
-        ("type=double,waterlogged=true", shape.double_model),
-    ];
-    let physical = variants.map(|(props, _)| format!("{template}[{props}]"));
+    let models = [bottom.as_str(), top.as_str(), shape.double_model];
+    let rows = VanillaSlabSelectors::ROWS;
+    let physical = rows.map(|row| format!("{template}[{}]", row.properties));
     let states = std::array::from_fn::<_, 6, _>(|i| {
-        let (props, model) = variants[i];
-        state(props, &physical[i], model, 0, 0)
+        let row = rows[i];
+        state(row.properties, &physical[i], models[row.model_index], 0, 0)
     });
     register_shape(content, physics, registry, shape, "slab", "Slab", &states)
-}
-
-type StairTemplate = (String, String, u8, i16, i16);
-
-fn build_stair_templates(template: &str) -> Vec<StairTemplate> {
-    let mut variants = Vec::with_capacity(80);
-    for (facing, y) in [("north", 270i16), ("east", 0), ("south", 90), ("west", 180)] {
-        for (half, x) in [("bottom", 0), ("top", 180)] {
-            for (shape, suffix_idx, left) in [
-                ("straight", 0u8, false),
-                ("inner_left", 1, true),
-                ("inner_right", 1, false),
-                ("outer_left", 2, true),
-                ("outer_right", 2, false),
-            ] {
-                let y = (y - if left { 90 } else { 0 }
-                    + if x == 180 && suffix_idx != 0 { 90 } else { 0 })
-                .rem_euclid(360);
-                for wet in [false, true] {
-                    let props =
-                        format!("facing={facing},half={half},shape={shape},waterlogged={wet}");
-                    let physical = format!("{template}[{props}]");
-                    variants.push((props, physical, suffix_idx, x, y));
-                }
-            }
-        }
-    }
-    variants
-}
-
-fn stair_templates(wood: bool) -> &'static [StairTemplate] {
-    static STONE_STAIRS: OnceLock<Vec<StairTemplate>> = OnceLock::new();
-    static OAK_STAIRS: OnceLock<Vec<StairTemplate>> = OnceLock::new();
-    if wood {
-        OAK_STAIRS.get_or_init(|| build_stair_templates("minecraft:oak_stairs"))
-    } else {
-        STONE_STAIRS.get_or_init(|| build_stair_templates("minecraft:stone_stairs"))
-    }
 }
 
 fn register_stairs(
@@ -1364,42 +1323,27 @@ fn register_stairs(
         format!("quark:block/{base}_stairs_inner"),
         format!("quark:block/{base}_stairs_outer"),
     ];
-    let templates = stair_templates(shape.material.material_template == "minecraft:oak_planks");
-    let states: Vec<_> = templates
-        .iter()
-        .map(|(props, physical, suffix_idx, x, y)| {
-            state(props, physical, &models[usize::from(*suffix_idx)], *x, *y)
+    let wood = shape.material.material_template == "minecraft:oak_planks";
+    let states: Vec<_> = (0..VanillaStairSelectors::COUNT)
+        .map(|ordinal| {
+            let row = VanillaStairSelectors::for_ordinal(ordinal);
+            let physical = if wood {
+                row.oak_physical
+            } else {
+                row.stone_physical
+            };
+            state(
+                row.properties,
+                physical,
+                &models[row.model_index],
+                row.x,
+                row.y,
+            )
         })
         .collect();
     register_shape(
         content, physics, registry, shape, "stairs", "Stairs", &states,
     )
-}
-
-fn wall_variants() -> &'static [(String, String)] {
-    static WALL_VARIANTS: OnceLock<Vec<(String, String)>> = OnceLock::new();
-    WALL_VARIANTS.get_or_init(|| {
-        const SIDES: [&str; 3] = ["none", "low", "tall"];
-        let mut variants = Vec::with_capacity(324);
-        for up in [true, false] {
-            for wet in [false, true] {
-                for north in SIDES {
-                    for east in SIDES {
-                        for south in SIDES {
-                            for west in SIDES {
-                                let props = format!(
-                                    "east={east},north={north},south={south},up={up},waterlogged={wet},west={west}"
-                                );
-                                let physical = format!("minecraft:cobblestone_wall[{props}]");
-                                variants.push((props, physical));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        variants
-    })
 }
 
 fn register_wall(
@@ -1409,9 +1353,11 @@ fn register_wall(
     shape: &ShapeBase<'_>,
 ) -> Result<(), RegistrationError> {
     let post = format!("quark:block/{}_wall_post", shape.material.path);
-    let states: Vec<_> = wall_variants()
-        .iter()
-        .map(|(props, physical)| state(props, physical, &post, 0, 0))
+    let states: Vec<_> = (0..VanillaWallSelectors::COUNT)
+        .map(|ordinal| {
+            let row = VanillaWallSelectors::for_ordinal(ordinal, VanillaWallOrder::NorthThenEast);
+            state(row.properties, row.physical, &post, 0, 0)
+        })
         .collect();
     register_shape(content, physics, registry, shape, "wall", "Wall", &states)
 }

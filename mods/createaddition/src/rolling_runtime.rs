@@ -26,6 +26,7 @@ use moddedmc_api::{
     stacks::{self, ItemStacks},
     tags,
 };
+use moddedmc_processing_results::{BankFillPolicy, fill_ordered_bank, set_compound_count};
 use serde_json::Value as Json;
 
 use crate::{
@@ -453,23 +454,16 @@ impl Mill {
         accepted
     }
     fn insert_product(&mut self, product: &Product) -> i32 {
-        let mut rest = count(&product.item);
-        for stack in self.output.iter_mut().flatten() {
-            if same_item(stack, &product.item) {
-                let amount = rest.min((product.limit - count(stack)).max(0));
-                *stack = with_count(stack, count(stack) + amount);
-                rest -= amount;
-            }
-        }
-        for slot in self.output.iter_mut().filter(|slot| slot.is_none()) {
-            if rest <= 0 {
-                break;
-            }
-            let amount = rest.min(product.limit);
-            *slot = Some(with_count(&product.item, amount));
-            rest -= amount;
-        }
-        rest
+        fill_ordered_bank(
+            &mut self.output,
+            &product.item,
+            product.limit,
+            count,
+            same_item,
+            set_compound_count,
+            BankFillPolicy::CompleteScan,
+        )
+        .remaining
     }
     fn can_process(&self, rpm: f32) -> bool {
         rpm != 0.0 && !self.output.iter().flatten().any(|item| count(item) == 64)

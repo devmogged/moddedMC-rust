@@ -60,15 +60,14 @@ tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 28 tick\(s\)$
-client-step 8 hotbar_select {"slot":5}
+client hotbar_select {"slot":5}
 tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 32 tick\(s\)$
 client look_at {"pos":[1027.5,99.99,1025.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1027,99,1025]}
-client-step 12 use {"ticks":1}
-tick 20
+client-step 20 use {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 52 tick\(s\)$
@@ -81,15 +80,14 @@ tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 56 tick\(s\)$
-client-step 8 hotbar_select {"slot":6}
+client hotbar_select {"slot":6}
 tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 60 tick\(s\)$
 client look_at {"pos":[1025.5,99.99,1027.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1025,99,1027]}
-client-step 12 use {"ticks":1}
-tick 20
+client-step 20 use {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 80 tick\(s\)$
@@ -102,29 +100,27 @@ tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 84 tick\(s\)$
-client-step 8 hotbar_select {"slot":7}
+client hotbar_select {"slot":7}
 tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 88 tick\(s\)$
 client look_at {"pos":[1025.5,99.99,1024.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1025,99,1024]}
-client-step 12 use {"ticks":1}
-tick 20
+client-step 20 use {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 108 tick\(s\)$
 cmd execute if block 1025 100 1024 refinedstorage:storage_monitor[facing=north] unless data entity TestClient Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_MONITOR_REAL
 expect \bRF_MONWHOLE_MONITOR_REAL$
-client-step 8 hotbar_select {"slot":8}
+client hotbar_select {"slot":8}
 tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 112 tick\(s\)$
 client look_at {"pos":[1025.5,100.5,1024.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
-client-step 12 use {"ticks":1}
-tick 20
+client-step 20 use {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 132 tick\(s\)$
@@ -134,8 +130,7 @@ client read_screen
 client assert_result {"pointer":"/slots/47/count","equals":1}
 client read_screen
 client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bucket"}
-client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":47,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 148 tick\(s\)$
@@ -143,15 +138,14 @@ cmd execute if data block 1025 100 1024 refinedstorage_storage_monitor{fluid_edi
 expect \bRF_MONWHOLE_FLUID_EDIT$
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
-client-step 10 close_screen
+client close_screen
 tick 8
 completed-clock
 cmd time query gametime
 expect ^The game time is 156 tick\(s\)$
 client look_at {"pos":[1025.5,100.5,1024.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
-client-step 12 use {"ticks":1}
-tick 20
+client-step 20 use {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 176 tick\(s\)$
@@ -163,8 +157,7 @@ client read_screen
 client assert_result {"pointer":"/slots/81/item","equals":"minecraft:water_bucket"}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
-client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":81,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 192 tick\(s\)$
@@ -172,8 +165,7 @@ client read_screen
 client assert_result {"pointer":"/cursor/count","equals":1}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
-client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 208 tick\(s\)$
@@ -184,9 +176,8 @@ client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client read_screen
-client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
-client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
-tick 16
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client-step 16 slot_click {"slot":81,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 224 tick\(s\)$
@@ -196,7 +187,7 @@ client read_screen
 client assert_result {"pointer":"/slots/81/item","equals":"minecraft:water_bucket"}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
-client-step 10 close_screen
+client close_screen
 tick 8
 completed-clock
 cmd time query gametime
@@ -210,29 +201,27 @@ tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 236 tick\(s\)$
-client-step 8 hotbar_select {"slot":0}
+client hotbar_select {"slot":0}
 tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 240 tick\(s\)$
 client look_at {"pos":[1027.5,100.5,1025.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
-client-step 12 use {"ticks":1}
-tick 20
+client-step 20 use {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 260 tick\(s\)$
 cmd execute if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:1000} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_FIRST_REAL_WATER
 expect \bRF_MONWHOLE_FIRST_REAL_WATER$
-client-step 8 hotbar_select {"slot":1}
+client hotbar_select {"slot":1}
 tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 264 tick\(s\)$
 client look_at {"pos":[1027.5,100.5,1025.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
-client-step 12 use {"ticks":1}
-tick 20
+client-step 20 use {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 284 tick\(s\)$
@@ -245,15 +234,14 @@ tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 288 tick\(s\)$
-client-step 8 hotbar_select {"slot":8}
+client hotbar_select {"slot":8}
 tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 292 tick\(s\)$
 client look_at {"pos":[1025.5,100.5,1027.96]}
 client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1027]}
-client-step 12 use {"ticks":1}
-tick 20
+client-step 20 use {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 312 tick\(s\)$
@@ -263,8 +251,7 @@ client read_screen
 client assert_result {"pointer":"/slots/65/count","equals":1}
 client read_screen
 client assert_result {"pointer":"/slots/65/item","equals":"minecraft:bucket"}
-client-step 12 slot_click {"slot":65,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":65,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 328 tick\(s\)$
@@ -272,8 +259,7 @@ client read_screen
 client assert_result {"pointer":"/cursor/count","equals":1}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
-client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 344 tick\(s\)$
@@ -283,7 +269,7 @@ client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
-client-step 10 close_screen
+client close_screen
 tick 8
 completed-clock
 cmd time query gametime
@@ -299,8 +285,7 @@ cmd time query gametime
 expect ^The game time is 356 tick\(s\)$
 client look_at {"pos":[1022.5,100.5,1023.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1022,100,1023]}
-client-step 12 use {"ticks":1}
-tick 20
+client-step 20 use {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 376 tick\(s\)$
@@ -310,8 +295,7 @@ client read_screen
 client assert_result {"pointer":"/slots/54/count","equals":1}
 client read_screen
 client assert_result {"pointer":"/slots/54/item","equals":"minecraft:bucket"}
-client-step 12 slot_click {"slot":54,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":54,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 392 tick\(s\)$
@@ -319,8 +303,7 @@ client read_screen
 client assert_result {"pointer":"/cursor/count","equals":1}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
-client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 408 tick\(s\)$
@@ -334,8 +317,7 @@ client read_screen
 client assert_result {"pointer":"/slots/55/count","equals":1}
 client read_screen
 client assert_result {"pointer":"/slots/55/item","equals":"minecraft:bucket"}
-client-step 12 slot_click {"slot":55,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":55,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 424 tick\(s\)$
@@ -343,8 +325,7 @@ client read_screen
 client assert_result {"pointer":"/cursor/count","equals":1}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
-client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 440 tick\(s\)$
@@ -354,7 +335,7 @@ client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
-client-step 10 close_screen
+client close_screen
 tick 8
 completed-clock
 cmd time query gametime
@@ -380,15 +361,14 @@ tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 452 tick\(s\)$
-client-step 8 hotbar_select {"slot":8}
+client hotbar_select {"slot":8}
 tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 456 tick\(s\)$
 client look_at {"pos":[1025.5,100.5,1024.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
-client-step 10 attack {"ticks":1}
-tick 20
+client-step 20 attack {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 476 tick\(s\)$
@@ -407,8 +387,7 @@ cmd time query gametime
 expect ^The game time is 480 tick\(s\)$
 client look_at {"pos":[1022.5,100.5,1023.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1022,100,1023]}
-client-step 12 use {"ticks":1}
-tick 20
+client-step 20 use {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 500 tick\(s\)$
@@ -418,8 +397,7 @@ client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":2}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
-client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 516 tick\(s\)$
@@ -427,8 +405,7 @@ client read_screen
 client assert_result {"pointer":"/cursor/count","equals":2}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
-client-step 12 slot_click {"slot":54,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":54,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 532 tick\(s\)$
@@ -438,7 +415,7 @@ client read_screen
 client assert_result {"pointer":"/slots/54/item","equals":"minecraft:bucket"}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
-client-step 10 close_screen
+client close_screen
 tick 8
 completed-clock
 cmd time query gametime
@@ -454,8 +431,7 @@ cmd time query gametime
 expect ^The game time is 544 tick\(s\)$
 client look_at {"pos":[1025.5,100.5,1027.96]}
 client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1027]}
-client-step 12 use {"ticks":1}
-tick 20
+client-step 20 use {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 564 tick\(s\)$
@@ -465,8 +441,7 @@ client read_screen
 client assert_result {"pointer":"/slots/63/count","equals":2}
 client read_screen
 client assert_result {"pointer":"/slots/63/item","equals":"minecraft:bucket"}
-client-step 12 slot_click {"slot":63,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":63,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 580 tick\(s\)$
@@ -474,8 +449,7 @@ client read_screen
 client assert_result {"pointer":"/cursor/count","equals":2}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
-client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 596 tick\(s\)$
@@ -485,7 +459,7 @@ client read_screen
 client assert_result {"pointer":"/slots/1/item","equals":"minecraft:bucket"}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
-client-step 10 close_screen
+client close_screen
 tick 8
 completed-clock
 cmd time query gametime
@@ -511,15 +485,14 @@ tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 608 tick\(s\)$
-client-step 8 hotbar_select {"slot":8}
+client hotbar_select {"slot":8}
 tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 612 tick\(s\)$
 client look_at {"pos":[1025.5,100.5,1024.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
-client-step 10 attack {"ticks":1}
-tick 20
+client-step 20 attack {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 632 tick\(s\)$
@@ -608,15 +581,14 @@ tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 636 tick\(s\)$
-client-step 8 hotbar_select {"slot":8}
+client hotbar_select {"slot":8}
 tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 640 tick\(s\)$
 client look_at {"pos":[1025.5,100.5,1024.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
-client-step 10 attack {"ticks":1}
-tick 20
+client-step 20 attack {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 660 tick\(s\)$
@@ -635,7 +607,7 @@ expect \b1022, 100, 1023 has the following block data: \{.*\}$
 cmd data get block 1025 100 1024
 expect \b1025, 100, 1024 has the following block data: \{.*\}$
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}]
-expect ^Test passed[.,]\s*count:\s*1$
+expect ^Test passed[.,]\s*Count:\s*1$
 cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] UUID
 expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] Item
@@ -666,7 +638,7 @@ expect \b1022, 100, 1023 has the following block data: \{.*\}$
 cmd data get block 1025 100 1024
 expect \b1025, 100, 1024 has the following block data: \{.*\}$
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}]
-expect ^Test passed[.,]\s*count:\s*1$
+expect ^Test passed[.,]\s*Count:\s*1$
 cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] UUID
 expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] Item
@@ -680,15 +652,14 @@ tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 664 tick\(s\)$
-client-step 8 hotbar_select {"slot":4}
+client hotbar_select {"slot":4}
 tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 668 tick\(s\)$
 client look_at {"pos":[1022.5,100.5,1023.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1022,100,1023]}
-client-step 12 use {"ticks":1}
-tick 20
+client-step 20 use {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 688 tick\(s\)$
@@ -698,8 +669,7 @@ client read_screen
 client assert_result {"pointer":"/slots/62/count","equals":1}
 client read_screen
 client assert_result {"pointer":"/slots/62/item","equals":"minecraft:stone"}
-client-step 12 slot_click {"slot":62,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":62,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 704 tick\(s\)$
@@ -707,8 +677,7 @@ client read_screen
 client assert_result {"pointer":"/cursor/count","equals":1}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
-client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
-tick 16
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 720 tick\(s\)$
@@ -718,7 +687,7 @@ client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
-client-step 10 close_screen
+client close_screen
 tick 8
 completed-clock
 cmd time query gametime
@@ -754,15 +723,14 @@ tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 772 tick\(s\)$
-client-step 8 hotbar_select {"slot":4}
+client hotbar_select {"slot":4}
 tick 4
 completed-clock
 cmd time query gametime
 expect ^The game time is 776 tick\(s\)$
 client look_at {"pos":[1025.5,100.5,1024.04]}
 client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
-client-step 10 attack {"ticks":1}
-tick 20
+client-step 20 attack {"ticks":1}
 completed-clock
 cmd time query gametime
 expect ^The game time is 796 tick\(s\)$

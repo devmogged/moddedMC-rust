@@ -27,6 +27,7 @@ mod chains_connect_blocks;
 mod chorus_behavior;
 mod chorus_generation;
 mod chute;
+mod color_runes_loot;
 mod compressed_properties;
 mod corundum;
 mod crab_items;
@@ -117,7 +118,10 @@ mod world_vegetation;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     block_physics::{self, BlockPhysics},
-    content::{self, Block, BlockMaterial, Content, Placement, State},
+    content::{
+        self, Block, BlockMaterial, Content, Placement, State, VanillaConnectionSelectors,
+        VanillaPillarSelectors,
+    },
     items::{self, Item, Items},
 };
 
@@ -498,6 +502,7 @@ impl Mod for Quark {
         bookshelves::require()?;
         anvil_tweaks::require()?;
         ancient_tomes::require()?;
+        color_runes_loot::require()?;
         trowel::require()?;
         torch_arrow::require(content)?;
         environmental_rules::require()?;
@@ -699,6 +704,7 @@ impl Mod for Quark {
         spawner_replacer::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
+        color_runes_loot::register(registry)?;
         ancient_tomes::register(registry)?;
         slime_bucket::register(registry)?;
         seed_pouch::register(registry)?;
@@ -1059,42 +1065,22 @@ fn register_pillar(
     let id = format!("quark:{}", spec.path);
     let model = format!("quark:block/{}", spec.path);
     let item_model = format!("quark:item/{}", spec.path);
-    let physical_y = format!("{}[axis=y]", spec.physical);
-    let physical_z = format!("{}[axis=z]", spec.physical);
-    let physical_x = format!("{}[axis=x]", spec.physical);
     // The first state is the vertical default, matching RotatedPillarBlock and Quark's JSON.
-    let states = [
+    let rows = VanillaPillarSelectors::Y_Z_X;
+    let physical = rows.map(|row| format!("{}[{}]", spec.physical, row.properties));
+    let states = std::array::from_fn::<_, 3, _>(|i| {
+        let row = rows[i];
         State {
-            properties: "axis=y",
-            physical: &physical_y,
+            properties: row.properties,
+            physical: &physical[i],
             model: &model,
             rotating_model: "",
-            x: 0,
-            y: 0,
+            x: row.x,
+            y: row.y,
             orientation: IDENTITY,
             shape: &[],
-        },
-        State {
-            properties: "axis=z",
-            physical: &physical_z,
-            model: &model,
-            rotating_model: "",
-            x: 90,
-            y: 0,
-            orientation: IDENTITY,
-            shape: &[],
-        },
-        State {
-            properties: "axis=x",
-            physical: &physical_x,
-            model: &model,
-            rotating_model: "",
-            x: 90,
-            y: 90,
-            orientation: IDENTITY,
-            shape: &[],
-        },
-    ];
+        }
+    });
     let block = Block {
         id: &id,
         display_name: spec.display_name,
@@ -1140,14 +1126,16 @@ fn register_pane_with_template(
     let id = format!("quark:{path}");
     let post = format!("quark:block/{path}_post");
     let item_model = format!("quark:item/{path}");
-    let variants: [(String, String); 32] = std::array::from_fn(|index| {
-        let properties = pane_properties(index);
-        let physical = format!("{physical_template}[{properties}]");
-        (properties, physical)
+    let variants = std::array::from_fn::<_, 32, _>(|index| {
+        let row = VanillaConnectionSelectors::for_mask(index);
+        (
+            row.canonical_properties,
+            row.canonical_physical(physical_template),
+        )
     });
     let states = variants.each_ref().map(|(properties, physical)| State {
         properties,
-        physical,
+        physical: physical.as_ref(),
         model: "",
         rotating_model: &post,
         x: 0,
@@ -1169,16 +1157,8 @@ fn register_pane_with_template(
     configure_block(content, physics, registry, &id, spec)
 }
 
-fn pane_properties(index: usize) -> String {
-    let flag = |bit: usize| ((index >> bit) & 1) == 1;
-    format!(
-        "east={},north={},south={},waterlogged={},west={}",
-        flag(1),
-        flag(0),
-        flag(2),
-        flag(4),
-        flag(3)
-    )
+fn pane_properties(index: usize) -> &'static str {
+    VanillaConnectionSelectors::for_mask(index).canonical_properties
 }
 
 fn configure_block(

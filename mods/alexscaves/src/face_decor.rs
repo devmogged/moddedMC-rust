@@ -4,7 +4,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     abi::{CollisionBox, UNLOADED_STATE},
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
-    content::{Content, NeighborShape, World, placement},
+    content::{Content, NeighborShape, VanillaFacingWetSelectors, World, placement},
     items, tags,
 };
 
@@ -49,8 +49,8 @@ const DECOR: [Decor; 3] = [
 type States = [[[Option<u32>; 2]; 6]; DECOR.len()];
 static STATES: OnceLock<States> = OnceLock::new();
 
-fn properties(face: usize, wet: bool) -> String {
-    format!("facing={},waterlogged={wet}", FACES[face].0)
+fn selectors(face: usize, wet: bool) -> VanillaFacingWetSelectors {
+    VanillaFacingWetSelectors::ROWS[face * 2 + usize::from(wet)]
 }
 
 fn states() -> Option<&'static States> {
@@ -62,7 +62,7 @@ fn states() -> Option<&'static States> {
                     content.state(&format!(
                         "alexscaves:{}[{}]",
                         DECOR[block].path,
-                        properties(face, wet)
+                        selectors(face, wet).properties
                     ))
                 })
             })
@@ -93,7 +93,7 @@ pub(crate) fn register(
         let (variants, shapes): (Vec<_>, Vec<_>) = [1, 0, 2, 3, 4, 5]
             .into_iter()
             .flat_map(|face| {
-                let (facing, direction, x, y) = FACES[face];
+                let (_, direction, x, y) = FACES[face];
                 let shape = CollisionBox {
                     min: direction.map(|sign| match sign {
                         1 => 0.0,
@@ -107,12 +107,9 @@ pub(crate) fn register(
                     }),
                 };
                 [false, true].map(|wet| {
-                    let props = properties(face, wet);
-                    let mut variant = whole_block(
-                        decor.path,
-                        &format!("minecraft:amethyst_cluster[facing={facing},waterlogged={wet}]"),
-                    )
-                    .with_properties(props);
+                    let row = selectors(face, wet);
+                    let mut variant = whole_block(decor.path, row.amethyst_physical)
+                        .with_properties(row.properties.to_owned());
                     (variant.x, variant.y) = if bone {
                         if face == 3 { (90, 180) } else { (x, y) }
                     } else {
