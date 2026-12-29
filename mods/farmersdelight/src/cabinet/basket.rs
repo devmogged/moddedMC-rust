@@ -527,11 +527,9 @@ mod tests {
             assert_eq!(positions.len(), 2);
         }
 
-        let position = external_basket_position(
-            &event(pos, 7, EXTERNAL_NBT_CHANGED),
-            |state| state == 7,
-        )
-        .unwrap();
+        let position =
+            external_basket_position(&event(pos, 7, EXTERNAL_NBT_CHANGED), |state| state == 7)
+                .unwrap();
         mark_dirty(&mut positions, position);
         assert!(
             positions[&pos]
