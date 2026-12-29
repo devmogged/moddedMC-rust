@@ -39,10 +39,25 @@ client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ca9","exp
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000000caa","expected":{"custom":true,"renderer":"legendary_monsters:beheaded_knight","pose":"idle","texture":"legendary_monsters:textures/entity/beheaded_knight/beheaded_knight_diamond.png","model_pass.ghost_arm.submitted":false}}
 client screenshot {"name":"knights-awake","hide_hud":true}
 client assert_no_render_errors
+# A nearby partner can repair a missing saved armor variant before a late client frame.
+# Move the only authored donor forty blocks vertically: both stay in the same loaded
+# chunk column, but well outside the ten-block inflated search box. No tick is requested.
+cmd execute at 00000000-0000-0000-0000-000000000ca9 run tp 00000000-0000-0000-0000-000000000caa ~ ~40 ~
+cmd execute at 00000000-0000-0000-0000-000000000ca9 unless entity @e[distance=..32,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight"}}}] if entity @e[distance=38..42,nbt={UUID:[I;0,0,0,3242],data:{moddedmc:{mob:"legendary_monsters:beheaded_knight"}}}]
+expect ^Test passed[.] Count: 1$
+cmd execute if entity @e[nbt={UUID:[I;0,0,0,3241],data:{moddedmc:{mob:"legendary_monsters:resurrected_knight",state:[B;76B,77B,82B,1B,0B,3B,0B,0B,0B]}}}]
+expect ^Test passed[.] Count: 1$
 client disconnect
 restart
 client join {"timeout_ms":90000}
 client wait_resource_pack {"required":true,"timeout_ms":90000}
+# Native stock harness starts frozen. Verify the same saved UUID and diamond byte
+# while the donor is still isolated, before the first explicit post-restart tick.
+cmd execute at 00000000-0000-0000-0000-000000000ca9 unless entity @e[distance=..32,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight"}}}] if entity @e[distance=38..42,nbt={UUID:[I;0,0,0,3242],data:{moddedmc:{mob:"legendary_monsters:beheaded_knight"}}}]
+expect ^Test passed[.] Count: 1$
+cmd execute if entity @e[nbt={UUID:[I;0,0,0,3241],data:{moddedmc:{mob:"legendary_monsters:resurrected_knight",state:[B;76B,77B,82B,1B,0B,3B,0B,0B,0B]}}}]
+expect ^Test passed[.] Count: 1$
+cmd tp 00000000-0000-0000-0000-000000000caa 2.8 150 0.5 180 0
 client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":0,"timeout_ms":30000}
 client-step 10 wait_chunks
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ca9","expected":{"custom":true,"renderer":"legendary_monsters:resurrected_knight","pose":"idle","texture":"legendary_monsters:textures/entity/resurrected_knight/helmet_diamond.png","model_pass.ghost_body.mode":"TRANSLUCENT_EMISSIVE","model_pass.ghost_body.correct_type":true,"model_pass.ghost_body.alpha":127}}
