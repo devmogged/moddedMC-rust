@@ -1,0 +1,638 @@
+# Ordinary same-world paid full registered Tank water measure and separate registered Barrel exact blank. No owned fluid participant.
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6672001: 0 tick\(s\)$ && tick query completed 6672001
+cmd forceload add 1018 1018 1032 1032
+cmd tick sprint 8t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6672002: 8 tick\(s\)$ && tick query completed 6672002
+await-cmd 45 \bRF_MONWHOLE_ARENA_LOADED$ && execute if loaded 1025 100 1025 if loaded 1027 100 1025 if loaded 1025 100 1027 if loaded 1022 100 1023 run say RF_MONWHOLE_ARENA_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1018 99 1018 1032 99 1032 minecraft:stone
+cmd fill 1018 100 1018 1032 106 1032 minecraft:air
+cmd setworldspawn 1025 100 1021
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1026 100 1025 refinedstorage:external_storage[facing=east]
+cmd data merge block 1026 100 1025 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 1025 100 1026 refinedstorage:external_storage[facing=south]
+cmd data merge block 1025 100 1026 {refinedstorage_external:{priority:40,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 1022 100 1023 minecraft:barrel[facing=north]
+cmd tick sprint 16t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6672003: 24 tick\(s\)$ && tick query completed 6672003
+await-cmd 45 \bRF_MONWHOLE_EMPTY_NETWORK$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1027 100 1025 minecraft:air if block 1025 100 1027 minecraft:air if block 1025 100 1024 minecraft:air unless data block 1022 100 1023 Items[0] if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_EMPTY_NETWORK
+botstart WholeMonKeeper
+await 30 \[bot\] joined as WholeMonKeeper
+bot physics manual
+cmd gamemode survival WholeMonKeeper
+await-cmd 45 WholeMonKeeper has the following entity data: \[.*\]$ && data get entity WholeMonKeeper Inventory
+await-cmd 45 WholeMonKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity WholeMonKeeper UUID
+cmd item replace entity WholeMonKeeper hotbar.0 with minecraft:water_bucket 1
+cmd item replace entity WholeMonKeeper hotbar.1 with minecraft:water_bucket 1
+cmd item replace entity WholeMonKeeper hotbar.2 with minecraft:bucket[minecraft:custom_data={WholeMonitorPaid:667201}] 1
+cmd item replace entity WholeMonKeeper hotbar.4 with minecraft:diamond[minecraft:custom_data={WholeMonitorActor:667202}] 1
+cmd item replace entity WholeMonKeeper hotbar.5 with sophisticatedstorage:tank 1
+cmd item replace entity WholeMonKeeper hotbar.6 with sophisticatedstorage:barrel 1
+cmd item replace entity WholeMonKeeper hotbar.7 with refinedstorage:storage_monitor 1
+await-cmd 45 \bRF_MONWHOLE_REAL_SUPPLY$ && execute if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity WholeMonKeeper Inventory[{Slot:5b,id:"sophisticatedstorage:tank",count:1}] if data entity WholeMonKeeper Inventory[{Slot:6b,id:"sophisticatedstorage:barrel",count:1}] if data entity WholeMonKeeper Inventory[{Slot:7b,id:"refinedstorage:storage_monitor",count:1}] unless data entity WholeMonKeeper Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_REAL_SUPPLY
+await-cmd 45 WholeMonKeeper has the following entity data: \[.*\]$ && data get entity WholeMonKeeper Inventory
+await-cmd 45 WholeMonKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity WholeMonKeeper UUID
+cmd tp WholeMonKeeper 1027.5 100 1022.5 0 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672004: 28 tick\(s\)$ && tick query completed 6672004
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672005: 32 tick\(s\)$ && tick query completed 6672005
+bot look-at 1027.5 99.99 1025.5
+await 15 ^\[bot\] did: look-at 1027\.5 99\.99 1025\.5$
+bot place 1027 99 1025 up
+await 15 ^\[bot\] did: place 1027 99 1025 up$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672006: 52 tick\(s\)$ && tick query completed 6672006
+await-cmd 45 \bRF_MONWHOLE_TANK_REAL$ && execute if block 1027 100 1025 sophisticatedstorage:tank unless data block 1027 100 1025 tankFluid unless data entity WholeMonKeeper Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_TANK_REAL
+cmd tp WholeMonKeeper 1025.5 100 1029.5 180 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672007: 56 tick\(s\)$ && tick query completed 6672007
+bot hotbar 6
+await 15 ^\[bot\] did: hotbar 6$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672008: 60 tick\(s\)$ && tick query completed 6672008
+bot look-at 1025.5 99.99 1027.5
+await 15 ^\[bot\] did: look-at 1025\.5 99\.99 1027\.5$
+bot place 1025 99 1027 up
+await 15 ^\[bot\] did: place 1025 99 1027 up$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672009: 80 tick\(s\)$ && tick query completed 6672009
+await-cmd 45 \bRF_MONWHOLE_BARREL_REAL$ && execute if block 1025 100 1027 sophisticatedstorage:barrel unless data block 1025 100 1027 Items[0] unless data entity WholeMonKeeper Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_BARREL_REAL
+cmd tp WholeMonKeeper 1025.5 100 1021.5 0 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672010: 84 tick\(s\)$ && tick query completed 6672010
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672011: 88 tick\(s\)$ && tick query completed 6672011
+bot look-at 1025.5 99.99 1024.5
+await 15 ^\[bot\] did: look-at 1025\.5 99\.99 1024\.5$
+bot place 1025 99 1024 up
+await 15 ^\[bot\] did: place 1025 99 1024 up$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672012: 108 tick\(s\)$ && tick query completed 6672012
+await-cmd 45 \bRF_MONWHOLE_MONITOR_REAL$ && execute if block 1025 100 1024 refinedstorage:storage_monitor[facing=north] unless data entity WholeMonKeeper Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_MONITOR_REAL
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672013: 112 tick\(s\)$ && tick query completed 6672013
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1025.5 100.5 1024.04
+await 15 ^\[bot\] did: look-at 1025\.5 100\.5 1024\.04$
+bot use 1025 100 1024 north
+await 15 ^\[bot\] did: use 1025 100 1024 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672014: 132 tick\(s\)$ && tick query completed 6672014
+bot expect inventory-within 10 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 12 slot 47 minecraft:bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bucket 1$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672015: 148 tick\(s\)$ && tick query completed 6672015
+await-cmd 45 \bRF_MONWHOLE_FLUID_EDIT$ && execute if data block 1025 100 1024 refinedstorage_storage_monitor{fluid_edit:1b} run say RF_MONWHOLE_FLUID_EDIT
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672016: 156 tick\(s\)$ && tick query completed 6672016
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1025.5 100.5 1024.04
+await 15 ^\[bot\] did: look-at 1025\.5 100\.5 1024\.04$
+bot use 1025 100 1024 north
+await 15 ^\[bot\] did: use 1025 100 1024 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672017: 176 tick\(s\)$ && tick query completed 6672017
+bot expect inventory-within 10 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 12 slot 81 minecraft:water_bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 81 left
+await 15 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672018: 192 tick\(s\)$ && tick query completed 6672018
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672019: 208 tick\(s\)$ && tick query completed 6672019
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 0 minecraft:bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:bucket 1$
+bot inventory-click 81 left
+await 15 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672020: 224 tick\(s\)$ && tick query completed 6672020
+bot expect inventory-within 12 slot 81 minecraft:water_bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672021: 232 tick\(s\)$ && tick query completed 6672021
+await-cmd 45 \bRF_MONWHOLE_GHOST_REAL_SAMPLE_RETAINED$ && execute if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 1027 100 1025 tankFluid unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_GHOST_REAL_SAMPLE_RETAINED
+cmd tp WholeMonKeeper 1027.5 100 1022.5 0 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672022: 236 tick\(s\)$ && tick query completed 6672022
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672023: 240 tick\(s\)$ && tick query completed 6672023
+bot look-at 1027.5 100.5 1025.04
+await 15 ^\[bot\] did: look-at 1027\.5 100\.5 1025\.04$
+bot use 1027 100 1025 north
+await 15 ^\[bot\] did: use 1027 100 1025 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672024: 260 tick\(s\)$ && tick query completed 6672024
+await-cmd 45 \bRF_MONWHOLE_FIRST_REAL_WATER$ && execute if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:1000} if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_FIRST_REAL_WATER
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672025: 264 tick\(s\)$ && tick query completed 6672025
+bot look-at 1027.5 100.5 1025.04
+await 15 ^\[bot\] did: look-at 1027\.5 100\.5 1025\.04$
+bot use 1027 100 1025 north
+await 15 ^\[bot\] did: use 1027 100 1025 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672026: 284 tick\(s\)$ && tick query completed 6672026
+await-cmd 45 \bRF_MONWHOLE_SECOND_REAL_WATER$ && execute if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:2000} if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity WholeMonKeeper Inventory[{id:"minecraft:water_bucket"}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_SECOND_REAL_WATER
+cmd tp WholeMonKeeper 1025.5 100 1029.5 180 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672027: 288 tick\(s\)$ && tick query completed 6672027
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672028: 292 tick\(s\)$ && tick query completed 6672028
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1025.5 100.5 1027.96
+await 15 ^\[bot\] did: look-at 1025\.5 100\.5 1027\.96$
+bot use 1025 100 1027 south
+await 15 ^\[bot\] did: use 1025 100 1027 south$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672029: 312 tick\(s\)$ && tick query completed 6672029
+bot expect inventory-within 10 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 10 menu-after 72$
+bot expect inventory-within 12 slot 65 minecraft:bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:bucket 1$
+bot inventory-click 65 left
+await 15 ^\[bot\] did: inventory-click 65 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672030: 328 tick\(s\)$ && tick query completed 6672030
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672031: 344 tick\(s\)$ && tick query completed 6672031
+bot expect inventory-within 12 slot 0 minecraft:bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672032: 352 tick\(s\)$ && tick query completed 6672032
+await-cmd 45 \bRF_MONWHOLE_REGISTERED_MARK_DEPOSITED$ && execute if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data entity WholeMonKeeper Inventory[{Slot:2b}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:2000} if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_REGISTERED_MARK_DEPOSITED
+cmd tp WholeMonKeeper 1022.5 100 1020.5 0 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672033: 356 tick\(s\)$ && tick query completed 6672033
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1022.5 100.5 1023.04
+await 15 ^\[bot\] did: look-at 1022\.5 100\.5 1023\.04$
+bot use 1022 100 1023 north
+await 15 ^\[bot\] did: use 1022 100 1023 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672034: 376 tick\(s\)$ && tick query completed 6672034
+bot expect inventory-within 10 menu-after 63
+await 15 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 12 slot 54 minecraft:bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:bucket 1$
+bot inventory-click 54 left
+await 15 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672035: 392 tick\(s\)$ && tick query completed 6672035
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672036: 408 tick\(s\)$ && tick query completed 6672036
+bot expect inventory-within 12 slot 0 minecraft:bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:bucket 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 55 minecraft:bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 minecraft:bucket 1$
+bot inventory-click 55 left
+await 15 ^\[bot\] did: inventory-click 55 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672037: 424 tick\(s\)$ && tick query completed 6672037
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672038: 440 tick\(s\)$ && tick query completed 6672038
+bot expect inventory-within 12 slot 0 minecraft:bucket 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:bucket 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672039: 448 tick\(s\)$ && tick query completed 6672039
+await-cmd 45 \bRF_MONWHOLE_DECOY_BLANKS_REAL$ && execute if data block 1022 100 1023 Items[{Slot:0b,id:"minecraft:bucket",count:2}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:2000} unless data entity WholeMonKeeper Inventory[{id:"minecraft:bucket"}] unless data entity WholeMonKeeper Inventory[{id:"minecraft:water_bucket"}] if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_DECOY_BLANKS_REAL
+await-cmd 45 WholeMonKeeper has the following entity data: \[.*\]$ && data get entity WholeMonKeeper Inventory
+await-cmd 45 WholeMonKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity WholeMonKeeper UUID
+await-cmd 45 \b1027, 100, 1025 has the following block data: \{.*\}$ && data get block 1027 100 1025
+await-cmd 45 \b1025, 100, 1027 has the following block data: \{.*\}$ && data get block 1025 100 1027
+await-cmd 45 \b1022, 100, 1023 has the following block data: \{.*\}$ && data get block 1022 100 1023
+await-cmd 45 \b1025, 100, 1024 has the following block data: \{.*\}$ && data get block 1025 100 1024
+cmd tp WholeMonKeeper 1025.5 100 1021.5 0 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672040: 452 tick\(s\)$ && tick query completed 6672040
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672041: 456 tick\(s\)$ && tick query completed 6672041
+bot look-at 1025.5 100.5 1024.04
+await 15 ^\[bot\] did: look-at 1025\.5 100\.5 1024\.04$
+bot dig start 1025 100 1024 north
+await 15 ^\[bot\] did: dig start 1025 100 1024 north$
+bot dig abort
+await 15 ^\[bot\] did: dig abort$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672042: 476 tick\(s\)$ && tick query completed 6672042
+await-cmd 45 \bRF_MONWHOLE_MARKED_ONLY_REFUSAL$ && execute if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1022 100 1023 Items[{Slot:0b,id:"minecraft:bucket",count:2}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:2000} unless data entity WholeMonKeeper Inventory[{id:"minecraft:bucket"}] unless data entity WholeMonKeeper Inventory[{id:"minecraft:water_bucket"}] if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_MARKED_ONLY_REFUSAL
+await-cmd 45 WholeMonKeeper has the following entity data: \[.*\]$ && data get entity WholeMonKeeper Inventory
+await-cmd 45 WholeMonKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity WholeMonKeeper UUID
+cmd tp WholeMonKeeper 1022.5 100 1020.5 0 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672043: 480 tick\(s\)$ && tick query completed 6672043
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1022.5 100.5 1023.04
+await 15 ^\[bot\] did: look-at 1022\.5 100\.5 1023\.04$
+bot use 1022 100 1023 north
+await 15 ^\[bot\] did: use 1022 100 1023 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672044: 500 tick\(s\)$ && tick query completed 6672044
+bot expect inventory-within 10 menu-after 63
+await 15 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 12 slot 0 minecraft:bucket 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:bucket 2$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672045: 516 tick\(s\)$ && tick query completed 6672045
+bot expect inventory-within 12 cursor minecraft:bucket 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 2$
+bot inventory-click 54 left
+await 15 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672046: 532 tick\(s\)$ && tick query completed 6672046
+bot expect inventory-within 12 slot 54 minecraft:bucket 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:bucket 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672047: 540 tick\(s\)$ && tick query completed 6672047
+await-cmd 45 \bRF_MONWHOLE_DECOY_BLANKS_RETURNED$ && execute unless data block 1022 100 1023 Items[{Slot:0b}] if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:bucket",count:2}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:2000} if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_DECOY_BLANKS_RETURNED
+cmd tp WholeMonKeeper 1025.5 100 1029.5 180 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672048: 544 tick\(s\)$ && tick query completed 6672048
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1025.5 100.5 1027.96
+await 15 ^\[bot\] did: look-at 1025\.5 100\.5 1027\.96$
+bot use 1025 100 1027 south
+await 15 ^\[bot\] did: use 1025 100 1027 south$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672049: 564 tick\(s\)$ && tick query completed 6672049
+bot expect inventory-within 10 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 10 menu-after 72$
+bot expect inventory-within 12 slot 63 minecraft:bucket 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 63 minecraft:bucket 2$
+bot inventory-click 63 left
+await 15 ^\[bot\] did: inventory-click 63 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672050: 580 tick\(s\)$ && tick query completed 6672050
+bot expect inventory-within 12 cursor minecraft:bucket 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bucket 2$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672051: 596 tick\(s\)$ && tick query completed 6672051
+bot expect inventory-within 12 slot 1 minecraft:bucket 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:bucket 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672052: 604 tick\(s\)$ && tick query completed 6672052
+await-cmd 45 \bRF_MONWHOLE_TWO_REGISTERED_PLAIN_REAL$ && execute if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:2}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1025 100 1027 Items[2] unless data block 1022 100 1023 Items[{Slot:0b}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:2000} unless data entity WholeMonKeeper Inventory[{id:"minecraft:bucket"}] unless data entity WholeMonKeeper Inventory[{id:"minecraft:water_bucket"}] if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_TWO_REGISTERED_PLAIN_REAL
+await-cmd 45 WholeMonKeeper has the following entity data: \[.*\]$ && data get entity WholeMonKeeper Inventory
+await-cmd 45 WholeMonKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity WholeMonKeeper UUID
+await-cmd 45 \b1027, 100, 1025 has the following block data: \{.*\}$ && data get block 1027 100 1025
+await-cmd 45 \b1025, 100, 1027 has the following block data: \{.*\}$ && data get block 1025 100 1027
+await-cmd 45 \b1022, 100, 1023 has the following block data: \{.*\}$ && data get block 1022 100 1023
+await-cmd 45 \b1025, 100, 1024 has the following block data: \{.*\}$ && data get block 1025 100 1024
+cmd tp WholeMonKeeper 1025.5 100 1021.5 0 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672053: 608 tick\(s\)$ && tick query completed 6672053
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672054: 612 tick\(s\)$ && tick query completed 6672054
+bot look-at 1025.5 100.5 1024.04
+await 15 ^\[bot\] did: look-at 1025\.5 100\.5 1024\.04$
+bot dig start 1025 100 1024 north
+await 15 ^\[bot\] did: dig start 1025 100 1024 north$
+bot dig abort
+await 15 ^\[bot\] did: dig abort$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672055: 632 tick\(s\)$ && tick query completed 6672055
+await-cmd 45 \bRF_MONWHOLE_FREE_DESTINATION_PAID_ONE$ && execute if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:1000} if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1022 100 1023 Items[{Slot:0b}] unless data entity WholeMonKeeper Inventory[{id:"minecraft:bucket"}] if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] unless data entity WholeMonKeeper Inventory[{Slot:8b}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_FREE_DESTINATION_PAID_ONE
+await-cmd 45 WholeMonKeeper has the following entity data: \[.*\]$ && data get entity WholeMonKeeper Inventory
+await-cmd 45 WholeMonKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity WholeMonKeeper UUID
+await-cmd 45 \b1027, 100, 1025 has the following block data: \{.*\}$ && data get block 1027 100 1025
+await-cmd 45 \b1025, 100, 1027 has the following block data: \{.*\}$ && data get block 1025 100 1027
+await-cmd 45 \b1022, 100, 1023 has the following block data: \{.*\}$ && data get block 1022 100 1023
+await-cmd 45 \b1025, 100, 1024 has the following block data: \{.*\}$ && data get block 1025 100 1024
+bot quit
+stop
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6672056: 632 tick\(s\)$ && tick query completed 6672056
+botstart WholeMonKeeper
+await 30 \[bot\] joined as WholeMonKeeper
+bot physics manual
+cmd gamemode survival WholeMonKeeper
+await-cmd 45 WholeMonKeeper has the following entity data: \[.*\]$ && data get entity WholeMonKeeper Inventory
+await-cmd 45 WholeMonKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity WholeMonKeeper UUID
+await-cmd 45 \bRF_MONWHOLE_FIRST_COLD_PAID$ && execute if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:1000} if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1022 100 1023 Items[{Slot:0b}] unless data entity WholeMonKeeper Inventory[{id:"minecraft:bucket"}] if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] unless data entity WholeMonKeeper Inventory[{Slot:8b}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_FIRST_COLD_PAID
+await-cmd 45 \b1027, 100, 1025 has the following block data: \{.*\}$ && data get block 1027 100 1025
+await-cmd 45 \b1025, 100, 1027 has the following block data: \{.*\}$ && data get block 1025 100 1027
+await-cmd 45 \b1022, 100, 1023 has the following block data: \{.*\}$ && data get block 1022 100 1023
+await-cmd 45 \b1025, 100, 1024 has the following block data: \{.*\}$ && data get block 1025 100 1024
+# Deliberately fill each remaining actual player slot; no bucket/water material is introduced.
+cmd item replace entity WholeMonKeeper hotbar.1 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667301}] 1
+cmd item replace entity WholeMonKeeper hotbar.2 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667302}] 1
+cmd item replace entity WholeMonKeeper hotbar.3 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667303}] 1
+cmd item replace entity WholeMonKeeper hotbar.5 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667305}] 1
+cmd item replace entity WholeMonKeeper hotbar.6 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667306}] 1
+cmd item replace entity WholeMonKeeper hotbar.7 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667307}] 1
+cmd item replace entity WholeMonKeeper hotbar.8 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667308}] 1
+cmd item replace entity WholeMonKeeper inventory.0 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667309}] 1
+cmd item replace entity WholeMonKeeper inventory.1 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667310}] 1
+cmd item replace entity WholeMonKeeper inventory.2 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667311}] 1
+cmd item replace entity WholeMonKeeper inventory.3 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667312}] 1
+cmd item replace entity WholeMonKeeper inventory.4 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667313}] 1
+cmd item replace entity WholeMonKeeper inventory.5 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667314}] 1
+cmd item replace entity WholeMonKeeper inventory.6 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667315}] 1
+cmd item replace entity WholeMonKeeper inventory.7 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667316}] 1
+cmd item replace entity WholeMonKeeper inventory.8 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667317}] 1
+cmd item replace entity WholeMonKeeper inventory.9 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667318}] 1
+cmd item replace entity WholeMonKeeper inventory.10 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667319}] 1
+cmd item replace entity WholeMonKeeper inventory.11 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667320}] 1
+cmd item replace entity WholeMonKeeper inventory.12 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667321}] 1
+cmd item replace entity WholeMonKeeper inventory.13 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667322}] 1
+cmd item replace entity WholeMonKeeper inventory.14 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667323}] 1
+cmd item replace entity WholeMonKeeper inventory.15 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667324}] 1
+cmd item replace entity WholeMonKeeper inventory.16 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667325}] 1
+cmd item replace entity WholeMonKeeper inventory.17 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667326}] 1
+cmd item replace entity WholeMonKeeper inventory.18 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667327}] 1
+cmd item replace entity WholeMonKeeper inventory.19 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667328}] 1
+cmd item replace entity WholeMonKeeper inventory.20 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667329}] 1
+cmd item replace entity WholeMonKeeper inventory.21 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667330}] 1
+cmd item replace entity WholeMonKeeper inventory.22 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667331}] 1
+cmd item replace entity WholeMonKeeper inventory.23 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667332}] 1
+cmd item replace entity WholeMonKeeper inventory.24 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667333}] 1
+cmd item replace entity WholeMonKeeper inventory.25 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667334}] 1
+cmd item replace entity WholeMonKeeper inventory.26 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667335}] 1
+await-cmd 45 \bRF_MONWHOLE_FULL_PAYER_PREIMAGE$ && execute if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity WholeMonKeeper Inventory[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667301}}}] if data entity WholeMonKeeper Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667302}}}] if data entity WholeMonKeeper Inventory[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667303}}}] if data entity WholeMonKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667305}}}] if data entity WholeMonKeeper Inventory[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667306}}}] if data entity WholeMonKeeper Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667307}}}] if data entity WholeMonKeeper Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667308}}}] if data entity WholeMonKeeper Inventory[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667309}}}] if data entity WholeMonKeeper Inventory[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667310}}}] if data entity WholeMonKeeper Inventory[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667311}}}] if data entity WholeMonKeeper Inventory[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667312}}}] if data entity WholeMonKeeper Inventory[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667313}}}] if data entity WholeMonKeeper Inventory[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667314}}}] if data entity WholeMonKeeper Inventory[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667315}}}] if data entity WholeMonKeeper Inventory[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667316}}}] if data entity WholeMonKeeper Inventory[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667317}}}] if data entity WholeMonKeeper Inventory[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667318}}}] if data entity WholeMonKeeper Inventory[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667319}}}] if data entity WholeMonKeeper Inventory[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667320}}}] if data entity WholeMonKeeper Inventory[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667321}}}] if data entity WholeMonKeeper Inventory[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667322}}}] if data entity WholeMonKeeper Inventory[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667323}}}] if data entity WholeMonKeeper Inventory[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667324}}}] if data entity WholeMonKeeper Inventory[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667325}}}] if data entity WholeMonKeeper Inventory[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667326}}}] if data entity WholeMonKeeper Inventory[{Slot:27b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667327}}}] if data entity WholeMonKeeper Inventory[{Slot:28b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667328}}}] if data entity WholeMonKeeper Inventory[{Slot:29b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667329}}}] if data entity WholeMonKeeper Inventory[{Slot:30b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667330}}}] if data entity WholeMonKeeper Inventory[{Slot:31b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667331}}}] if data entity WholeMonKeeper Inventory[{Slot:32b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667332}}}] if data entity WholeMonKeeper Inventory[{Slot:33b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667333}}}] if data entity WholeMonKeeper Inventory[{Slot:34b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667334}}}] if data entity WholeMonKeeper Inventory[{Slot:35b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667335}}}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:1000} if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1022 100 1023 Items[{Slot:0b}] unless data entity WholeMonKeeper Inventory[{id:"minecraft:bucket"}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_FULL_PAYER_PREIMAGE
+await-cmd 45 WholeMonKeeper has the following entity data: \[.*\]$ && data get entity WholeMonKeeper Inventory
+await-cmd 45 WholeMonKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity WholeMonKeeper UUID
+cmd tp WholeMonKeeper 1025.5 100 1021.5 0 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672057: 636 tick\(s\)$ && tick query completed 6672057
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672058: 640 tick\(s\)$ && tick query completed 6672058
+bot look-at 1025.5 100.5 1024.04
+await 15 ^\[bot\] did: look-at 1025\.5 100\.5 1024\.04$
+bot dig start 1025 100 1024 north
+await 15 ^\[bot\] did: dig start 1025 100 1024 north$
+bot dig abort
+await 15 ^\[bot\] did: dig abort$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672059: 660 tick\(s\)$ && tick query completed 6672059
+await-cmd 45 \bRF_MONWHOLE_OVERFLOW_PAID_ONE$ && execute if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity WholeMonKeeper Inventory[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667301}}}] if data entity WholeMonKeeper Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667302}}}] if data entity WholeMonKeeper Inventory[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667303}}}] if data entity WholeMonKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667305}}}] if data entity WholeMonKeeper Inventory[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667306}}}] if data entity WholeMonKeeper Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667307}}}] if data entity WholeMonKeeper Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667308}}}] if data entity WholeMonKeeper Inventory[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667309}}}] if data entity WholeMonKeeper Inventory[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667310}}}] if data entity WholeMonKeeper Inventory[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667311}}}] if data entity WholeMonKeeper Inventory[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667312}}}] if data entity WholeMonKeeper Inventory[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667313}}}] if data entity WholeMonKeeper Inventory[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667314}}}] if data entity WholeMonKeeper Inventory[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667315}}}] if data entity WholeMonKeeper Inventory[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667316}}}] if data entity WholeMonKeeper Inventory[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667317}}}] if data entity WholeMonKeeper Inventory[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667318}}}] if data entity WholeMonKeeper Inventory[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667319}}}] if data entity WholeMonKeeper Inventory[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667320}}}] if data entity WholeMonKeeper Inventory[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667321}}}] if data entity WholeMonKeeper Inventory[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667322}}}] if data entity WholeMonKeeper Inventory[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667323}}}] if data entity WholeMonKeeper Inventory[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667324}}}] if data entity WholeMonKeeper Inventory[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667325}}}] if data entity WholeMonKeeper Inventory[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667326}}}] if data entity WholeMonKeeper Inventory[{Slot:27b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667327}}}] if data entity WholeMonKeeper Inventory[{Slot:28b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667328}}}] if data entity WholeMonKeeper Inventory[{Slot:29b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667329}}}] if data entity WholeMonKeeper Inventory[{Slot:30b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667330}}}] if data entity WholeMonKeeper Inventory[{Slot:31b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667331}}}] if data entity WholeMonKeeper Inventory[{Slot:32b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667332}}}] if data entity WholeMonKeeper Inventory[{Slot:33b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667333}}}] if data entity WholeMonKeeper Inventory[{Slot:34b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667334}}}] if data entity WholeMonKeeper Inventory[{Slot:35b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667335}}}] unless data block 1027 100 1025 tankFluid unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1022 100 1023 Items[{Slot:0b}] unless data entity WholeMonKeeper Inventory[{id:"minecraft:bucket"}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} if entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14,nbt={Item:{id:"minecraft:water_bucket",count:1}}] run say RF_MONWHOLE_OVERFLOW_PAID_ONE
+await-cmd 45 WholeMonKeeper has the following entity data: \[.*\]$ && data get entity WholeMonKeeper Inventory
+await-cmd 45 WholeMonKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity WholeMonKeeper UUID
+await-cmd 45 \b1027, 100, 1025 has the following block data: \{.*\}$ && data get block 1027 100 1025
+await-cmd 45 \b1025, 100, 1027 has the following block data: \{.*\}$ && data get block 1025 100 1027
+await-cmd 45 \b1022, 100, 1023 has the following block data: \{.*\}$ && data get block 1022 100 1023
+await-cmd 45 \b1025, 100, 1024 has the following block data: \{.*\}$ && data get block 1025 100 1024
+await-cmd 45 ^Test passed[.,]\s*count:\s*1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}]
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] UUID
+await-cmd 45 has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] Item
+await-cmd 45 has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] Pos
+bot quit
+stop
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6672060: 660 tick\(s\)$ && tick query completed 6672060
+botstart WholeMonKeeper
+await 30 \[bot\] joined as WholeMonKeeper
+bot physics manual
+cmd gamemode survival WholeMonKeeper
+await-cmd 45 WholeMonKeeper has the following entity data: \[.*\]$ && data get entity WholeMonKeeper Inventory
+await-cmd 45 WholeMonKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity WholeMonKeeper UUID
+await-cmd 45 \bRF_MONWHOLE_SECOND_COLD_OVERFLOW$ && execute if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity WholeMonKeeper Inventory[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667301}}}] if data entity WholeMonKeeper Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667302}}}] if data entity WholeMonKeeper Inventory[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667303}}}] if data entity WholeMonKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667305}}}] if data entity WholeMonKeeper Inventory[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667306}}}] if data entity WholeMonKeeper Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667307}}}] if data entity WholeMonKeeper Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667308}}}] if data entity WholeMonKeeper Inventory[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667309}}}] if data entity WholeMonKeeper Inventory[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667310}}}] if data entity WholeMonKeeper Inventory[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667311}}}] if data entity WholeMonKeeper Inventory[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667312}}}] if data entity WholeMonKeeper Inventory[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667313}}}] if data entity WholeMonKeeper Inventory[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667314}}}] if data entity WholeMonKeeper Inventory[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667315}}}] if data entity WholeMonKeeper Inventory[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667316}}}] if data entity WholeMonKeeper Inventory[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667317}}}] if data entity WholeMonKeeper Inventory[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667318}}}] if data entity WholeMonKeeper Inventory[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667319}}}] if data entity WholeMonKeeper Inventory[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667320}}}] if data entity WholeMonKeeper Inventory[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667321}}}] if data entity WholeMonKeeper Inventory[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667322}}}] if data entity WholeMonKeeper Inventory[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667323}}}] if data entity WholeMonKeeper Inventory[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667324}}}] if data entity WholeMonKeeper Inventory[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667325}}}] if data entity WholeMonKeeper Inventory[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667326}}}] if data entity WholeMonKeeper Inventory[{Slot:27b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667327}}}] if data entity WholeMonKeeper Inventory[{Slot:28b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667328}}}] if data entity WholeMonKeeper Inventory[{Slot:29b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667329}}}] if data entity WholeMonKeeper Inventory[{Slot:30b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667330}}}] if data entity WholeMonKeeper Inventory[{Slot:31b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667331}}}] if data entity WholeMonKeeper Inventory[{Slot:32b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667332}}}] if data entity WholeMonKeeper Inventory[{Slot:33b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667333}}}] if data entity WholeMonKeeper Inventory[{Slot:34b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667334}}}] if data entity WholeMonKeeper Inventory[{Slot:35b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667335}}}] unless data block 1027 100 1025 tankFluid unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1022 100 1023 Items[{Slot:0b}] unless data entity WholeMonKeeper Inventory[{id:"minecraft:bucket"}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} if entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14,nbt={Item:{id:"minecraft:water_bucket",count:1}}] run say RF_MONWHOLE_SECOND_COLD_OVERFLOW
+await-cmd 45 \b1027, 100, 1025 has the following block data: \{.*\}$ && data get block 1027 100 1025
+await-cmd 45 \b1025, 100, 1027 has the following block data: \{.*\}$ && data get block 1025 100 1027
+await-cmd 45 \b1022, 100, 1023 has the following block data: \{.*\}$ && data get block 1022 100 1023
+await-cmd 45 \b1025, 100, 1024 has the following block data: \{.*\}$ && data get block 1025 100 1024
+await-cmd 45 ^Test passed[.,]\s*count:\s*1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}]
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] UUID
+await-cmd 45 has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] Item
+await-cmd 45 has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] Pos
+cmd tp WholeMonKeeper 1022.5 100 1020.5 0 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672061: 664 tick\(s\)$ && tick query completed 6672061
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672062: 668 tick\(s\)$ && tick query completed 6672062
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1022.5 100.5 1023.04
+await 15 ^\[bot\] did: look-at 1022\.5 100\.5 1023\.04$
+bot use 1022 100 1023 north
+await 15 ^\[bot\] did: use 1022 100 1023 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672063: 688 tick\(s\)$ && tick query completed 6672063
+bot expect inventory-within 10 menu-after 63
+await 15 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 12 slot 62 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 62 minecraft:stone 1$
+bot inventory-click 62 left
+await 15 ^\[bot\] did: inventory-click 62 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672064: 704 tick\(s\)$ && tick query completed 6672064
+bot expect inventory-within 12 cursor minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:stone 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672065: 720 tick\(s\)$ && tick query completed 6672065
+bot expect inventory-within 12 slot 0 minecraft:stone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:stone 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672066: 728 tick\(s\)$ && tick query completed 6672066
+await-cmd 45 \bRF_MONWHOLE_ONE_REAL_RECIPIENT_SLOT_FREED$ && execute if data block 1022 100 1023 Items[{Slot:0b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667308}}}] unless data entity WholeMonKeeper Inventory[{Slot:8b}] if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity WholeMonKeeper Inventory[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667301}}}] if data entity WholeMonKeeper Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667302}}}] if data entity WholeMonKeeper Inventory[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667303}}}] if data entity WholeMonKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667305}}}] if data entity WholeMonKeeper Inventory[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667306}}}] if data entity WholeMonKeeper Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667307}}}] if data entity WholeMonKeeper Inventory[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667309}}}] if data entity WholeMonKeeper Inventory[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667310}}}] if data entity WholeMonKeeper Inventory[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667311}}}] if data entity WholeMonKeeper Inventory[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667312}}}] if data entity WholeMonKeeper Inventory[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667313}}}] if data entity WholeMonKeeper Inventory[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667314}}}] if data entity WholeMonKeeper Inventory[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667315}}}] if data entity WholeMonKeeper Inventory[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667316}}}] if data entity WholeMonKeeper Inventory[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667317}}}] if data entity WholeMonKeeper Inventory[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667318}}}] if data entity WholeMonKeeper Inventory[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667319}}}] if data entity WholeMonKeeper Inventory[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667320}}}] if data entity WholeMonKeeper Inventory[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667321}}}] if data entity WholeMonKeeper Inventory[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667322}}}] if data entity WholeMonKeeper Inventory[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667323}}}] if data entity WholeMonKeeper Inventory[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667324}}}] if data entity WholeMonKeeper Inventory[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667325}}}] if data entity WholeMonKeeper Inventory[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667326}}}] if data entity WholeMonKeeper Inventory[{Slot:27b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667327}}}] if data entity WholeMonKeeper Inventory[{Slot:28b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667328}}}] if data entity WholeMonKeeper Inventory[{Slot:29b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667329}}}] if data entity WholeMonKeeper Inventory[{Slot:30b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667330}}}] if data entity WholeMonKeeper Inventory[{Slot:31b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667331}}}] if data entity WholeMonKeeper Inventory[{Slot:32b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667332}}}] if data entity WholeMonKeeper Inventory[{Slot:33b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667333}}}] if data entity WholeMonKeeper Inventory[{Slot:34b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667334}}}] if data entity WholeMonKeeper Inventory[{Slot:35b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667335}}}] unless data block 1027 100 1025 tankFluid if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14,nbt={Item:{id:"minecraft:water_bucket",count:1}}] run say RF_MONWHOLE_ONE_REAL_RECIPIENT_SLOT_FREED
+cmd tp WholeMonKeeper @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},sort=nearest,limit=1]
+await 20 \[bot\] teleported to .*
+cmd tick sprint 40t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672067: 768 tick\(s\)$ && tick query completed 6672067
+await-cmd 45 \bRF_MONWHOLE_ACTUAL_DROPPED_RESULT_COLLECTED$ && execute if data entity WholeMonKeeper Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity WholeMonKeeper Inventory[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667301}}}] if data entity WholeMonKeeper Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667302}}}] if data entity WholeMonKeeper Inventory[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667303}}}] if data entity WholeMonKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667305}}}] if data entity WholeMonKeeper Inventory[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667306}}}] if data entity WholeMonKeeper Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667307}}}] if data entity WholeMonKeeper Inventory[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667309}}}] if data entity WholeMonKeeper Inventory[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667310}}}] if data entity WholeMonKeeper Inventory[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667311}}}] if data entity WholeMonKeeper Inventory[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667312}}}] if data entity WholeMonKeeper Inventory[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667313}}}] if data entity WholeMonKeeper Inventory[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667314}}}] if data entity WholeMonKeeper Inventory[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667315}}}] if data entity WholeMonKeeper Inventory[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667316}}}] if data entity WholeMonKeeper Inventory[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667317}}}] if data entity WholeMonKeeper Inventory[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667318}}}] if data entity WholeMonKeeper Inventory[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667319}}}] if data entity WholeMonKeeper Inventory[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667320}}}] if data entity WholeMonKeeper Inventory[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667321}}}] if data entity WholeMonKeeper Inventory[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667322}}}] if data entity WholeMonKeeper Inventory[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667323}}}] if data entity WholeMonKeeper Inventory[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667324}}}] if data entity WholeMonKeeper Inventory[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667325}}}] if data entity WholeMonKeeper Inventory[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667326}}}] if data entity WholeMonKeeper Inventory[{Slot:27b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667327}}}] if data entity WholeMonKeeper Inventory[{Slot:28b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667328}}}] if data entity WholeMonKeeper Inventory[{Slot:29b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667329}}}] if data entity WholeMonKeeper Inventory[{Slot:30b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667330}}}] if data entity WholeMonKeeper Inventory[{Slot:31b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667331}}}] if data entity WholeMonKeeper Inventory[{Slot:32b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667332}}}] if data entity WholeMonKeeper Inventory[{Slot:33b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667333}}}] if data entity WholeMonKeeper Inventory[{Slot:34b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667334}}}] if data entity WholeMonKeeper Inventory[{Slot:35b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667335}}}] if data block 1022 100 1023 Items[{Slot:0b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667308}}}] unless data block 1027 100 1025 tankFluid if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1025 100 1027 Items[{Slot:1b}] unless data entity WholeMonKeeper Inventory[{id:"minecraft:bucket"}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_ACTUAL_DROPPED_RESULT_COLLECTED
+await-cmd 45 Found 2 matching item && clear WholeMonKeeper minecraft:water_bucket 0
+await-cmd 45 WholeMonKeeper has the following entity data: \[.*\]$ && data get entity WholeMonKeeper Inventory
+await-cmd 45 WholeMonKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity WholeMonKeeper UUID
+await-cmd 45 \b1027, 100, 1025 has the following block data: \{.*\}$ && data get block 1027 100 1025
+await-cmd 45 \b1025, 100, 1027 has the following block data: \{.*\}$ && data get block 1025 100 1027
+await-cmd 45 \b1022, 100, 1023 has the following block data: \{.*\}$ && data get block 1022 100 1023
+await-cmd 45 \b1025, 100, 1024 has the following block data: \{.*\}$ && data get block 1025 100 1024
+cmd tp WholeMonKeeper 1025.5 100 1021.5 0 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672068: 772 tick\(s\)$ && tick query completed 6672068
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672069: 776 tick\(s\)$ && tick query completed 6672069
+bot look-at 1025.5 100.5 1024.04
+await 15 ^\[bot\] did: look-at 1025\.5 100\.5 1024\.04$
+bot dig start 1025 100 1024 north
+await 15 ^\[bot\] did: dig start 1025 100 1024 north$
+bot dig abort
+await 15 ^\[bot\] did: dig abort$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6672070: 796 tick\(s\)$ && tick query completed 6672070
+await-cmd 45 \bRF_MONWHOLE_EMPTY_MEASURE_NO_COPY$ && execute if data entity WholeMonKeeper Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity WholeMonKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity WholeMonKeeper Inventory[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667301}}}] if data entity WholeMonKeeper Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667302}}}] if data entity WholeMonKeeper Inventory[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667303}}}] if data entity WholeMonKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667305}}}] if data entity WholeMonKeeper Inventory[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667306}}}] if data entity WholeMonKeeper Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667307}}}] if data entity WholeMonKeeper Inventory[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667309}}}] if data entity WholeMonKeeper Inventory[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667310}}}] if data entity WholeMonKeeper Inventory[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667311}}}] if data entity WholeMonKeeper Inventory[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667312}}}] if data entity WholeMonKeeper Inventory[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667313}}}] if data entity WholeMonKeeper Inventory[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667314}}}] if data entity WholeMonKeeper Inventory[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667315}}}] if data entity WholeMonKeeper Inventory[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667316}}}] if data entity WholeMonKeeper Inventory[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667317}}}] if data entity WholeMonKeeper Inventory[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667318}}}] if data entity WholeMonKeeper Inventory[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667319}}}] if data entity WholeMonKeeper Inventory[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667320}}}] if data entity WholeMonKeeper Inventory[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667321}}}] if data entity WholeMonKeeper Inventory[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667322}}}] if data entity WholeMonKeeper Inventory[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667323}}}] if data entity WholeMonKeeper Inventory[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667324}}}] if data entity WholeMonKeeper Inventory[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667325}}}] if data entity WholeMonKeeper Inventory[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667326}}}] if data entity WholeMonKeeper Inventory[{Slot:27b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667327}}}] if data entity WholeMonKeeper Inventory[{Slot:28b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667328}}}] if data entity WholeMonKeeper Inventory[{Slot:29b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667329}}}] if data entity WholeMonKeeper Inventory[{Slot:30b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667330}}}] if data entity WholeMonKeeper Inventory[{Slot:31b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667331}}}] if data entity WholeMonKeeper Inventory[{Slot:32b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667332}}}] if data entity WholeMonKeeper Inventory[{Slot:33b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667333}}}] if data entity WholeMonKeeper Inventory[{Slot:34b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667334}}}] if data entity WholeMonKeeper Inventory[{Slot:35b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667335}}}] if data block 1022 100 1023 Items[{Slot:0b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667308}}}] unless data block 1027 100 1025 tankFluid if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1025 100 1027 Items[{Slot:1b}] unless data entity WholeMonKeeper Inventory[{id:"minecraft:bucket"}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_EMPTY_MEASURE_NO_COPY
+await-cmd 45 Found 2 matching item && clear WholeMonKeeper minecraft:water_bucket 0
+await-cmd 45 WholeMonKeeper has the following entity data: \[.*\]$ && data get entity WholeMonKeeper Inventory
+await-cmd 45 WholeMonKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity WholeMonKeeper UUID
+await-cmd 45 \b1027, 100, 1025 has the following block data: \{.*\}$ && data get block 1027 100 1025
+await-cmd 45 \b1025, 100, 1027 has the following block data: \{.*\}$ && data get block 1025 100 1027
+await-cmd 45 \b1022, 100, 1023 has the following block data: \{.*\}$ && data get block 1022 100 1023
+await-cmd 45 \b1025, 100, 1024 has the following block data: \{.*\}$ && data get block 1025 100 1024
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
