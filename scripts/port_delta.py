@@ -30,6 +30,7 @@ DEFAULT_MAX_FILE_BYTES = 4 << 20     # 4 MiB per untracked file cap
 DEFAULT_MAX_PLAN_BYTES = 2 << 20     # 2 MiB per staged reviewed cohort/manifest JSON
 DEFAULT_MAX_RECEIPT_BYTES = 8 << 20  # 8 MiB total receipts returned
 DEFAULT_MAX_LOG_TAIL_BYTES = 256 << 10
+_RECEIPT_WINDOWS = os.name == "nt"
 
 _EXCLUDED_DIR_PREFIXES = (
     "target/", "engine/target/", "cache/", "run/", ".wt/", ".git/", "node_modules/",
@@ -1481,6 +1482,21 @@ def read_exact_receipt(
         return (
             info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
             info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+            getattr(info, "st_birthtime_ns", None) if _RECEIPT_WINDOWS else None,
+        )
+
+    def same_opened_file(by_path, by_fd):
+        if by_path == by_fd:
+            return True
+        # CPython on Windows can report birth time through lstat and change
+        # time through fstat (python/cpython#157671). Only permit this exact
+        # cross-API distinction when both expose matching nonzero birth time.
+        # Each API must still retain its complete identity during the read.
+        birth = by_path[7]
+        return (
+            _RECEIPT_WINDOWS and type(birth) is int and birth != 0
+            and by_path[6] == birth and by_fd[7] == birth
+            and by_path[:6] == by_fd[:6]
         )
 
     try:
@@ -1500,10 +1516,11 @@ def read_exact_receipt(
         fd = os.open(path, flags)
         try:
             with os.fdopen(fd, "rb", closefd=False) as stream:
-                if file_identity(os.fstat(fd)) != identity:
+                opened_identity = file_identity(os.fstat(fd))
+                if not same_opened_file(identity, opened_identity):
                     raise ValueError("exact receipt identity changed before read")
                 raw = stream.read(expected_bytes + 1)
-                if file_identity(os.fstat(fd)) != identity:
+                if file_identity(os.fstat(fd)) != opened_identity:
                     raise ValueError("exact receipt identity changed during read")
         finally:
             os.close(fd)
