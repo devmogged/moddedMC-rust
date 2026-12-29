@@ -367,7 +367,118 @@ _LINUX_COMMON_EXTERNAL = (12733,"927c9cce1c6c3807dfc53480c4193d08a4a4a2d4f0699c6
 _LINUX_COMMON_EXPECTED = {"pack-dev":(84950568,"c234dc30b26bd986f54e4046aad41dbf82e00615ab14960ef28b22f5e18afe70"),"moddedmc-harness":(9853920,"3497f59414ddc7bbd25299afa71eeb36fcdf133dc225f03adb2b2528b4316ef5"),"moddedmc-bot":(14864984,"2648d80e64349fc0d8af183aa26aded155636b1ffd8e028ce4e69e8c1949f36c")}
 
 
-def restore_verified_linux_common(root, archive, external_receipt, destination, *, source_base=None):
+# Second actual producer, commissioned by an independent non-overwrite
+# full private copy of the exact three files. New profile is explicit only;
+# the historical kit remains the default. No current gameplay/cross-host claim.
+_LINUX_COMMON_CURRENT = {
+    "job": "mmc-backlog-common-cooking-v2-1416-dec28-a4",
+    "name": "common-cooking-v2-1416-8619917.tar",
+    "archive": (110100480, "9836652bd4e57b08b3dbb1ef7e3d0890b631d4bca84e92aa5088ac877483b4e0"),
+    "side": (101, "f5003117d88104df38049c712f006720c88a380609e4b4c0a393ae971d476721"),
+    "manifest": (17218, "5fcb075dd82a3480810f22d3899255a82d19d601d2fa00339e50e7332953df32"),
+    "external": (17608, "5e517954bd2bef3f8a1b51b2ed347f5eda7ef65fc096f34e476b65b56f1d0fdd"),
+    "terminal": (18483, "703ddb34c4e2e5d872a7418358a5e179675205a398614d5883c1149e0ceef833"),
+    "expected": {
+        "moddedmc-bot": (14870296, "aa102c674f91f96d053c5f4b18b1ea2b9e9ac7662f6ec841f6c474ec3c71cefc"),
+        "moddedmc-harness": (9853104, "ac67b2b2316699bbc2f8eb4731f2a31c6cfa27d9351a969c32101874d04bef88"),
+        "pack-dev": (85354568, "6f4f6e261e4e97640a3ae430bf54f13b43746bfc21392e851fec84c5161a418e"),
+    },
+    "source_head": "315f324a156e35c3c06831c638caa9a215326388",
+    "compiled_tree": "c5e48bd5433fed726991769da5226ac61b2d0d3f",
+    "source_custody": (1190, 21867787, "eaaa067792f55b06f4f7772f867e7ee56ea29146fb749375e83582f78d8b45c0", "d77f1172f7e2035c1a2086cdbe3cc83bdedf534bce918904f7251b0fd7c7b343"),
+    "owner": "8619917b0f2ba9c49119889b81b03e6a001c09d1",
+    "owner_tree": "3370f48fdd2711d3822d6b84e53e3bf18ba9e18c",
+    "owner_custody": (4238, 125737697, "4cdad7616f43aae6ad9477f75b936c34b04d8e5b5af26053d596d81498e52ff9", "d8fc84052fbd3b4291b82815667020c032c11af2b26c1e394458f8becaddc6b4"),
+    "native_server": (64187408, "20079a472e74225dc17f924ae69eb7710b372f58", "ca9ff6a1b27e603d4abb3660eb00884019675471f8cfe99a4f4659d2c79ffa96"),
+    "external_status": "DURABLE_CURRENT_COMMON_PREBUILT_SAME_IMAGE_COMPATIBLE_PRODUCT_QUALIFICATION_PENDING",
+    "cross_host_status": "not-yet-proven for another runtime; actual product qualification required",
+    "stages": (
+        "rust-version",
+        "cargo-version",
+        "rustfmt-version",
+        "clippy-version",
+        "pinned-toolchain-components",
+        "readelf-version",
+        "root-api-strict",
+        "moddedmc-host-fmt",
+        "moddedmc-host-check",
+        "moddedmc-host-clippy",
+        "moddedmc-bot-fmt",
+        "moddedmc-bot-check",
+        "moddedmc-bot-clippy",
+        "host-actual-current-unit-regressions",
+        "bot-current-target-unit-regressions",
+        "common-bot-optimized-build",
+        "pack-dev-actual-elf-runtime-requirements",
+        "pack-dev-actual-loader-verify",
+        "pack-dev-actual-loader-list",
+        "moddedmc-harness-actual-elf-runtime-requirements",
+        "moddedmc-harness-actual-loader-verify",
+        "moddedmc-harness-actual-loader-list",
+        "moddedmc-bot-actual-elf-runtime-requirements",
+        "moddedmc-bot-actual-loader-verify",
+        "moddedmc-bot-actual-loader-list",
+    ),
+    "remote_volume": "mmc-stock-assets",
+    "remote_prefix": "common-prebuilt/common-cooking-v2-1416-8619917/",
+    "remote_external": "common-prebuilt/common-cooking-v2-1416-8619917/terminal-external-readback.json",
+}
+
+
+def _linux_common_profile(kit):
+    if kit is None:
+        prefix = "recovery-jobs/" + _LINUX_COMMON_JOB + "/"
+        return {
+            "job": _LINUX_COMMON_JOB, "name": _LINUX_COMMON_NAME, "archive": _LINUX_COMMON_ARCHIVE,
+            "side": _LINUX_COMMON_SIDE, "manifest": _LINUX_COMMON_MANIFEST,
+            "external": _LINUX_COMMON_EXTERNAL, "expected": _LINUX_COMMON_EXPECTED,
+            "compiled_tree": "08e1bf2cbe2c170d7a6175c287c82112710d5f6f",
+            "owner": "d06740ebd2739f98afb125ea2f076abf1cb89037",
+            "external_status": "DURABLE_COMMON_PREBUILT_AWAIT_COLAB_CROSS_HOST_QUALIFICATION",
+            "stages": None, "remote_volume": None, "remote_prefix": prefix + _LINUX_COMMON_JOB + "/",
+            "remote_external": prefix + "sandbox-terminal-external-readback.json",
+        }
+    if kit != _LINUX_COMMON_CURRENT["job"]:
+        raise ValueError("unknown explicit Linux common kit")
+    return _LINUX_COMMON_CURRENT
+
+
+def _verify_current_common_producer(profile, manifest, external):
+    """Additional exact actual A4 source/stage/readback continuity for the explicit second kit."""
+    source, owner, candidate = manifest["source"], manifest["owner"], external["candidate"]
+    assert manifest["schema"] == 1
+    assert source["head"] == source["cofit"] == profile["source_head"]
+    assert source["head_tree"] == source["cofit_tree"] == profile["compiled_tree"]
+    assert tuple(source[key] for key in ("rows", "bytes", "selected_metadata_sha256",
+                                        "selected_manifest_sha256")) == profile["source_custody"]
+    assert source["no_private_guarded_or_impulse_graft"] is True
+    assert owner["owner"] == profile["owner"] and owner["owner_tree"] == profile["owner_tree"]
+    assert tuple(owner[key] for key in ("rows", "bytes", "selected_metadata_sha256",
+                                       "selected_manifest_sha256")) == profile["owner_custody"]
+    native = manifest["native_server"]
+    assert (native["bytes"], native["sha1"], native["sha256"]) == profile["native_server"]
+    assert all(native[key] is True for key in ("actual_compiler_datapack_member_verified",
+                "before_strict_server_pin_verified", "after_compiler_server_pin_verified",
+                "local_server_env", "no_download_fallback", "owned_exact_copy", "private_pair_verified"))
+    assert manifest["image_tools"]["no_tool_download"] is True
+    assert manifest["same_immutable_image_loader_verified"] is True
+    assert manifest["old_private_guarded_or_impulse_parity_claimed"] is False
+    assert manifest["matched_product_gameplay_claimed"] is False
+    assert manifest["cross_host_runtime_status"] == profile["cross_host_status"]
+    assert all(row["elf"]["actual_loader_verify_rc"] == row["elf"]["actual_loader_list_rc"] == 0
+               for row in manifest["artifacts"])
+    assert external["manifest"] == dict(zip(("bytes", "sha256"), profile["manifest"]))
+    assert external["terminal"] == dict(zip(("bytes", "sha256"), profile["terminal"]))
+    assert candidate["archive"] == profile["name"] and candidate["independent_restore_verified"] is True
+    assert (candidate["sidecar_bytes"], candidate["sidecar_sha256"]) == profile["side"]
+    stages = manifest["strict_stages"]
+    assert tuple(row["stage"] for row in stages) == profile["stages"]
+    streams = {row["stage"] + "." + suffix: {"bytes": row[suffix + "_bytes"],
+               "sha256": row[suffix + "_sha256"]} for row in stages for suffix in ("stdout", "stderr")}
+    assert external["stage_raw"] == streams
+
+
+def restore_verified_linux_common(root, archive, external_receipt, destination, *, source_base=None, kit=None):
     """Explicit restore of the independently verified current private common kit.
     No provider, build, fetch or gameplay; source compatibility is a separate
     checked result, never inferred from a restored ELF file.
@@ -384,10 +495,9 @@ def restore_verified_linux_common(root, archive, external_receipt, destination, 
     if not __debug__ or sys.platform != "linux" or os.uname().machine != "x86_64":
         raise ValueError("ordinary non-optimized Linux x86-64 verification required")
     P = pathlib.Path
+    selected = _linux_common_profile(kit)
     JOB, NAME, ARCHIVE, SIDE, MANIFEST, EXTERNAL, EXPECTED = (
-        _LINUX_COMMON_JOB, _LINUX_COMMON_NAME, _LINUX_COMMON_ARCHIVE,
-        _LINUX_COMMON_SIDE, _LINUX_COMMON_MANIFEST, _LINUX_COMMON_EXTERNAL,
-        _LINUX_COMMON_EXPECTED)
+        selected[key] for key in ("job", "name", "archive", "side", "manifest", "external", "expected"))
     archive = P(archive).absolute()
     external_receipt = P(external_receipt).absolute()
     destination = P(destination).absolute()
@@ -456,6 +566,8 @@ def restore_verified_linux_common(root, archive, external_receipt, destination, 
     result = {"phase": "linux_common_restore", "artifact_manifest_sha256": MANIFEST[1],
               "archive_sha256": ARCHIVE[1], "external_readback_sha256": EXTERNAL[1],
               "shared_ready": False, "runtime_ready": False, "gameplay": "not_run"}
+    if kit is not None:
+        result["linux_common_kit"] = kit
     phase = "private_archive"
     try:
         _private_directory(STAGE)
@@ -465,7 +577,7 @@ def restore_verified_linux_common(root, archive, external_receipt, destination, 
         pin_file(side_path, SIDE)
         eraw = check(external_receipt.read_bytes(), EXTERNAL)
         ext = parsed(eraw)
-        assert ext["status"] == "DURABLE_COMMON_PREBUILT_AWAIT_COLAB_CROSS_HOST_QUALIFICATION"
+        assert ext["status"] == selected["external_status"]
         assert ext["job"] == JOB and ext["process_poll"] == 0 and ext["sandbox_terminal_poll"] == 137
         assert ext["private_archive_full_readback_verified"] is True
         assert ext["private_sidecar_verified"] is True and ext["all_four_tar_members_independently_verified"] is True
@@ -509,12 +621,14 @@ def restore_verified_linux_common(root, archive, external_receipt, destination, 
         m = parsed(manifest)
         assert m["job"] == JOB and all(m[k] == ext[k] for k in ("source", "owner", "native_server", "image_tools"))
         assert m["artifacts"] == cand["artifacts"]
-        compiled_tree = "08e1bf2cbe2c170d7a6175c287c82112710d5f6f"
-        owner = "d06740ebd2739f98afb125ea2f076abf1cb89037"
+        compiled_tree, owner = selected["compiled_tree"], selected["owner"]
         assert m["source"]["cofit_tree"] == compiled_tree and m["owner"]["owner"] == owner
         assert m["image_tools"]["toolchain"] == "1.100.0-x86_64-unknown-linux-gnu"
-        assert all(r["rc"] == 0 for r in m["strict_stages"]) and len(m["strict_stages"]) == 19
+        stage_count = 19 if selected["stages"] is None else len(selected["stages"])
+        assert all(r["rc"] == 0 for r in m["strict_stages"]) and len(m["strict_stages"]) == stage_count
         assert len(m["artifacts"]) == 3 and {a["name"] for a in m["artifacts"]} == set(EXPECTED)
+        if kit is not None:
+            _verify_current_common_producer(selected, m, ext)
 
         phase = "source_custody"
         result["source"] = {"source_compatible": False, "status": "not_checked"}
@@ -611,33 +725,35 @@ def restore_verified_linux_common(root, archive, external_receipt, destination, 
             shutil.rmtree(STAGE)
 
 
-def _linux_common_modal_child(stage, volume_name, workspace, volume_id):
+def _linux_common_modal_child(stage, volume_name, workspace, volume_id, kit=None):
     """One isolated SDK process: hydrate intended workspace/volume, read exact three blobs."""
     from port_stock_inputs import _code_input_private_root, _code_input_remote_read, _stock_modal_volume
 
+    selected = _linux_common_profile(kit)
+    if selected["remote_volume"] is not None and volume_name != selected["remote_volume"]:
+        raise ValueError("explicit common kit requires its exact existing private volume name")
     stage = _code_input_private_root(Path(stage))
     volume, _ = _stock_modal_volume(volume_name, workspace)
     if volume.object_id != volume_id:
         raise ValueError("exact authorized common volume identity not verified")
-    prefix = "recovery-jobs/" + _LINUX_COMMON_JOB + "/"
-    kit = prefix + _LINUX_COMMON_JOB + "/"
+    prefix, name = selected["remote_prefix"], selected["name"]
     entries = [
-        (prefix + "sandbox-terminal-external-readback.json", "external-readback.json", _LINUX_COMMON_EXTERNAL),
-        (kit + _LINUX_COMMON_NAME + ".sha256", _LINUX_COMMON_NAME + ".sha256", _LINUX_COMMON_SIDE),
-        (kit + _LINUX_COMMON_NAME, _LINUX_COMMON_NAME, _LINUX_COMMON_ARCHIVE),
+        (selected["remote_external"], "external-readback.json", selected["external"]),
+        (prefix + name + ".sha256", name + ".sha256", selected["side"]),
+        (prefix + name, name, selected["archive"]),
     ]
     for remote, local, pin in entries:
         _code_input_remote_read(volume, remote, stage / local, *pin)
         if local.endswith(".sha256"):
-            side = (_LINUX_COMMON_ARCHIVE[1] + "  " + _LINUX_COMMON_NAME + "\n").encode("ascii")
+            side = (selected["archive"][1] + "  " + name + "\n").encode("ascii")
             if (stage / local).read_bytes() != side:
                 raise ValueError("exact common archive sidecar mismatch")
     return {"identity_verified": True, "exact_private_readback": True,
-            "archive_sha256": _LINUX_COMMON_ARCHIVE[1], "external_sha256": _LINUX_COMMON_EXTERNAL[1]}
+            "archive_sha256": selected["archive"][1], "external_sha256": selected["external"][1]}
 
 
 def restore_verified_linux_common_modal(root, destination, *, volume, profile, workspace, volume_id,
-                                       source_base=None, timeout_s=1200.0):
+                                       source_base=None, timeout_s=1200.0, kit=None):
     """Read only the exact already-published private common kit; restore and independently verify ELF."""
     import tempfile
     from port_stock_inputs import _MODAL_NAME_RE, _code_input_private_root, _private_directory, _stock_modal_env
@@ -647,6 +763,9 @@ def restore_verified_linux_common_modal(root, destination, *, volume, profile, w
     if (not all(isinstance(x, str) and _MODAL_NAME_RE.fullmatch(x) for x in (volume, profile, workspace))
             or not isinstance(volume_id, str) or not re.fullmatch(r"vo-[A-Za-z0-9]{8,64}", volume_id)):
         raise ValueError("explicit common Modal volume, profile, expected workspace and volume ID required")
+    selected = _linux_common_profile(kit)
+    if selected["remote_volume"] is not None and volume != selected["remote_volume"]:
+        raise ValueError("explicit common kit requires its exact existing private volume name")
     env = _stock_modal_env(profile)
     destination = Path(destination).absolute()
     parent = destination.parent
@@ -657,7 +776,7 @@ def restore_verified_linux_common_modal(root, destination, *, volume, profile, w
     _private_directory(parent)
     _private_directory(destination)
     expected = {"identity_verified": True, "exact_private_readback": True,
-                "archive_sha256": _LINUX_COMMON_ARCHIVE[1], "external_sha256": _LINUX_COMMON_EXTERNAL[1]}
+                "archive_sha256": selected["archive"][1], "external_sha256": selected["external"][1]}
     program = (
         "import json, sys\n"
         "sys.path.insert(0, sys.argv[1])\n"
@@ -671,6 +790,8 @@ def restore_verified_linux_common_modal(root, destination, *, volume, profile, w
     with tempfile.TemporaryDirectory(prefix=".common-remote-", dir=parent) as temp:
         stage = _code_input_private_root(Path(temp))
         args = [str(stage), volume, workspace, volume_id]
+        if kit is not None:
+            args.append(kit)
         try:
             proc = subprocess.run([sys.executable, "-I", "-B", "-c", program,
                                    str(Path(__file__).resolve().parent), json.dumps(args)],
@@ -681,8 +802,8 @@ def restore_verified_linux_common_modal(root, destination, *, volume, profile, w
             raise RuntimeError("common archive readback refused; verify explicit identity and exact published kit") from None
         # Parent verifier rehashes the complete archive, sidecar, external
         # producer receipt and each artifact and verifies local ELF closure.
-        result = restore_verified_linux_common(root, stage / _LINUX_COMMON_NAME, stage / "external-readback.json",
-                                               destination, source_base=source_base)
+        result = restore_verified_linux_common(root, stage / selected["name"], stage / "external-readback.json",
+                                               destination, source_base=source_base, kit=kit)
         return {**result, "remote_identity_verified": True, "remote_exact_readback": True}
 
 
@@ -701,6 +822,7 @@ def main():
     parser.add_argument("--linux-common-modal-volume-id", help="explicit expected hydrated volume ID")
     parser.add_argument("--linux-common-destination", type=Path,
                         help="new private output directory for exact Linux common artifacts")
+    parser.add_argument("--linux-common-kit", help="one explicitly pinned Linux common kit (historical kit is the default)")
     parser.add_argument("--linux-common-check-source", action="store_true",
                         help="also require selected target compiler inputs to match the locally present compiled tree")
     args = parser.parse_args()
@@ -708,7 +830,8 @@ def main():
     remote = (args.linux_common_modal_volume, args.linux_common_modal_profile,
               args.linux_common_modal_workspace, args.linux_common_modal_volume_id)
     remote_requested = any(x is not None for x in remote)
-    if args.linux_common_archive is not None or args.linux_common_destination is not None or args.linux_common_check_source or remote_requested:
+    if (args.linux_common_archive is not None or args.linux_common_destination is not None
+            or args.linux_common_check_source or args.linux_common_kit is not None or remote_requested):
         if args.linux_common_destination is None or args.approved_package:
             parser.error("Linux common mode requires one new private destination and no package options")
         if remote_requested:
@@ -723,11 +846,12 @@ def main():
                 result = restore_verified_linux_common_modal(
                     root, args.linux_common_destination, volume=remote[0], profile=remote[1],
                     workspace=remote[2], volume_id=remote[3],
-                    source_base=args.base if args.linux_common_check_source else None)
+                    source_base=args.base if args.linux_common_check_source else None, kit=args.linux_common_kit)
             else:
                 result = restore_verified_linux_common(root, args.linux_common_archive, Path(args.receipt),
                                                        args.linux_common_destination,
-                                                       source_base=args.base if args.linux_common_check_source else None)
+                                                       source_base=args.base if args.linux_common_check_source else None,
+                                                       kit=args.linux_common_kit)
         except (KeyError, TypeError, ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
             result = {"phase": "linux_common_restore", "outcome": "blocked",
                       "reason": str(exc)[:300], "shared_ready": False, "runtime_ready": False, "gameplay": "not_run"}
