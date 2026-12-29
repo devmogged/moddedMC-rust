@@ -49,7 +49,8 @@ cmd weather rain 99999
 cmd tick sprint 80t
 await 30 commands\.tick\.sprint\.report
 cmd tp ranger 1030.5 260 1028.5
-await-cmd 30 ^Test passed && execute if entity @e[tag=NaturalCoat,type=alexsmobs:moose] if entity @e[tag=NeighborCoat,type=alexsmobs:moose]
+# Entity selectors can match before the shared chunk loads. Wait while frozen.
+await-cmd 30 ^Test passed && execute if loaded 1030 260 1030 if entity @e[tag=NaturalCoat,type=alexsmobs:moose] if entity @e[tag=NeighborCoat,type=alexsmobs:moose]
 await-cmd 6 34b, 115b, 110b, 111b, 119b, 121b, 34b, 58b, 116b, 114b, 117b, 101b && data get entity @e[tag=NaturalCoat,limit=1] data.moddedmc.state
 await-cmd 6 34b, 112b, 101b, 114b, 109b, 97b, 110b, 101b, 110b, 116b, 95b, 115b, 110b, 111b, 119b, 34b, 58b, 116b, 114b, 117b, 101b && data get entity @e[tag=PlayerCoat,limit=1] data.moddedmc.state
 # A visible entity may not tick on the first world step after loading the chunk.
