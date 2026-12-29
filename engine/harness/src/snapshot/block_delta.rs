@@ -429,11 +429,9 @@ mod tests {
                 .strip_prefix("expect ")
                 .ok_or("override expect")?,
         )?;
-        let stock_base =
-            "[11:17:27] [Server thread/INFO]: System chat: There are 1 data pack(s) enabled: [vanilla (built-in)]";
+        let stock_base = "[11:17:27] [Server thread/INFO]: System chat: There are 1 data pack(s) enabled: [vanilla (built-in)]";
         let native_base = "There are 2 data pack(s) enabled: [vanilla], [pumpkin-unit-test]";
-        let stock_override =
-            "[11:17:27] [Server thread/INFO]: System chat: There are 2 data pack(s) enabled: [vanilla (built-in)], [file/portal-probe (world)]";
+        let stock_override = "[11:17:27] [Server thread/INFO]: System chat: There are 2 data pack(s) enabled: [vanilla (built-in)], [file/portal-probe (world)]";
         let native_override =
             "There are 3 data pack(s) enabled: [vanilla], [pumpkin-unit-test], [file/portal-probe]";
         for accepted in [stock_base, native_base] {
