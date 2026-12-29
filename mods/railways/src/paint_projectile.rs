@@ -231,9 +231,8 @@ fn trace(source: Pos, direction: [i32; 3], blocking: &mut impl FnMut(Pos) -> boo
     }
     let mut position = [source.x, source.y, source.z];
     let from = position.map(|coordinate| f64::from(coordinate) + 0.5);
-    let to: [f64; 3] = std::array::from_fn(|i| {
-        from[i] + f64::from(SPLASH_RADIUS * direction[i] as f32 / length)
-    });
+    let to: [f64; 3] =
+        std::array::from_fn(|i| from[i] + f64::from(SPLASH_RADIUS * direction[i] as f32 / length));
 
     // Match the pinned host's block traversal convention: adjust both ends
     // slightly outwards before comparing crossings on the finite segment.
@@ -251,7 +250,12 @@ fn trace(source: Pos, direction: [i32; 3], blocking: &mut impl FnMut(Pos) -> boo
     });
     let mut crossing: [f64; 3] = std::array::from_fn(|i| {
         let fraction = start[i] - f64::from(position[i]);
-        stride[i] * if step[i] > 0 { 1.0 - fraction } else { fraction }
+        stride[i]
+            * if step[i] > 0 {
+                1.0 - fraction
+            } else {
+                fraction
+            }
     });
     loop {
         let [x, y, z] = position;
@@ -323,22 +327,48 @@ mod tests {
         // same synthetic wall; float endpoint construction followed by the
         // host's adjusted segment traversal chooses a different first cell
         // than the previous double-precision distance-stride approximation.
-        let source = Pos { x: 7, y: 150, z: 13 };
-        let direct = Pos { x: 7, y: 150, z: 12 };
-        let mut wall = |cell: Pos| {
-            cell.z == 12 && (7..=9).contains(&cell.x) && (150..=152).contains(&cell.y)
+        let source = Pos {
+            x: 7,
+            y: 150,
+            z: 13,
         };
-        let upper = Pos { x: 8, y: 152, z: 12 };
-        let right = Pos { x: 9, y: 151, z: 12 };
+        let direct = Pos {
+            x: 7,
+            y: 150,
+            z: 12,
+        };
+        let mut wall =
+            |cell: Pos| cell.z == 12 && (7..=9).contains(&cell.x) && (150..=152).contains(&cell.y);
+        let upper = Pos {
+            x: 8,
+            y: 152,
+            z: 12,
+        };
+        let right = Pos {
+            x: 9,
+            y: 151,
+            z: 12,
+        };
         assert_eq!(trace(source, [2, 8, -2], &mut wall), Some(upper));
         assert_eq!(trace(source, [8, 2, -2], &mut wall), Some(right));
-        let earlier = Pos { x: 7, y: 151, z: 13 };
+        let earlier = Pos {
+            x: 7,
+            y: 151,
+            z: 13,
+        };
         assert_eq!(
-            trace(source, [2, 8, -2], &mut |cell| wall(cell) || cell == earlier),
+            trace(source, [2, 8, -2], &mut |cell| wall(cell)
+                || cell == earlier),
             Some(earlier)
         );
-        let intervening = Pos { x: 8, y: 151, z: 13 };
-        let targets = splash_targets(source, direct, &mut |cell| wall(cell) || cell == intervening);
+        let intervening = Pos {
+            x: 8,
+            y: 151,
+            z: 13,
+        };
+        let targets = splash_targets(source, direct, &mut |cell| {
+            wall(cell) || cell == intervening
+        });
         assert!(targets.contains(&upper));
         assert!(targets.contains(&right));
         assert!(!targets.contains(&direct));
