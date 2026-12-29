@@ -1,0 +1,339 @@
+# -Seed 12345
+# Ordinary local wired Fluid Grid: exact occupied marked Pitcher, one-bucket right deposit, right half withdrawal, and real Ctrl deposit instead of compatible fill. No panel/linked/portable/multi-tank claim.
+mods target/mods/create.mmc target/mods/railways.mmc target/mods/refinedstorage.mmc
+start frozen
+await 45 moddedmc: loaded refinedstorage
+cmd forceload add -6 -6 6 6
+await-cmd 45 ^Completed overworld game time 6810001: 0 tick\(s\)$ && tick query completed 6810001
+cmd tick sprint 40t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6810002: 40 tick\(s\)$ && tick query completed 6810002
+await-cmd 30 \bRF_CTRL_AREA_LOADED$ && execute if loaded -5 150 -5 if loaded 5 150 5 run say RF_CTRL_AREA_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 1 refinedstorage:grid
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:64b_fluid_storage_block
+cmd setworldspawn 0 150 3
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 3.5 180 25
+await 30 \[bot\] teleported to .*
+cmd item replace entity TestClient hotbar.0 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:32,CtrlPaid:6811}] 1
+cmd item replace entity TestClient hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:16,CtrlPaid:6812}] 1
+cmd item replace entity TestClient hotbar.2 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:4,CtrlPaid:6813}] 1
+await-cmd 30 \bRF_CTRL_REAL_FUNDS_EMPTY_BANK$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:32,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:16,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] unless data block 1 150 0 refinedstorage_storage_block.fluids[0] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_REAL_FUNDS_EMPTY_BANK
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+bot catalogue-insert-enable
+await 20 ^\[bot\] did: catalogue-insert-enable$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810003: 52 tick\(s\)$ && tick query completed 6810003
+bot hotbar 8
+await 20 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu-mark closed$
+bot use 0 150 1 south
+await 20 ^\[bot\] did: use 0 150 1 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810004: 64 tick\(s\)$ && tick query completed 6810004
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 48 minecraft:water_bucket 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:water_bucket 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 20 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810005: 76 tick\(s\)$ && tick query completed 6810005
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 20 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+# Right ordinary blank row takes at most 1000 mB from the physically full 4000 mB Pitcher.
+bot inventory-click 81 left
+await 20 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810006: 88 tick\(s\)$ && tick query completed 6810006
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot inventory-click 4 right
+await 20 ^\[bot\] did: inventory-click 4 right$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810007: 100 tick\(s\)$ && tick query completed 6810007
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot inventory-click 81 left
+await 20 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810008: 112 tick\(s\)$ && tick query completed 6810008
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bRF_CTRL_RIGHT_BUCKET_CAP$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:24,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:16,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1000L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_RIGHT_BUCKET_CAP
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+# Same partial cursor and compatible row, no modifier: real ordinary left fills it, not drains it.
+bot expect inventory-within 12 slot 0 minecraft:bucket 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:bucket 1$
+bot inventory-click 81 left
+await 20 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810009: 124 tick\(s\)$ && tick query completed 6810009
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810010: 136 tick\(s\)$ && tick query completed 6810010
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot inventory-click 81 left
+await 20 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810011: 148 tick\(s\)$ && tick query completed 6810011
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bRF_CTRL_ORDINARY_SAME_INPUT_FILL$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:32,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:16,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] unless data block 1 150 0 refinedstorage_storage_block.fluids[0] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_ORDINARY_SAME_INPUT_FILL
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+# Repay identical one-bucket initial condition through the same ordinary right gesture.
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 20 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+bot inventory-click 81 left
+await 20 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810012: 160 tick\(s\)$ && tick query completed 6810012
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot inventory-click 4 right
+await 20 ^\[bot\] did: inventory-click 4 right$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810013: 172 tick\(s\)$ && tick query completed 6810013
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot inventory-click 81 left
+await 20 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810014: 184 tick\(s\)$ && tick query completed 6810014
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bRF_CTRL_REPAID_SAME_INPUT$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:24,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:16,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1000L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_REPAID_SAME_INPUT
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+# Same compatible row and actual marked partial cursor, physical Control-left deposits the entire remaining amount instead.
+bot expect inventory-within 12 slot 0 minecraft:bucket 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:bucket 1$
+bot inventory-click 81 left
+await 20 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810015: 196 tick\(s\)$ && tick query completed 6810015
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot catalogue-insert 0 entire
+await 20 ^\[bot\] did: catalogue-insert 0 entire$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810016: 208 tick\(s\)$ && tick query completed 6810016
+bot expect inventory-within 12 cursor railways:empty_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:empty_paint_pitcher 1$
+bot inventory-click 81 left
+await 20 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810017: 220 tick\(s\)$ && tick query completed 6810017
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bRF_CTRL_ENTIRE_COMPATIBLE_DEPOSIT$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:16,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:4000L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_ENTIRE_COMPATIBLE_DEPOSIT
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+# Control-right deposits one released bucket from this second compatible 2000 mB cursor.
+bot expect inventory-within 12 slot 0 minecraft:bucket 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:bucket 1$
+bot inventory-click 82 left
+await 20 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810018: 232 tick\(s\)$ && tick query completed 6810018
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot catalogue-insert 0 single
+await 20 ^\[bot\] did: catalogue-insert 0 single$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810019: 244 tick\(s\)$ && tick query completed 6810019
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot inventory-click 82 left
+await 20 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810020: 256 tick\(s\)$ && tick query completed 6810020
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bRF_CTRL_SINGLE_COMPATIBLE_DEPOSIT$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:8,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:5000L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_SINGLE_COMPATIBLE_DEPOSIT
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+# No Control: right withdraws the released half of actual bank 5000 mB into the now-empty original physical Pitcher.
+bot expect inventory-within 12 slot 0 minecraft:bucket 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:bucket 1$
+bot inventory-click 81 left
+await 20 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810021: 268 tick\(s\)$ && tick query completed 6810021
+bot expect inventory-within 12 cursor railways:empty_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:empty_paint_pitcher 1$
+bot inventory-click 0 right
+await 20 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810022: 280 tick\(s\)$ && tick query completed 6810022
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot inventory-click 81 left
+await 20 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810023: 292 tick\(s\)$ && tick query completed 6810023
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bRF_CTRL_RIGHT_HALF_WITHDRAWAL$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:20,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:8,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:2500L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_RIGHT_HALF_WITHDRAWAL
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810024: 304 tick\(s\)$ && tick query completed 6810024
+bot menu-mark closed
+await 20 ^\[bot\] did: menu-mark closed$
+await-cmd 30 \bRF_CTRL_WARM_CUSTODY$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:20,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:8,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:2500L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_WARM_CUSTODY
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded refinedstorage
+await-cmd 45 ^Completed overworld game time 6810025: 304 tick\(s\)$ && tick query completed 6810025
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd tp TestClient 0.5 150 3.5 180 25
+await 30 \[bot\] teleported to .*
+await-cmd 30 \bRF_CTRL_COLD_FIRST_CUSTODY$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:20,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:8,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:2500L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_COLD_FIRST_CUSTODY
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+bot catalogue-insert-enable
+await 20 ^\[bot\] did: catalogue-insert-enable$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810026: 316 tick\(s\)$ && tick query completed 6810026
+bot hotbar 8
+await 20 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu-mark closed$
+bot use 0 150 1 south
+await 20 ^\[bot\] did: use 0 150 1 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810027: 328 tick\(s\)$ && tick query completed 6810027
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 48 minecraft:water_bucket 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 48 minecraft:water_bucket 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 20 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810028: 340 tick\(s\)$ && tick query completed 6810028
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:bucket 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:bucket 1$
+bot inventory-click 81 left
+await 20 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810029: 352 tick\(s\)$ && tick query completed 6810029
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot inventory-click 0 right
+await 20 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810030: 364 tick\(s\)$ && tick query completed 6810030
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot inventory-click 81 left
+await 20 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810031: 376 tick\(s\)$ && tick query completed 6810031
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bRF_CTRL_COLD_RIGHT_HALF_AGAIN$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:30,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:8,CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:1250L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_COLD_RIGHT_HALF_AGAIN
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+# A new post-reconnect actual grant and same matching row: Control-right spends second Pitcher remainder instead of filling it.
+bot expect inventory-within 12 slot 0 minecraft:bucket 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:bucket 1$
+bot inventory-click 82 left
+await 20 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810032: 388 tick\(s\)$ && tick query completed 6810032
+bot expect inventory-within 12 cursor railways:red_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:red_paint_pitcher 1$
+bot catalogue-insert 0 single
+await 20 ^\[bot\] did: catalogue-insert 0 single$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810033: 400 tick\(s\)$ && tick query completed 6810033
+bot expect inventory-within 12 cursor railways:empty_paint_pitcher 1
+await 20 ^\[bot\] did: expect inventory-within 12 cursor railways:empty_paint_pitcher 1$
+bot inventory-click 82 left
+await 20 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810034: 412 tick\(s\)$ && tick query completed 6810034
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bRF_CTRL_COLD_SINGLE_PAID$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:30,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:2250L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_COLD_SINGLE_PAID
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6810035: 424 tick\(s\)$ && tick query completed 6810035
+bot menu-mark closed
+await 20 ^\[bot\] did: menu-mark closed$
+await-cmd 30 \bRF_CTRL_FINAL_WARM_CUSTODY$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:30,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:2250L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_FINAL_WARM_CUSTODY
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded refinedstorage
+await-cmd 45 ^Completed overworld game time 6810036: 424 tick\(s\)$ && tick query completed 6810036
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd tp TestClient 0.5 150 3.5 180 25
+await 30 \[bot\] teleported to .*
+await-cmd 30 \bRF_CTRL_FINAL_COLD_CUSTODY$ && execute if data entity TestClient Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:30,CtrlPaid:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{CtrlPaid:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,CtrlPaid:6813}}}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:2250L}] unless data block 1 150 0 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=12,dy=8,dz=12] run say RF_CTRL_FINAL_COLD_CUSTODY
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+bot quit
+stop

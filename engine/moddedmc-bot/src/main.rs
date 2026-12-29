@@ -78,6 +78,7 @@ use tokio::{
 
 type Writer = Arc<Mutex<TCPNetworkEncoder<BufWriter<bot::JavaWriteHalf>>>>;
 const SCREEN_CHANNEL: &str = "moddedmc:pack_screen";
+const NATIVE_SCREEN_CHANNEL: &str = "moddedmc:native_screen";
 #[derive(Default)]
 struct MenuState {
     dialog: Vec<DialogButton>,
@@ -201,6 +202,54 @@ async fn main() -> Result<(), String> {
                 )
                 .await
             }
+            "catalogue-insert-enable" if harness && rest.is_empty() => {
+                catalogue_insert_enable(&writer, &actions).await
+            }
+            "catalogue-insert" if harness => {
+                let data = actions.lock().await.catalogue_insert_input(rest);
+                match data {
+                    Ok(data) => {
+                        send(
+                            &writer,
+                            &SCustomPayload {
+                                channel: NATIVE_SCREEN_CHANNEL,
+                                data: &data,
+                            },
+                        )
+                        .await
+                    }
+                    Err(error) => Err(error),
+                }
+            }
+            "physical-search-enable" if harness && rest.is_empty() => {
+                send(
+                    &writer,
+                    &SCustomPayload {
+                        channel: NATIVE_SCREEN_CHANNEL,
+                        data: &[1, 25],
+                    },
+                )
+                .await
+            }
+            "physical-search" if harness => match serde_json::from_str::<String>(rest) {
+                Ok(text) => {
+                    let data = actions.lock().await.physical_search_input(&text);
+                    match data {
+                        Ok(data) => {
+                            send(
+                                &writer,
+                                &SCustomPayload {
+                                    channel: NATIVE_SCREEN_CHANNEL,
+                                    data: &data,
+                                },
+                            )
+                            .await
+                        }
+                        Err(error) => Err(error),
+                    }
+                }
+                Err(_) => Err("physical-search requires one JSON string".into()),
+            },
             "screen-click" => {
                 let screen = menus.lock().await.screen.clone();
                 screen_click(&writer, screen.as_ref(), rest).await
@@ -380,6 +429,26 @@ async fn expect_within<'a, T>(
             Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
         }
     }
+}
+
+/// Opt into the existing ordinary search and insertion protocol before a
+/// paid menu is opened. No virtual panel or synthetic inventory state.
+async fn catalogue_insert_enable(
+    writer: &Writer,
+    actions: &Mutex<actions::State>,
+) -> Result<(), String> {
+    actions.lock().await.enable_catalogue_insert()?;
+    for data in [[1, 0], [1, 7], [1, 14]] {
+        send(
+            writer,
+            &SCustomPayload {
+                channel: NATIVE_SCREEN_CHANNEL,
+                data: &data,
+            },
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// Explicitly negotiate the real worn menu as a test client. No generic
@@ -693,6 +762,22 @@ async fn pump(
                     }
                     Ok(None) => {}
                     Err(error) => println!("[bot] error: bad worn cargo packet: {error}"),
+                }
+            } else if channel == Some(NATIVE_SCREEN_CHANNEL) {
+                if payload.starts_with(&[1, 5]) || payload.starts_with(&[1, 15]) {
+                    let observed = actions.lock().await.observe_catalogue_insert(payload);
+                    match observed {
+                        Ok(true) => println!("[bot] catalogue insertion ready"),
+                        Ok(false) => {}
+                        Err(error) => println!("[bot] error: catalogue insertion open: {error}"),
+                    }
+                } else {
+                    let observed = actions.lock().await.observe_physical_search(payload);
+                    match observed {
+                        Ok(true) => println!("[bot] physical search ready"),
+                        Ok(false) => {}
+                        Err(error) => println!("[bot] error: physical search open: {error}"),
+                    }
                 }
             } else if channel == Some(SCREEN_CHANNEL)
                 && let Some(body) = payload.strip_prefix(&[1, 1])

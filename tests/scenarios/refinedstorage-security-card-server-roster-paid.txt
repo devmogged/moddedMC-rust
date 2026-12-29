@@ -1,0 +1,403 @@
+# -Seed 2177
+# Real paid ordinary Security Cards select online server players across dimensions; exact local manager permission and cold custody.
+mods target/mods/refinedstorage.mmc
+start frozen
+await 45 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 45 ^Completed overworld game time 6971001: 0 tick\(s\)$ && tick query completed 6971001
+cmd tick sprint 40t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6971002: 40 tick\(s\)$ && tick query completed 6971002
+await-cmd 30 ^Test passed$ && execute if loaded 1021 99 1021 if loaded 1030 104 1030 in minecraft:the_nether if loaded 1021 99 1021 if loaded 1030 104 1030
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 107 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1031 108 1031 minecraft:stone hollow
+cmd execute in minecraft:the_nether run fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1021 100 1021 1030 107 1030 minecraft:air
+# Fixture apparatus only: ordinary finite charged Controller and empty bank; manager, cards, and marked stock are all paid by actual Survival gestures.
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd setblock 1026 100 1025 refinedstorage:cable
+cmd setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd setworldspawn 1027 100 1023
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+botstart RemoteGuest
+await 30 \[bot\] joined as RemoteGuest
+bot physics manual
+await-cmd 30 ^RemoteGuest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RemoteGuest UUID
+cmd gamemode survival TestClient
+cmd gamemode survival RemoteGuest
+cmd execute in minecraft:the_nether run tp RemoteGuest 1026.5 100 1023.5 0 25
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^Test passed$ && execute in minecraft:the_nether positioned 1026.5 100 1023.5 if entity @a[name=RemoteGuest,distance=..0.6,limit=1]
+cmd execute in minecraft:overworld run tp TestClient 1027.5 100 1023.5 0 25
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^Test passed$ && execute in minecraft:overworld positioned 1027.5 100 1023.5 if entity @a[name=TestClient,distance=..0.6,limit=1]
+cmd item replace entity TestClient hotbar.0 with refinedstorage:security_card[minecraft:custom_data={RosterPaid:6971}] 1
+cmd item replace entity TestClient hotbar.1 with refinedstorage:security_card[minecraft:custom_data={RosterPaid:6972}] 1
+cmd item replace entity TestClient hotbar.2 with refinedstorage:security_manager 1
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={RosterPaid:6974}] 7
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={RosterPaid:6975}] 1
+cmd item replace entity RemoteGuest hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={RosterPaid:6976}] 1
+await-cmd 30 \bRS_ROSTER_REAL_FUNDS$ && execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6975}}}] if data entity RemoteGuest Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6976}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6971}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6972}}}] if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:security_manager",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{RosterPaid:6974}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{RosterPaid:6974}}}}] if block 1025 100 1024 minecraft:air unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=14,dy=10,dz=14] run say RS_ROSTER_REAL_FUNDS
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 30 ^RemoteGuest has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity RemoteGuest Inventory
+cmd tick sprint 32t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971003: 72 tick\(s\)$ && tick query completed 6971003
+botselect TestClient
+bot hotbar 8
+await 20 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:8}
+bot look-at 1027.5 100.5 1025.1
+await 20 ^\[bot\] did: look-at 1027\.5 100\.5 1025\.1$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu-mark closed$
+bot use 1027 100 1025 north
+await 20 ^\[bot\] did: use 1027 100 1025 north$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971004: 84 tick\(s\)$ && tick query completed 6971004
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 84 minecraft:diamond 7
+await 20 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:diamond 7$
+bot inventory-click 84 shift-left
+await 20 ^\[bot\] did: inventory-click 84 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971005: 96 tick\(s\)$ && tick query completed 6971005
+await-cmd 30 \bRS_ROSTER_REAL_STOCK_PAID$ && execute unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RosterPaid:6974}}},amount:7L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6975}}}] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=14,dy=10,dz=14] run say RS_ROSTER_REAL_STOCK_PAID
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971006: 100 tick\(s\)$ && tick query completed 6971006
+cmd execute in minecraft:overworld run tp TestClient 1025.5 100 1022.5 0 36
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^Test passed$ && execute in minecraft:overworld positioned 1025.5 100 1022.5 if entity @a[name=TestClient,distance=..0.6,limit=1]
+bot hotbar 2
+await 20 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:2}
+bot look-at 1025.5 99.95 1024.45
+await 20 ^\[bot\] did: look-at 1025\.5 99\.95 1024\.45$
+bot place 1025 99 1024 up
+await 20 ^\[bot\] did: place 1025 99 1024 up$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971007: 116 tick\(s\)$ && tick query completed 6971007
+await-cmd 30 \bRS_ROSTER_MANAGER_PHYSICAL$ && execute if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data entity TestClient Inventory[{id:"refinedstorage:security_manager"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RosterPaid:6974}}},amount:7L}] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=14,dy=10,dz=14] run say RS_ROSTER_MANAGER_PHYSICAL
+await-cmd 30 ^1025, 100, 1024 has the following block data: \{.*owner: "[0-9a-f]{32}".*\}$ && data get block 1025 100 1024 refinedstorage_security_manager
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:0}
+bot look-at 1025.5 106 1022.5
+await 20 ^\[bot\] did: look-at 1025\.5 106 1022\.5$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971008: 132 tick\(s\)$ && tick query completed 6971008
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 18 minecraft:player_head 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:player_head 1$
+bot expect inventory-within 12 slot 19 minecraft:lime_dye 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:lime_dye 1$
+await-cmd 30 \bRS_ROSTER_SELF_CONTROL$ && execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6971,"refinedstorage:security_card":{playerName:"TestClient"}}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6975}}}] if data entity RemoteGuest Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6976}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RosterPaid:6974}}},amount:7L}] in minecraft:the_nether positioned 1026.5 100 1023.5 if entity @a[name=RemoteGuest,distance=..0.6,limit=1] run say RS_ROSTER_SELF_CONTROL
+await-cmd 30 ^TestClient has the following entity data: "[0-9a-f]{32}"$ && data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card".playerId
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971009: 136 tick\(s\)$ && tick query completed 6971009
+bot look-at 1025.5 100.5 1024.1
+await 20 ^\[bot\] did: look-at 1025\.5 100\.5 1024\.1$
+bot use 1025 100 1024 north
+await 20 ^\[bot\] did: use 1025 100 1024 north$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971010: 148 tick\(s\)$ && tick query completed 6971010
+await-cmd 30 \bRS_ROSTER_OWNER_CARD_PAID$ && execute if data block 1025 100 1024 refinedstorage_security_manager.cards."0"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6971,"refinedstorage:security_card":{playerName:"TestClient"}}}} unless data entity TestClient Inventory[{Slot:0b}] unless data block 1025 100 1024 refinedstorage_security_manager.cards."1" if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RosterPaid:6974}}},amount:7L}] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=14,dy=10,dz=14] run say RS_ROSTER_OWNER_CARD_PAID
+await-cmd 30 ^1025, 100, 1024 has the following block data: \{.*RosterPaid: 6971.*owner: "[0-9a-f]{32}".*\}$ && data get block 1025 100 1024 refinedstorage_security_manager
+bot hotbar 1
+await 20 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:1}
+bot look-at 1025.5 106 1022.5
+await 20 ^\[bot\] did: look-at 1025\.5 106 1022\.5$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971011: 164 tick\(s\)$ && tick query completed 6971011
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 18 minecraft:player_head 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:player_head 1$
+bot expect inventory-within 12 slot 19 minecraft:lime_dye 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:lime_dye 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu-mark$
+bot inventory-click 18 left
+await 20 ^\[bot\] did: inventory-click 18 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971012: 176 tick\(s\)$ && tick query completed 6971012
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 18 minecraft:lime_dye 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 19 minecraft:player_head 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:player_head 1$
+await-cmd 30 \bRS_ROSTER_REMOTE_UUID_BOUND_WHILE_NETHER$ && execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6972,"refinedstorage:security_card":{playerName:"RemoteGuest"}}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6975}}}] if data entity RemoteGuest Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6976}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RosterPaid:6974}}},amount:7L}] in minecraft:the_nether positioned 1026.5 100 1023.5 if entity @a[name=RemoteGuest,distance=..0.6,limit=1] run say RS_ROSTER_REMOTE_UUID_BOUND_WHILE_NETHER
+await-cmd 30 ^TestClient has the following entity data: "[0-9a-f]{32}"$ && data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."refinedstorage:security_card".playerId
+bot expect inventory-within 12 slot 1 minecraft:lime_dye 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:lime_dye 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu-mark$
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971013: 188 tick\(s\)$ && tick query completed 6971013
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:red_dye 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:red_dye 1$
+await-cmd 30 \bRS_ROSTER_REMOTE_EXTRACT_DISABLED$ && execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6972,"refinedstorage:security_card":{playerName:"RemoteGuest",permissions:{extract:0b}}}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RosterPaid:6974}}},amount:7L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6975}}}] run say RS_ROSTER_REMOTE_EXTRACT_DISABLED
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971014: 192 tick\(s\)$ && tick query completed 6971014
+bot look-at 1025.5 100.5 1024.1
+await 20 ^\[bot\] did: look-at 1025\.5 100\.5 1024\.1$
+bot use 1025 100 1024 north
+await 20 ^\[bot\] did: use 1025 100 1024 north$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971015: 204 tick\(s\)$ && tick query completed 6971015
+await-cmd 30 \bRS_ROSTER_REMOTE_CARD_PAID$ && execute if data block 1025 100 1024 refinedstorage_security_manager.cards."0"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6971,"refinedstorage:security_card":{playerName:"TestClient"}}}} if data block 1025 100 1024 refinedstorage_security_manager.cards."1"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6972,"refinedstorage:security_card":{playerName:"RemoteGuest",permissions:{extract:0b}}}}} unless data entity TestClient Inventory[{Slot:1b}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RosterPaid:6974}}},amount:7L}] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=14,dy=10,dz=14] run say RS_ROSTER_REMOTE_CARD_PAID
+await-cmd 30 ^1025, 100, 1024 has the following block data: \{.*RosterPaid: 6971.*RosterPaid: 6972.*extract: 0b.*owner: "[0-9a-f]{32}".*\}$ && data get block 1025 100 1024 refinedstorage_security_manager
+# The actual remote actor now visits the local ordinary Grid. Default Open remains allowed, but real extraction denied.
+cmd execute in minecraft:overworld run tp RemoteGuest 1027.5 100 1023.5 0 25
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^Test passed$ && execute in minecraft:overworld positioned 1027.5 100 1023.5 if entity @a[name=RemoteGuest,distance=..0.6,limit=1]
+botselect RemoteGuest
+bot hotbar 8
+await 20 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity RemoteGuest {SelectedItemSlot:8}
+bot look-at 1027.5 100.5 1025.1
+await 20 ^\[bot\] did: look-at 1027\.5 100\.5 1025\.1$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu-mark closed$
+bot use 1027 100 1025 north
+await 20 ^\[bot\] did: use 1027 100 1025 north$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971016: 216 tick\(s\)$ && tick query completed 6971016
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:diamond 7
+await 20 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 7$
+bot inventory-click 0 shift-left
+await 20 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971017: 228 tick\(s\)$ && tick query completed 6971017
+await-cmd 30 \bRS_ROSTER_DENIED_REAL_WITHDRAW$ && execute if data block 1025 100 1024 refinedstorage_security_manager.cards."0"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6971,"refinedstorage:security_card":{playerName:"TestClient"}}}} if data block 1025 100 1024 refinedstorage_security_manager.cards."1"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6972,"refinedstorage:security_card":{playerName:"RemoteGuest",permissions:{extract:0b}}}}} unless data entity RemoteGuest Inventory[{id:"minecraft:diamond"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RosterPaid:6974}}},amount:7L}] if data entity RemoteGuest Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6976}}}] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=14,dy=10,dz=14] run say RS_ROSTER_DENIED_REAL_WITHDRAW
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971018: 232 tick\(s\)$ && tick query completed 6971018
+botselect TestClient
+bot hotbar 8
+await 20 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:8}
+bot look-at 1025.5 100.5 1024.1
+await 20 ^\[bot\] did: look-at 1025\.5 100\.5 1024\.1$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu-mark closed$
+bot use 1025 100 1024 north
+await 20 ^\[bot\] did: use 1025 100 1024 north$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971019: 244 tick\(s\)$ && tick query completed 6971019
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:paper 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:paper 1$
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971020: 256 tick\(s\)$ && tick query completed 6971020
+await-cmd 30 \bRS_ROSTER_ORIGINAL_REMOTE_CARD_RETURNED$ && execute if data block 1025 100 1024 refinedstorage_security_manager.cards."0"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6971,"refinedstorage:security_card":{playerName:"TestClient"}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."1" if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6972,"refinedstorage:security_card":{playerName:"RemoteGuest",permissions:{extract:0b}}}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RosterPaid:6974}}},amount:7L}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6975}}}] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=14,dy=10,dz=14] run say RS_ROSTER_ORIGINAL_REMOTE_CARD_RETURNED
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971021: 260 tick\(s\)$ && tick query completed 6971021
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:0}
+bot look-at 1025.5 106 1022.5
+await 20 ^\[bot\] did: look-at 1025\.5 106 1022\.5$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971022: 276 tick\(s\)$ && tick query completed 6971022
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 18 minecraft:lime_dye 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 19 minecraft:player_head 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:player_head 1$
+bot expect inventory-within 12 slot 1 minecraft:red_dye 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:red_dye 1$
+bot menu-mark
+await 20 ^\[bot\] did: menu-mark$
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971023: 288 tick\(s\)$ && tick query completed 6971023
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:lime_dye 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:lime_dye 1$
+await-cmd 30 \bRS_ROSTER_ORIGINAL_CARD_GRANTS_EXTRACT$ && execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6972,"refinedstorage:security_card":{playerName:"RemoteGuest",permissions:{extract:1b}}}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6975}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RosterPaid:6974}}},amount:7L}] run say RS_ROSTER_ORIGINAL_CARD_GRANTS_EXTRACT
+await-cmd 30 ^TestClient has the following entity data: "[0-9a-f]{32}"$ && data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card".playerId
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971024: 292 tick\(s\)$ && tick query completed 6971024
+bot look-at 1025.5 100.5 1024.1
+await 20 ^\[bot\] did: look-at 1025\.5 100\.5 1024\.1$
+bot use 1025 100 1024 north
+await 20 ^\[bot\] did: use 1025 100 1024 north$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971025: 304 tick\(s\)$ && tick query completed 6971025
+await-cmd 30 \bRS_ROSTER_REPAID_REMOTE_CARD$ && execute if data block 1025 100 1024 refinedstorage_security_manager.cards."0"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6971,"refinedstorage:security_card":{playerName:"TestClient"}}}} if data block 1025 100 1024 refinedstorage_security_manager.cards."1"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6972,"refinedstorage:security_card":{playerName:"RemoteGuest",permissions:{extract:1b}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" unless data block 1025 100 1024 refinedstorage_security_manager.fallback unless data entity TestClient Inventory[{id:"refinedstorage:security_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RosterPaid:6974}}},amount:7L}] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=14,dy=10,dz=14] run say RS_ROSTER_REPAID_REMOTE_CARD
+botselect RemoteGuest
+bot look-at 1027.5 100.5 1025.1
+await 20 ^\[bot\] did: look-at 1027\.5 100\.5 1025\.1$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu-mark closed$
+bot use 1027 100 1025 north
+await 20 ^\[bot\] did: use 1027 100 1025 north$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971026: 316 tick\(s\)$ && tick query completed 6971026
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:diamond 7
+await 20 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 7$
+bot inventory-click 0 shift-left
+await 20 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971027: 328 tick\(s\)$ && tick query completed 6971027
+await-cmd 30 \bRS_ROSTER_GRANTED_REAL_WITHDRAW$ && execute if data block 1025 100 1024 refinedstorage_security_manager.cards."0"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6971,"refinedstorage:security_card":{playerName:"TestClient"}}}} if data block 1025 100 1024 refinedstorage_security_manager.cards."1"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6972,"refinedstorage:security_card":{playerName:"RemoteGuest",permissions:{extract:1b}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data entity RemoteGuest Inventory[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{RosterPaid:6974}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{RosterPaid:6974}}}}] if data entity RemoteGuest Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6976}}}] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=14,dy=10,dz=14] run say RS_ROSTER_GRANTED_REAL_WITHDRAW
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971028: 332 tick\(s\)$ && tick query completed 6971028
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 30 ^RemoteGuest has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity RemoteGuest Inventory
+# Missing selected online target control: the other physical card stays self-bound when its offered target disconnects.
+cmd item replace entity RemoteGuest hotbar.1 with refinedstorage:security_card[minecraft:custom_data={RosterPaid:6973}] 1
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1023.5 0 25
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^Test passed$ && execute in minecraft:the_nether positioned 1026.5 100 1023.5 if entity @a[name=TestClient,distance=..0.6,limit=1]
+cmd execute in minecraft:overworld run tp RemoteGuest 1025.5 100 1022.5 0 25
+await 30 \[bot\] teleported to .*
+await-cmd 30 ^Test passed$ && execute in minecraft:overworld positioned 1025.5 100 1022.5 if entity @a[name=RemoteGuest,distance=..0.6,limit=1]
+bot hotbar 1
+await 20 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity RemoteGuest {SelectedItemSlot:1}
+bot look-at 1025.5 106 1022.5
+await 20 ^\[bot\] did: look-at 1025\.5 106 1022\.5$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971029: 348 tick\(s\)$ && tick query completed 6971029
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 18 minecraft:lime_dye 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 19 minecraft:player_head 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:player_head 1$
+await-cmd 30 \bRS_ROSTER_STALE_TARGET_INIT$ && execute if data entity RemoteGuest Inventory[{Slot:1b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6973,"refinedstorage:security_card":{playerName:"RemoteGuest"}}}}] if data entity RemoteGuest Inventory[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{RosterPaid:6974}}}] if data block 1025 100 1024 refinedstorage_security_manager.cards."0"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6971,"refinedstorage:security_card":{playerName:"TestClient"}}}} if data block 1025 100 1024 refinedstorage_security_manager.cards."1"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6972,"refinedstorage:security_card":{playerName:"RemoteGuest",permissions:{extract:1b}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" unless data block 1025 100 1024 refinedstorage_security_manager.fallback in minecraft:the_nether positioned 1026.5 100 1023.5 if entity @a[name=TestClient,distance=..0.6,limit=1] run say RS_ROSTER_STALE_TARGET_INIT
+await-cmd 30 ^RemoteGuest has the following entity data: "[0-9a-f]{32}"$ && data get entity RemoteGuest Inventory[{Slot:1b}].components."minecraft:custom_data"."refinedstorage:security_card".playerId
+await-cmd 30 ^RemoteGuest has the following entity data: -?[0-9]+L$ && data get entity RemoteGuest Inventory[{Slot:1b}].components."minecraft:custom_data"."refinedstorage:security_card".nonce
+botselect TestClient
+bot quit
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971030: 364 tick\(s\)$ && tick query completed 6971030
+await-cmd 30 ^Test passed$ && execute in minecraft:the_nether positioned 1026.5 100 1023.5 unless entity @a[name=TestClient,distance=..0.6,limit=1] in minecraft:overworld unless entity @a[name=TestClient]
+botselect RemoteGuest
+bot inventory-click 19 left
+await 20 ^\[bot\] did: inventory-click 19 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971031: 376 tick\(s\)$ && tick query completed 6971031
+bot expect inventory-within 12 slot 18 minecraft:lime_dye 1
+await 20 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:lime_dye 1$
+await-cmd 30 \bRS_ROSTER_OFFLINE_SELECTION_REFUSED$ && execute if data entity RemoteGuest Inventory[{Slot:1b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6973,"refinedstorage:security_card":{playerName:"RemoteGuest"}}}}] if data entity RemoteGuest Inventory[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{RosterPaid:6974}}}] if data block 1025 100 1024 refinedstorage_security_manager.cards."0"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6971,"refinedstorage:security_card":{playerName:"TestClient"}}}} if data block 1025 100 1024 refinedstorage_security_manager.cards."1"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6972,"refinedstorage:security_card":{playerName:"RemoteGuest",permissions:{extract:1b}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" unless data block 1025 100 1024 refinedstorage_security_manager.fallback unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{RosterPaid:6974}}}}] if data entity RemoteGuest Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6976}}}] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=14,dy=10,dz=14] run say RS_ROSTER_OFFLINE_SELECTION_REFUSED
+await-cmd 30 ^RemoteGuest has the following entity data: "[0-9a-f]{32}"$ && data get entity RemoteGuest Inventory[{Slot:1b}].components."minecraft:custom_data"."refinedstorage:security_card".playerId
+await-cmd 30 ^RemoteGuest has the following entity data: -?[0-9]+L$ && data get entity RemoteGuest Inventory[{Slot:1b}].components."minecraft:custom_data"."refinedstorage:security_card".nonce
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6971032: 380 tick\(s\)$ && tick query completed 6971032
+await-cmd 30 ^RemoteGuest has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity RemoteGuest Inventory
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded refinedstorage
+await-cmd 45 ^Completed overworld game time 6971033: 380 tick\(s\)$ && tick query completed 6971033
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6971034: 385 tick\(s\)$ && tick query completed 6971034
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+botstart RemoteGuest
+await 30 \[bot\] joined as RemoteGuest
+bot physics manual
+await-cmd 30 ^RemoteGuest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RemoteGuest UUID
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 30 ^RemoteGuest has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity RemoteGuest Inventory
+await-cmd 30 \bRS_ROSTER_FINAL_COLD_NO_COPY$ && execute if data block 1025 100 1024 refinedstorage_security_manager.cards."0"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6971,"refinedstorage:security_card":{playerName:"TestClient"}}}} if data block 1025 100 1024 refinedstorage_security_manager.cards."1"{id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6972,"refinedstorage:security_card":{playerName:"RemoteGuest",permissions:{extract:1b}}}}} unless data block 1025 100 1024 refinedstorage_security_manager.cards."2" unless data block 1025 100 1024 refinedstorage_security_manager.fallback if data entity RemoteGuest Inventory[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{RosterPaid:6974}}}] if data entity RemoteGuest Inventory[{Slot:1b,id:"refinedstorage:security_card",count:1,components:{"minecraft:custom_data":{RosterPaid:6973,"refinedstorage:security_card":{playerName:"RemoteGuest"}}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6975}}}] if data entity RemoteGuest Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RosterPaid:6976}}}] unless data entity TestClient Inventory[{id:"refinedstorage:security_card"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{RosterPaid:6974}}}}] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=14,dy=10,dz=14] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=14,dy=10,dz=14] run say RS_ROSTER_FINAL_COLD_NO_COPY
+await-cmd 30 ^1025, 100, 1024 has the following block data: \{.*RosterPaid: 6971.*RosterPaid: 6972.*extract: 1b.*owner: "[0-9a-f]{32}".*\}$ && data get block 1025 100 1024 refinedstorage_security_manager
+await-cmd 30 ^RemoteGuest has the following entity data: "[0-9a-f]{32}"$ && data get entity RemoteGuest Inventory[{Slot:1b}].components."minecraft:custom_data"."refinedstorage:security_card".playerId
+await-cmd 30 ^RemoteGuest has the following entity data: -?[0-9]+L$ && data get entity RemoteGuest Inventory[{Slot:1b}].components."minecraft:custom_data"."refinedstorage:security_card".nonce
+bot quit
+botselect TestClient
+bot quit
+stop
