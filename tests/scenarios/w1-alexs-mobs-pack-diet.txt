@@ -27,7 +27,12 @@ cmd alexsmobs komodo_dragon 1029 185 1029
 await 10 Komodo Dragon spawned:
 cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:komodo_dragon"}}},limit=1] add dragon
 await 5 Added tag
-cmd data merge entity @e[tag=dragon,limit=1] {Health:7f}
+# Damage preserves the registered max health. Merging Health reloads vanilla carrier attributes.
+await-cmd 5 following entity data: 30(?:\.0)?f$ && data get entity @e[tag=dragon,limit=1] Health
+# Keep each hunter within pickup range while its AI waits for an eligible item and search tick.
+cmd attribute @e[tag=dragon,limit=1] minecraft:movement_speed modifier add moddedmc:fixture_anchor -1 add_multiplied_total
+await 5 Added modifier moddedmc:fixture_anchor
+cmd damage @e[tag=dragon,limit=1] 23 minecraft:generic
 await-cmd 5 following entity data: 7(?:\.0)?f$ && data get entity @e[tag=dragon,limit=1] Health
 cmd execute at @e[tag=dragon,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"minecraft:apple",count:1},PickupDelay:32767s,Tags:["apple"]}
 cmd execute at @e[tag=dragon,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"farmersdelight:bacon",count:1},PickupDelay:32767s,Tags:["bacon"]}
@@ -39,7 +44,11 @@ cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_tiger
 await-cmd 5 Found 1 matching item && clear tester alexsmobs:spawn_egg_tiger 0
 bot use 1029 184 1029 up
 await-cmd 8 Added tag && tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:tiger"}}},limit=1] add tiger
-cmd data merge entity @e[tag=tiger,limit=1] {Health:10f}
+await-cmd 5 following entity data: 50(?:\.0)?f$ && data get entity @e[tag=tiger,limit=1] Health
+cmd attribute @e[tag=tiger,limit=1] minecraft:movement_speed modifier add moddedmc:fixture_anchor -1 add_multiplied_total
+await 5 Added modifier moddedmc:fixture_anchor
+cmd damage @e[tag=tiger,limit=1] 40 minecraft:generic
+await-cmd 5 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=tiger,limit=1] Health
 cmd execute at @e[tag=tiger,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"minecraft:rotten_flesh",count:1},PickupDelay:32767s,Tags:["rotten"]}
 cmd execute at @e[tag=tiger,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"alexscaves:dinosaur_nugget",count:1},PickupDelay:32767s,Tags:["nugget"]}
 await-cmd 8 following entity data: 15(?:\.0)?f$ && data get entity @e[tag=tiger,limit=1] Health
@@ -52,12 +61,17 @@ bot use 1029 184 1029 up
 await-cmd 8 Added tag && tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:snow_leopard"}}},limit=1] add leopard
 cmd tick freeze
 await 5 The game is frozen
-wait 0.25
-cmd data merge entity @e[tag=leopard,limit=1] {Health:10f}
+await-cmd 5 following entity data: 30(?:\.0)?f$ && data get entity @e[tag=leopard,limit=1] Health
+cmd attribute @e[tag=leopard,limit=1] minecraft:movement_speed modifier add moddedmc:fixture_anchor -1 add_multiplied_total
+await 5 Added modifier moddedmc:fixture_anchor
+cmd damage @e[tag=leopard,limit=1] 20 minecraft:generic
+await-cmd 5 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=leopard,limit=1] Health
 cmd execute at @e[tag=leopard,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"alexscaves:trilocaris_tail",count:1},PickupDelay:32767s,Tags:["tail"]}
 # A settled item is too young until its 31st tick, even when idle ticks are skipped.
-cmd tick step 30
-wait 2
+await-cmd 5 following entity data: 0s$ && data get entity @e[tag=tail,limit=1] Age
+cmd tick sprint 30t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 30s$ && data get entity @e[tag=tail,limit=1] Age
 await-cmd 5 ^Test passed && execute if entity @e[tag=tail]
 await-cmd 5 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=leopard,limit=1] Health
 cmd tick unfreeze
@@ -69,6 +83,8 @@ cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_tasmanian_devil
 await-cmd 5 Found 1 matching item && clear tester alexsmobs:spawn_egg_tasmanian_devil 0
 bot use 1029 184 1029 up
 await-cmd 8 Added tag && tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:tasmanian_devil"}}},limit=1] add devil
+cmd attribute @e[tag=devil,limit=1] minecraft:movement_speed modifier add moddedmc:fixture_anchor -1 add_multiplied_total
+await 5 Added modifier moddedmc:fixture_anchor
 cmd execute at @e[tag=devil,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"minecraft:bone",count:1},PickupDelay:32767s,Tags:["bone"]}
 await-cmd 8 ^Test passed && execute unless entity @e[tag=bone] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bone_meal"}}]
 reject (?i)panic|panicked|\[bot\] error

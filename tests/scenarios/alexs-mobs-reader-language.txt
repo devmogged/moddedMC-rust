@@ -1,3 +1,4 @@
+# Set MATCHED_BOT to the paired bot and use -BotExe scripts/test-alex-reader-language-client.sh.
 # Use exact compiled host, bot, and package. Three players remain connected concurrently.
 mods target/mods/alexs-mobs.mmc
 datapack tests/fixtures/alexs-mobs-reader-language dictionaryFixture
