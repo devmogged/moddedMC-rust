@@ -285,6 +285,12 @@ sources: never infer one from the output item's namespace. Unknown or conflictin
 representations do not activate a machine recipe. The offline selector cannot know a player's
 tag contents and does not simulate them.
 
+When a native machine owns a reviewed recipe book, use `resources::RecipeCache`
+and its `current` loader rather than a hand-written generation/Mutex cache.
+Individual recipe and tag reads are generation-checked, but a sequence can
+cross a datapack reload; the shared cache publishes only a complete generation.
+The machine still owns parser, precedence, output validation and payment.
+
 For item recipes, the named generated adapters select shared operands and stack
 encoding in `processing-ingredients` and `processing-results`. The strict object-leaf
 union used by Tesla and the Energiser rejects an unsupported child; Create's legacy

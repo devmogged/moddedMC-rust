@@ -1,9 +1,6 @@
-use std::{
-    collections::HashMap,
-    sync::{Mutex, PoisonError},
-};
+use std::collections::HashMap;
 
-use moddedmc_api::resources::Resources;
+use moddedmc_api::resources::{RecipeCache, Resources};
 use serde::Deserialize;
 
 use crate::{RESOURCES, TAGS};
@@ -11,7 +8,7 @@ use crate::{RESOURCES, TAGS};
 use super::{Stack, stack};
 
 type RecipeIndex = HashMap<String, (Stack, i32)>;
-static RECIPES: Mutex<Option<(u64, RecipeIndex)>> = Mutex::new(None);
+static RECIPES: RecipeCache<RecipeIndex> = RecipeCache::new();
 
 #[derive(Deserialize)]
 struct Recipe {
@@ -111,12 +108,10 @@ pub fn find(id: &str) -> Option<(Stack, i32)> {
     {
         return None;
     }
-    let mut cache = RECIPES.lock().unwrap_or_else(PoisonError::into_inner);
-    if cache
-        .as_ref()
-        .is_none_or(|(previous, _)| *previous != generation)
-    {
-        *cache = Some((generation, load(resources)?));
+    let (book_generation, book) = RECIPES.current(resources, load)?;
+    // The blacklist and the complete recipe book must belong to the same reload.
+    if book_generation != generation || resources.generation() != generation {
+        return None;
     }
-    cache.as_ref()?.1.get(id).cloned()
+    book.get(id).cloned()
 }
