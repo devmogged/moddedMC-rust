@@ -743,7 +743,21 @@ fn partition_samples(world: World<'_>, view: View, inv: &Inventory) -> Option<Pa
 }
 
 fn ordinary_settings_sweep(container: &Container, view: View, limited: bool) -> bool {
-    !limited && !view.compression && container.other.is_none() && container.shared_bank().is_none()
+    if limited || view.compression || container.shared_bank().is_some() {
+        return false;
+    }
+    let Some((_, other)) = &container.other else {
+        return true;
+    };
+    // The loaded ordinary Chest pair already uses two physical compare-and-set
+    // participants. Only opt into its real same-page settings samples when that
+    // exact partner is still part of this view and the atomic pair API exists.
+    container.storage.family == crate::blocks::Family::Chest
+        && view.partner != 0
+        && view.partner == other.incarnation
+        && view.secondary_slots != 0
+        && usize::from(view.primary_slots) + usize::from(view.secondary_slots) == container.slots()
+        && moddedmc_api::multi_entity_cas::require().is_ok()
 }
 
 // This marker belongs only to the ephemeral projected settings sample. Use
@@ -1279,6 +1293,57 @@ mod tests {
                 .unwrap()
                 .contains_key("settings_sweep")
         );
+    }
+
+    #[test]
+    fn paired_settings_sweep_samples_and_local_settings_follow_logical_slots() {
+        let empty = fastnbt::to_bytes(&Compound::new()).unwrap();
+        let mut right = Inventory::read(&empty, 27).unwrap();
+        let mut left = Inventory::read(&empty, 27).unwrap();
+        let diamond = fastnbt::to_bytes(&stack("minecraft:diamond", "right", 3)).unwrap();
+        let emerald = fastnbt::to_bytes(&stack("minecraft:emerald", "left", 4)).unwrap();
+        assert_eq!(right.insert_slot(20, &diamond, 64, false), Some(0));
+        assert_eq!(left.insert_slot(2, &emerald, 64, false), Some(0));
+        right.append(left.clone());
+        let page = Page::new(54, 1, true, 0).unwrap();
+        assert_eq!(page.range(), 0..45);
+        let filters = BTreeMap::new();
+        let presentation = Presentation {
+            limited: false,
+            compressed: false,
+            sweep: true,
+            filters: &filters,
+        };
+        let state = |sample: &[u8]| {
+            let sample = decode_stack(sample).unwrap();
+            let fields = crate::filters::compound(&sample, "components").unwrap();
+            let custom = crate::filters::compound(fields, "minecraft:custom_data").unwrap();
+            let style = crate::filters::compound(custom, "moddedmc:managed_slot_style").unwrap();
+            style.get("settings_sweep").cloned()
+        };
+        for slot in [20, 29] {
+            let before = settings_stacks(page, &right, false, presentation).unwrap();
+            assert_eq!(state(before[slot].as_deref().unwrap()), Some(Value::Int(1)));
+            assert_eq!(
+                set_selection(&mut right, &filters, slot, true, false),
+                Some(true)
+            );
+            assert_eq!(
+                click_no_sort(&mut right, page, slot, Some(true)),
+                Some(true)
+            );
+            let memory = settings_stacks(page, &right, false, presentation).unwrap();
+            let keep = settings_stacks(page, &right, true, presentation).unwrap();
+            assert_eq!(state(memory[slot].as_deref().unwrap()), Some(Value::Int(2)));
+            assert_eq!(state(keep[slot].as_deref().unwrap()), Some(Value::Int(2)));
+        }
+        left.take_tail(&mut right, 27);
+        assert!(reserved(right.entity_data(), 20));
+        assert!(reserved(left.entity_data(), 2));
+        assert_eq!(no_sort_slots(right.entity_data()).collect::<Vec<_>>(), [20]);
+        assert_eq!(no_sort_slots(left.entity_data()).collect::<Vec<_>>(), [2]);
+        assert_eq!(right.preview(20).unwrap().0, 3);
+        assert_eq!(left.preview(2).unwrap().0, 4);
     }
 
     #[test]
