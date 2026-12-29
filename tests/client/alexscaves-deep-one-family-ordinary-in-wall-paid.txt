@@ -1,0 +1,369 @@
+# Ordinary Deep One family native in-wall immunity and unrelated paid physical hits. Actual four marked Survival eggs, same loaded bodies and separate same-carrier Drowned control. Admin dry solid geometry and stationary setup only, no injected Health, target, UUID or expected damage.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 147 1024 1055 158 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd weather clear
+cmd forceload add 1024 1024 1055 1055
+cmd gamerule minecraft:respawn_radius 0
+expect ^Game rule respawn_radius is now set to 0$
+cmd execute if loaded 1024 149 1024 if loaded 1024 149 1040 if loaded 1040 149 1024 if loaded 1040 149 1040 run say DW_LOADED_BEFORE_PENS
+expect \bDW_LOADED_BEFORE_PENS$
+cmd fill 1026 149 1026 1052 149 1052 minecraft:bedrock
+cmd fill 1026 150 1026 1052 158 1052 minecraft:air
+cmd fill 1026 150 1026 1026 157 1052 minecraft:bedrock
+cmd fill 1052 150 1026 1052 157 1052 minecraft:bedrock
+cmd fill 1026 150 1026 1052 157 1026 minecraft:bedrock
+cmd fill 1026 150 1052 1052 157 1052 minecraft:bedrock
+cmd fill 1039 150 1026 1039 157 1052 minecraft:bedrock
+cmd fill 1026 150 1039 1052 157 1039 minecraft:bedrock
+cmd setworldspawn 1032 150 1031
+cmd execute if block 1032 149 1034 minecraft:bedrock if block 1032 151 1034 minecraft:air if block 1032 152 1034 minecraft:air unless entity @e[type=alexscaves:deep_one,x=1030,y=149,z=1032,dx=4,dy=6,dz=4] if block 1047 149 1034 minecraft:bedrock if block 1047 151 1034 minecraft:air if block 1047 152 1034 minecraft:air unless entity @e[type=alexscaves:deep_one_knight,x=1045,y=149,z=1032,dx=4,dy=6,dz=4] if block 1032 149 1047 minecraft:bedrock if block 1032 151 1047 minecraft:air if block 1032 152 1047 minecraft:air unless entity @e[type=alexscaves:deep_one_mage,x=1030,y=149,z=1045,dx=4,dy=6,dz=4] if block 1047 149 1047 minecraft:bedrock if block 1047 151 1047 minecraft:air if block 1047 152 1047 minecraft:air unless entity @e[type=minecraft:drowned,x=1045,y=149,z=1045,dx=4,dy=6,dz=4] if block 1039 152 1034 minecraft:bedrock if block 1032 152 1039 minecraft:bedrock run say DW_SAFE_DRY_PENS
+expect \bDW_SAFE_DRY_PENS$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1032.5,150,1031.5],"tolerance":0.05}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_deep_one[minecraft:custom_data={DeepWall:9901}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_deep_one_knight[minecraft:custom_data={DeepWall:9902}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:spawn_egg_deep_one_mage[minecraft:custom_data={DeepWall:9903}]
+cmd item replace entity TestClient hotbar.3 with minecraft:drowned_spawn_egg[minecraft:custom_data={DeepWall:9904}]
+cmd item replace entity TestClient hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={DeepWall:9905}]
+cmd item replace entity TestClient hotbar.8 with minecraft:gold_ingot[minecraft:custom_data={DeepWall:9906}] 17
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_deep_one",count:1,components:{"minecraft:custom_data":{DeepWall:9901}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_deep_one_knight",count:1,components:{"minecraft:custom_data":{DeepWall:9902}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_deep_one_mage",count:1,components:{"minecraft:custom_data":{DeepWall:9903}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:drowned_spawn_egg",count:1,components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_MARKED_INPUTS
+expect \bDW_MARKED_INPUTS$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_deep_one",count:1,components:{"minecraft:custom_data":{DeepWall:9901}}}] if data entity TestClient {SelectedItemSlot:0} unless entity @e[type=alexscaves:deep_one,x=1030,y=149,z=1032,dx=4,dy=6,dz=4] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_EGG_1_REAL_SELECTED
+expect \bDW_EGG_1_REAL_SELECTED$
+client look_at {"pos":[1032.5,149.99,1034.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1034],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+tick 2
+cmd time query gametime
+expect ^The game time is 2 tick\(s\)$
+cmd execute if entity @e[type=alexscaves:deep_one,x=1030,y=149,z=1032,dx=4,dy=6,dz=4]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:deep_one,x=1030,y=149,z=1032,dx=4,dy=6,dz=4,limit=1] add dw_normal
+cmd data merge entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] 1032.5 150 1034.5 0 0
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] if data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:30f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:deep_one,tag=dw_normal,x=1032.5,y=150,z=1034.5,distance=..0.05,limit=1] unless data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Invulnerable:1b} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_EGG_1_ACTUAL_DEBIT
+expect \bDW_EGG_1_ACTUAL_DEBIT$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] Health
+expect following entity data: 30f$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd tp TestClient 1047.5 150 1031.5 0 0
+client wait_position {"pos":[1047.5,150,1031.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_deep_one_knight",count:1,components:{"minecraft:custom_data":{DeepWall:9902}}}] if data entity TestClient {SelectedItemSlot:1} unless entity @e[type=alexscaves:deep_one_knight,x=1045,y=149,z=1032,dx=4,dy=6,dz=4] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_EGG_2_REAL_SELECTED
+expect \bDW_EGG_2_REAL_SELECTED$
+client look_at {"pos":[1047.5,149.99,1034.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1047,149,1034],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+tick 2
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd execute if entity @e[type=alexscaves:deep_one_knight,x=1045,y=149,z=1032,dx=4,dy=6,dz=4]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:deep_one_knight,x=1045,y=149,z=1032,dx=4,dy=6,dz=4,limit=1] add dw_knight
+cmd data merge entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] 1047.5 150 1034.5 0 0
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] if data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:60f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,x=1047.5,y=150,z=1034.5,distance=..0.05,limit=1] unless data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Invulnerable:1b} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_EGG_2_ACTUAL_DEBIT
+expect \bDW_EGG_2_ACTUAL_DEBIT$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] Health
+expect following entity data: 60f$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd tp TestClient 1032.5 150 1044.5 0 0
+client wait_position {"pos":[1032.5,150,1044.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_deep_one_mage",count:1,components:{"minecraft:custom_data":{DeepWall:9903}}}] if data entity TestClient {SelectedItemSlot:2} unless entity @e[type=alexscaves:deep_one_mage,x=1030,y=149,z=1045,dx=4,dy=6,dz=4] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_EGG_3_REAL_SELECTED
+expect \bDW_EGG_3_REAL_SELECTED$
+client look_at {"pos":[1032.5,149.99,1047.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1047],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+tick 2
+cmd time query gametime
+expect ^The game time is 6 tick\(s\)$
+cmd execute if entity @e[type=alexscaves:deep_one_mage,x=1030,y=149,z=1045,dx=4,dy=6,dz=4]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:deep_one_mage,x=1030,y=149,z=1045,dx=4,dy=6,dz=4,limit=1] add dw_mage
+cmd data merge entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] 1032.5 150 1047.5 0 0
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] if data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:80f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,x=1032.5,y=150,z=1047.5,distance=..0.05,limit=1] unless data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Invulnerable:1b} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_EGG_3_ACTUAL_DEBIT
+expect \bDW_EGG_3_ACTUAL_DEBIT$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] Health
+expect following entity data: 80f$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd tp TestClient 1047.5 150 1044.5 0 0
+client wait_position {"pos":[1047.5,150,1044.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:drowned_spawn_egg",count:1,components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient {SelectedItemSlot:3} unless entity @e[type=minecraft:drowned,x=1045,y=149,z=1045,dx=4,dy=6,dz=4] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_EGG_4_REAL_SELECTED
+expect \bDW_EGG_4_REAL_SELECTED$
+client look_at {"pos":[1047.5,149.99,1047.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1047,149,1047],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+tick 2
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+cmd execute if entity @e[type=minecraft:drowned,x=1045,y=149,z=1045,dx=4,dy=6,dz=4]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:drowned,x=1045,y=149,z=1045,dx=4,dy=6,dz=4,limit=1] add dw_control
+cmd data merge entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=minecraft:drowned,tag=dw_control,limit=1] 1047.5 150 1047.5 0 0
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:20f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=minecraft:drowned,tag=dw_control,x=1047.5,y=150,z=1047.5,distance=..0.05,limit=1] unless data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Invulnerable:1b} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_EGG_4_ACTUAL_DEBIT
+expect \bDW_EGG_4_ACTUAL_DEBIT$
+cmd data get entity @e[type=minecraft:drowned,tag=dw_control,limit=1] Health
+expect following entity data: 20f$
+cmd data get entity @e[type=minecraft:drowned,tag=dw_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:drowned,tag=dw_control,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd tp TestClient 1032.5 150 1031.5 0 0
+client wait_position {"pos":[1032.5,150,1031.5],"tolerance":0.05}
+client wait_chunks
+cmd gamemode spectator TestClient
+cmd execute if entity @a[name=TestClient,gamemode=spectator,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if entity @e[type=alexscaves:deep_one,tag=dw_normal,x=1032.5,y=150,z=1034.5,distance=..0.05,limit=1] if data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:30f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Invulnerable:1b} if entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,x=1047.5,y=150,z=1034.5,distance=..0.05,limit=1] if data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:60f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Invulnerable:1b} if entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,x=1032.5,y=150,z=1047.5,distance=..0.05,limit=1] if data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:80f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Invulnerable:1b} if entity @e[type=minecraft:drowned,tag=dw_control,x=1047.5,y=150,z=1047.5,distance=..0.05,limit=1] if data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:20f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Invulnerable:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_FOUR_LIVE_BEFORE_PHYSICAL_WALL
+expect \bDW_FOUR_LIVE_BEFORE_PHYSICAL_WALL$
+cmd fill 1032 151 1034 1032 152 1034 minecraft:stone
+cmd fill 1047 151 1034 1047 152 1034 minecraft:stone
+cmd fill 1032 151 1047 1032 152 1047 minecraft:stone
+cmd fill 1047 151 1047 1047 152 1047 minecraft:stone
+cmd execute if entity @a[name=TestClient,gamemode=spectator,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if block 1032 151 1034 minecraft:stone if block 1032 152 1034 minecraft:stone if entity @e[type=alexscaves:deep_one,tag=dw_normal,x=1032.5,y=150,z=1034.5,distance=..0.05,limit=1] if block 1047 151 1034 minecraft:stone if block 1047 152 1034 minecraft:stone if entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,x=1047.5,y=150,z=1034.5,distance=..0.05,limit=1] if block 1032 151 1047 minecraft:stone if block 1032 152 1047 minecraft:stone if entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,x=1032.5,y=150,z=1047.5,distance=..0.05,limit=1] if block 1047 151 1047 minecraft:stone if block 1047 152 1047 minecraft:stone if entity @e[type=minecraft:drowned,tag=dw_control,x=1047.5,y=150,z=1047.5,distance=..0.05,limit=1] if data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:30f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:60f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:80f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:20f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_ACTUAL_EYE_WALL_PREIMAGE
+expect \bDW_ACTUAL_EYE_WALL_PREIMAGE$
+tick 30
+cmd time query gametime
+expect ^The game time is 38 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=spectator,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if block 1032 151 1034 minecraft:stone if block 1032 152 1034 minecraft:stone if entity @e[type=alexscaves:deep_one,tag=dw_normal,x=1032.5,y=150,z=1034.5,distance=..0.05,limit=1] if block 1047 151 1034 minecraft:stone if block 1047 152 1034 minecraft:stone if entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,x=1047.5,y=150,z=1034.5,distance=..0.05,limit=1] if block 1032 151 1047 minecraft:stone if block 1032 152 1047 minecraft:stone if entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,x=1032.5,y=150,z=1047.5,distance=..0.05,limit=1] if block 1047 151 1047 minecraft:stone if block 1047 152 1047 minecraft:stone if entity @e[type=minecraft:drowned,tag=dw_control,x=1047.5,y=150,z=1047.5,distance=..0.05,limit=1] if data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:30f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:60f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:80f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:0f} unless data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_PHYSICAL_WALL_FAMILY_UNHARMED_CONTROL_HARMED
+expect \bDW_PHYSICAL_WALL_FAMILY_UNHARMED_CONTROL_HARMED$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] Health
+expect following entity data: 30f$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] Health
+expect following entity data: 60f$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] Health
+expect following entity data: 80f$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:drowned,tag=dw_control,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$
+cmd data get entity @e[type=minecraft:drowned,tag=dw_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:drowned,tag=dw_control,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd fill 1032 151 1034 1032 152 1034 minecraft:air
+cmd fill 1047 151 1034 1047 152 1034 minecraft:air
+cmd fill 1032 151 1047 1032 152 1047 minecraft:air
+cmd fill 1047 151 1047 1047 152 1047 minecraft:air
+cmd execute if entity @a[name=TestClient,gamemode=spectator,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if block 1032 151 1034 minecraft:air if block 1032 152 1034 minecraft:air if block 1047 151 1034 minecraft:air if block 1047 152 1034 minecraft:air if block 1032 151 1047 minecraft:air if block 1032 152 1047 minecraft:air if block 1047 151 1047 minecraft:air if block 1047 152 1047 minecraft:air if entity @e[type=alexscaves:deep_one,tag=dw_normal,x=1032.5,y=150,z=1034.5,distance=..0.05,limit=1] if data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:30f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,x=1047.5,y=150,z=1034.5,distance=..0.05,limit=1] if data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:60f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,x=1032.5,y=150,z=1047.5,distance=..0.05,limit=1] if data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:80f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:0f} unless data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_ACTUAL_WALL_CLEARED
+expect \bDW_ACTUAL_WALL_CLEARED$
+tick 26
+cmd time query gametime
+expect ^The game time is 64 tick\(s\)$
+cmd gamemode survival TestClient
+cmd damage @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] 4 minecraft:in_wall
+cmd damage @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] 4 minecraft:in_wall
+cmd damage @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] 4 minecraft:in_wall
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if block 1032 151 1034 minecraft:air if block 1032 152 1034 minecraft:air if block 1047 151 1034 minecraft:air if block 1047 152 1034 minecraft:air if block 1032 151 1047 minecraft:air if block 1032 152 1047 minecraft:air if block 1047 151 1047 minecraft:air if block 1047 152 1047 minecraft:air if data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:30f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:60f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:80f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:0f} unless data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_EXPLICIT_IN_WALL_SAME_ONLY
+expect \bDW_EXPLICIT_IN_WALL_SAME_ONLY$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] Health
+expect following entity data: 30f$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] Health
+expect following entity data: 60f$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] Health
+expect following entity data: 80f$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] Pos
+expect following entity data: \[.*\]$
+tick 26
+cmd time query gametime
+expect ^The game time is 90 tick\(s\)$
+client hotbar_select {"slot":5}
+cmd tp TestClient 1032.5 150 1031.5 0 0
+client wait_position {"pos":[1032.5,150,1031.5],"tolerance":0.05}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:30f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:deep_one,tag=dw_normal,x=1032.5,y=150,z=1034.5,distance=..0.05,limit=1] if block 1032 151 1034 minecraft:air if block 1032 152 1034 minecraft:air if block 1047 151 1034 minecraft:air if block 1047 152 1034 minecraft:air if block 1032 151 1047 minecraft:air if block 1032 152 1047 minecraft:air if block 1047 151 1047 minecraft:air if block 1047 152 1047 minecraft:air unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] if data entity TestClient {SelectedItemSlot:5} run say DW_FAMILY_1_REAL_MELEE_PREIMAGE
+expect \bDW_FAMILY_1_REAL_MELEE_PREIMAGE$
+client look_at {"pos":[1032.5,151.25,1034.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client attack {"phase":"tap"}
+client wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:0f} unless data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:30f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":8}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_FAMILY_1_UNRELATED_PHYSICAL_MELEE_PAID
+expect \bDW_FAMILY_1_UNRELATED_PHYSICAL_MELEE_PAID$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 26
+cmd time query gametime
+expect ^The game time is 116 tick\(s\)$
+cmd tp TestClient 1047.5 150 1031.5 0 0
+client wait_position {"pos":[1047.5,150,1031.5],"tolerance":0.05}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:60f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,x=1047.5,y=150,z=1034.5,distance=..0.05,limit=1] if block 1032 151 1034 minecraft:air if block 1032 152 1034 minecraft:air if block 1047 151 1034 minecraft:air if block 1047 152 1034 minecraft:air if block 1032 151 1047 minecraft:air if block 1032 152 1047 minecraft:air if block 1047 151 1047 minecraft:air if block 1047 152 1047 minecraft:air unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":8}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] if data entity TestClient {SelectedItemSlot:5} run say DW_FAMILY_2_REAL_MELEE_PREIMAGE
+expect \bDW_FAMILY_2_REAL_MELEE_PREIMAGE$
+client look_at {"pos":[1047.5,151.25,1034.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client attack {"phase":"tap"}
+client wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:0f} unless data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:60f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":9}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_FAMILY_2_UNRELATED_PHYSICAL_MELEE_PAID
+expect \bDW_FAMILY_2_UNRELATED_PHYSICAL_MELEE_PAID$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 26
+cmd time query gametime
+expect ^The game time is 142 tick\(s\)$
+cmd tp TestClient 1032.5 150 1044.5 0 0
+client wait_position {"pos":[1032.5,150,1044.5],"tolerance":0.05}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:80f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} if entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,x=1032.5,y=150,z=1047.5,distance=..0.05,limit=1] if block 1032 151 1034 minecraft:air if block 1032 152 1034 minecraft:air if block 1047 151 1034 minecraft:air if block 1047 152 1034 minecraft:air if block 1032 151 1047 minecraft:air if block 1032 152 1047 minecraft:air if block 1047 151 1047 minecraft:air if block 1047 152 1047 minecraft:air unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":9}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] if data entity TestClient {SelectedItemSlot:5} run say DW_FAMILY_3_REAL_MELEE_PREIMAGE
+expect \bDW_FAMILY_3_REAL_MELEE_PREIMAGE$
+client look_at {"pos":[1032.5,151.25,1047.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client attack {"phase":"tap"}
+client wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:0f} unless data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:80f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":10}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_FAMILY_3_UNRELATED_PHYSICAL_MELEE_PAID
+expect \bDW_FAMILY_3_UNRELATED_PHYSICAL_MELEE_PAID$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 26
+cmd time query gametime
+expect ^The game time is 168 tick\(s\)$
+cmd tp TestClient 1032.5 150 1031.5 0 0
+client wait_position {"pos":[1032.5,150,1031.5],"tolerance":0.05}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if block 1032 151 1034 minecraft:air if block 1032 152 1034 minecraft:air if block 1047 151 1034 minecraft:air if block 1047 152 1034 minecraft:air if block 1032 151 1047 minecraft:air if block 1032 152 1047 minecraft:air if block 1047 151 1047 minecraft:air if block 1047 152 1047 minecraft:air if data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:0f} unless data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:30f} if data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:0f} unless data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:60f} if data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:0f} unless data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:80f} if data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:0f} unless data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":10}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_WARM_EXACT_CUSTODY
+expect \bDW_WARM_EXACT_CUSTODY$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:drowned,tag=dw_control,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$
+cmd data get entity @e[type=minecraft:drowned,tag=dw_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:drowned,tag=dw_control,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1032.5,150,1031.5],"tolerance":0.05}
+client wait_chunks
+cmd time query gametime
+expect ^The game time is 168 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if block 1032 151 1034 minecraft:air if block 1032 152 1034 minecraft:air if block 1047 151 1034 minecraft:air if block 1047 152 1034 minecraft:air if block 1032 151 1047 minecraft:air if block 1032 152 1047 minecraft:air if block 1047 151 1047 minecraft:air if block 1047 152 1047 minecraft:air if data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:0f} unless data entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] {Health:30f} if data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:0f} unless data entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] {Health:60f} if data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:0f} unless data entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] {Health:80f} if data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:0f} unless data entity @e[type=minecraft:drowned,tag=dw_control,limit=1] {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9901}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9902}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9903}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DeepWall:9904}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{DeepWall:9905},"minecraft:damage":10}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{DeepWall:9906}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9902}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9904}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9905}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DeepWall:9906}}}}] run say DW_COLD_EXACT_CUSTODY
+expect \bDW_COLD_EXACT_CUSTODY$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one,tag=dw_normal,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=dw_knight,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=dw_mage,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:drowned,tag=dw_control,limit=1] Health
+expect following entity data: (?:[1-9][0-9]?(?:\.\d+)?|0\.[0-9]*[1-9]\d*)f$
+cmd data get entity @e[type=minecraft:drowned,tag=dw_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:drowned,tag=dw_control,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client disconnect
+stop
