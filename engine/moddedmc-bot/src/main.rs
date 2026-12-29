@@ -725,7 +725,8 @@ async fn pump(
                     Err(error) => println!("[bot] error: bad worn cargo packet: {error}"),
                 }
             } else if channel == Some(NATIVE_SCREEN_CHANNEL) {
-                match actions.lock().await.observe_physical_search(payload) {
+                let observed = actions.lock().await.observe_physical_search(payload);
+                match observed {
                     Ok(true) => println!("[bot] physical search ready"),
                     Ok(false) => {}
                     Err(error) => println!("[bot] error: physical search open: {error}"),
