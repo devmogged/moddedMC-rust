@@ -1,0 +1,235 @@
+# packages: create.mmc
+# Same ordinary stationary Seat paid lifetime; actual Stock player mount/sneak and physical support mining.
+seed 20270168
+area -6 149 -4 10 157 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add -6 -4 10 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if loaded -5 150 -3 if loaded 9 150 7
+expect ^Test passed$
+cmd fill -6 150 -4 10 150 8 minecraft:smooth_stone
+cmd fill -6 151 -4 10 156 8 minecraft:air
+cmd summon minecraft:item_display 8.5 151 5.5 {UUID:[I;0,0,0,9548],Tags:["seat_life_unrelated"]}
+cmd item replace entity TestClient hotbar.0 with create:red_seat[minecraft:custom_data={SeatLifetime:9541}] 2
+cmd item replace entity TestClient hotbar.1 with create:blue_seat[minecraft:custom_data={SeatLifetime:9542}] 2
+cmd item replace entity TestClient hotbar.8 with minecraft:diamond_axe[minecraft:custom_data={SeatLifetime:9549}] 1
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-1461471029,\s*-141479830,\s*-1916076228,\s*-1353281887\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:2,components:{"minecraft:custom_data":{SeatLifetime:9541}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:blue_seat",count:2,components:{"minecraft:custom_data":{SeatLifetime:9542}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:custom_data":{SeatLifetime:9549}}}] if entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-4,dx=16,dy=8,dz=12] run say SeatLifeInitialFunds
+expect \bSeatLifeInitialFunds$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd tp TestClient 0.5 151 3.5 180 35
+client wait_position {"pos":[0.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=0.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[0\.5d,\s*151d,\s*3\.5d\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[0.5,150.999,1.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,1],"face":"up"}}
+client-step 4 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd execute if block 0 151 1 create:red_seat[waterlogged=false] if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9541}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:blue_seat",count:2,components:{"minecraft:custom_data":{SeatLifetime:9542}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:custom_data":{SeatLifetime:9549}}}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-4,dx=16,dy=8,dz=12] run say SeatLifePaidRed
+expect \bSeatLifePaidRed$
+cmd tp TestClient 4.5 151 3.5 180 35
+client wait_position {"pos":[4.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=4.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[4\.5d,\s*151d,\s*3\.5d\]$
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+client look_at {"pos":[4.5,150.999,1.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,150,1],"face":"up"}}
+client-step 4 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+cmd execute if block 0 151 1 create:red_seat[waterlogged=false] if block 4 151 1 create:blue_seat[waterlogged=false] if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9541}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9542}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:custom_data":{SeatLifetime:9549}}}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-4,dx=16,dy=8,dz=12] run say SeatLifePaidBoth
+expect \bSeatLifePaidBoth$
+cmd execute unless entity @e[type=minecraft:item_display,x=-6,y=149,z=-4,dx=16,dy=8,dz=12,nbt={data:{"create:seat":{}}}]
+expect ^Test passed$
+cmd summon minecraft:wolf 4.5 154 1.5 {Owner:[I;-1461471029,-141479830,-1916076228,-1353281887],Sitting:0b,PersistenceRequired:1b,UUID:[I;0,0,0,9543],Tags:["seat_life_wolf"]}
+tick 48
+completed-clock
+cmd time query gametime
+expect ^The game time is 56 tick\(s\)$
+cmd execute as @e[type=minecraft:wolf,tag=seat_life_wolf,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{},"moddedmc:stationary_seat":{support_tag:"create:seats"}}},x=4.5,y=151.125,z=1.5,distance=..0.03] run say SeatLifeWolfBoarded
+expect \bSeatLifeWolfBoarded$
+cmd execute as @e[type=minecraft:wolf,tag=seat_life_wolf,limit=1] on vehicle run tag @s add seat_life_wolf_carrier
+cmd data get entity @e[type=minecraft:wolf,tag=seat_life_wolf,limit=1] UUID
+expect ^Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item_display,tag=seat_life_wolf_carrier,x=4.5,y=151.125,z=1.5,distance=..0.03,limit=1] UUID
+expect ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] UUID
+expect ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000002547","expected":{"visible":true,"tamable_sitting":true}}
+cmd tp TestClient 0.5 151 3.5 180 35
+client wait_position {"pos":[0.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=0.5,y=151,z=3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[0\.5d,\s*151d,\s*3\.5d\]$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+client look_at {"pos":[0.5,151.24,1.94]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,1],"face":"south"}}
+client-step 4 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 60 tick\(s\)$
+cmd execute if data entity TestClient RootVehicle as TestClient on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{},"moddedmc:stationary_seat":{support_tag:"create:seats"}}},x=0.5,y=151.0625,z=1.5,distance=..0.03] run say SeatLifePlayerBoarded
+expect \bSeatLifePlayerBoarded$
+cmd execute as TestClient on vehicle run tag @s add seat_life_player_old
+cmd data get entity @e[type=minecraft:item_display,tag=seat_life_player_old,x=0.5,y=151.0625,z=1.5,distance=..0.03,limit=1] UUID
+expect ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient RootVehicle
+expect ^TestClient has the following entity data: \{Attach: \[I;.*\]\}$
+cmd execute if data entity TestClient RootVehicle if entity @e[type=minecraft:item_display,tag=seat_life_player_old,x=0.5,y=151.0625,z=1.5,distance=..0.03,limit=1] if entity @e[type=minecraft:item_display,tag=seat_life_wolf_carrier,x=4.5,y=151.125,z=1.5,distance=..0.03,limit=1] if block 0 151 1 create:red_seat[waterlogged=false] if block 4 151 1 create:blue_seat[waterlogged=false] if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9541}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9542}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:custom_data":{SeatLifetime:9549}}}] if entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-4,dx=16,dy=8,dz=12] run say SeatLifeBeforeDismount
+expect \bSeatLifeBeforeDismount$
+cmd execute if entity @e[type=minecraft:item_display,x=-6,y=149,z=-4,dx=16,dy=8,dz=12,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 2$
+client sneak {"phase":"hold","ticks":1}
+client wait_ticks {"ticks":2}
+cmd execute if entity @e[type=minecraft:item_display,tag=seat_life_player_old,x=0.5,y=151.0625,z=1.5,distance=..0.03,limit=1] unless data entity TestClient RootVehicle if block 0 151 1 create:red_seat[waterlogged=false] if entity @e[type=minecraft:item_display,tag=seat_life_wolf_carrier,x=4.5,y=151.125,z=1.5,distance=..0.03,limit=1] if block 4 151 1 create:blue_seat[waterlogged=false] if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9541}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9542}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:custom_data":{SeatLifetime:9549}}}] if entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-4,dx=16,dy=8,dz=12] run say SeatLifeEmptyCarrierBeforeTick
+expect \bSeatLifeEmptyCarrierBeforeTick$
+completed-clock
+cmd time query gametime
+expect ^The game time is 60 tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 61 tick\(s\)$
+cmd execute unless entity @e[type=minecraft:item_display,tag=seat_life_player_old,x=0.5,y=151.0625,z=1.5,distance=..0.03,limit=1] unless data entity TestClient RootVehicle if block 0 151 1 create:red_seat[waterlogged=false] if block 4 151 1 create:blue_seat[waterlogged=false] if entity @e[type=minecraft:item_display,tag=seat_life_wolf_carrier,x=4.5,y=151.125,z=1.5,distance=..0.03,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9541}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9542}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:custom_data":{SeatLifetime:9549}}}] if entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-4,dx=16,dy=8,dz=12] run say SeatLifeExactlyNextLoadedTick
+expect \bSeatLifeExactlyNextLoadedTick$
+cmd execute if entity @e[type=minecraft:item_display,x=-6,y=149,z=-4,dx=16,dy=8,dz=12,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
+client sneak {"phase":"release","ticks":1}
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item_display,tag=seat_life_wolf_carrier,x=4.5,y=151.125,z=1.5,distance=..0.03,limit=1] UUID
+expect ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] UUID
+expect ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 61 tick\(s\)$
+cmd execute unless entity @e[type=minecraft:item_display,tag=seat_life_player_old,x=0.5,y=151.0625,z=1.5,distance=..0.03,limit=1] unless data entity TestClient RootVehicle if block 0 151 1 create:red_seat[waterlogged=false] if block 4 151 1 create:blue_seat[waterlogged=false] if entity @e[type=minecraft:item_display,tag=seat_life_wolf_carrier,x=4.5,y=151.125,z=1.5,distance=..0.03,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9541}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9542}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:custom_data":{SeatLifetime:9549}}}] if entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] unless entity @e[type=minecraft:item,x=-6,y=149,z=-4,dx=16,dy=8,dz=12] run say SeatLifeColdEmptyAndOccupied
+expect \bSeatLifeColdEmptyAndOccupied$
+cmd execute if entity @e[type=minecraft:item_display,x=-6,y=149,z=-4,dx=16,dy=8,dz=12,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
+cmd execute as @e[type=minecraft:wolf,tag=seat_life_wolf,limit=1] on vehicle if entity @s[type=minecraft:item_display,tag=seat_life_wolf_carrier,nbt={data:{"create:seat":{},"moddedmc:stationary_seat":{support_tag:"create:seats"}}},x=4.5,y=151.125,z=1.5,distance=..0.03] run say SeatLifeColdSameWolfMounted
+expect \bSeatLifeColdSameWolfMounted$
+cmd data get entity @e[type=minecraft:wolf,tag=seat_life_wolf,limit=1] UUID
+expect ^Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item_display,tag=seat_life_wolf_carrier,x=4.5,y=151.125,z=1.5,distance=..0.03,limit=1] UUID
+expect ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] UUID
+expect ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000002547","expected":{"visible":true,"tamable_sitting":true}}
+cmd tp TestClient 3.0 151 4.2 180 35
+client wait_position {"pos":[3,151,4.2],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=3,y=151,z=4.2,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[3d,\s*151d,\s*4\.2d\]$
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8}
+expect ^Test passed$
+client look_at {"pos":[4.08,151.16,1.94]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,151,1],"face":"south"}}
+client-step 20 attack {"phase":"hold","ticks":16}
+completed-clock
+cmd time query gametime
+expect ^The game time is 81 tick\(s\)$
+client attack {"phase":"release","ticks":1}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is 83 tick\(s\)$
+cmd execute if block 4 151 1 minecraft:air if block 0 151 1 create:red_seat[waterlogged=false] if entity @e[type=minecraft:wolf,tag=seat_life_wolf,limit=1] unless entity @e[type=minecraft:item_display,tag=seat_life_wolf_carrier,x=4.5,y=151.125,z=1.5,distance=..0.03,limit=1] unless entity @e[type=minecraft:item_display,tag=seat_life_player_old,x=0.5,y=151.0625,z=1.5,distance=..0.03,limit=1] if entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9541}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9542}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:custom_data":{SeatLifetime:9549}}}] run say SeatLifePhysicalSupportGone
+expect \bSeatLifePhysicalSupportGone$
+cmd execute unless entity @e[type=minecraft:item_display,x=-6,y=149,z=-4,dx=16,dy=8,dz=12,nbt={data:{"create:seat":{}}}]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=3,y=150,z=0,dx=3,dy=3,dz=3,nbt={Item:{id:"create:blue_seat",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:item,x=3,y=150,z=0,dx=3,dy=3,dz=3,nbt={Item:{id:"create:blue_seat",count:1}}] add seat_life_recovered_blue
+cmd data get entity @e[type=minecraft:item,tag=seat_life_recovered_blue,limit=1] UUID
+expect ^Item has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=seat_life_recovered_blue,limit=1] Item
+expect ^Item has the following entity data: \{.*\}$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000002547","expected":{"visible":true,"tamable_sitting":false}}
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 103 tick\(s\)$
+cmd tp TestClient 4.5 151 1.5 180 35
+client wait_position {"pos":[4.5,151,1.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=4.5,y=151,z=1.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[4\.5d,\s*151d,\s*1\.5d\]$
+tick 6
+completed-clock
+cmd time query gametime
+expect ^The game time is 109 tick\(s\)$
+cmd execute if block 4 151 1 minecraft:air if block 0 151 1 create:red_seat[waterlogged=false] if entity @e[type=minecraft:wolf,tag=seat_life_wolf,limit=1] unless entity @e[type=minecraft:item_display,tag=seat_life_wolf_carrier,x=4.5,y=151.125,z=1.5,distance=..0.03,limit=1] unless entity @e[type=minecraft:item_display,tag=seat_life_player_old,x=0.5,y=151.0625,z=1.5,distance=..0.03,limit=1] if entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9541}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9542}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:custom_data":{SeatLifetime:9549}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:blue_seat",count:1}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-4,dx=16,dy=8,dz=12] run say SeatLifeReturnedOnePaidSeat
+expect \bSeatLifeReturnedOnePaidSeat$
+cmd clear TestClient create:blue_seat 0
+expect ^Found 2 matching item\(s\) on player TestClient$
+cmd clear TestClient create:red_seat 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:wolf,tag=seat_life_wolf,limit=1] UUID
+expect ^Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] UUID
+expect ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 109 tick\(s\)$
+cmd execute if block 4 151 1 minecraft:air if block 0 151 1 create:red_seat[waterlogged=false] if entity @e[type=minecraft:wolf,tag=seat_life_wolf,limit=1] unless entity @e[type=minecraft:item_display,tag=seat_life_wolf_carrier,x=4.5,y=151.125,z=1.5,distance=..0.03,limit=1] unless entity @e[type=minecraft:item_display,tag=seat_life_player_old,x=0.5,y=151.0625,z=1.5,distance=..0.03,limit=1] if entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9541}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:blue_seat",count:1,components:{"minecraft:custom_data":{SeatLifetime:9542}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:custom_data":{SeatLifetime:9549}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:blue_seat",count:1}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-4,dx=16,dy=8,dz=12] run say SeatLifeFinalColdNoDuplicate
+expect \bSeatLifeFinalColdNoDuplicate$
+cmd execute unless entity @e[type=minecraft:item_display,x=-6,y=149,z=-4,dx=16,dy=8,dz=12,nbt={data:{"create:seat":{}}}]
+expect ^Test passed$
+cmd clear TestClient create:blue_seat 0
+expect ^Found 2 matching item\(s\) on player TestClient$
+cmd clear TestClient create:red_seat 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:wolf,tag=seat_life_wolf,limit=1] UUID
+expect ^Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item_display,tag=seat_life_unrelated,limit=1] UUID
+expect ^Item Display has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-1461471029,\s*-141479830,\s*-1916076228,\s*-1353281887\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000002547","expected":{"visible":true,"tamable_sitting":false}}
+client assert_no_render_errors
+client disconnect
+stop
