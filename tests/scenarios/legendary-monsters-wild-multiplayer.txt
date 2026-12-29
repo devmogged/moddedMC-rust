@@ -15,8 +15,11 @@ cmd tp bob 1085.5 102 1082.5
 wait 3
 cmd gamerule minecraft:spawn_mobs false
 cmd fill 1020 100 1020 1035 105 1035 minecraft:air
+# Keep both roaming carriers within the five-block bot checks after the golems die.
+cmd fill 1021 99 1021 1029 105 1029 minecraft:glass hollow
 cmd fill 1020 99 1020 1035 99 1035 minecraft:end_stone
 cmd fill 1080 100 1080 1095 105 1095 minecraft:air
+cmd fill 1081 99 1081 1089 105 1089 minecraft:glass hollow
 cmd fill 1080 99 1080 1095 99 1095 minecraft:end_stone
 cmd fillbiome 1020 98 1020 1035 105 1035 minecraft:snowy_plains
 cmd fillbiome 1080 98 1080 1095 105 1095 minecraft:snowy_plains

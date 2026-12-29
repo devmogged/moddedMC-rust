@@ -7,7 +7,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry,
     content::World,
-    entities::{Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
+    entities::{Entity, EntityChange, SET_MOTION},
     mob_ai::{Goal, goal_control, goal_phase},
 };
 use std::collections::HashMap;
@@ -296,26 +296,6 @@ fn target(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     haunted_guard::target(world, mob)
 }
 
-fn face(mob: Entity<'_>, at: [f64; 3]) {
-    let Some(view) = mob.view() else { return };
-    if let Some(ai) = MOB_AI.get() {
-        ai.look_at(mob, at);
-    }
-    let desired = ((at[2] - view.position[2])
-        .atan2(at[0] - view.position[0])
-        .to_degrees()
-        - 90.0) as f32;
-    let change = (desired - view.body_yaw + 180.0).rem_euclid(360.0) - 180.0;
-    let yaw = view.body_yaw + change.clamp(-30.0, 30.0);
-    mob.change(&EntityChange {
-        mask: SET_YAW | SET_HEAD_YAW | SET_BODY_YAW,
-        yaw,
-        head_yaw: yaw,
-        body_yaw: yaw,
-        ..Default::default()
-    });
-}
-
 fn in_sweep(origin: [f64; 3], to: [f64; 3], half_width: f64, yaw: f32, arc: f64) -> bool {
     let dx = to[0] - origin[0];
     let dz = to[2] - origin[2];
@@ -438,7 +418,7 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     && next.mode != 0
                     && next.frame < look_until(next.mode));
             if should_face && let Some((_, at)) = enemy {
-                face(mob, at);
+                haunted_guard::face(mob, at);
             }
             // Persist the consumed frame before triggering external damage;
             // a restart cannot repeat a completed strike.

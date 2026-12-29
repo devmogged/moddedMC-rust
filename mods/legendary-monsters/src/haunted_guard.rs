@@ -14,7 +14,8 @@ use moddedmc_api::{
     RegistrationError, Registry,
     content::World,
     entities::{
-        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityBody, EntityChange, SET_MOTION,
+        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityBody, EntityChange, SET_BODY_YAW,
+        SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
     mob_ai::{Goal, goal_control, goal_phase},
 };
@@ -692,6 +693,28 @@ fn slash(world: World<'_>, mob: Entity<'_>, straight: bool) {
     }
 }
 
+// Both haunted attacks use the entity heading for damage. Moving only the
+// carrier head leaves the strike facing its spawn yaw.
+pub(super) fn face(mob: Entity<'_>, at: [f64; 3]) {
+    let Some(view) = mob.view() else { return };
+    if let Some(ai) = MOB_AI.get() {
+        ai.look_at(mob, at);
+    }
+    let desired = ((at[2] - view.position[2])
+        .atan2(at[0] - view.position[0])
+        .to_degrees()
+        - 90.0) as f32;
+    let change = (desired - view.body_yaw + 180.0).rem_euclid(360.0) - 180.0;
+    let yaw = view.body_yaw + change.clamp(-30.0, 30.0);
+    mob.change(&EntityChange {
+        mask: SET_YAW | SET_HEAD_YAW | SET_BODY_YAW,
+        yaw,
+        head_yaw: yaw,
+        body_yaw: yaw,
+        ..Default::default()
+    });
+}
+
 fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(ai) = MOB_AI.get() else { return false };
     let current = state(mob);
@@ -735,7 +758,7 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if should_track_target(current.mode, current.frame)
                 && let Some((_, at)) = enemy
             {
-                ai.look_at(mob, at);
+                face(mob, at);
             }
             let frame = next.tick();
             if frame.snapshot
