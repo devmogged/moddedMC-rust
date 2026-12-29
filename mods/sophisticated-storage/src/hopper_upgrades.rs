@@ -12,7 +12,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
     containers::{self, Containers, MixedItemTransfer},
-    content::{self, Content, ContentEvent, World},
+    content::{self, Content, World},
 };
 use moddedmc_block_components::stack_images::native_image_from_bytes as native_stack;
 
@@ -260,7 +260,23 @@ fn installed(stack: &Compound) -> Option<Hopper> {
 }
 
 pub(crate) fn changed(world: World<'_>, position: Pos) {
-    let Some(container) = Container::load(world, position) else {
+    let container = Container::load(world, position);
+    let data = container
+        .as_ref()
+        .and_then(|c| fastnbt::from_bytes::<Compound>(c.data()).ok());
+    let slots = container.as_ref().zip(data.as_ref()).and_then(|(c, data)| {
+        stack_upgrades::read_slots(data, crate::upgrade_slots::count(c.storage, data))
+    });
+    reconcile_loaded(world, position, container.as_ref(), slots.as_deref());
+}
+
+pub(crate) fn reconcile_loaded(
+    world: World<'_>,
+    position: Pos,
+    container: Option<&Container>,
+    slots: Option<&[Option<Compound>]>,
+) {
+    let Some(container) = container else {
         remove(world, position);
         return;
     };
@@ -271,13 +287,7 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
         remove(world, container.position);
         return;
     }
-    let Some(inventory) = container.inventory() else {
-        return;
-    };
-    let Some(slots) = stack_upgrades::read_slots(
-        inventory.entity_data(),
-        crate::upgrade_slots::count(container.storage, inventory.entity_data()),
-    ) else {
+    let Some(slots) = slots else {
         return;
     };
     let Ok(mut all) = SITES.lock() else { return };
@@ -310,7 +320,7 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
     }
 }
 
-fn remove(world: World<'_>, position: Pos) {
+pub(crate) fn remove(world: World<'_>, position: Pos) {
     if !HAS_SITES.load(Ordering::Acquire) {
         return;
     }
@@ -325,22 +335,7 @@ fn remove(world: World<'_>, position: Pos) {
     }
 }
 
-pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
-    for event in events {
-        if crate::blocks::storage(event.state).is_none()
-            && crate::blocks::storage(event.previous).is_none()
-        {
-            continue;
-        }
-        match event.reason {
-            content::UNLOADED => remove(world, event.position),
-            content::LOADED
-            | content::STATE_CHANGED
-            | content::MOVED_STATE_CHANGED
-            | content::EXTERNAL_NBT_CHANGED => changed(world, event.position),
-            _ => {}
-        }
-    }
+pub(crate) fn tick_scheduled(world: World<'_>, now: u64) {
     if !HAS_SITES.load(Ordering::Acquire) {
         return;
     }
@@ -466,6 +461,21 @@ fn transfer(
     let Some(api) = CAPABILITIES.get() else {
         return false;
     };
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[vanilla], &mut state) || state[0] == content::UNLOADED_STATE {
+        return false;
+    }
+    let is_peer = crate::blocks::storage(state[0]).is_some();
+    let target_endpoint = if is_peer {
+        None
+    } else if let Some(block) = api.containers.at(world, vanilla, face) {
+        // A full/empty block handler still wins over an intersecting vehicle.
+        Some(Endpoint::Block(block))
+    } else if let Some(vehicle) = api.adjacent.and_then(|api| api.at(world, vanilla, face)) {
+        Some(Endpoint::Vehicle(vehicle))
+    } else {
+        return false;
+    };
     let Some(container) = Container::load(world, storage) else {
         return false;
     };
@@ -477,13 +487,9 @@ fn transfer(
     {
         return false;
     }
-    let mut state = [content::UNLOADED_STATE];
-    if !world.read(&[vanilla], &mut state) || state[0] == content::UNLOADED_STATE {
-        return false;
-    }
     // Same-owner registered Storage is not exposed by the foreign block
     // handler. It also must never fall through to an intersecting vehicle.
-    if crate::blocks::storage(state[0]).is_some() {
+    if is_peer {
         return peer_storage::transfer(
             world,
             &container,
@@ -494,7 +500,11 @@ fn transfer(
             config,
         );
     }
-    if push
+    let Some(target) = target_endpoint else {
+        return false;
+    };
+    if matches!(target, Endpoint::Block(_))
+        && push
         && container.shared_bank_id().is_none()
         && !compression::has_mode(inventory.entity_data())
         && let Some(result) = batch_push::try_push(
@@ -508,18 +518,12 @@ fn transfer(
     {
         return result;
     }
-    let target = if let Some(block) = api.containers.at(world, vanilla, face) {
-        // A full/empty block handler still wins over an intersecting vehicle.
-        Endpoint::Block(block)
-    } else {
-        if container.shared_bank_id().is_some() && api.adjacent_archive.is_none() {
-            return false;
-        }
-        let Some(vehicle) = api.adjacent.and_then(|api| api.at(world, vanilla, face)) else {
-            return false;
-        };
-        Endpoint::Vehicle(vehicle)
-    };
+    if matches!(target, Endpoint::Vehicle(_))
+        && container.shared_bank_id().is_some()
+        && api.adjacent_archive.is_none()
+    {
+        return false;
+    }
     let Some(transfer) = (if push {
         plan_push(
             world,
