@@ -1432,6 +1432,96 @@ def _receipt_lstat(path: Path):
     return info
 
 
+def read_exact_receipt(
+    root: Path | str, relative: str, *, expected_bytes: int,
+    expected_sha256: str, max_bytes: int,
+) -> bytes:
+    """Read a caller-pinned complete local receipt, never a tail or an inferred pin.
+
+    The caller must independently establish the trusted root, relative receipt
+    path and expected metadata. The explicit byte budget may permit a pinned
+    empty stderr or a larger exact source receipt; neither is implicitly
+    selected or authorized by this reader. The existing receipt collector and
+    remote metadata comparison are separate contracts.
+    """
+    if (
+        type(expected_bytes) is not int or type(max_bytes) is not int
+        or not 0 <= expected_bytes <= max_bytes <= DEFAULT_MAX_RECEIPT_BYTES
+        or not isinstance(expected_sha256, str)
+        or re.fullmatch(r"[0-9a-f]{64}", expected_sha256) is None
+    ):
+        raise ValueError("invalid exact receipt byte/hash pin")
+    if (
+        not isinstance(relative, str) or "\\" in relative
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in relative)
+    ):
+        raise ValueError("invalid exact receipt relative path")
+    rel = _validate_rel_path(relative)
+    if any(part.endswith((" ", ".")) for part in rel.parts):
+        raise ValueError("aliased exact receipt relative path")
+
+    root = Path(root)
+    path = root / rel
+    directories = [root, *root.parents]
+    directories.extend(p for p in path.parents if p != root and root in p.parents)
+
+    def directory_identity(directory: Path):
+        info = _receipt_lstat(directory)
+        if info is None or not stat.S_ISDIR(info.st_mode) or not info.st_ino:
+            raise ValueError("exact receipt directory is not canonical and ordinary")
+        return info.st_dev, info.st_ino, info.st_mode
+
+    def file_identity(info):
+        if (
+            info is None or not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1 or not info.st_ino
+            or info.st_size != expected_bytes
+        ):
+            raise ValueError("exact receipt is not an ordinary pinned-size file")
+        return (
+            info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+        )
+
+    try:
+        if not root.is_absolute() or str(root.resolve(strict=True)) != str(root):
+            raise ValueError("exact receipt root is not canonical")
+        directory_pins = [directory_identity(p) for p in directories]
+        identity = file_identity(_receipt_lstat(path))
+        if str(path.resolve(strict=True)) != str(path):
+            raise ValueError("exact receipt path is not canonical")
+
+        # Bind the read to one descriptor and reject stable aliases, size and
+        # identity changes. This is not a general concurrent filesystem sandbox.
+        flags = (
+            os.O_RDONLY | getattr(os, "O_BINARY", 0)
+            | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        )
+        fd = os.open(path, flags)
+        try:
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                if file_identity(os.fstat(fd)) != identity:
+                    raise ValueError("exact receipt identity changed before read")
+                raw = stream.read(expected_bytes + 1)
+                if file_identity(os.fstat(fd)) != identity:
+                    raise ValueError("exact receipt identity changed during read")
+        finally:
+            os.close(fd)
+
+        if (
+            file_identity(_receipt_lstat(path)) != identity
+            or [directory_identity(p) for p in directories] != directory_pins
+            or str(path.resolve(strict=True)) != str(path)
+        ):
+            raise ValueError("exact receipt path identity changed during read")
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("exact receipt could not be read from its pinned path") from exc
+
+    if len(raw) != expected_bytes or hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("exact receipt content pin mismatch")
+    return raw
+
+
 def _receipt_files(root: Path, prefix: str):
     # The resolved worktree is the custody boundary. Never enumerate a
     # linked/reparse ancestor or child directory or read an aliased leaf.

@@ -806,6 +806,138 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                 self.assertEqual(port_delta.snapshot_receipt_mtimes(root), snap)
                 self.assertEqual(port_delta.collect_receipts_with_stats(root, snap), ([], 0))
 
+    def test_exact_receipt_reads_only_independently_pinned_complete_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            directory = root / "external-readback" / "stages"
+            directory.mkdir(parents=True)
+            empty = directory / "cargo-version.stderr"
+            empty.touch()
+            large = directory / "source-receipt.json"
+            body = (b"0123456789abcdef" * 64_000)[:1_015_989]
+            large.write_bytes(body)
+            self.assertEqual(len(body), 1_015_989)
+
+            def read(path, expected, bound):
+                return port_delta.read_exact_receipt(
+                    root, path.relative_to(root).as_posix(),
+                    expected_bytes=len(expected),
+                    expected_sha256=hashlib.sha256(expected).hexdigest(),
+                    max_bytes=bound,
+                )
+
+            self.assertEqual(read(empty, b"", 0), b"")
+            self.assertEqual(read(large, body, len(body)), body)
+            with self.assertRaisesRegex(ValueError, "invalid exact receipt byte/hash pin"):
+                read(large, body, 1_000_000)
+            with self.assertRaisesRegex(ValueError, "content pin mismatch"):
+                read(large, b"A" * len(body), len(body))
+            with self.assertRaisesRegex(ValueError, "pinned-size"):
+                read(large, body[:-1], len(body))
+            with self.assertRaisesRegex(ValueError, "content pin mismatch"):
+                port_delta.read_exact_receipt(
+                    root, empty.relative_to(root).as_posix(),
+                    expected_bytes=0, expected_sha256="0" * 64, max_bytes=0,
+                )
+
+            rel = empty.relative_to(root).as_posix()
+            for n, digest, bound in (
+                (-1, hashlib.sha256(b"").hexdigest(), 0),
+                (False, hashlib.sha256(b"").hexdigest(), 0),
+                (0, "invalid", 0),
+                (0, hashlib.sha256(b"").hexdigest(), False),
+                (0, hashlib.sha256(b"").hexdigest(), port_delta.DEFAULT_MAX_RECEIPT_BYTES + 1),
+            ):
+                with self.subTest(n=n, digest=digest, bound=bound):
+                    with self.assertRaisesRegex(ValueError, "invalid exact receipt byte/hash pin"):
+                        port_delta.read_exact_receipt(
+                            root, rel, expected_bytes=n,
+                            expected_sha256=digest, max_bytes=bound,
+                        )
+
+    def test_exact_receipt_rejects_unsafe_paths_and_stable_aliases_before_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root = base / "root"
+            root.mkdir()
+            actual = root / "ordinary"
+            actual.mkdir()
+            leaf = actual / "receipt.json"
+            leaf.write_bytes(b"{}")
+            outside = base / "outside"
+            outside.mkdir()
+            foreign = outside / "receipt.json"
+            foreign.write_bytes(b"{}")
+
+            def read(relative, *, selected_root=root):
+                return port_delta.read_exact_receipt(
+                    selected_root, relative, expected_bytes=2,
+                    expected_sha256=hashlib.sha256(b"{}").hexdigest(), max_bytes=2,
+                )
+
+            with mock.patch.object(port_delta.os, "open", side_effect=AssertionError("unexpected open")):
+                for relative in (
+                    "ordinary/../ordinary/receipt.json", "/absolute", "ordinary//receipt.json",
+                    "ordinary/./receipt.json", "ordinary\\receipt.json", "ordinary/receipt.json.",
+                    "ordinary/receipt.json ", "ordinary/receipt.json\0",
+                    "ordinary/missing.json", "ordinary",
+                ):
+                    with self.subTest(relative=relative), self.assertRaises(ValueError):
+                        read(relative)
+                with self.assertRaises(ValueError):
+                    read("ordinary/receipt.json", selected_root=Path("."))
+                if hasattr(os, "mkfifo"):
+                    os.mkfifo(root / "fifo")
+                    with self.assertRaises(ValueError):
+                        read("fifo")
+
+            alias = root / "hardlink.json"
+            try:
+                os.link(foreign, alias)
+            except (OSError, NotImplementedError):
+                alias = None
+            leaf_alias, directory_alias = root / "symlink.json", root / "linked-directory"
+            try:
+                leaf_alias.symlink_to(foreign)
+                directory_alias.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                pass
+            with mock.patch.object(port_delta.os, "open", side_effect=AssertionError("unexpected open")):
+                if alias is not None:
+                    with self.assertRaises(ValueError):
+                        read(alias.name)
+                if leaf_alias.is_symlink():
+                    with self.assertRaises(ValueError):
+                        read(leaf_alias.name)
+                if directory_alias.is_symlink():
+                    with self.assertRaises(ValueError):
+                        read("linked-directory/receipt.json")
+                    with self.assertRaises(ValueError):
+                        read("receipt.json", selected_root=directory_alias)
+            self.assertEqual(read("ordinary/receipt.json"), b"{}")
+            self.assertEqual(foreign.read_bytes(), b"{}")
+
+    def test_exact_receipt_rejects_different_opened_descriptor_before_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            selected, other = root / "selected.json", root / "other.json"
+            selected.write_bytes(b"{}")
+            other.write_bytes(b"{}")
+            original_open = os.open
+
+            def substitute(path, flags):
+                self.assertEqual(path, selected)
+                return original_open(other, flags)
+
+            with (
+                mock.patch.object(port_delta.os, "open", side_effect=substitute),
+                self.assertRaisesRegex(ValueError, "identity changed before read"),
+            ):
+                port_delta.read_exact_receipt(
+                    root, selected.name, expected_bytes=2,
+                    expected_sha256=hashlib.sha256(b"{}").hexdigest(), max_bytes=2,
+                )
+
     def test_receipt_collection_reads_only_the_admitted_descriptor_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
