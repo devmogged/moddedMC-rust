@@ -1,0 +1,682 @@
+# Sparse released public settings reset omitted categories without moving any physical stack.
+mods target/mods/sophisticated-backpacks.mmc
+datapack tests/fixtures/sophisticated-backpack-sparse-reset backpack_reset
+# -Seed 12345
+start
+await 25 moddedmc: loaded sophisticated-backpacks
+cmd datapack enable "file/backpack_reset" last
+await 20 Enabling data pack|already enabled
+cmd difficulty peaceful
+cmd forceload add -3 -4 8 8
+await-cmd 30 \bRESET_PREPARED_AREA_LOADED$ && execute if loaded -3 150 -4 if loaded 8 150 8 run say RESET_PREPARED_AREA_LOADED
+cmd fill -3 149 -4 8 149 8 minecraft:smooth_stone
+cmd fill -3 150 -4 8 156 8 minecraft:air
+cmd setworldspawn 1 150 5
+botstart TestClient
+await 20 \[bot\] joined as TestClient
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:backpack[minecraft:custom_data={ResetShell:701}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={ResetPaid:712}] 3
+cmd item replace entity TestClient hotbar.5 with minecraft:emerald[minecraft:custom_data={ResetPaid:711}] 2
+cmd item replace entity TestClient hotbar.6 with minecraft:gold_ingot[minecraft:custom_data={ResetBallast:713}] 5
+await-cmd 30 \bRESET_REAL_FUNDS$ && execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{ResetShell:701}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ResetPaid:712}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ResetPaid:711}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{ResetBallast:713}}}] run say RESET_REAL_FUNDS
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 30 ^TestClient has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity TestClient UUID
+bot hotbar 3
+bot look 0 -45
+bot use-item main
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot inventory-click 3 swap-6
+bot expect inventory-within 12 slot 3 minecraft:gold_ingot 5
+await 15 expect inventory ok slot 3 gold_ingot 5
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 expect inventory ok slot 87 air 0
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 49 minecraft:book 1
+await 15 expect inventory ok slot 49 book 1
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+# All three released categories have independent nondefault values. A numbered personal snapshot saves them without moving cargo.
+bot inventory-click 48 left
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 27 enchanted_book 1
+bot expect inventory-within 12 slot 28 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 28 enchanted_book 1
+bot expect inventory-within 12 slot 29 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 29 enchanted_book 1
+bot expect inventory-within 12 slot 30 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 30 enchanted_book 1
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 27 enchanted_book 1
+bot inventory-click 27 left
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 12 slot 5 minecraft:blue_stained_glass_pane 1
+await 15 expect inventory ok slot 5 blue_stained_glass_pane 1
+bot expect inventory-within 12 slot 49 minecraft:lime_dye 1
+await 15 expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot expect inventory-within 12 slot 49 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 49 enchanted_book 1
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot inventory-click 51 left
+bot expect inventory-within 12 slot 51 minecraft:blue_dye 1
+await 15 expect inventory ok slot 51 blue_dye 1
+bot expect inventory-within 12 slot 5 minecraft:blue_stained_glass_pane 1
+await 15 expect inventory ok slot 5 blue_stained_glass_pane 1
+bot expect inventory-within 12 slot 7 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 7 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 52 left
+bot expect inventory-within 12 slot 1 minecraft:lime_stained_glass_pane 1
+await 15 expect inventory ok slot 1 lime_stained_glass_pane 1
+bot expect inventory-within 12 slot 2 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 2 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 48 left
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 27 enchanted_book 1
+bot expect inventory-within 12 slot 28 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 28 enchanted_book 1
+bot expect inventory-within 12 slot 29 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 29 enchanted_book 1
+bot expect inventory-within 12 slot 30 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 30 enchanted_book 1
+bot inventory-click 18 left
+bot expect inventory-within 12 slot 9 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 9 enchanted_book 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 49 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 49 enchanted_book 1
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+# A public Memory-only template retains its exact typed sample but resets omitted No Sort and Display.
+bot inventory-click 48 left
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 27 enchanted_book 1
+bot expect inventory-within 12 slot 28 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 28 enchanted_book 1
+bot expect inventory-within 12 slot 29 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 29 enchanted_book 1
+bot expect inventory-within 12 slot 30 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 30 enchanted_book 1
+bot expect inventory-within 12 slot 29 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 29 enchanted_book 1
+bot inventory-click 29 left
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 12 slot 5 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 5 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 49 minecraft:lime_dye 1
+await 15 expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot expect inventory-within 12 slot 49 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 49 enchanted_book 1
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot inventory-click 51 left
+bot expect inventory-within 12 slot 51 minecraft:lime_dye 1
+await 15 expect inventory ok slot 51 lime_dye 1
+bot expect inventory-within 12 slot 5 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 5 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 7 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 7 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 52 left
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 2 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 2 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 3 minecraft:gold_ingot 5
+await 15 expect inventory ok slot 3 gold_ingot 5
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 expect inventory ok slot 1 air 0
+bot inventory-click 1 swap-4
+bot cmd say RESET_PAYER_SWAP_FENCE
+await 15 executed command /say RESET_PAYER_SWAP_FENCE
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 expect inventory ok slot 1 air 0
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 expect inventory ok slot 1 air 0
+bot expect inventory-within 12 slot 85 minecraft:emerald 3
+await 15 expect inventory ok slot 85 emerald 3
+bot expect inventory-within 12 slot 3 minecraft:gold_ingot 5
+await 15 expect inventory ok slot 3 gold_ingot 5
+bot inventory-close
+await-cmd 30 \bRESET_MEMORY_EXACT_WRONG_REFUSED$ && execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{ResetShell:701}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ResetPaid:712}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ResetPaid:711}}}] unless data entity TestClient Inventory[{Slot:6b}] run say RESET_MEMORY_EXACT_WRONG_REFUSED
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+# Restore the complete personal preset, then a display-only template resets omitted Memory/No Sort.
+bot hotbar 3
+bot look 0 -45
+bot use-item main
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 49 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 49 enchanted_book 1
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 48 left
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 27 enchanted_book 1
+bot expect inventory-within 12 slot 28 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 28 enchanted_book 1
+bot expect inventory-within 12 slot 29 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 29 enchanted_book 1
+bot expect inventory-within 12 slot 30 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 30 enchanted_book 1
+bot expect inventory-within 12 slot 9 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 9 enchanted_book 1
+bot inventory-click 9 left
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 12 slot 5 minecraft:blue_stained_glass_pane 1
+await 15 expect inventory ok slot 5 blue_stained_glass_pane 1
+bot expect inventory-within 12 slot 49 minecraft:lime_dye 1
+await 15 expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot expect inventory-within 12 slot 49 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 49 enchanted_book 1
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot inventory-click 51 left
+bot expect inventory-within 12 slot 51 minecraft:blue_dye 1
+await 15 expect inventory ok slot 51 blue_dye 1
+bot expect inventory-within 12 slot 5 minecraft:blue_stained_glass_pane 1
+await 15 expect inventory ok slot 5 blue_stained_glass_pane 1
+bot expect inventory-within 12 slot 7 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 7 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 52 left
+bot expect inventory-within 12 slot 1 minecraft:lime_stained_glass_pane 1
+await 15 expect inventory ok slot 1 lime_stained_glass_pane 1
+bot expect inventory-within 12 slot 2 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 2 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 48 left
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 27 enchanted_book 1
+bot expect inventory-within 12 slot 28 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 28 enchanted_book 1
+bot expect inventory-within 12 slot 29 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 29 enchanted_book 1
+bot expect inventory-within 12 slot 30 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 30 enchanted_book 1
+bot expect inventory-within 12 slot 28 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 28 enchanted_book 1
+bot inventory-click 28 left
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 2 minecraft:item_frame 1
+await 15 expect inventory ok slot 2 item_frame 1
+bot expect inventory-within 12 slot 5 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 5 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 49 minecraft:lime_dye 1
+await 15 expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot expect inventory-within 12 slot 49 minecraft:book 1
+await 15 expect inventory ok slot 49 book 1
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot inventory-click 51 left
+bot expect inventory-within 12 slot 51 minecraft:lime_dye 1
+await 15 expect inventory ok slot 51 lime_dye 1
+bot expect inventory-within 12 slot 5 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 5 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 7 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 7 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 52 left
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 2 minecraft:lime_stained_glass_pane 1
+await 15 expect inventory ok slot 2 lime_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 3 minecraft:gold_ingot 5
+await 15 expect inventory ok slot 3 gold_ingot 5
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 expect inventory ok slot 1 air 0
+bot inventory-click 1 swap-4
+bot cmd say RESET_PAYER_SWAP_FENCE
+await 15 executed command /say RESET_PAYER_SWAP_FENCE
+bot expect inventory-within 12 slot 1 minecraft:emerald 3
+await 15 expect inventory ok slot 1 emerald 3
+bot inventory-click 1 swap-4
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 expect inventory ok slot 1 air 0
+bot expect inventory-within 12 slot 85 minecraft:emerald 3
+await 15 expect inventory ok slot 85 emerald 3
+bot expect inventory-within 12 slot 3 minecraft:gold_ingot 5
+await 15 expect inventory ok slot 3 gold_ingot 5
+bot inventory-close
+await-cmd 30 \bRESET_DISPLAY_ONLY_WRONG_PHYSICAL_RETURN$ && execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{ResetShell:701}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ResetPaid:712}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ResetPaid:711}}}] unless data entity TestClient Inventory[{Slot:6b}] run say RESET_DISPLAY_ONLY_WRONG_PHYSICAL_RETURN
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+# Restore the personal preset a second time before the No Sort-only reset.
+bot hotbar 3
+bot look 0 -45
+bot use-item main
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 49 minecraft:book 1
+await 15 expect inventory ok slot 49 book 1
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 48 left
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 27 enchanted_book 1
+bot expect inventory-within 12 slot 28 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 28 enchanted_book 1
+bot expect inventory-within 12 slot 29 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 29 enchanted_book 1
+bot expect inventory-within 12 slot 30 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 30 enchanted_book 1
+bot expect inventory-within 12 slot 9 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 9 enchanted_book 1
+bot inventory-click 9 left
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 12 slot 5 minecraft:blue_stained_glass_pane 1
+await 15 expect inventory ok slot 5 blue_stained_glass_pane 1
+bot expect inventory-within 12 slot 49 minecraft:lime_dye 1
+await 15 expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot expect inventory-within 12 slot 49 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 49 enchanted_book 1
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot inventory-click 51 left
+bot expect inventory-within 12 slot 51 minecraft:blue_dye 1
+await 15 expect inventory ok slot 51 blue_dye 1
+bot expect inventory-within 12 slot 5 minecraft:blue_stained_glass_pane 1
+await 15 expect inventory ok slot 5 blue_stained_glass_pane 1
+bot expect inventory-within 12 slot 7 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 7 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 52 left
+bot expect inventory-within 12 slot 1 minecraft:lime_stained_glass_pane 1
+await 15 expect inventory ok slot 1 lime_stained_glass_pane 1
+bot expect inventory-within 12 slot 2 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 2 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 48 left
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 27 enchanted_book 1
+bot expect inventory-within 12 slot 28 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 28 enchanted_book 1
+bot expect inventory-within 12 slot 29 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 29 enchanted_book 1
+bot expect inventory-within 12 slot 30 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 30 enchanted_book 1
+bot expect inventory-within 12 slot 30 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 30 enchanted_book 1
+bot inventory-click 30 left
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 5 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 5 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 7 minecraft:pink_stained_glass_pane 1
+await 15 expect inventory ok slot 7 pink_stained_glass_pane 1
+bot expect inventory-within 12 slot 49 minecraft:lime_dye 1
+await 15 expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot expect inventory-within 12 slot 49 minecraft:book 1
+await 15 expect inventory ok slot 49 book 1
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot inventory-click 51 left
+bot expect inventory-within 12 slot 51 minecraft:pink_dye 1
+await 15 expect inventory ok slot 51 pink_dye 1
+bot expect inventory-within 12 slot 5 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 5 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 7 minecraft:pink_stained_glass_pane 1
+await 15 expect inventory ok slot 7 pink_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 52 left
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 2 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 2 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 48 left
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 27 enchanted_book 1
+bot expect inventory-within 12 slot 28 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 28 enchanted_book 1
+bot expect inventory-within 12 slot 29 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 29 enchanted_book 1
+bot expect inventory-within 12 slot 30 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 30 enchanted_book 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 49 minecraft:book 1
+await 15 expect inventory ok slot 49 book 1
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 3 minecraft:gold_ingot 5
+await 15 expect inventory ok slot 3 gold_ingot 5
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 expect inventory ok slot 1 air 0
+bot inventory-close
+await-cmd 30 \bRESET_SPARSE_WARM_CUSTODY$ && execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{ResetShell:701}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ResetPaid:712}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ResetPaid:711}}}] unless data entity TestClient Inventory[{Slot:6b}] run say RESET_SPARSE_WARM_CUSTODY
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+cmd save-all flush
+await 30 Saved the game
+bot quit
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
+stop
+start
+await 25 moddedmc: loaded sophisticated-backpacks
+botstart TestClient
+await 20 \[bot\] joined as TestClient
+await-cmd 30 \bRESET_COLD_OWNER_CUSTODY$ && execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{ResetShell:701}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ResetPaid:712}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ResetPaid:711}}}] unless data entity TestClient Inventory[{Slot:6b}] run say RESET_COLD_OWNER_CUSTODY
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 30 ^TestClient has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity TestClient UUID
+bot hotbar 3
+bot look 0 -45
+bot use-item main
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot expect inventory-within 12 slot 3 minecraft:gold_ingot 5
+await 15 expect inventory ok slot 3 gold_ingot 5
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 49 minecraft:book 1
+await 15 expect inventory ok slot 49 book 1
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot inventory-click 51 left
+bot expect inventory-within 12 slot 51 minecraft:pink_dye 1
+await 15 expect inventory ok slot 51 pink_dye 1
+bot expect inventory-within 12 slot 5 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 5 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 7 minecraft:pink_stained_glass_pane 1
+await 15 expect inventory ok slot 7 pink_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 52 left
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 2 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 2 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 48 left
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 27 enchanted_book 1
+bot expect inventory-within 12 slot 28 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 28 enchanted_book 1
+bot expect inventory-within 12 slot 29 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 29 enchanted_book 1
+bot expect inventory-within 12 slot 30 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 30 enchanted_book 1
+bot expect inventory-within 12 slot 9 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 9 enchanted_book 1
+bot inventory-click 9 left
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 12 slot 5 minecraft:blue_stained_glass_pane 1
+await 15 expect inventory ok slot 5 blue_stained_glass_pane 1
+bot expect inventory-within 12 slot 49 minecraft:lime_dye 1
+await 15 expect inventory ok slot 49 lime_dye 1
+bot inventory-click 49 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot expect inventory-within 12 slot 49 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 49 enchanted_book 1
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 expect inventory ok slot 1 emerald 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot inventory-click 51 left
+bot expect inventory-within 12 slot 51 minecraft:blue_dye 1
+await 15 expect inventory ok slot 51 blue_dye 1
+bot expect inventory-within 12 slot 5 minecraft:blue_stained_glass_pane 1
+await 15 expect inventory ok slot 5 blue_stained_glass_pane 1
+bot expect inventory-within 12 slot 7 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 7 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 52 left
+bot expect inventory-within 12 slot 1 minecraft:lime_stained_glass_pane 1
+await 15 expect inventory ok slot 1 lime_stained_glass_pane 1
+bot expect inventory-within 12 slot 2 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 2 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+# Cold actual numbered snapshot still restores its own complete categories; then reapply public or Stock-exported sparse result.
+bot inventory-click 48 left
+bot expect inventory-within 12 slot 27 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 27 enchanted_book 1
+bot expect inventory-within 12 slot 28 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 28 enchanted_book 1
+bot expect inventory-within 12 slot 29 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 29 enchanted_book 1
+bot expect inventory-within 12 slot 30 minecraft:enchanted_book 1
+await 15 expect inventory ok slot 30 enchanted_book 1
+bot inventory-click 30 left
+bot expect inventory-within 12 slot 7 minecraft:pink_stained_glass_pane 1
+await 15 expect inventory ok slot 7 pink_stained_glass_pane 1
+bot inventory-click 49 left
+bot expect inventory-within 12 slot 49 minecraft:book 1
+await 15 expect inventory ok slot 49 book 1
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 51 minecraft:barrier 1
+await 15 expect inventory ok slot 51 barrier 1
+bot inventory-click 51 left
+bot expect inventory-within 12 slot 51 minecraft:pink_dye 1
+await 15 expect inventory ok slot 51 pink_dye 1
+bot expect inventory-within 12 slot 5 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 5 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 7 minecraft:pink_stained_glass_pane 1
+await 15 expect inventory ok slot 7 pink_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 52 left
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot expect inventory-within 12 slot 2 minecraft:gray_stained_glass_pane 1
+await 15 expect inventory ok slot 2 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 12 slot 48 minecraft:bookshelf 1
+await 15 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 3 minecraft:gold_ingot 5
+await 15 expect inventory ok slot 3 gold_ingot 5
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 15 expect inventory ok slot 50 book 1
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 expect inventory ok slot 1 air 0
+bot inventory-click 1 swap-4
+bot cmd say RESET_PAYER_SWAP_FENCE
+await 15 executed command /say RESET_PAYER_SWAP_FENCE
+bot expect inventory-within 12 slot 1 minecraft:emerald 3
+await 15 expect inventory ok slot 1 emerald 3
+bot inventory-click 1 swap-4
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 expect inventory ok slot 1 air 0
+bot expect inventory-within 12 slot 85 minecraft:emerald 3
+await 15 expect inventory ok slot 85 emerald 3
+bot expect inventory-within 12 slot 3 minecraft:gold_ingot 5
+await 15 expect inventory ok slot 3 gold_ingot 5
+bot inventory-click 3 swap-6
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 expect inventory ok slot 3 air 0
+bot expect inventory-within 12 slot 87 minecraft:gold_ingot 5
+await 15 expect inventory ok slot 87 gold_ingot 5
+bot expect inventory-within 12 slot 85 minecraft:emerald 3
+await 15 expect inventory ok slot 85 emerald 3
+bot expect inventory-within 12 slot 86 minecraft:emerald 2
+await 15 expect inventory ok slot 86 emerald 2
+bot inventory-close
+await-cmd 30 \bRESET_FINAL_PAID_CUSTODY$ && execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{ResetShell:701}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ResetPaid:712}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ResetPaid:711}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{ResetBallast:713}}}] unless entity @e[type=minecraft:item,x=-3,y=145,z=-4,dx=11,dy=13,dz=12] run say RESET_FINAL_PAID_CUSTODY
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+await-cmd 30 ^TestClient has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity TestClient UUID
+bot quit
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
+stop
