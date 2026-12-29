@@ -1,0 +1,670 @@
+# packages: sophisticated-backpacks.mmc
+# Ordinary configured Backpack 11-slot partial-row MobCatcher; distinct 10-slot negative, paid real named rabbits and cold GUI release.
+seed 2194
+area 0 148 0 15 159 15
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-backpacks-mob-catcher-partial-row-tiers.json sophisticated-backpacks/tiers.json
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 10 150 4
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 2
+cmd execute if block 4 149 4 minecraft:smooth_stone if block 10 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 10 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:rabbit,tag=RowGood] unless entity @e[type=minecraft:rabbit,tag=RowBad] run say MCR_ARENA_READY
+expect \bMCR_ARENA_READY$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 2.25 0 -20
+client wait_position {"pos":[4.5,150,2.25],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:backpack[minecraft:custom_data={MobRowPaid:6951}] 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:mob_catcher_upgrade[minecraft:custom_data={MobRowPaid:6952}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:rabbit_spawn_egg[minecraft:custom_data={MobRowPaid:6953},minecraft:custom_name={text:"RowGood"},minecraft:entity_data={id:"minecraft:rabbit",NoAI:1b,Tags:["RowGood"]}] 1
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={MobRowPaid:6954}] 1
+cmd item replace entity TestClient hotbar.4 with sophisticatedbackpacks:mob_catcher_upgrade[minecraft:custom_data={MobRowPaid:6955}] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:rabbit_spawn_egg[minecraft:custom_data={MobRowPaid:6956},minecraft:custom_name={text:"RowBad"},minecraft:entity_data={id:"minecraft:rabbit",NoAI:1b,Tags:["RowBad"]}] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:emerald[minecraft:custom_data={MobRowPaid:6957}] 2
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={MobRowPaid:6958}] 3
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6952}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6953}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6955}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6956}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{MobRowPaid:6957}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{MobRowPaid:6958}}}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_REAL_FUNDING
+expect \bMCR_REAL_FUNDING$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[4.5,154,5.5]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Backpack (1/1)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:name_tag"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6955}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6953}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6956}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_ELEVEN_WRAPPER_PAID
+expect \bMCR_ELEVEN_WRAPPER_PAID$
+cmd tp TestClient 10.5 150 2.25 0 -20
+client wait_position {"pos":[10.5,150,2.25],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+client look_at {"pos":[10.5,154,5.5]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Copper Backpack (1/1)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Copper Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/slots/85/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:name_tag"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6955}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6953}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6956}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{MobRowPaid:6957}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{MobRowPaid:6958}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_TEN_WRAPPER_PAID
+expect \bMCR_TEN_WRAPPER_PAID$
+completed-clock
+cmd time query gametime
+expect ^The game time is 117 tick\(s\)$
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5}
+expect ^Test passed$
+client look_at {"pos":[10.5,149.99,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,149,4],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6956}}}] unless entity @e[type=minecraft:rabbit,tag=RowBad] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_TEN_EGG_PAID_PRE
+expect \bMCR_TEN_EGG_PAID_PRE$
+client-step 16 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] if entity @e[type=minecraft:rabbit,tag=RowBad,x=9.5,y=149,z=3.5,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:rabbit,tag=RowGood] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_TEN_EGG_SPAWNED
+expect \bMCR_TEN_EGG_SPAWNED$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] UUID
+expect RowBad has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Pos
+expect RowBad has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Health
+expect RowBad has the following entity data: 3(?:\.0)?f$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Age
+expect RowBad has the following entity data: 0$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] NoAI
+expect RowBad has the following entity data: 1b$
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+client look_at {"pos":[10.5,150.3,4.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]}}
+client-step 16 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"There is no empty rectangle for this mob."}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" if entity @e[type=minecraft:rabbit,tag=RowBad,x=9.5,y=149,z=3.5,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6955}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_TEN_RECTANGLE_REFUSED
+expect \bMCR_TEN_RECTANGLE_REFUSED$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+expect ^Test passed\. Count: 1$
+client read_screen {"expected_class":null}
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] UUID
+expect RowBad has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Pos
+expect RowBad has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Health
+expect RowBad has the following entity data: 3(?:\.0)?f$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Age
+expect RowBad has the following entity data: 0$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] NoAI
+expect RowBad has the following entity data: 1b$
+completed-clock
+cmd time query gametime
+expect ^The game time is 149 tick\(s\)$
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+client look_at {"pos":[10.5,154,5.5]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Copper Backpack (1/1)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/88/count","equals":3}
+client-step 16 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/9/count","equals":3}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Copper Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Captured mobs"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 8 close_screen
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6958}}}] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_TEN_REAL_TAIL_CARGO
+expect \bMCR_TEN_REAL_TAIL_CARGO$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 4.5 150 2.25 0 25
+client wait_position {"pos":[4.5,150,2.25],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,4],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6953}}}] unless entity @e[type=minecraft:rabbit,tag=RowGood] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_ELEVEN_EGG_PAID_PRE
+expect \bMCR_ELEVEN_EGG_PAID_PRE$
+client-step 16 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6953}}}] if entity @e[type=minecraft:rabbit,tag=RowGood,x=3.5,y=149,z=3.5,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_ELEVEN_EGG_SPAWNED
+expect \bMCR_ELEVEN_EGG_SPAWNED$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowGood]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] UUID
+expect RowGood has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Pos
+expect RowGood has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Health
+expect RowGood has the following entity data: 3(?:\.0)?f$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Age
+expect RowGood has the following entity data: 0$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] NoAI
+expect RowGood has the following entity data: 1b$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[4.5,150.3,4.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3]}}
+client-step 16 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:rabbit,tag=RowGood] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6953}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6955}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_ELEVEN_RECTANGLE_CAPTURED
+expect \bMCR_ELEVEN_RECTANGLE_CAPTURED$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+expect ^Test passed\. Count: 1$
+client read_screen {"expected_class":null}
+completed-clock
+cmd time query gametime
+expect ^The game time is 269 tick\(s\)$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[4.5,154,5.5]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Backpack (1/1)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/87/count","equals":2}
+client-step 16 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client-step 16 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen {"include_item_properties":true,"include_layout":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/11/count","equals":0}
+client assert_result {"pointer":"/slots/11/active","equals":false}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/9/active","equals":true}
+client assert_result {"pointer":"/slots/10/active","equals":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Captured mobs"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:name_tag"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 8 close_screen
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:rabbit,tag=RowGood] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6955}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6957}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6958}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_CAPTURED_FOOTPRINT_AND_UPGRADE_HELD
+expect \bMCR_CAPTURED_FOOTPRINT_AND_UPGRADE_HELD$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 437 tick\(s\)$
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 437 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:rabbit,tag=RowGood] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6953}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6955}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6957}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6958}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_COLD_CAPTURED_AND_DISTINCT_NEGATIVE
+expect \bMCR_COLD_CAPTURED_AND_DISTINCT_NEGATIVE$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] UUID
+expect RowBad has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Pos
+expect RowBad has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Health
+expect RowBad has the following entity data: 3(?:\.0)?f$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Age
+expect RowBad has the following entity data: 0$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] NoAI
+expect RowBad has the following entity data: 1b$
+cmd tp TestClient 10.5 150 2.25 0 -20
+client wait_position {"pos":[10.5,150,2.25],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+client look_at {"pos":[10.5,154,5.5]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Copper Backpack (1/1)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/9/count","equals":3}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client-step 16 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Copper Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Captured mobs"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Copper Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6955}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{MobRowPaid:6958}}}] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:rabbit,tag=RowGood] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_COLD_TEN_RETURNED
+expect \bMCR_COLD_TEN_RETURNED$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+expect ^Test passed\. Count: 1$
+completed-clock
+cmd time query gametime
+expect ^The game time is 573 tick\(s\)$
+cmd tp TestClient 4.5 150 2.25 0 -20
+client wait_position {"pos":[4.5,150,2.25],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[4.5,154,5.5]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Backpack (1/1)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Captured mobs"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:name_tag"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Captured mobs"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" if entity @e[type=minecraft:rabbit,tag=RowGood,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6953}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_COLD_GUI_RELEASE_ONCE
+expect \bMCR_COLD_GUI_RELEASE_ONCE$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowGood]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] UUID
+expect RowGood has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Pos
+expect RowGood has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Health
+expect RowGood has the following entity data: 3(?:\.0)?f$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Age
+expect RowGood has the following entity data: 0$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] NoAI
+expect RowGood has the following entity data: 1b$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] UUID
+expect RowBad has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Pos
+expect RowBad has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Health
+expect RowBad has the following entity data: 3(?:\.0)?f$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Age
+expect RowBad has the following entity data: 0$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] NoAI
+expect RowBad has the following entity data: 1b$
+client-step 16 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client-step 16 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Backpack (1/1)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/10/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedbackpacks:mob_catcher_upgrade"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6952}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6955}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{MobRowPaid:6957}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{MobRowPaid:6958}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6953}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] if entity @e[type=minecraft:rabbit,tag=RowGood,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[6] run say MCR_LAST_ROW_UNLOCKED_AND_PAID_RETURN
+expect \bMCR_LAST_ROW_UNLOCKED_AND_PAID_RETURN$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowGood]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 789 tick\(s\)$
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 789 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6952}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6955}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{MobRowPaid:6957}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{MobRowPaid:6958}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6953}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] if entity @e[type=minecraft:rabbit,tag=RowGood,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[6] run say MCR_FINAL_COLD_NO_COPY
+expect \bMCR_FINAL_COLD_NO_COPY$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowGood]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] UUID
+expect RowGood has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Pos
+expect RowGood has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Health
+expect RowGood has the following entity data: 3(?:\.0)?f$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Age
+expect RowGood has the following entity data: 0$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] NoAI
+expect RowGood has the following entity data: 1b$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] UUID
+expect RowBad has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Pos
+expect RowBad has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Health
+expect RowBad has the following entity data: 3(?:\.0)?f$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Age
+expect RowBad has the following entity data: 0$
+cmd data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] NoAI
+expect RowBad has the following entity data: 1b$
+client assert_no_render_errors
+client disconnect
+stop

@@ -606,8 +606,25 @@ pub(crate) fn changed(
     Some(())
 }
 
-pub(crate) fn refresh_active(api: Runtime, world: World<'_>, site: Pos, state: u32) {
-    let active = live_network(api, world, site).is_some();
+pub(crate) fn refresh_active_cached(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    state: u32,
+    networks: &mut Vec<network::Network>,
+) {
+    let active = settings::load::<Settings>(world, site).is_some_and(|config| {
+        (config.redstone == Redstone::Ignore
+            || config.redstone.active(world.has_neighbor_signal(site)))
+            && (networks.iter().any(|net| net.nodes.contains_key(&site))
+                || match graph(api, world, site) {
+                    Ok(net) => {
+                        networks.push(net);
+                        true
+                    }
+                    Err(_) => false,
+                })
+    });
     if let Some(next) = release_catalog::active_state(api.content, state, active)
         && state != next
     {

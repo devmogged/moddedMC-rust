@@ -333,7 +333,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let Some((_, at)) = s
         .temptation_ready()
-        .then(|| items::nearest(world, mob, 10., |player| LURE.attracts(player)))
+        .then(|| items::nearest_player(world, mob, 10., |player| LURE.attracts(player)))
         .flatten()
     else {
         return false;

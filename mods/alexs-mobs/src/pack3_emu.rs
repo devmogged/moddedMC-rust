@@ -393,11 +393,15 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>) {
         }
         save(animal, REVENGE, &revenge);
     };
-    for id in entities.entities_in(
+    for id in entities.entities_matching(
         world,
         [body.min[0] - 15., body.min[1] - 7.5, body.min[2] - 15.],
         [body.max[0] + 15., body.max[1] + 7.5, body.max[2] + 15.],
         mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
     ) {
         entities.with_entity(world, id, |other| {
             if mobs.kind(other) == Some(KIND) {
@@ -448,11 +452,15 @@ fn herd(world: World<'_>, mob: Entity<'_>, mut visit: impl FnMut(Entity<'_>)) {
         return;
     };
     let [x, y, z] = view.position;
-    for id in entities.entities_in(
+    for id in entities.entities_matching(
         world,
         [x - 14.5, y - 14.5, z - 14.5],
         [x + 15.5, y + 15.5, z + 15.5],
         mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
     ) {
         entities.with_entity(world, id, |other| {
             if mobs.kind(other) == Some(KIND) && other.flags() & entities::ENTITY_ALIVE != 0 {

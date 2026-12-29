@@ -119,6 +119,11 @@ function Get-PackagedAssetReceipt(
     $reader = [IO.StringReader]::new($text)
     $boots = 0
     $state = 0 # closed -> configured -> ready -> normal stop
+    # Native d067 storage diagnostics, not generic packet/socket flush errors.
+    # A normal exit receipt alone does not prove all writes succeeded.
+    $storageFailure = ('Failed to save|Failed flushing (?:chunk data|entity data|due regions)' +
+        '|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file' +
+        '|Failed to join map save task(?::| during shutdown:)')
     try {
         while ($null -ne ($line = $reader.ReadLine())) {
             $ignoreCase = [StringComparison]::OrdinalIgnoreCase
@@ -127,6 +132,9 @@ function Get-PackagedAssetReceipt(
             if ($line.IndexOf('moddedmc: cannot read local asset JAR', $ignoreCase) -ge 0 -or
                 $line.IndexOf('moddedmc: using local ', $ignoreCase) -ge 0) {
                 throw 'Local asset JAR admission or failure reported in raw scenario log'
+            }
+            if ($line -cmatch $storageFailure) {
+                throw 'Native storage failure reported in raw packaged-only scenario log'
             }
             if ($line.StartsWith('[scenario] packaged-assets-only=', [StringComparison]::Ordinal)) {
                 $boots++
