@@ -1,0 +1,625 @@
+# packages: sophisticated-backpacks.mmc
+# Same paid ordinary installed Sleeping Bag key interaction scope and actual cold recovery.
+seed 2175
+area 0 148 0 15 159 15
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 5 150 5
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 5 150 7
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 150 7.5 180 30
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*150(?:\.0+)?d,\s*7\.5d\]$
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={SleepKeyPaid:6961}] 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:sleeping_upgrade[minecraft:custom_data={SleepKeyPaid:6962}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={SleepKeyPaid:6963}] 7
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6962}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{SleepKeyPaid:6963}}}] unless data entity TestClient Inventory[3] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_REAL_FUNDS
+expect \bSKEY_REAL_FUNDS$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[5.5,156,7.5]}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 21 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/84/count","equals":7}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 37 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6962}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_CARGO_PAID
+expect \bSKEY_CARGO_PAID$
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 53 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 69 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_INSTALLED_DEFAULT_OFF
+expect \bSKEY_INSTALLED_DEFAULT_OFF$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+client close_screen
+client read_screen {"expected_class":null}
+client look_at {"pos":[5.5,149.98,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 85 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_DEFAULT_OFF_REFUSED
+expect \bSKEY_DEFAULT_OFF_REFUSED$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[5.5,156,7.5]}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 101 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 117 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client-step 16 slot_click {"slot":30,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 133 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_ACTUAL_OPT_IN
+expect \bSKEY_ACTUAL_OPT_IN$
+client close_screen
+client read_screen {"expected_class":null}
+client look_at {"pos":[5.5,149.98,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 149 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 4 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_ENABLED_CARRIED_PAID
+expect \bSKEY_ENABLED_CARRIED_PAID$
+cmd data get block 5 150 5
+expect ^5, 150, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+client look_at {"pos":[5.5,150.23,5.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 165 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_DIRECT_CARRIER_ROLLED
+expect \bSKEY_DIRECT_CARRIER_ROLLED$
+cmd data get block 5 150 5
+expect ^5, 150, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[5.5,150.23,5.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 185 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 201 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 225 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 4 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_GUI_REDEPLOY_ON
+expect \bSKEY_GUI_REDEPLOY_ON$
+client close_screen
+client read_screen {"expected_class":null}
+cmd data get block 5 150 5
+expect ^5, 150, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 225 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 230 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 5 150 5
+expect ^Test passed$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 5.5 150 7.5 180 30
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*150(?:\.0+)?d,\s*7\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 4 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_COLD_DEPLOYED
+expect \bSKEY_COLD_DEPLOYED$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[5.5,150.23,5.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 250 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 266 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client close_screen
+client read_screen {"expected_class":null}
+cmd tp TestClient 3.5 150 4.5 -90 55
+client wait_position {"pos":[3.5,150,4.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[3\.5d,\s*150(?:\.0+)?d,\s*4\.5d\]$
+client look_at {"pos":[5.02,150.08,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,4]}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 282 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_COLD_DIRECT_HEAD_ROLLED
+expect \bSKEY_COLD_DIRECT_HEAD_ROLLED$
+cmd data get block 5 150 5
+expect ^5, 150, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 5.5 150 7.5 180 30
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*150(?:\.0+)?d,\s*7\.5d\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[5.5,150.23,5.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 302 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 318 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client-step 16 slot_click {"slot":30,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 334 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 358 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 4 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_GUI_DEPLOY_OFF
+expect \bSKEY_GUI_DEPLOY_OFF$
+client close_screen
+client read_screen {"expected_class":null}
+cmd tp TestClient 5.5 150 2.25 0 58
+client wait_position {"pos":[5.5,150,2.25],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*150(?:\.0+)?d,\s*2\.25d\]$
+client look_at {"pos":[5.5,150.08,3.25]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,3]}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 374 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 4 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_DISABLED_DIRECT_FOOT_REFUSED
+expect \bSKEY_DISABLED_DIRECT_FOOT_REFUSED$
+cmd data get block 5 150 5
+expect ^5, 150, 5 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 5.5 150 7.5 180 30
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*150(?:\.0+)?d,\s*7\.5d\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[5.5,150.23,5.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 394 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 410 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 434 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_GUI_PACK_OFF
+expect \bSKEY_GUI_PACK_OFF$
+client close_screen
+client read_screen {"expected_class":null}
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[5.5,150.23,5.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 8 sneak {"ticks":4,"phase":"hold"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 442 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 466 tick\(s\)$
+client-step 6 sneak {"ticks":1,"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 472 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_ORIGINAL_SHELL_RETURNED
+expect \bSKEY_ORIGINAL_SHELL_RETURNED$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[5.5,156,7.5]}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 488 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 504 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{SleepKeyPaid:6963}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_CARGO_EXACT_RETURN
+expect \bSKEY_CARGO_EXACT_RETURN$
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 520 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 536 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{SleepKeyPaid:6963}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6962,"sophisticatedbackpacks:sleeping_key_interaction":0b}}}] unless data entity TestClient Inventory[3] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_EXACT_UPGRADE_RETURN_OFF
+expect \bSKEY_EXACT_UPGRADE_RETURN_OFF$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 536 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 541 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 5 150 5
+expect ^Test passed$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 5.5 150 7.5 180 30
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[5\.5d,\s*150(?:\.0+)?d,\s*7\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6961}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{SleepKeyPaid:6963}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepKeyPaid:6962,"sophisticatedbackpacks:sleeping_key_interaction":0b}}}] unless data entity TestClient Inventory[3] if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SKEY_FINAL_COLD_NO_COPY
+expect \bSKEY_FINAL_COLD_NO_COPY$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop
