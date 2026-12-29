@@ -1,12 +1,13 @@
 use super::{
-    Action, BACK, BUCKET, BucketTargets, CarriedBucket, ContainerMove, ContainerSource, EXTRACT,
-    FluidClick, Grid, Layout, NetworkBucketPayment, Page, Participant, Permission,
-    PhysicalBucketProvider, Player, Record, Resource, Runtime, Sort, Stack, World,
+    Action, BACK, BUCKET, BucketQuote, BucketTargets, CarriedBucket, ContainerMove, ContainerSource,
+    EXTRACT, FluidClick, Grid, Layout, NetworkBucketPayment, Page, Participant, Permission,
+    PhysicalBucketProvider, PhysicalMeasure, Player, Record, RegisteredBucketPayer, Resource,
+    Runtime, Sort, Stack, World,
     aggregate_linked_catalogue, aggregate_network, blocks, bucket_item, carried_bucket_slots,
     catalogue, charged_bucket, charged_receiver_available, combined_banks, containers, from_bucket,
     grid_preferences, linked_bucket_cells, linked_network_bucket_cells, pattern_fluid_outputs,
     pattern_fluids, player_transactions, prepare_records, security_manager, settle_container_menu,
-    storage_policy,
+    storage_policy, transfer,
 };
 
 impl Grid {
@@ -411,6 +412,7 @@ impl Grid {
         ctx: &Action<'_>,
         resource: &Resource,
         charge: Option<&crate::wireless_energy::Charge>,
+        gesture: FluidClick,
     ) -> Option<()> {
         let world = ctx.world;
         let empty = Stack::of("minecraft:bucket")?;
@@ -448,22 +450,90 @@ impl Grid {
                 let net = crate::graph(api, world, self.site).ok()?;
                 let targets = BucketTargets::network(api, world, &net, false)?;
                 let actor = ctx.player.name();
-                let mut cells = targets.prepare(world, resource, false, Some(actor))?;
+                let BucketQuote {
+                    mut cells,
+                    physical,
+                    ..
+                } = targets
+                    .prepare_amount(world, resource, BUCKET as u32, false, Some(actor))
+                    .filter(|quote| u64::from(quote.accepted) == BUCKET)?;
                 let native = moddedmc_api::containers::require_catalogue_bucket().ok();
+                let typed = catalogue::typed_fluids(ctx.inventory);
+                // A legacy initial opening is never converted into a typed
+                // session. This is only the previously blocked owned typed
+                // view after its live graph gains one ordinary foreign item
+                // contact. Only a selected exact registered plain slot can
+                // pay; an empty, unsupported or stale quote refuses here.
+                let local_registered = if typed && transfer::has_unplanned_external(world, &net) {
+                    if gesture != FluidClick::Entire
+                        || ctx.quick_move
+                        || self.opened.wireless()
+                        || charge.is_some()
+                        || resource.id != "minecraft:water"
+                        || !resource.components.is_empty()
+                        || !matches!(physical, PhysicalMeasure::None)
+                        || cells.len() != 1
+                        || cells[0].before.nbt == cells[0].replacement
+                        || net.external.len() != 1
+                    {
+                        return None;
+                    }
+                    let service = containers::require_local_registered_catalogue_water().ok()?;
+                    let [(endpoint, policy)] = targets.external.as_slice() else {
+                        return None;
+                    };
+                    if policy.redstone != storage_policy::Redstone::Ignore
+                        || endpoint.pos == cells[0].site
+                        || !policy.permits_item(&empty, false)
+                        || !api.containers.has_handler(world, endpoint.pos, endpoint.face)
+                    {
+                        return None;
+                    }
+                    let before = world.entity_snapshot(endpoint.pos)?;
+                    match crate::fluid_processing::monitor_bucket_quote(
+                        world, *endpoint, before, &empty,
+                    )? {
+                        crate::fluid_processing::LinkedBucketQuote::Slot { before, slot } => {
+                            Some((
+                                service,
+                                RegisteredBucketPayer {
+                                    endpoint: *endpoint,
+                                    before,
+                                    slot,
+                                },
+                            ))
+                        }
+                        // No exact foreign-empty fence exists in the owned
+                        // settlement. The old pure-owned view still pays
+                        // normally after this foreign contact is removed.
+                        crate::fluid_processing::LinkedBucketQuote::Empty => return None,
+                    }
+                } else {
+                    None
+                };
                 let payment = targets.pay_empty_bucket(
                     api,
                     world,
                     &empty,
                     actor,
                     &mut cells,
-                    // The existing legacy view permits a live, provider-planned
-                    // foreign cell. Typed catalogues may only settle owned cells.
-                    if native.is_some() && !catalogue::typed_fluids(ctx.inventory) {
+                    // Legacy keeps its original provider-planned foreign cell
+                    // route. The dynamic typed view may use only the exact
+                    // gated registered payment; the original pure-owned
+                    // typed view has its unchanged owned-only route.
+                    if local_registered.is_some() {
+                        PhysicalBucketProvider::LocalCatalogueRegistered
+                    } else if native.is_some() && !typed {
                         PhysicalBucketProvider::LegacyCatalogue
                     } else {
                         PhysicalBucketProvider::None
                     },
                 )?;
+                if local_registered.is_some()
+                    && !matches!(&payment, NetworkBucketPayment::Registered(_))
+                {
+                    return None;
+                }
                 let participants = cells
                     .iter()
                     .map(|cell| Participant {
@@ -472,6 +542,47 @@ impl Grid {
                         replacement: &cell.replacement,
                     })
                     .collect::<Vec<_>>();
+                if let NetworkBucketPayment::Registered(payer) = &payment {
+                    let (service, expected) = local_registered?;
+                    if payer.endpoint.pos != expected.endpoint.pos
+                        || payer.endpoint.face != expected.endpoint.face
+                        || payer.before.state != expected.before.state
+                        || payer.before.incarnation != expected.before.incarnation
+                        || payer.before.nbt != expected.before.nbt
+                        || payer.slot != expected.slot
+                    {
+                        return None;
+                    }
+                    let shown = self
+                        .records
+                        .get(usize::try_from(ctx.tag.checked_sub(EXTRACT)?).ok()?)?;
+                    if !aggregate_network(api, world, &net)?
+                        .iter()
+                        .any(|entry| entry.resource == shown.resource && entry.amount >= BUCKET)
+                    {
+                        return None;
+                    }
+                    return service
+                        .fill(
+                            world,
+                            moddedmc_api::containers::CatalogueView {
+                                player: &ctx.player,
+                                menu: (api.matrix_kind, ctx.inventory),
+                                cursor: &snapshot.cursor,
+                            },
+                            moddedmc_api::containers::LocalRegisteredCatalogueWaterPayment {
+                                cells: &participants,
+                                provider: moddedmc_api::containers::ItemSnapshotCell {
+                                    world,
+                                    position: payer.endpoint.pos,
+                                    face: payer.endpoint.face,
+                                    before: &payer.before,
+                                },
+                                slot: payer.slot,
+                            },
+                        )
+                        .then_some(());
+                }
                 if let NetworkBucketPayment::Native {
                     endpoint,
                     state,
@@ -751,7 +862,7 @@ impl Grid {
             return;
         }
         if self
-            .withdraw_network_bucket(api, ctx, &record.resource, charge.as_ref())
+            .withdraw_network_bucket(api, ctx, &record.resource, charge.as_ref(), gesture)
             .is_none()
         {
             ctx.player

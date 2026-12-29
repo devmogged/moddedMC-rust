@@ -8150,6 +8150,44 @@ const _: () = {
     );
 };
 
+/// One exact typed local water result, with one owned fluid edit and its
+/// unchanged sided contact. The distinct registered bucket owner re-plans
+/// the selected plain slot; no foreign after-image is supplied by the caller.
+#[repr(C)]
+pub struct LocalRegisteredCatalogueWaterEdit {
+    pub cells: [ContentEntityEdit; 2],
+    pub provider: ItemCapacityWitness,
+    pub slot: u32,
+}
+
+/// Version 24 admits a same-world typed registered plain-bucket cursor result.
+#[repr(C)]
+pub struct NativeInventoryTransferV24 {
+    pub base: NativeInventoryTransferV23,
+    pub fill_local_registered_catalogue_water: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LocalRegisteredCatalogueWaterEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV24, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV24,
+            fill_local_registered_catalogue_water
+        ) == size_of::<NativeInventoryTransferV23>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV24>()
+            == size_of::<NativeInventoryTransferV23>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.

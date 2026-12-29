@@ -1,0 +1,1073 @@
+# Exact already-open typed Fluid Grid: actual Java screen retains the same menu while one registered item contact joins.
+# packages: refinedstorage.mmc sophisticated-storage.mmc
+properties save-player-data=true
+seed 6674
+area 1018 98 1018 1032 107 1032
+gamerules deterministic
+start
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd forceload add 1018 1018 1032 1032
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+cmd execute if loaded 1025 100 1024 if loaded 1025 100 1027 if loaded 1022 100 1023 run say RF_LOCAL_REG_ARENA
+expect \bRF_LOCAL_REG_ARENA$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1019 99 1019 1031 99 1031 minecraft:smooth_stone
+cmd fill 1019 100 1019 1031 106 1031 minecraft:air
+cmd setworldspawn 1025 100 1021
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+cmd setblock 1024 100 1025 refinedstorage:64b_fluid_storage_block
+cmd setblock 1026 100 1025 refinedstorage:1k_storage_block
+cmd setblock 1025 100 1026 refinedstorage:external_storage[facing=south]
+cmd data merge block 1025 100 1026 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 1022 100 1023 minecraft:barrel[facing=north]
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 20 tick\(s\)$
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[0] unless data block 1026 100 1025 refinedstorage_storage_block.items[0] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1027 minecraft:air unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_EMPTY_NET
+expect \bRF_LOCAL_REG_EMPTY_NET$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 32 tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket 1
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket 1
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket 1
+cmd item replace entity TestClient hotbar.3 with minecraft:bucket[minecraft:custom_data={LocalGridPaid:667401}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={LocalGridActor:667402}] 1
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:barrel 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_REAL_FUNDS
+expect \bRF_LOCAL_REG_REAL_FUNDS$
+cmd tp TestClient 1025.5 100 1029.5 180 25
+client wait_position {"pos":[1025.5,100,1029.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 36 tick\(s\)$
+client hotbar_select {"slot":5}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+client look_at {"pos":[1025.5,99.99,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,99,1027]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 60 tick\(s\)$
+cmd execute if block 1025 100 1027 sophisticatedstorage:barrel unless data block 1025 100 1027 Items[0] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_BARREL_REAL
+expect \bRF_LOCAL_REG_BARREL_REAL$
+cmd tp TestClient 1021.5 100 1025.5 270 25
+client wait_position {"pos":[1021.5,100,1025.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 64 tick\(s\)$
+client hotbar_select {"slot":0}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 68 tick\(s\)$
+client look_at {"pos":[1024.04,100.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 88 tick\(s\)$
+cmd execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_OWNED_REAL_WATER_1
+expect \bRF_LOCAL_REG_OWNED_REAL_WATER_1$
+client hotbar_select {"slot":1}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 92 tick\(s\)$
+client look_at {"pos":[1024.04,100.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 112 tick\(s\)$
+cmd execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_OWNED_REAL_WATER_2
+expect \bRF_LOCAL_REG_OWNED_REAL_WATER_2$
+client hotbar_select {"slot":2}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 116 tick\(s\)$
+client look_at {"pos":[1024.04,100.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 136 tick\(s\)$
+cmd execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_OWNED_REAL_WATER_3
+expect \bRF_LOCAL_REG_OWNED_REAL_WATER_3$
+cmd tp TestClient 1025.5 100 1029.5 180 25
+client wait_position {"pos":[1025.5,100,1029.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 140 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 144 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1027.96]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1027]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 164 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/66/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/66/count","equals":1}
+client-step 16 slot_click {"slot":66,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 180 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 196 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 204 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd execute if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_MARKED_REAL
+expect \bRF_LOCAL_REG_MARKED_REAL$
+cmd tp TestClient 1022.5 100 1020.5 0 25
+client wait_position {"pos":[1022.5,100,1020.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 212 tick\(s\)$
+client look_at {"pos":[1022.5,100.5,1023.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1022,100,1023]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 232 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client-step 16 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 248 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 264 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client-step 16 slot_click {"slot":55,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 280 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 296 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client-step 16 slot_click {"slot":56,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 312 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 328 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 336 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd execute if data block 1022 100 1023 Items[{Slot:0b,id:"minecraft:bucket",count:1}] if data block 1022 100 1023 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1022 100 1023 Items[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] unless data block 1026 100 1025 refinedstorage_storage_block.items[0] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_REAL_DECOYS
+expect \bRF_LOCAL_REG_REAL_DECOYS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1024 100 1025
+expect 1024, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1026 100 1025
+expect 1026, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect 1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect 1022, 100, 1023 has the following block data: \{.*\}$
+cmd tp TestClient 1025.5 100 1021.5 0 25
+client wait_position {"pos":[1025.5,100,1021.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 340 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 344 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1024.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+# Dynamic MARKED: the same real typed view will be opened before this one connector returns.
+cmd setblock 1025 100 1026 minecraft:air
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 356 tick\(s\)$
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 376 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client-step 16 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 392 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 minecraft:air run say RF_LOCAL_REG_DYNAMIC_MARKED_OWNED_OPEN
+expect \bRF_LOCAL_REG_DYNAMIC_MARKED_OWNED_OPEN$
+cmd setblock 1025 100 1026 refinedstorage:external_storage[facing=south]
+cmd data merge block 1025 100 1026 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 404 tick\(s\)$
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} run say RF_LOCAL_REG_DYNAMIC_MARKED_RECONNECTED
+expect \bRF_LOCAL_REG_DYNAMIC_MARKED_RECONNECTED$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client-step 16 screen_click {"slot":0,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 420 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] unless data block 1026 100 1025 refinedstorage_storage_block.items[0] if data block 1022 100 1023 Items[{Slot:0b,id:"minecraft:bucket",count:1}] if data block 1022 100 1023 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1022 100 1023 Items[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_MARKED_ONLY_REFUSED
+expect \bRF_LOCAL_REG_MARKED_ONLY_REFUSED$
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 428 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd tp TestClient 1022.5 100 1020.5 0 25
+client wait_position {"pos":[1022.5,100,1020.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 432 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 436 tick\(s\)$
+client look_at {"pos":[1022.5,100.5,1023.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1022,100,1023]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 456 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 472 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client-step 16 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 488 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 504 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/55/count","equals":0}
+client-step 16 slot_click {"slot":55,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 520 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 528 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd tp TestClient 1025.5 100 1029.5 180 25
+client wait_position {"pos":[1025.5,100,1029.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 532 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 536 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1027.96]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1027]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 556 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/63/count","equals":1}
+client-step 16 slot_click {"slot":63,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 572 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 588 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/64/count","equals":1}
+client-step 16 slot_click {"slot":64,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 604 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 620 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 628 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd execute if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:2}] unless data block 1025 100 1027 Items[2] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] unless data block 1026 100 1025 refinedstorage_storage_block.items[0] unless data block 1022 100 1023 Items[{Slot:0b}] unless data block 1022 100 1023 Items[{Slot:1b}] if data block 1022 100 1023 Items[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_REGISTERED_PLAIN_REAL
+expect \bRF_LOCAL_REG_REGISTERED_PLAIN_REAL$
+cmd setblock 1025 100 1026 minecraft:air
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 640 tick\(s\)$
+cmd tp TestClient 1025.5 100 1021.5 0 25
+client wait_position {"pos":[1025.5,100,1021.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 644 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 648 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1024.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 668 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client-step 16 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 684 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 screen_click {"slot":0,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 700 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 minecraft:air if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:2}] unless data block 1025 100 1027 Items[2] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] unless data block 1026 100 1025 refinedstorage_storage_block.items[0] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_CUT_REFUSAL
+expect \bRF_LOCAL_REG_CUT_REFUSAL$
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 708 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd setblock 1025 100 1026 refinedstorage:external_storage[facing=south]
+cmd data merge block 1025 100 1026 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 720 tick\(s\)$
+cmd tp TestClient 1022.5 100 1020.5 0 25
+client wait_position {"pos":[1022.5,100,1020.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 724 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 728 tick\(s\)$
+client look_at {"pos":[1022.5,100.5,1023.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1022,100,1023]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 748 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 764 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/56/count","equals":0}
+client-step 16 slot_click {"slot":56,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 780 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 788 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd tp TestClient 1029.5 100 1025.5 90 25
+client wait_position {"pos":[1029.5,100,1025.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 792 tick\(s\)$
+client hotbar_select {"slot":2}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 796 tick\(s\)$
+client look_at {"pos":[1026.96,100.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 816 tick\(s\)$
+cmd execute if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:2}] unless data block 1025 100 1027 Items[2] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] if data block 1026 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket",count:1},amount:1L}] unless data block 1026 100 1025 refinedstorage_storage_block.items[1] unless data block 1022 100 1023 Items[{Slot:0b}] unless data block 1022 100 1023 Items[{Slot:1b}] unless data block 1022 100 1023 Items[{Slot:2b}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_LOWER_DIGITAL_PAID
+expect \bRF_LOCAL_REG_LOWER_DIGITAL_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1024 100 1025
+expect 1024, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1026 100 1025
+expect 1026, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect 1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect 1022, 100, 1023 has the following block data: \{.*\}$
+cmd tp TestClient 1025.5 100 1021.5 0 25
+client wait_position {"pos":[1025.5,100,1021.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 820 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 824 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1024.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+# Dynamic FIRST: the same real typed view will be opened before this one connector returns.
+cmd setblock 1025 100 1026 minecraft:air
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 836 tick\(s\)$
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 856 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client-step 16 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 872 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 minecraft:air run say RF_LOCAL_REG_DYNAMIC_FIRST_OWNED_OPEN
+expect \bRF_LOCAL_REG_DYNAMIC_FIRST_OWNED_OPEN$
+cmd setblock 1025 100 1026 refinedstorage:external_storage[facing=south]
+cmd data merge block 1025 100 1026 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 884 tick\(s\)$
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} run say RF_LOCAL_REG_DYNAMIC_FIRST_RECONNECTED
+expect \bRF_LOCAL_REG_DYNAMIC_FIRST_RECONNECTED$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client-step 16 screen_click {"slot":0,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 900 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:1}] unless data block 1025 100 1027 Items[2] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] if data block 1026 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket",count:1},amount:1L}] unless data block 1026 100 1025 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_FIRST_REGISTERED_CURSOR
+expect \bRF_LOCAL_REG_FIRST_REGISTERED_CURSOR$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/81/count","equals":0}
+client-step 16 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 916 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/81/count","equals":1}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:1}] unless data block 1025 100 1027 Items[2] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] if data block 1026 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket",count:1},amount:1L}] unless data block 1026 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_FIRST_REGISTERED_RECIPIENT
+expect \bRF_LOCAL_REG_FIRST_REGISTERED_RECIPIENT$
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 924 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1024 100 1025
+expect 1024, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1026 100 1025
+expect 1026, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect 1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect 1022, 100, 1023 has the following block data: \{.*\}$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 924 tick\(s\)$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 936 tick\(s\)$
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:1}] unless data block 1025 100 1027 Items[2] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] if data block 1026 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket",count:1},amount:1L}] unless data block 1026 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_FIRST_COLD
+expect \bRF_LOCAL_REG_FIRST_COLD$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1024 100 1025
+expect 1024, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1026 100 1025
+expect 1026, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect 1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect 1022, 100, 1023 has the following block data: \{.*\}$
+cmd tp TestClient 1025.5 100 1021.5 0 25
+client wait_position {"pos":[1025.5,100,1021.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 940 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 944 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1024.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+# Dynamic SECOND: the same real typed view will be opened before this one connector returns.
+cmd setblock 1025 100 1026 minecraft:air
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 956 tick\(s\)$
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 976 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client-step 16 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 992 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 minecraft:air run say RF_LOCAL_REG_DYNAMIC_SECOND_OWNED_OPEN
+expect \bRF_LOCAL_REG_DYNAMIC_SECOND_OWNED_OPEN$
+cmd setblock 1025 100 1026 refinedstorage:external_storage[facing=south]
+cmd data merge block 1025 100 1026 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 1004 tick\(s\)$
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} run say RF_LOCAL_REG_DYNAMIC_SECOND_RECONNECTED
+expect \bRF_LOCAL_REG_DYNAMIC_SECOND_RECONNECTED$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client-step 16 screen_click {"slot":0,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1020 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] if data block 1026 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket",count:1},amount:1L}] unless data block 1026 100 1025 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_SECOND_REGISTERED_CURSOR
+expect \bRF_LOCAL_REG_SECOND_REGISTERED_CURSOR$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1036 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] if data block 1026 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket",count:1},amount:1L}] unless data block 1026 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_SECOND_REGISTERED_RECIPIENT
+expect \bRF_LOCAL_REG_SECOND_REGISTERED_RECIPIENT$
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 1044 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1024 100 1025
+expect 1024, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1026 100 1025
+expect 1026, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect 1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect 1022, 100, 1023 has the following block data: \{.*\}$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 1044 tick\(s\)$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 1056 tick\(s\)$
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] if data block 1026 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket",count:1},amount:1L}] unless data block 1026 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_SECOND_COLD
+expect \bRF_LOCAL_REG_SECOND_COLD$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1024 100 1025
+expect 1024, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1026 100 1025
+expect 1026, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect 1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect 1022, 100, 1023 has the following block data: \{.*\}$
+cmd tp TestClient 1025.5 100 1021.5 0 25
+client wait_position {"pos":[1025.5,100,1021.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 1060 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 1064 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1024.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+# Dynamic LOWER: the same real typed view will be opened before this one connector returns.
+cmd setblock 1025 100 1026 minecraft:air
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 1076 tick\(s\)$
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1096 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client-step 16 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1112 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 minecraft:air run say RF_LOCAL_REG_DYNAMIC_LOWER_OWNED_OPEN
+expect \bRF_LOCAL_REG_DYNAMIC_LOWER_OWNED_OPEN$
+cmd setblock 1025 100 1026 refinedstorage:external_storage[facing=south]
+cmd data merge block 1025 100 1026 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 1124 tick\(s\)$
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} run say RF_LOCAL_REG_DYNAMIC_LOWER_RECONNECTED
+expect \bRF_LOCAL_REG_DYNAMIC_LOWER_RECONNECTED$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+# The mixed typed view must not pay a lower bank from an unfenced foreign-empty quote.
+client-step 16 screen_click {"slot":0,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1140 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] if data block 1026 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket",count:1},amount:1L}] unless data block 1026 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:2b}] run say RF_LOCAL_REG_DYNAMIC_EMPTY_LOWER_UNPAID
+expect \bRF_LOCAL_REG_DYNAMIC_EMPTY_LOWER_UNPAID$
+client read_screen {"include_item_properties":true}
+# Remove only the exact contact; the same typed view now uses its original owned-only route.
+cmd setblock 1025 100 1026 minecraft:air
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 1152 tick\(s\)$
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 minecraft:air if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[1] if data block 1026 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket",count:1},amount:1L}] unless data block 1026 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:2b}] run say RF_LOCAL_REG_DYNAMIC_LOWER_RECUT_UNPAID
+expect \bRF_LOCAL_REG_DYNAMIC_LOWER_RECUT_UNPAID$
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 screen_click {"slot":0,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1168 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 minecraft:air if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] unless data block 1025 100 1027 Items[{Slot:1b}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[0] unless data block 1026 100 1025 refinedstorage_storage_block.items[0] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_OLD_DIGITAL_CUT_CURSOR
+expect \bRF_LOCAL_REG_OLD_DIGITAL_CUT_CURSOR$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1184 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 minecraft:air if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] unless data block 1025 100 1027 Items[{Slot:1b}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[0] unless data block 1026 100 1025 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_OLD_DIGITAL_CUT_RECIPIENT
+expect \bRF_LOCAL_REG_OLD_DIGITAL_CUT_RECIPIENT$
+cmd setblock 1025 100 1026 refinedstorage:external_storage[facing=south]
+cmd data merge block 1025 100 1026 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 1196 tick\(s\)$
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] unless data block 1025 100 1027 Items[{Slot:1b}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[0] unless data block 1026 100 1025 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_DYNAMIC_LOWER_CONTACT_RESTORED
+expect \bRF_LOCAL_REG_DYNAMIC_LOWER_CONTACT_RESTORED$
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 1204 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1024 100 1025
+expect 1024, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1026 100 1025
+expect 1026, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect 1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect 1022, 100, 1023 has the following block data: \{.*\}$
+cmd tp TestClient 1025.5 100 1021.5 0 25
+client wait_position {"pos":[1025.5,100,1021.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 1208 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 1212 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1024.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+# Dynamic EMPTY: the same real typed view will be opened before this one connector returns.
+cmd setblock 1025 100 1026 minecraft:air
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 1224 tick\(s\)$
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1244 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client-step 16 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1260 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 minecraft:air run say RF_LOCAL_REG_DYNAMIC_EMPTY_OWNED_OPEN
+expect \bRF_LOCAL_REG_DYNAMIC_EMPTY_OWNED_OPEN$
+cmd setblock 1025 100 1026 refinedstorage:external_storage[facing=south]
+cmd data merge block 1025 100 1026 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 1272 tick\(s\)$
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} run say RF_LOCAL_REG_DYNAMIC_EMPTY_RECONNECTED
+expect \bRF_LOCAL_REG_DYNAMIC_EMPTY_RECONNECTED$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 screen_click {"slot":0,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1288 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:10,extract:1b,signal:0b} if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{LocalGridPaid:667401}}}] unless data block 1025 100 1027 Items[{Slot:1b}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[0] unless data block 1026 100 1025 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LocalGridActor:667402}}}] unless data block 1022 100 1023 Items[{Slot:0b}] unless data block 1022 100 1023 Items[{Slot:1b}] unless data block 1022 100 1023 Items[{Slot:2b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_LOCAL_REG_EMPTY_NO_DUPLICATE
+expect \bRF_LOCAL_REG_EMPTY_NO_DUPLICATE$
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 1296 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1024 100 1025
+expect 1024, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1026 100 1025
+expect 1026, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect 1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect 1022, 100, 1023 has the following block data: \{.*\}$
+client assert_no_render_errors
+client disconnect
+stop

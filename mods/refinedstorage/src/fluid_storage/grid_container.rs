@@ -1,6 +1,7 @@
 use super::{
-    Action, BucketTargets, CatalogueView, ContainerMove, ContainerPayment, ContainerSource, Entity,
-    FluidClick, GhostClick, Grid, LinkedBankQuote, LinkedFluidContainer, LinkedFluidProvider,
+    Action, BucketTargets, CarriedBucket, CatalogueView, ContainerMove, ContainerPayment,
+    ContainerSource, Entity, FluidClick, GhostClick, GhostClickKind, Grid, LinkedBankQuote,
+    LinkedFluidContainer, LinkedFluidProvider,
     Participant, Permission, Player, Record, Runtime, Stack, World, aggregate_linked_catalogue,
     catalogue, charged_bucket, combined_banks, containers, fence_linked_cells, security_manager,
     settle_container_menu, transfer,
@@ -13,6 +14,47 @@ impl Grid {
         }
         crate::graph(api, world, self.site)
             .is_ok_and(|net| !transfer::has_unplanned_external(world, &net))
+    }
+
+    /// An already-open ordinary typed Grid remains usable for one exact
+    /// empty-cursor water gesture after a single registered item contact joins
+    /// its live graph. Initial openings keep their original legacy/typed
+    /// decision. All other formerly blocked stale-typed gestures stay blocked.
+    pub(crate) fn local_registered_water_click(&self, api: Runtime, ctx: &GhostClick<'_>) -> bool {
+        if self.wired.is_some()
+            || self.opened.wireless()
+            || ctx.kind != GhostClickKind::Pickup
+            || ctx.button != 0
+            || ctx.cursor.is_some()
+            || ctx.player_slot.is_some()
+            || ctx.slot.is_none_or(|slot| slot >= catalogue::CAPACITY)
+            || !ctx.stack.and_then(Stack::parse).is_some_and(|sample| {
+                sample.id == "minecraft:water_bucket" && sample.count == 1
+            })
+            || containers::require_local_registered_catalogue_water().is_err()
+            || !ctx
+                .player
+                .with_entity_context(|_, entity| CarriedBucket::find(entity))
+                .is_some_and(|carried| carried.is_none())
+        {
+            return false;
+        }
+        let Ok(net) = crate::graph(api, ctx.world, self.site) else {
+            return false;
+        };
+        if net.external.len() != 1 {
+            return false;
+        }
+        let external = transfer::external_connections(ctx.world, &net, false);
+        let [(endpoint, policy)] = external.as_slice() else {
+            return false;
+        };
+        policy.redstone == crate::storage_policy::Redstone::Ignore
+            && Stack::of("minecraft:bucket").is_some_and(|plain| policy.permits_item(&plain, false))
+            && api
+                .containers
+                .has_handler(ctx.world, endpoint.pos, endpoint.face)
+            && ctx.world.entity_snapshot(endpoint.pos).is_some()
     }
 
     pub(crate) fn depleted(&self, player: &Player<'_>, dimension: &str) -> bool {

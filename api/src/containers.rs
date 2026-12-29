@@ -3395,6 +3395,70 @@ impl LinkedRegisteredBucket {
     }
 }
 
+/// One ordinary same-world typed water cursor result paid by a distinct
+/// registered plain bucket provider, with the real current item gesture.
+#[derive(Clone, Copy)]
+pub struct LocalRegisteredCatalogueWater(&'static abi::NativeInventoryTransferV24);
+
+pub fn require_local_registered_catalogue_water()
+-> Result<LocalRegisteredCatalogueWater, InterfaceUnavailable> {
+    // SAFETY: v24 appends this particular same-world cursor settlement.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 24) }
+        .map(LocalRegisteredCatalogueWater)
+}
+
+pub struct LocalRegisteredCatalogueWaterPayment<'a> {
+    pub cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub provider: ItemSnapshotCell<'a>,
+    pub slot: u32,
+}
+
+impl LocalRegisteredCatalogueWater {
+    /// A single owned 1,000 mB water withdrawal plus an unchanged physical
+    /// contact. The host checks the real typed click, same world, empty cursor,
+    /// no plain carried bucket, cell ownership, and the provider's exact plan.
+    /// Refusal is terminal for this gesture; never try a legacy after-image.
+    pub fn fill(
+        self,
+        world: World<'_>,
+        view: CatalogueView<'_>,
+        pay: LocalRegisteredCatalogueWaterPayment<'_>,
+    ) -> bool {
+        if !view.cursor.is_empty()
+            || pay.cells.len() != 2
+            || pay.slot >= abi::MAX_CONTAINER_PAGE_SLOTS
+        {
+            return false;
+        }
+        let provider = pay.provider.capacity_witness();
+        if !std::ptr::eq(provider.world, world.raw()) {
+            return false;
+        }
+        let Some(cells) = crate::multi_entity_cas::encode_participants(pay.cells)
+            .and_then(|cells| cells.try_into().ok())
+        else {
+            return false;
+        };
+        let edit = abi::LocalRegisteredCatalogueWaterEdit {
+            cells,
+            provider,
+            slot: pay.slot,
+        };
+        // SAFETY: the descriptor, exact preimages, and live foreign/owned world
+        // and player references remain borrowed only for this synchronous call.
+        unsafe {
+            (self.0.fill_local_registered_catalogue_water)(
+                world.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &edit,
+            )
+        }
+    }
+}
+
 pub struct ItemSnapshotView {
     pub slots: u32,
     pub occupied: Vec<(u32, Vec<u8>)>,

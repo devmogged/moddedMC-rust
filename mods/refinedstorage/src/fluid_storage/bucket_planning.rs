@@ -210,6 +210,7 @@ impl BucketTargets {
                     let registered = matches!(
                         physical,
                         PhysicalBucketProvider::MonitorRegistered
+                            | PhysicalBucketProvider::LocalCatalogueRegistered
                             | PhysicalBucketProvider::LinkedRegistered
                     )
                     .then(|| world.entity_snapshot(endpoint.pos))
@@ -219,14 +220,20 @@ impl BucketTargets {
                             .containers
                             .has_handler(world, endpoint.pos, endpoint.face)
                         {
+                            if matches!(physical, PhysicalBucketProvider::LocalCatalogueRegistered) {
+                                return None;
+                            }
                             continue;
                         }
                         // A signal outside this cohort cannot be fenced by the saved image.
                         if policy.redstone != storage_policy::Redstone::Ignore {
                             return None;
                         }
-                        let quote = if matches!(physical, PhysicalBucketProvider::MonitorRegistered)
-                        {
+                        let quote = if matches!(
+                            physical,
+                            PhysicalBucketProvider::MonitorRegistered
+                                | PhysicalBucketProvider::LocalCatalogueRegistered
+                        ) {
                             crate::fluid_processing::monitor_bucket_quote(
                                 world, endpoint, before, item,
                             )
@@ -236,6 +243,9 @@ impl BucketTargets {
                         let crate::fluid_processing::LinkedBucketQuote::Slot { before, slot } =
                             quote?
                         else {
+                            if matches!(physical, PhysicalBucketProvider::LocalCatalogueRegistered) {
+                                return None;
+                            }
                             continue;
                         };
                         let guard = external_bucket_witness(api, world, endpoint, policy)?;
@@ -251,6 +261,9 @@ impl BucketTargets {
                             before,
                             slot,
                         }));
+                    }
+                    if matches!(physical, PhysicalBucketProvider::LocalCatalogueRegistered) {
+                        return None;
                     }
                     if matches!(physical, PhysicalBucketProvider::LinkedRegistered) {
                         continue;
