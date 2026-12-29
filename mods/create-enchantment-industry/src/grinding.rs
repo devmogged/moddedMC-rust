@@ -10,7 +10,7 @@ use serde_json::Value as Json;
 
 use crate::{
     recipe_data::{Ingredient, UNITS_PER_MB},
-    release_machine_recipes::grinding,
+    release_machine_recipes::{self, grinding},
 };
 
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
@@ -24,32 +24,14 @@ pub(crate) struct Recipe {
 
 impl Recipe {
     fn parse(json: &Json) -> Option<Self> {
-        if json.get("type")?.as_str()? != grinding::RECIPE_TYPE
-            || json.get("fabric:load_conditions").is_some()
-        {
-            return None;
-        }
-        let [input] = json.get("ingredients")?.as_array()?.as_slice() else {
-            return None;
-        };
-        let [result] = json.get("results")?.as_array()?.as_slice() else {
-            return None;
-        };
-        if result.get("fluid")?.as_str()? != "create_enchantment_industry:experience"
-            || result.as_object()?.len() != 2
-        {
-            return None;
-        }
-        let droplets = result.get("amount")?.as_u64()?;
+        let envelope = release_machine_recipes::native_legacy_fluid_recipe(json)?;
+        let droplets = envelope.droplets;
         if droplets == 0 || droplets % UNITS_PER_MB != 0 {
             return None;
         }
-        let duration = match json.get("processingTime") {
-            Some(value) => i32::try_from(value.as_u64()?).ok()?,
-            None => 0,
-        };
+        let duration = envelope.duration()?;
         Some(Self {
-            input: Ingredient::parse(input)?,
+            input: Ingredient::parse(envelope.input)?,
             amount: u32::try_from(droplets / UNITS_PER_MB).ok()?,
             duration: duration as f32,
         })

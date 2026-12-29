@@ -179,14 +179,18 @@ def fabric_serializer_source(methods, field, factory, return_type, namespace):
     )
 
 
-def registered_machine_serializer(release, registration, family):
-    from port_factory_receivers import ClassIndex
-
+def machine_registration_shape(registration):
     if (not isinstance(registration, dict) or registration.keys() != {"owner", "field", "serializer", "recipe"}
             or not all(isinstance(registration[k], str) and re.fullmatch(r"[\w$/]+", registration[k], re.ASCII)
                        for k in registration)
             or "/" in registration["field"]):
         raise ValueError("expected a reviewed machine serializer declaration")
+
+
+def registered_machine_serializer(release, registration, family):
+    from port_factory_receivers import ClassIndex
+
+    machine_registration_shape(registration)
     with zipfile.ZipFile(release.source_path) as archive:
         index = ClassIndex(archive, release.hashes, {"--tables": "<type>"})
         owner = registration["owner"]
@@ -215,7 +219,7 @@ def _machine_family_policy(release, rules, *, allow_profiles=False, evidence):
     keys = {"codec", "ingredient", "result", "rust_module", "book", "loader", "return_generation",
             "types", "file_policy", "registration"}
     if allow_profiles:
-        keys |= {"fluid_recipes", "profiles"}
+        keys |= {"fluid_recipes", "profiles", "native_result_binding", "native_envelope_bindings"}
     if (not isinstance(rules, dict) or set(rules) - keys
             or not {"rust_module", "book", "loader", "return_generation", "types"} <= rules.keys()
             or "ingredient" in rules and rules["ingredient"] not in ("item_tag_union", "legacy_create_union")
@@ -233,6 +237,8 @@ def _machine_family_policy(release, rules, *, allow_profiles=False, evidence):
             or len(set(kinds)) != len(kinds)):
         raise ValueError("expected distinct exact Java recipe families")
     codec = selected_machine_codec(rules)
+    if "native_result_binding" in rules and (rules["native_result_binding"] is not True or not codec):
+        raise ValueError("native result binding requires one reviewed machine codec")
     if "file_policy" in rules and (not codec or rules["file_policy"] != (
             "exclude_manual_only" if codec[0] == "create_processing" else "all")):
         raise ValueError("resource policy does not match the reviewed machine codec")
@@ -274,6 +280,8 @@ def _machine_family_policy(release, rules, *, allow_profiles=False, evidence):
             raise ValueError("expected bounded named machine book profiles")
         annotated["profiles"] = {name: _machine_family_policy(release, policy, evidence=evidence)
                                  for name, policy in sorted(profiles.items())}
+    if "native_envelope_bindings" in annotated:
+        tuple(machine_native_envelope_specs(annotated))
     return annotated
 
 
@@ -707,6 +715,336 @@ pub(crate) fn current(resources: Resources) -> Option<{ready}> {{
 {machine_codec_module(rules)}"""
 
 
+def machine_native_result_binding(rules):
+    """Render the native result admission already owned by the selected codec.
+
+    This does not infer Java output limits or validate the host inventory. It
+    binds the existing native parser's exact distinctions; callers still own
+    chance handling, registry validation, rolling and all payment.
+    """
+    selected = selected_machine_codec(rules)
+    if rules.get("native_result_binding") is not True or not selected:
+        raise ValueError("native result binding requires one reviewed machine codec")
+    codec = selected[0]
+    if codec == "create_processing":
+        # The original serde envelope still chooses a flat/wrapped identity.
+        # Amount is a fluid field, and chance is the caller's responsibility.
+        return """
+impl ResultStack {
+    pub(crate) fn into_nbt_with_components(self) -> Option<fastnbt::Value> {
+        if !(1..=99).contains(&self.count) || self.amount.is_some() {
+            return None;
+        }
+        let stack = result_template(&self.id, self.components.as_ref())?;
+        moddedmc_processing_results::counted_stack(stack, self.count).map(fastnbt::Value::Compound)
+    }
+}
+"""
+    # The two flat codecs use the already generated structural result_fields
+    # wrapper. Keep the original width, admitted extra fields, and chance domain.
+    if codec == "charging":
+        signature = "pub(crate) fn decode_item_result(raw: &serde_json::Value) -> Option<(Vec<u8>, f64)>"
+        invalid = """!(1..=64).contains(&count)
+        || !(0.0..=1.0).contains(&chance)
+        || raw
+            .as_object()?
+            .keys()
+            .any(|key| !matches!(key.as_str(), "id" | "count" | "chance" | "components"))
+    """
+        result = """(
+        moddedmc_processing_results::stack_bytes(stack, count)?,
+        chance,
+    )"""
+    elif codec == "energising":
+        signature = """pub(crate) fn decode_item_result(
+    raw: &serde_json::Value,
+) -> Option<(moddedmc_processing_results::ItemTemplate, i32, f32)>"""
+        invalid = "!(1..=99).contains(&count) || !chance.is_finite() || chance <= 0."
+        result = "(stack, count, chance)"
+    else:
+        raise ValueError("unsupported native result binding codec")
+    brace_gap = "" if invalid.endswith("\n    ") else " "
+    return f"""
+{signature} {{
+    let (id, count, chance) = result_fields(raw)?;
+    if {invalid}{brace_gap}{{
+        return None;
+    }}
+    let stack = result_template(id, raw.get("components"))?;
+    Some({result})
+}}
+"""
+
+
+def render_locked_machine_result_binding(old, before, after):
+    """Render one binding from the exact prior verified machine code, not an archive."""
+    if (not isinstance(before, dict) or not isinstance(after, dict)
+            or "native_result_binding" in before or after.get("native_result_binding") is not True
+            or json.dumps(before, sort_keys=True) != json.dumps(
+                {k: v for k, v in after.items() if k != "native_result_binding"}, sort_keys=True)
+            or not selected_machine_codec(before)):
+        raise ValueError("native result binding must only add the reviewed binding to a prior codec")
+    profiles = before.get("profiles", {})
+    if not isinstance(profiles, dict):
+        raise ValueError("unsupported retained machine profile")
+    # A raw policy is sufficient for these three previously compiled codecs.
+    # A registered serializer or extracted evidence would need the original
+    # archive again; do not infer a registered constructor or its default.
+    if ({"registration", "evidence"} & before.keys()
+            or any(not isinstance(rule, dict)
+                   or {"registration", "evidence", "native_result_binding", "profiles"} & rule.keys()
+                   for rule in profiles.values())):
+        raise ValueError("retained machine binding requires a policy-only prior module")
+    if machine_recipe_module(before) != old:
+        raise ValueError("cannot reproduce exact protected prior machine code")
+    result = machine_recipe_module(after)
+    if result == old or not result.startswith(old):
+        raise ValueError("retained machine result binding must preserve the old output prefix")
+    return result
+
+
+# Native structural parsers, not inferences about the Java serializer. Select
+# only already admitted, singleton machine families and keep their book/cache.
+_NATIVE_ENVELOPES = {
+    "enabled_single_pair": "typed_items",
+    "legacy_single_fluid_result": "legacy_json",
+    "legacy_printing_single": "legacy_json",
+    "typed_cooking": "typed_items",
+}
+
+
+def machine_native_envelope_specs(rules):
+    bindings = rules["native_envelope_bindings"]
+    profiles = rules.get("profiles", {})
+    if (not isinstance(bindings, dict) or not 1 <= len(bindings) <= len(_NATIVE_ENVELOPES)
+            or not isinstance(profiles, dict) or "root" in profiles):
+        raise ValueError("expected bounded native machine envelope bindings")
+    if any(not isinstance(name, str) for name in bindings):
+        raise ValueError("expected named native machine envelope bindings")
+    seen = set()
+    for name, binding in sorted(bindings.items()):
+        if (name != "root" and name not in profiles or not isinstance(binding, dict)
+                or not isinstance(binding.get("mode"), str) or binding["mode"] not in _NATIVE_ENVELOPES):
+            raise ValueError("unknown native machine envelope binding")
+        mode = binding["mode"]
+        family = rules if name == "root" else profiles[name]
+        if (mode in seen or not isinstance(family, dict) or family.get("loader") != _NATIVE_ENVELOPES[mode]
+                or not isinstance(family.get("types"), list) or len(family["types"]) != 1
+                or not isinstance(family["types"][0], str)
+                or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", family["types"][0])
+                or any(key in family for key in ("codec", "ingredient", "result"))):
+            raise ValueError("native envelope must select one distinct prior typed machine family")
+        seen.add(mode)
+        expected = {"mode", "fluid"} if mode == "legacy_single_fluid_result" else {"mode"}
+        if binding.keys() != expected:
+            raise ValueError("unexpected native machine envelope operands")
+        if mode == "legacy_single_fluid_result" and (
+                not isinstance(binding["fluid"], str)
+                or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", binding["fluid"])
+                or binding["fluid"].split(":")[0] != family["types"][0].split(":")[0]):
+            raise ValueError("native fluid envelope requires its exact owned fluid")
+        if mode == "typed_cooking":
+            registration = family.get("registration")
+            machine_registration_shape(registration)
+            ticks = family.get("evidence", {}).get("default_ticks")
+            if registration["serializer"] != _COOKING or type(ticks) is not int or not 1 <= ticks <= 72_000:
+                raise ValueError("typed cooking requires the verified prior literal default")
+        yield name, mode, binding
+
+
+def machine_native_envelope_module(rules):
+    output = "\nuse serde_json::Value as NativeRecipeValue;\n"
+    for name, mode, binding in machine_native_envelope_specs(rules):
+        family_ref = "" if name == "root" else name + "::"
+        kind = family_ref + "RECIPE_TYPE"
+        if mode == "enabled_single_pair":
+            output += '''
+pub(crate) fn native_enabled_single_pair(
+    raw: &NativeRecipeValue,
+) -> Option<(&NativeRecipeValue, &NativeRecipeValue)> {
+    if raw.get("type")?.as_str()? != @TYPE@
+        || !moddedmc_recipe_conditions::enabled(raw)
+    {
+        return None;
+    }
+    let [ingredient] = raw.get("ingredients")?.as_array()?.as_slice() else {
+        return None;
+    };
+    let [result] = raw.get("results")?.as_array()?.as_slice() else {
+        return None;
+    };
+    Some((ingredient, result))
+}
+'''.replace("@TYPE@", kind)
+        elif mode == "legacy_single_fluid_result":
+            output += '''
+pub(crate) struct NativeLegacyFluidRecipe<'a> {
+    pub(crate) input: &'a NativeRecipeValue,
+    pub(crate) droplets: u64,
+    raw: &'a NativeRecipeValue,
+}
+
+impl NativeLegacyFluidRecipe<'_> {
+    pub(crate) fn duration(&self) -> Option<i32> {
+        match self.raw.get("processingTime") {
+            Some(value) => i32::try_from(value.as_u64()?).ok(),
+            None => Some(0),
+        }
+    }
+}
+
+pub(crate) fn native_legacy_fluid_recipe(
+    raw: &NativeRecipeValue,
+) -> Option<NativeLegacyFluidRecipe<'_>> {
+    if raw.get("type")?.as_str()? != @TYPE@
+        || raw.get("fabric:load_conditions").is_some()
+    {
+        return None;
+    }
+    let [input] = raw.get("ingredients")?.as_array()?.as_slice() else {
+        return None;
+    };
+    let [result] = raw.get("results")?.as_array()?.as_slice() else {
+        return None;
+    };
+    if result.get("fluid")?.as_str()? != @FLUID@
+        || result.as_object()?.len() != 2
+    {
+        return None;
+    }
+    let droplets = result.get("amount")?.as_u64()?;
+    Some(NativeLegacyFluidRecipe {
+        input,
+        droplets,
+        raw,
+    })
+}
+'''.replace("@TYPE@", kind).replace("@FLUID@", json.dumps(binding["fluid"]))
+        elif mode == "legacy_printing_single":
+            output += '''
+pub(crate) fn native_legacy_nbt_empty(value: Option<&NativeRecipeValue>) -> bool {
+    value.is_none_or(|value| {
+        value.as_object().is_some_and(|obj| obj.is_empty())
+            || value.as_str().is_some_and(|s| s.trim() == "{}")
+    })
+}
+
+pub(crate) struct NativeLegacyPrinting<'a> {
+    raw: &'a NativeRecipeValue,
+}
+
+impl<'a> NativeLegacyPrinting<'a> {
+    pub(crate) fn ingredients(&self) -> Option<&'a [NativeRecipeValue]> {
+        Some(self.raw.get("ingredients")?.as_array()?.as_slice())
+    }
+
+    pub(crate) fn result(&self) -> Option<(&'a str, i32)> {
+        let [result] = self.raw.get("results")?.as_array()?.as_slice() else {
+            return None;
+        };
+        if !native_legacy_nbt_empty(result.get("nbt")) || result.get("components").is_some() {
+            return None;
+        }
+        let id = result.get("item")?.as_str()?;
+        let count = match result.get("count") {
+            Some(value) => i32::try_from(value.as_i64()?).ok()?,
+            None => 1,
+        };
+        (1..=99).contains(&count).then_some((id, count))
+    }
+}
+
+pub(crate) fn native_legacy_printing(raw: &NativeRecipeValue) -> Option<NativeLegacyPrinting<'_>> {
+    if raw.get("type")?.as_str()? != @TYPE@
+        || raw.get("fabric:load_conditions").is_some()
+        || raw.get("neoforge:conditions").is_some()
+        || raw.get("conditions").is_some()
+    {
+        return None;
+    }
+    Some(NativeLegacyPrinting { raw })
+}
+'''.replace("@TYPE@", kind)
+        else:
+            output += '''
+pub(crate) struct NativeTypedCooking<'a> {
+    raw: &'a NativeRecipeValue,
+}
+
+impl<'a> NativeTypedCooking<'a> {
+    pub(crate) fn ingredient(&self) -> Option<&'a NativeRecipeValue> {
+        self.raw.get("ingredient")
+    }
+
+    pub(crate) fn result(&self) -> Option<&'a NativeRecipeValue> {
+        self.raw.get("result")
+    }
+
+    pub(crate) fn timing(&self) -> Option<(u32, f32)> {
+        let ticks = match self.raw.get("cookingtime") {
+            Some(value) => u32::try_from(value.as_i64()?).ok()?,
+            None => @DEFAULT@,
+        };
+        let experience = match self.raw.get("experience") {
+            Some(value) => value.as_f64()? as f32,
+            None => 0.0,
+        };
+        experience.is_finite().then_some((ticks, experience))
+    }
+}
+
+pub(crate) fn native_typed_cooking(raw: &NativeRecipeValue) -> Option<NativeTypedCooking<'_>> {
+    (raw.get("type")?.as_str()? == @TYPE@).then_some(NativeTypedCooking { raw })
+}
+'''.replace("@TYPE@", kind).replace("@DEFAULT@", family_ref + "DEFAULT_TICKS")
+    return output
+
+
+def render_locked_native_machine_envelope_binding(old, before, after):
+    """Add native-only structure to a protected prior compiled machine module.
+
+    A registered cooking default is retained only from its exact prior code,
+    never inferred from a Java name or supplied by the reviewed new policy.
+    No archive, registration, resource or constructor validation is repeated.
+    """
+    key = "native_envelope_bindings"
+    if (not isinstance(before, dict) or not isinstance(after, dict) or key in before or key not in after
+            or json.dumps(before, sort_keys=True) != json.dumps(
+                {k: v for k, v in after.items() if k != key}, sort_keys=True)):
+        raise ValueError("native machine envelopes must only add bindings to the prior policy")
+    profiles = before.get("profiles", {})
+    if not isinstance(profiles, dict) or "root" in profiles:
+        raise ValueError("unsupported retained machine profile")
+    annotated = dict(before)
+    annotated["profiles"] = {name: dict(rule) for name, rule in profiles.items()
+                             if isinstance(rule, dict)}
+    if annotated["profiles"].keys() != profiles.keys():
+        raise ValueError("unsupported retained machine profile")
+    # Only one explicitly reviewed root registered SimpleCookingSerializer is
+    # eligible for its prior emitted literal. Other registered books must
+    # reproduce without additional extracted operands.
+    for name, family in [("root", annotated), *annotated["profiles"].items()]:
+        if "evidence" in family or name != "root" and ("profiles" in family or key in family):
+            raise ValueError("unsupported retained machine evidence")
+        if "registration" not in family:
+            continue
+        registration = family["registration"]
+        machine_registration_shape(registration)
+        if registration["serializer"] == _COOKING:
+            if name != "root" or family.get("loader") != "typed_items":
+                raise ValueError("unsupported retained cooking serializer binding")
+            matches = re.findall(rb"^pub\(crate\) const DEFAULT_TICKS: u32 = ([1-9][0-9]{0,4});$", old, re.M)
+            if len(matches) != 1 or not 1 <= int(matches[0]) <= 72_000:
+                raise ValueError("retained cooking default lacks one prior compiled literal")
+            family["evidence"] = {"default_ticks": int(matches[0])}
+    if machine_recipe_module(annotated) != old:
+        raise ValueError("cannot reproduce exact protected prior machine code")
+    result = machine_recipe_module(dict(annotated, **{key: after[key]}))
+    if result == old or not result.startswith(old):
+        raise ValueError("retained native machine envelopes must preserve the old output prefix")
+    return result
+
+
 def machine_recipe_module(rules):
     from textwrap import indent
 
@@ -749,6 +1087,10 @@ fn legacy_json_book<T: Default>(
     Some(book)
 }
 """
+    if "native_result_binding" in rules:
+        output += machine_native_result_binding(rules)
+    if "native_envelope_bindings" in rules:
+        output += machine_native_envelope_module(rules)
     return output.encode()
 
 

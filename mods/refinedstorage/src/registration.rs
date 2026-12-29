@@ -359,8 +359,8 @@ impl Mod for RefinedStorage {
                 || disk::Tier::from_item(id).is_some_and(disk::Tier::fluid)
                 || Opened::item(id, wireless_energy::Remote::default()).is_some()
             {
-                let defaults =
-                    wireless::item_defaults(carrier).ok_or(RegistrationError::InvalidDefinition)?;
+                let defaults = wireless::item_defaults(id, carrier)
+                    .ok_or(RegistrationError::InvalidDefinition)?;
                 early.item_defaults.add_item(reg, &item, &defaults)?;
             } else {
                 early.items.add_item(reg, &item)?;
@@ -411,7 +411,10 @@ impl Mod for RefinedStorage {
         if local_provider_ticks {
             early.content.on_active_entity_tick_end(
                 reg,
-                &["refinedstorage:autocrafter"],
+                &[
+                    "refinedstorage:autocrafter",
+                    "refinedstorage:disk_interface",
+                ],
                 provider_clock::tick,
             )?;
         }

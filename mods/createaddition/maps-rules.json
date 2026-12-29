@@ -8,5 +8,6 @@
   },
   "item_fuels": [
     "createaddition:biomass_pellet"
-  ]
+  ],
+  "native_item_fuel_defaults": true
 }

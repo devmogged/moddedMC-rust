@@ -269,6 +269,8 @@ class CapacityTests(unittest.TestCase):
         (repo / "client-testkit/settings.gradle").write_text("// tracked mirror authority\n")
         (repo / "client-testkit/build.gradle").write_text("// tracked runtime verification\n")
         (repo / ".gitignore").write_text("/run\n/cache\n/companion/build\n")
+        # Fixture admission compares exact blobs even when the host enables autocrlf.
+        (repo / ".gitattributes").write_bytes(b"* -text\n")
         for args in (["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                                                    "commit", "-qm", "stock-fixtures"]):
             subprocess.run(["git", *args], cwd=repo, check=True)
@@ -295,6 +297,13 @@ class CapacityTests(unittest.TestCase):
             "--pwsh", str(pwsh), "--companion", str(comp),
         ]
         with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax") as syntax:
+            if not sys.platform.startswith("linux"):
+                with patch.object(sys, "stderr") as stderr, self.assertRaises(SystemExit):
+                    cohort.prepare_stock([str(out), *flags])
+                self.assertIn("Linux owned supervisor", str(stderr.write.call_args_list))
+                syntax.assert_not_called()
+                self.assertFalse(out.exists())
+                return
             rc = cohort.prepare_stock([str(out), *flags])
             self.assertEqual(syntax.call_count, 1)
         self.assertEqual(rc, 0)
@@ -469,6 +478,61 @@ class CapacityTests(unittest.TestCase):
         self.assertEqual(capacity.cargo_jobs(tight_ram), 4)
         self.assertEqual(capacity.server_thread_budget(tight_ram), 2)
         self.assertEqual(capacity.stock_batch_size(tight_ram), 6)
+
+    def test_prepare_stock_rejects_bad_fixture_before_hashing_or_companion_build(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        repo = root / "repo"
+        (repo / "tests/client").mkdir(parents=True)
+        (repo / "scripts").mkdir()
+        (repo / "companion/gradle/wrapper").mkdir(parents=True)
+        (repo / "companion/build/libs").mkdir(parents=True)
+        (repo / "cache/jdk-25.0.5+8/bin").mkdir(parents=True)
+        (repo / "scripts/client.ps1").write_text("# client\n")
+        (repo / "companion/gradle/wrapper/gradle-wrapper.properties").write_text("distributionUrl=x\n")
+        (repo / "tests/client/bad-tp.txt").write_text(
+            "start\nclient join\ncmd tp TestClient 4.5 152 8 0 35\n"
+            'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}\nstop\n')
+        (repo / "tests/client/bad-cam.txt").write_text(
+            'start\nclient join\nclient camera {"pos":[4.5,152,8.5],"yaw":0,"pitch":0,"tolerance":0.2}\nstop\n')
+        (repo / ".gitignore").write_text("/run\n/cache\n/companion/build\n")
+        (repo / ".gitattributes").write_bytes(b"* -text\n")
+        for args in (["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                                   "commit", "-qm", "stock-preflight"]):
+            subprocess.run(["git", *args], cwd=repo, check=True)
+        leaf = "java.exe" if os.name == "nt" else "java"
+        java = repo / "cache/jdk-25.0.5+8/bin" / leaf
+        java.write_text("#!/bin/sh\n")
+        java.chmod(0o755)
+        gradle = root / "gradle"
+        (gradle / "caches").mkdir(parents=True)
+        kit_dir = root / "kit"
+        kit_dir.mkdir()
+        (kit_dir / "demo.mmc").write_bytes(b"mod")
+        pwsh = root / ("pwsh.exe" if os.name == "nt" else "pwsh")
+        pwsh.write_text("#!/bin/sh\n")
+        pwsh.chmod(0o755)
+        for scenario, expected in (("bad-tp", "use Z=8.0"), ("bad-cam", "camera tolerance")):
+            out = root / f"draft-{scenario}"
+            flags = [
+                "--scenario", scenario,
+                "--server", sys.executable, "--bot", sys.executable,
+                "--mods-directory", str(kit_dir), "--harness", sys.executable,
+                "--gradle-home", str(gradle), "--java", str(java),
+                "--pwsh", str(pwsh), "--build-companion",
+            ]
+            with (patch.object(native_batch, "ROOT", repo),
+                  patch.object(native_batch, "sha", side_effect=AssertionError("should not hash binaries/kits")) as sha,
+                  patch.object(cohort, "prepare_companion", side_effect=AssertionError("should not build companion")) as comp,
+                  patch.object(cohort, "stock_syntax", side_effect=AssertionError("should not invoke harness")) as syntax,
+                  patch.object(sys, "stderr") as stderr):
+                with self.assertRaises(SystemExit) as error:
+                    cohort.prepare_stock([str(out), *flags])
+            self.assertEqual(error.exception.code, 1)
+            self.assertIn(expected, "".join(call.args[0] for call in stderr.write.call_args_list))
+            sha.assert_not_called()
+            comp.assert_not_called()
+            syntax.assert_not_called()
+            self.assertFalse(out.exists())
 
     def test_run_port_tests_discovers_largest_modules_first(self):
         import run_port_tests

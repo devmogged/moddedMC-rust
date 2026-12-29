@@ -283,15 +283,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         super::spawn_rule,
     )?;
     m.on_death(reg, KIND, death)?;
-    items::require().map_err(missing)?.add_item(
-        reg,
-        &Item {
-            id: BUCKET,
-            display_name: "Bucket of Comb Jelly",
-            carrier: "minecraft:cod_bucket",
-            model: "minecraft:item/cod_bucket",
-        },
-    )?;
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Comb Jelly")?;
     let buckets = mobs::require_fish_buckets().map_err(missing)?;
     buckets.bind(reg, BUCKET, KIND)?;
     buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)?;
@@ -409,6 +401,21 @@ fn turn(yaw: f32, target: f32) -> f32 {
     }
 }
 
+fn shallow_water(
+    depths: Option<[f64; 2]>,
+    height: Option<f64>,
+    fallback: impl FnOnce() -> bool,
+) -> bool {
+    match (depths, height) {
+        (Some([water, _]), Some(height))
+            if water.is_finite() && water >= 0.0 && height.is_finite() && height > 0.0 =>
+        {
+            water < height
+        }
+        _ => fallback(),
+    }
+}
+
 fn swim_motion(
     mut motion: [f64; 3],
     target: Option<[f64; 3]>,
@@ -483,12 +490,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 s.target = Some(center(q));
             }
         }
-        // shortcut: the host exposes block fluids but not the exact submerged fluid height.
-        let top = Pos {
-            y: (v.position[1] + 0.8).floor() as i32,
-            ..p
-        };
-        let shallow = !water(world, p) || !water(world, top);
+        // Prefer native water depth and current body height when both are valid.
+        // Preserve the legacy point-fluid fallback when either is unavailable.
+        let height = mob.body().map(|body| body.max[1] - body.min[1]);
+        let shallow = shallow_water(mob.fluid_depths(), height, || {
+            let top = Pos {
+                y: (v.position[1] + 0.8).floor() as i32,
+                ..p
+            };
+            !water(world, p) || !water(world, top)
+        });
         if shallow {
             s.target = None;
         }
@@ -542,5 +553,55 @@ mod tests {
         // The existing shallow-water sink is retained without a horizontal contact.
         let (surface, _) = swim_motion(motion, Some([1., 0., 0.]), true, Some(false), 0.);
         assert_eq!(surface, [free[0], free[1] - 0.02, free[2]]);
+    }
+}
+
+#[cfg(test)]
+mod shallow_water_tests {
+    use super::shallow_water;
+
+    #[test]
+    fn valid_native_water_depth_is_authoritative_and_strict() {
+        for (depths, height, expected) in [
+            ([0.0, 4.0], 0.8, true),
+            ([0.4, 0.0], 0.8, true),
+            ([0.8, 0.0], 0.8, false),
+            ([1.2, 0.0], 0.8, false),
+            ([0.4, f64::NAN], 0.3, false),
+        ] {
+            assert_eq!(
+                shallow_water(Some(depths), Some(height), || {
+                    panic!("valid water depth and height must not read point fluids")
+                }),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn unavailable_or_invalid_water_readings_use_exact_fallback() {
+        for (depths, height) in [
+            (None, Some(0.8)),
+            (Some([0.4, 0.0]), None),
+            (Some([-0.1, 0.0]), Some(0.8)),
+            (Some([f64::NAN, 0.0]), Some(0.8)),
+            (Some([f64::INFINITY, 0.0]), Some(0.8)),
+            (Some([0.4, 0.0]), Some(0.0)),
+            (Some([0.4, 0.0]), Some(-0.8)),
+            (Some([0.4, 0.0]), Some(f64::NAN)),
+            (Some([0.4, 0.0]), Some(f64::INFINITY)),
+        ] {
+            for expected in [false, true] {
+                let mut calls = 0;
+                assert_eq!(
+                    shallow_water(depths, height, || {
+                        calls += 1;
+                        expected
+                    }),
+                    expected
+                );
+                assert_eq!(calls, 1);
+            }
+        }
     }
 }

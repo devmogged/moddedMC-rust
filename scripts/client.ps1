@@ -1,4 +1,4 @@
-# Launch an isolated, offline 26.3 client. The caller owns the graphical slot.
+# Launch an isolated, offline 26.4.1 client. The caller owns the graphical slot.
 param(
     [Parameter(Mandatory)] [string]$RunDir,
     [ValidateRange(0, 65535)] [int]$Port = 0,
@@ -27,6 +27,10 @@ if ($null -ne [Environment]::GetEnvironmentVariable('MODDEDMC_TESTKIT_PREBUILT_J
     throw 'The prebuilt testkit jar is set only by the owning launcher.'
 }
 if ($prebuiltBundle) {
+    if ($null -ne [Environment]::GetEnvironmentVariable('MMC_CLIENT_PF_EMI_REPO') -or
+            $null -ne [Environment]::GetEnvironmentVariable('MMC_CLIENT_PF_EMI_SHA256')) {
+        throw 'The PF-EMI compile mirror requires the ordinary local Companion build.'
+    }
     foreach ($name in $bundleVariables) {
         if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Prebuilt client requires $name." }
     }
@@ -97,7 +101,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $jdk $javacFile))) {
     if ($env:MMC_CLIENT_OFFLINE -eq '1') { throw 'Offline client requires the provisioned shared Java 25 JDK.' }
     $jdk = $env:JAVA_HOME
 }
-if (-not $jdk) { throw 'Minecraft 26.3 requires a Java 25 JDK.' }
+if (-not $jdk) { throw 'Minecraft 26.4.1 requires a Java 25 JDK.' }
 $java = Join-Path $jdk $javaFile
 if (-not (Test-Path -LiteralPath $java)) { throw 'Java executable not found.' }
 $version = Get-StockJavaVersion $java
@@ -144,7 +148,7 @@ if ($ConfigFixtureDir) {
 }
 $fps = if ($Uncapped) { 260 } else { 60 }
 [IO.File]::WriteAllText((Join-Path $game 'options.txt'), @"
-version:5023
+version:5136
 lang:$language
 renderDistance:6
 simulationDistance:6
@@ -226,6 +230,13 @@ namespace ModdedMc {
             }
         }
 
+        public static bool CanOpenDisplay() {
+            var display = XOpenDisplay(IntPtr.Zero);
+            if (display == IntPtr.Zero) return false;
+            XCloseDisplay(display);
+            return true;
+        }
+
         public static bool HasSupportingWindow() {
             var display = XOpenDisplay(IntPtr.Zero);
             if (display == IntPtr.Zero) return false;
@@ -243,6 +254,14 @@ namespace ModdedMc {
     }
 }
 '@
+}
+function Wait-StockAuthenticatedDisplay {
+    $until = [Diagnostics.Stopwatch]::StartNew()
+    while ($until.Elapsed.TotalSeconds -lt 5) {
+        if ([ModdedMc.LinuxWindowManager]::CanOpenDisplay()) { return }
+        Start-Sleep -Milliseconds 40
+    }
+    throw 'Owned Xvfb did not establish an authenticated display before starting Openbox.'
 }
 function Start-StockWindowManager {
     $private = Join-Path $RunDir 'x11'
@@ -272,6 +291,7 @@ function Start-StockWindowManager {
         throw 'Linux stock clients need Openbox; provide the isolated tool root or the installed runtime.'
     }
     Initialize-StockWindowManagerCheck
+    Wait-StockAuthenticatedDisplay
     $wmEnv.XDG_CONFIG_DIRS = $config
     $info = New-StockProcessInfo $openbox @('--sm-disable', '--config-file', $rc) $wmEnv
     $wm = [Diagnostics.Process]::Start($info)
@@ -465,6 +485,12 @@ function Get-StockCompanionJar {
             cacheable_context = $artifact.Cacheable
         })
         Write-Host "Verified Companion $($record.version) ($($artifact.Origin), SHA-256 $($record.jar_sha256))."
+        if ($null -ne $finalContext.PfEmiMirror) {
+            Write-Host "[stock-runtime] pf-emi-mirror-sha256=$($finalContext.PfEmiMirror.sha256) files=2"
+        }
+        if ($null -ne $finalContext.OriginalMinecraftMetadata) {
+            Write-Host "[stock-runtime] original-minecraft-metadata-context-sha256=$($finalContext.OriginalMinecraftMetadata.sha256)"
+        }
         return $runJar
     } finally { $lock.Dispose() }
 }
@@ -479,6 +505,9 @@ try {
         # Gradle wrapper/JDK. Reject ambient Gradle/JVM overrides as well.
         $context = Get-CompanionBuildContext $companion $jdk $version $true
         if (-not $context.Cacheable) { throw 'Prebuilt client requires the stock offline Gradle/JDK context without overrides.' }
+        if ($null -ne $context.OriginalMinecraftMetadata) {
+            throw 'Original pinned Minecraft metadata requires the ordinary source-based Stock launcher.'
+        }
         $runtime = Get-ClientBundleRuntime $companion $launchProject
         $bundle = Import-ClientBundle $env:MMC_CLIENT_BUNDLE $env:MMC_CLIENT_BUNDLE_SHA256 $env:MMC_CLIENT_COMPANION_COMMIT $env:MMC_CLIENT_TESTKIT_COMMIT $RunDir $runtime
         $launchProject = New-ClientBundleLaunchProject $root $RunDir

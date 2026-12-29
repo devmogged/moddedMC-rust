@@ -118,6 +118,33 @@ fn bale_states(content: Content) -> &'static [u32] {
     })
 }
 
+fn signal_smoke_plan(
+    read: bool,
+    states: [u32; 2],
+    bale: u32,
+    describe: impl FnOnce(u32) -> Option<String>,
+    resolve: impl FnOnce(&str) -> Option<u32>,
+) -> Option<(u32, u32)> {
+    let [observed_bale, expected] = states;
+    if !read
+        || observed_bale != bale
+        || bale == content::UNLOADED_STATE
+        || expected == content::UNLOADED_STATE
+    {
+        return None;
+    }
+    let campfire = describe(expected)?;
+    let (kind, _) = campfire.split_once('[')?;
+    if !matches!(kind, "minecraft:campfire" | "minecraft:soul_campfire")
+        || !campfire.contains("signal_fire=false")
+    {
+        return None;
+    }
+    let selector = campfire.replace("signal_fire=false", "signal_fire=true");
+    let next = resolve(&selector)?;
+    (next != content::UNLOADED_STATE).then_some((expected, next))
+}
+
 pub(super) fn update_signal_smoke(world: World<'_>, events: &[ContentEvent]) {
     if events.is_empty() {
         return;
@@ -135,28 +162,25 @@ pub(super) fn update_signal_smoke(world: World<'_>, events: &[ContentEvent]) {
             ..event.position
         };
         let mut states = [content::UNLOADED_STATE; 2];
-        world.read(&[event.position, above], &mut states);
-        if states[0] != event.state {
-            continue;
-        }
-        let Some(campfire) = content.describe_state(states[1]) else {
-            continue;
-        };
-        let Some((kind, _)) = campfire.split_once('[') else {
-            continue;
-        };
-        if !matches!(kind, "minecraft:campfire" | "minecraft:soul_campfire")
-            || !campfire.contains("signal_fire=false")
-        {
-            continue;
-        }
-        let selector = campfire.replace("signal_fire=false", "signal_fire=true");
-        if let Some(state) = content.state(&selector) {
-            world.write(&[BlockUpdate {
-                position: above,
-                state,
-                flags: content::UPDATE_CLIENTS,
-            }]);
+        let read = world.read(&[event.position, above], &mut states);
+        if let Some((expected, state)) = signal_smoke_plan(
+            read,
+            states,
+            event.state,
+            |id| content.describe_state(id),
+            |selector| content.state(selector),
+        ) {
+            // The target can change after the read. Do not replace a different
+            // block or overwrite newer campfire properties.
+            world.compare_transition(
+                BlockUpdate {
+                    position: above,
+                    state,
+                    flags: content::UPDATE_CLIENTS,
+                },
+                expected,
+                None,
+            );
         }
     }
 }
@@ -174,4 +198,89 @@ pub(super) fn place_rice(context: Placement<'_>) -> Option<u32> {
     crate::CONTENT
         .get()?
         .state(&format!("{RICE}[facing={facing}]"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signal_smoke_requires_a_loaded_matching_read() {
+        let unloaded = content::UNLOADED_STATE;
+        for (read, states, bale) in [
+            (false, [1, 2], 1),
+            (true, [3, 2], 1),
+            (true, [unloaded, 2], unloaded),
+            (true, [1, unloaded], 1),
+        ] {
+            assert_eq!(
+                signal_smoke_plan(
+                    read,
+                    states,
+                    bale,
+                    |_| panic!("invalid read must not describe a target"),
+                    |_| panic!("invalid read must not resolve a target"),
+                ),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn signal_smoke_carries_exact_target_and_preserves_other_properties() {
+        for kind in ["minecraft:campfire", "minecraft:soul_campfire"] {
+            let before =
+                format!("{kind}[facing=west,lit=false,signal_fire=false,waterlogged=true]");
+            let after = format!("{kind}[facing=west,lit=false,signal_fire=true,waterlogged=true]");
+            assert_eq!(
+                signal_smoke_plan(
+                    true,
+                    [1, 27],
+                    1,
+                    |id| {
+                        assert_eq!(id, 27);
+                        Some(before)
+                    },
+                    |selector| {
+                        assert_eq!(selector, after);
+                        Some(39)
+                    },
+                ),
+                Some((27, 39))
+            );
+        }
+    }
+
+    #[test]
+    fn signal_smoke_rejects_unknown_or_ineligible_target() {
+        for selector in [
+            None,
+            Some("minecraft:stone"),
+            Some("minecraft:hay_block[axis=y]"),
+            Some("minecraft:campfire[signal_fire=true]"),
+        ] {
+            assert_eq!(
+                signal_smoke_plan(
+                    true,
+                    [1, 2],
+                    1,
+                    |_| selector.map(str::to_owned),
+                    |_| panic!("ineligible target must not be resolved"),
+                ),
+                None
+            );
+        }
+        for unresolved in [None, Some(content::UNLOADED_STATE)] {
+            assert_eq!(
+                signal_smoke_plan(
+                    true,
+                    [1, 2],
+                    1,
+                    |_| Some("minecraft:campfire[signal_fire=false]".into()),
+                    |_| unresolved,
+                ),
+                None
+            );
+        }
+    }
 }

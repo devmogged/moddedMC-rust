@@ -68,3 +68,72 @@ pub(crate) const MAGNET_UPGRADE: (usize, usize, u8) = (9, 3, 3);
 // filterSlots, slotsInRow
 pub(crate) const ADVANCED_VOID_UPGRADE: (usize, usize) = (16, 4);
 pub(crate) const VOID_UPGRADE: (usize, usize) = (9, 3);
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct JsonLootConfig {
+    pub(crate) chest_loot_enabled: bool,
+}
+
+#[rustfmt::skip]
+impl Default for JsonLootConfig {
+    fn default() -> Self {
+        Self {
+            chest_loot_enabled: CHEST_LOOT_ENABLED,
+        }
+    }
+}
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct JsonInceptionConfig {
+    pub(crate) upgrades_use_inventories_of_backpacks_in_backpack: bool,
+    pub(crate) upgrades_in_contained_backpacks_are_functional: bool,
+}
+
+#[rustfmt::skip]
+impl Default for JsonInceptionConfig {
+    fn default() -> Self {
+        Self {
+            upgrades_use_inventories_of_backpacks_in_backpack: UPGRADES_USE_INVENTORIES_OF_BACKPACKS_IN_BACKPACK,
+            upgrades_in_contained_backpacks_are_functional: UPGRADES_IN_CONTAINED_BACKPACKS_ARE_FUNCTIONAL,
+        }
+    }
+}
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct JsonMagnetConfig {
+    pub(crate) magnet_range: u8,
+    pub(crate) advanced_magnet_range: u8,
+    pub(crate) filter_slots: usize,
+    pub(crate) advanced_filter_slots: usize,
+    pub(crate) slots_in_row: usize,
+    pub(crate) advanced_slots_in_row: usize,
+}
+
+#[rustfmt::skip]
+impl Default for JsonMagnetConfig {
+    fn default() -> Self {
+        Self {
+            magnet_range: MAGNET_UPGRADE.2,
+            advanced_magnet_range: ADVANCED_MAGNET_UPGRADE.2,
+            filter_slots: MAGNET_UPGRADE.0,
+            advanced_filter_slots: ADVANCED_MAGNET_UPGRADE.0,
+            slots_in_row: MAGNET_UPGRADE.1,
+            advanced_slots_in_row: ADVANCED_MAGNET_UPGRADE.1,
+        }
+    }
+}
+
+#[rustfmt::skip]
+impl JsonMagnetConfig {
+    pub(crate) fn valid(&self) -> bool {
+        (1..=20).contains(&self.magnet_range)
+            && (1..=20).contains(&self.advanced_magnet_range)
+            && (1..=20).contains(&self.filter_slots)
+            && (1..=20).contains(&self.advanced_filter_slots)
+            && (1..=6).contains(&self.slots_in_row)
+            && (1..=6).contains(&self.advanced_slots_in_row)
+    }
+}

@@ -1701,10 +1701,11 @@ fn build_and_snapshot(
     drop(display_models_map);
     let started_archive = Instant::now();
     fs::create_dir_all(cache)?;
-    let (resource, reused) = archive::Archive::prepare(&pack, cache)?;
+    let (resource, reused, hashed_files) = archive::Archive::prepare_and_hash(pack, cache)?;
     let archive = started_archive.elapsed();
-    let (catalog, catalog_warnings) =
-        snapshot::record_warnings(|| pack.catalog(&hex(&resource.sha256), cache));
+    let (catalog, catalog_warnings) = snapshot::record_warnings(|| {
+        Pack::catalog_from_hashed(&hashed_files, &hex(&resource.sha256), cache)
+    });
     let catalog = catalog?;
     warnings.extend(catalog_warnings);
     #[cfg(test)]
@@ -1817,8 +1818,8 @@ fn build_pack(
         "pack.mcmeta",
         &json!({"pack": {
             "description": "moddedMC content",
-            "min_format": [97, 1],
-            "max_format": [97, 1],
+            "min_format": [104, 0],
+            "max_format": [104, 0],
         }}),
     )?;
     pack.fallback_models()?;
@@ -2260,6 +2261,7 @@ fn build_pack(
     pack.jars = HashMap::new();
     pack.jar_namespaces = HashMap::new();
     pack.visited = HashSet::new();
+    pack.resolved_models = HashSet::new();
     pack.model_scale_prefixes = HashMap::new();
     pack.half_size_models = HashSet::new();
     if !pack.missing_optional_assets.is_empty() {
@@ -2279,30 +2281,51 @@ fn build_pack(
     ))
 }
 
+fn sound_profile_eq(
+    a: &pumpkin_data::block_state::SoundType,
+    b: &pumpkin_data::block_state::SoundType,
+) -> bool {
+    std::ptr::eq(a, b)
+        || (a.volume.to_bits() == b.volume.to_bits()
+            && a.pitch.to_bits() == b.pitch.to_bits()
+            && a.break_sound == b.break_sound
+            && a.step_sound == b.step_sound
+            && a.place_sound == b.place_sound
+            && a.hit_sound == b.hit_sound
+            && a.fall_sound == b.fall_sound)
+}
+
+fn sound_profile_json(sound: &pumpkin_data::block_state::SoundType) -> Value {
+    json!({
+        "volume": sound.volume, "pitch": sound.pitch,
+        "break": sound.break_sound.map(|sound| sound.to_name()),
+        "step": sound.step_sound.map(|sound| sound.to_name()),
+        "place": sound.place_sound.map(|sound| sound.to_name()),
+        "hit": sound.hit_sound.map(|sound| sound.to_name()),
+        "fall": sound.fall_sound.map(|sound| sound.to_name()),
+    })
+}
+
 /// A wire state alone identifies a profile only when every logical state using
 /// that reserved carrier agrees. Shared carriers use the exact overlay model.
 fn block_sound_profiles(
     blocks: &[BlockAssets],
     overlays: &HashMap<u32, OverlayModel>,
 ) -> io::Result<Value> {
-    let mut groups = BTreeMap::<u16, Vec<_>>::new();
+    let mut groups = BTreeMap::<
+        u16,
+        Vec<(
+            BlockStateId,
+            Option<&'static pumpkin_data::block_state::SoundType>,
+        )>,
+    >::new();
     for block in blocks {
         if let Some(registered) = Block::from_name(&block.id) {
             for state in registered.states {
-                let profile = state.custom_sound_profile().map(|sound| {
-                    json!({
-                        "volume": sound.volume, "pitch": sound.pitch,
-                        "break": sound.break_sound.to_name(),
-                        "step": sound.step_sound.to_name(),
-                        "place": sound.place_sound.to_name(),
-                        "hit": sound.hit_sound.to_name(),
-                        "fall": sound.fall_sound.to_name(),
-                    })
-                });
                 groups
                     .entry(state.id.vanilla_view().as_u16())
                     .or_default()
-                    .push((state.id, profile));
+                    .push((state.id, state.custom_sound_profile()));
             }
         }
     }
@@ -2317,17 +2340,17 @@ fn block_sound_profiles(
         if wire.vanilla_view() != wire
             && group
                 .iter()
-                .all(|(_, profile)| profile.as_ref() == Some(first))
+                .all(|(_, profile)| profile.is_some_and(|p| sound_profile_eq(p, first)))
         {
-            direct.insert(carrier.to_string(), first.clone());
+            direct.insert(carrier.to_string(), sound_profile_json(first));
             continue;
         }
-        let mut models = BTreeMap::new();
+        let mut models = BTreeMap::<ModelId, &'static pumpkin_data::block_state::SoundType>::new();
         for (id, profile) in group {
             let Some(profile) = profile else { continue };
             if let Some(model) = overlays.get(&id.as_u32()) {
-                if let Some(previous) = models.insert(model.id.clone(), profile.clone())
-                    && previous != profile
+                if let Some(previous) = models.insert(model.id.clone(), profile)
+                    && !sound_profile_eq(previous, profile)
                 {
                     return Err(io::Error::other(
                         "conflicting native block sound profiles for an overlay",
@@ -2336,7 +2359,7 @@ fn block_sound_profiles(
             } else if pumpkin_data::content::state(id.as_u32())
                 .is_some_and(|entry| entry.logical_model)
             {
-                logical.insert(id.as_u32().to_string(), profile);
+                logical.insert(id.as_u32().to_string(), sound_profile_json(profile));
             } else {
                 return Err(io::Error::other(
                     "ambiguous native block sound profile without an overlay",
@@ -2344,7 +2367,11 @@ fn block_sound_profiles(
             }
         }
         if !models.is_empty() {
-            displays.insert(carrier.to_string(), models);
+            let serialized: BTreeMap<ModelId, Value> = models
+                .into_iter()
+                .map(|(id, profile)| (id, sound_profile_json(profile)))
+                .collect();
+            displays.insert(carrier.to_string(), serialized);
         }
     }
     if logical.is_empty() {
@@ -2900,6 +2927,30 @@ impl MultipartSource {
     }
 }
 
+struct ModelTextureSummary {
+    parent: Option<String>,
+    textures: Vec<(String, Option<String>)>,
+}
+
+impl ModelTextureSummary {
+    fn from_value(model: &Value) -> Self {
+        let parent = model
+            .get("parent")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let textures = model
+            .get("textures")
+            .and_then(Value::as_object)
+            .map_or_default(|textures| {
+                textures
+                    .iter()
+                    .map(|(name, value)| (name.clone(), value.as_str().map(str::to_owned)))
+                    .collect()
+            });
+        Self { parent, textures }
+    }
+}
+
 #[derive(Default)]
 struct Pack {
     files: BTreeMap<String, Vec<u8>>,
@@ -2912,10 +2963,26 @@ struct Pack {
     missing: bool,
     missing_optional_assets: BTreeMap<String, usize>,
     visited: HashSet<String>,
+    /// Fast zero-alloc cache of models resolved successfully from input assets.
+    /// A failed lookup may later be fulfilled by a generated model in `files`.
+    resolved_models: HashSet<String>,
     model_scale_prefixes: HashMap<String, Vec<String>>,
     half_size_models: HashSet<String>,
+    /// Cached parent/texture metadata for resolved models so `ensure_model_particle` avoids
+    /// deep-cloning geometry and re-parsing parent model JSONs from `files`.
+    model_textures: HashMap<String, ModelTextureSummary>,
     /// Shipped files read ahead of the build, taken on their first read.
     prefetched: HashMap<String, Vec<u8>>,
+    /// Prefetched models already parsed and UV-normalized in parallel across CPU cores.
+    prefetched_models: HashMap<String, Value>,
+    /// Keys confirmed absent from both shipped roots and mod jars during prefetch.
+    prefetched_absent: HashSet<String>,
+}
+
+pub struct HashedPackFile {
+    pub path: String,
+    pub digest: [u8; 32],
+    pub size: usize,
 }
 
 type CarrierModels<'a> = BTreeMap<Arc<str>, (&'a str, i16, i16, bool)>;
@@ -3236,40 +3303,71 @@ fn record_fixed_tripwire(
     }
 }
 
+// Tripwire breaks on the initial attack. A wool template needs the normal finish packet.
+fn wool_mining_template(physical: &Block, hardness: f32, tool_required: bool) -> bool {
+    use pumpkin_data::tag::Taggable;
+
+    hardness.to_bits() == Block::WHITE_WOOL.hardness.to_bits()
+        && tool_required == Block::WHITE_WOOL.default_state.tool_required()
+        && physical.has_tag(&pumpkin_data::tag::Block::MINECRAFT_WOOL)
+}
+
+#[test]
+fn wool_mining_requires_the_original_material_and_tool_rules() {
+    let wool = &Block::RED_WOOL;
+    let tool = wool.default_state.tool_required();
+    assert!(wool_mining_template(wool, wool.hardness, tool));
+    assert!(!wool_mining_template(wool, 0.0, tool));
+    assert!(!wool_mining_template(wool, wool.hardness, !tool));
+    assert!(!wool_mining_template(&Block::STONE, wool.hardness, tool));
+}
+
 fn registered_mining_material(block: &Block) -> HashSet<u16> {
     pumpkin_data::content::mining_materials()
         .filter_map(|(id, donor)| (donor == block.id.as_u16()).then_some(id))
         .collect()
 }
 
-/// Registers client mining only where both the declared material and the physical template agree.
-/// Existing logical state IDs, wire carriers, and all server-side interaction checks stay unchanged.
-struct ChestMining {
-    registered: HashSet<u16>,
-    logical_states: Vec<u32>,
+/// Export tool rules only for reserved carriers with matching physical templates.
+struct CarrierMining {
+    chest_materials: HashSet<u16>,
+    chest: Vec<u32>,
+    wool: Vec<u32>,
 }
 
-impl ChestMining {
+impl CarrierMining {
     fn new() -> Self {
         Self {
-            registered: registered_mining_material(&Block::CHEST),
-            logical_states: Vec::new(),
+            chest_materials: registered_mining_material(&Block::CHEST),
+            chest: Vec::new(),
+            wool: Vec::new(),
         }
     }
 
     fn record(&mut self, entry: &pumpkin_data::content::StateEntry<'_>) {
+        if entry.carrier.vanilla_view() == entry.carrier {
+            return;
+        }
         let carrier = entry.carrier.to_block();
+        let id = entry.state.id.as_u32();
         let chest = Block::CHEST.default_state;
-        if self.registered.contains(&entry.block.id.as_u16())
+        if self.chest_materials.contains(&entry.block.id.as_u16())
             && entry.physical_state.to_block() == &Block::CHEST
-            && entry.carrier.vanilla_view() != entry.carrier
             && (carrier == &Block::TRIPWIRE
                 || carrier == &Block::SCULK_SENSOR
                 || carrier == &Block::CALIBRATED_SCULK_SENSOR)
-            && entry.state.hardness.to_bits() == chest.hardness.to_bits()
+            && entry.block.hardness.to_bits() == Block::CHEST.hardness.to_bits()
             && entry.state.tool_required() == chest.tool_required()
         {
-            self.logical_states.push(entry.state.id.as_u32());
+            self.chest.push(id);
+        } else if carrier == &Block::TRIPWIRE
+            && wool_mining_template(
+                entry.physical_state.to_block(),
+                entry.block.hardness,
+                entry.state.tool_required(),
+            )
+        {
+            self.wool.push(id);
         }
     }
 }
@@ -3281,7 +3379,7 @@ fn dispenser_mining_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool 
     entry.physical_state.to_block() == &Block::DISPENSER
         && entry.carrier.to_block() != &Block::DISPENSER
         && entry.carrier.vanilla_view() != entry.carrier
-        && entry.state.hardness.to_bits() == donor.hardness.to_bits()
+        && entry.block.hardness.to_bits() == Block::DISPENSER.hardness.to_bits()
         && entry.state.tool_required() == donor.tool_required()
 }
 
@@ -3291,7 +3389,7 @@ fn brewing_stand_mining_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> b
         entry.physical_state.to_block(),
         entry.carrier.to_block(),
         entry.carrier.vanilla_view() != entry.carrier,
-        entry.state.hardness,
+        entry.block.hardness,
         entry.state.tool_required(),
     )
 }
@@ -3307,14 +3405,14 @@ fn brewing_stand_mining_matches(
     (template == &Block::CAULDRON || template == &Block::STONE_SLAB)
         && carrier == &Block::TRIPWIRE
         && reserved
-        && hardness.to_bits() == donor.hardness.to_bits()
+        && hardness.to_bits() == Block::BREWING_STAND.hardness.to_bits()
         && tool_required == donor.tool_required()
 }
 
 #[test]
 fn brewing_stand_mining_requires_matching_physical_state_and_reserved_wire() {
     let donor = Block::BREWING_STAND.default_state;
-    assert_eq!(donor.hardness.to_bits(), 0.5f32.to_bits());
+    assert_eq!(Block::BREWING_STAND.hardness.to_bits(), 0.5f32.to_bits());
     assert!(!donor.tool_required());
     let matches = brewing_stand_mining_matches;
     for template in [&Block::CAULDRON, &Block::STONE_SLAB] {
@@ -3322,35 +3420,35 @@ fn brewing_stand_mining_requires_matching_physical_state_and_reserved_wire() {
             template,
             &Block::TRIPWIRE,
             true,
-            donor.hardness,
+            Block::BREWING_STAND.hardness,
             donor.tool_required()
         ));
         assert!(!matches(
             template,
             &Block::TRIPWIRE,
             false,
-            donor.hardness,
+            Block::BREWING_STAND.hardness,
             donor.tool_required()
         ));
         assert!(!matches(
             template,
             &Block::SCULK_SENSOR,
             true,
-            donor.hardness,
+            Block::BREWING_STAND.hardness,
             donor.tool_required()
         ));
         assert!(!matches(
             template,
             &Block::TRIPWIRE,
             true,
-            donor.hardness + 1.5,
+            Block::BREWING_STAND.hardness + 1.5,
             donor.tool_required()
         ));
         assert!(!matches(
             template,
             &Block::TRIPWIRE,
             true,
-            donor.hardness,
+            Block::BREWING_STAND.hardness,
             !donor.tool_required()
         ));
     }
@@ -3358,7 +3456,7 @@ fn brewing_stand_mining_requires_matching_physical_state_and_reserved_wire() {
         &Block::STONE,
         &Block::TRIPWIRE,
         true,
-        donor.hardness,
+        Block::BREWING_STAND.hardness,
         donor.tool_required()
     ));
 }
@@ -3392,7 +3490,7 @@ fn dual_tool_wood_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
     let donor = Block::STRIPPED_SPRUCE_WOOD.default_state;
     entry.physical_state.to_block() == &Block::OAK_PLANKS
         && entry.carrier.vanilla_view() != entry.carrier
-        && entry.state.hardness.to_bits() == donor.hardness.to_bits()
+        && entry.block.hardness.to_bits() == Block::STRIPPED_SPRUCE_WOOD.hardness.to_bits()
         && entry.state.tool_required() == donor.tool_required()
 }
 
@@ -3670,6 +3768,18 @@ enum ModelFace {
     East,
 }
 
+fn value_as_f64_array<const N: usize>(value: &Value) -> Option<[f64; N]> {
+    let arr = value.as_array()?;
+    if arr.len() != N {
+        return None;
+    }
+    let mut out = [0.0; N];
+    for (slot, item) in out.iter_mut().zip(arr) {
+        *slot = item.as_f64()?;
+    }
+    Some(out)
+}
+
 impl ModelFace {
     fn orient(self, element: &mut Value) -> Option<()> {
         let rotate = |[x, y, z]: [f64; 3]| match self {
@@ -3688,7 +3798,7 @@ impl ModelFace {
             Self::West => "west",
             Self::East => "east",
         };
-        let corner = |key| serde_json::from_value::<[f64; 3]>(element.get(key)?.clone()).ok();
+        let corner = |key| element.get(key).and_then(value_as_f64_array::<3>);
         let a = rotate(corner("from")?);
         let b = rotate(corner("to")?);
         if element.get("rotation").is_some() {
@@ -3743,7 +3853,7 @@ fn fit_face_uvs(model: &mut Value) {
             let Some(uv) = face.get_mut("uv") else {
                 continue;
             };
-            let Ok(mut coords) = serde_json::from_value::<[f64; 4]>(uv.clone()) else {
+            let Some(mut coords) = value_as_f64_array::<4>(uv) else {
                 continue;
             };
             let mut changed = false;
@@ -3775,25 +3885,30 @@ fn fit_oversized_model(model: &mut Value) -> bool {
     let Some(elements) = model.get_mut("elements").and_then(Value::as_array_mut) else {
         return false;
     };
-    let Some(bounds) = elements
-        .iter()
-        .flat_map(|element| [&element["from"], &element["to"]])
-        .map(|position| serde_json::from_value::<[f64; 3]>(position.clone()).ok())
-        .collect::<Option<Vec<_>>>()
-    else {
-        return false;
-    };
-    let mut coordinates = bounds.into_iter().flatten();
-    if !coordinates.clone().any(|v| !(-16.0..=32.0).contains(&v))
-        || !coordinates.all(|v| (-40.0..=56.0).contains(&v))
-    {
+    let mut oversized = false;
+    for element in elements.iter() {
+        for key in ["from", "to"] {
+            let Some(coords) = element.get(key).and_then(value_as_f64_array::<3>) else {
+                return false;
+            };
+            for v in coords {
+                if !(-40.0..=56.0).contains(&v) {
+                    return false;
+                }
+                if !(-16.0..=32.0).contains(&v) {
+                    oversized = true;
+                }
+            }
+        }
+    }
+    if !oversized {
         return false;
     }
 
     // Scale about the item's center. Fixed item displays apply the inverse
     // scale after baking, so the original outline and explicit UVs stay intact.
     let shrink = |position: &mut Value| {
-        if let Ok(coords) = serde_json::from_value::<[f64; 3]>(position.clone()) {
+        if let Some(coords) = value_as_f64_array::<3>(position) {
             *position = json!(coords.map(|v| 8.0 + (v - 8.0) * 0.5));
         }
     };
@@ -4651,10 +4766,11 @@ impl Pack {
         };
         layouts.retain(|_, layout| {
             let mut textures = Vec::new();
-            if let Some(texture) = layout.get("texture").and_then(Value::as_str) {
-                textures.push(texture);
-            } else if !layout.get("plot").is_some_and(Value::is_object) {
-                return false;
+            // The companion draws a plain panel for a screen without a texture.
+            match layout.get("texture") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(texture)) => textures.push(texture.as_str()),
+                Some(_) => return false,
             }
             if let Some(atlases) = layout.get("atlases").and_then(Value::as_object) {
                 for atlas in atlases.values() {
@@ -5397,12 +5513,42 @@ impl Pack {
         if tints.is_empty() {
             return self.item(path, id);
         }
-        let colors = tint_layers(tints);
+        let Some((&last, _)) = tints.last_key_value() else {
+            return self.item(path, id);
+        };
         let model = self.model(id);
-        self.json(
-            path,
-            &json!({"model": {"type": "minecraft:model", "model": model, "tints": colors}}),
-        )
+        if model.bytes().any(|b| b == b'"' || b == b'\\' || b < 0x20) {
+            let tints: Vec<Value> = (0..=last)
+                .map(|index| {
+                    let color = tints.get(&index).map_or(0xFF_FFFF, |tint| tint.item_rgb);
+                    json!({ "type": "minecraft:constant", "value": color })
+                })
+                .collect();
+            return self.json(
+                path,
+                &json!({
+                    "model": {
+                        "type": "minecraft:model",
+                        "model": model,
+                        "tints": tints,
+                    }
+                }),
+            );
+        }
+        let mut out = String::with_capacity(64 + model.len() + (usize::from(last) + 1) * 44);
+        out.push_str(r#"{"model":{"type":"minecraft:model","model":""#);
+        out.push_str(model);
+        out.push_str(r#"","tints":["#);
+        for index in 0..=last {
+            if index != 0 {
+                out.push(',');
+            }
+            let color = tints.get(&index).map_or(0xFF_FFFF, |tint| tint.item_rgb);
+            let _ = write!(out, r#"{{"type":"minecraft:constant","value":{color}}}"#);
+        }
+        out.push_str("]}}");
+        self.files.insert(path.to_owned(), out.into_bytes());
+        Ok(())
     }
 
     fn item(&mut self, path: &str, id: &str) -> io::Result<()> {
@@ -5410,10 +5556,23 @@ impl Pack {
             return self.json(path, &compass_item_definition());
         }
         let model = self.model(id);
-        self.json(
-            path,
-            &json!({"model": {"type": "minecraft:model", "model": model}}),
-        )
+        if model.bytes().any(|b| b == b'"' || b == b'\\' || b < 0x20) {
+            return self.json(
+                path,
+                &json!({
+                    "model": {
+                        "type": "minecraft:model",
+                        "model": model,
+                    }
+                }),
+            );
+        }
+        let mut out = Vec::with_capacity(48 + model.len());
+        out.extend_from_slice(br#"{"model":{"type":"minecraft:model","model":""#);
+        out.extend_from_slice(model.as_bytes());
+        out.extend_from_slice(br#""}}"#);
+        self.files.insert(path.to_owned(), out);
+        Ok(())
     }
 
     fn oriented_stair_item(
@@ -5674,8 +5833,16 @@ impl Pack {
         format!("{namespace}:{atlas_path}")
     }
 
-    fn fit_model_geometry(&mut self, namespace: &str, path: &str, model: &mut Value) -> bool {
-        fit_face_uvs(model);
+    fn fit_model_geometry(
+        &mut self,
+        namespace: &str,
+        path: &str,
+        model: &mut Value,
+        uvs_fitted: bool,
+    ) -> bool {
+        if !uvs_fitted {
+            fit_face_uvs(model);
+        }
         let mut half_size = false;
         if let Some(Value::String(parent)) = model.get_mut("parent")
             && parent.contains(':')
@@ -5700,11 +5867,26 @@ impl Pack {
         half_size
     }
 
-    fn model<'a>(&mut self, id: &'a str) -> &'a str {
-        if id.is_empty() || !valid_model(id) {
-            return PLACEHOLDER;
+    fn take_model_value(&mut self, namespace: &str, key: &str) -> Option<(Value, bool)> {
+        if let Some(model) = self.prefetched_models.remove(key) {
+            return Some((model, true));
         }
-        let Some((namespace, path)) = id.split_once(':') else {
+        let bytes = self.asset(namespace, key)?;
+        let Ok(model) = serde_json::from_slice::<Value>(&bytes) else {
+            self.missing = true;
+            return None;
+        };
+        Some((model, false))
+    }
+
+    fn model<'a>(&mut self, id: &'a str) -> &'a str {
+        if self.resolved_models.contains(id) {
+            return id;
+        }
+        let Some((namespace, path)) = (!id.is_empty() && valid_model(id))
+            .then(|| id.split_once(':'))
+            .flatten()
+        else {
             return PLACEHOLDER;
         };
         if namespace == "minecraft" || namespace == "moddedmc" {
@@ -5718,17 +5900,13 @@ impl Pack {
                 PLACEHOLDER
             };
         }
-        let Some(bytes) = self.asset(namespace, &key) else {
-            return PLACEHOLDER;
-        };
-        let Ok(mut model) = serde_json::from_slice::<Value>(&bytes) else {
-            self.missing = true;
+        let Some((mut model, uvs_fitted)) = self.take_model_value(namespace, &key) else {
             return PLACEHOLDER;
         };
         if !self.normalize_legacy_model(namespace, path, id, &mut model) {
             return PLACEHOLDER;
         }
-        let half_size = self.fit_model_geometry(namespace, path, &mut model);
+        let half_size = self.fit_model_geometry(namespace, path, &mut model, uvs_fitted);
         self.resolve_explicit_missing_texture(id, &mut model);
         if let Some(textures) = model.get_mut("textures").and_then(Value::as_object_mut) {
             // 26.3 cuboid models cannot mix the block and item atlases. Legacy
@@ -5789,7 +5967,10 @@ impl Pack {
             if half_size {
                 self.half_size_models.insert(id.to_owned());
             }
+            self.model_textures
+                .insert(key.clone(), ModelTextureSummary::from_value(&model));
             self.files.insert(key, bytes);
+            self.resolved_models.insert(id.to_owned());
             id
         } else {
             self.missing = true;
@@ -5872,44 +6053,60 @@ impl Pack {
         {
             return;
         }
-        let mut inherited = BTreeMap::new();
-        let mut current = model.clone();
-        let mut seen = HashSet::new();
-        loop {
-            if let Some(textures) = current.get("textures").and_then(Value::as_object) {
-                for (name, value) in textures {
-                    inherited
-                        .entry(name.clone())
-                        .or_insert_with(|| value.clone());
-                }
+        let mut inherited: BTreeMap<String, Option<String>> = BTreeMap::new();
+        if let Some(textures) = model.get("textures").and_then(Value::as_object) {
+            for (name, value) in textures {
+                inherited.insert(name.clone(), value.as_str().map(str::to_owned));
             }
-            let Some(parent) = current.get("parent").and_then(Value::as_str) else {
-                break;
-            };
-            if matches!(parent, "block/block" | "minecraft:block/block") {
+        }
+        let mut next_parent = model
+            .get("parent")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let mut seen = HashSet::new();
+        while let Some(parent) = next_parent.take() {
+            if matches!(parent.as_str(), "block/block" | "minecraft:block/block") {
                 break;
             }
             let Some((namespace, path)) = parent.split_once(':') else {
                 return; // Other vanilla templates supply their own particle slot.
             };
-            if !seen.insert(parent.to_owned()) {
+            if !seen.insert(parent.clone()) {
                 return;
             }
             let key = format!("assets/{namespace}/models/{path}.json");
-            let Some(next) = self
+            if let Some(summary) = self.model_textures.get(&key) {
+                for (name, value) in &summary.textures {
+                    inherited
+                        .entry(name.clone())
+                        .or_insert_with(|| value.clone());
+                }
+                next_parent.clone_from(&summary.parent);
+            } else if let Some(next) = self
                 .files
                 .get(&key)
-                .and_then(|bytes| serde_json::from_slice(bytes).ok())
-            else {
+                .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+            {
+                if let Some(textures) = next.get("textures").and_then(Value::as_object) {
+                    for (name, value) in textures {
+                        inherited
+                            .entry(name.clone())
+                            .or_insert_with(|| value.as_str().map(str::to_owned));
+                    }
+                }
+                next_parent = next
+                    .get("parent")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+            } else {
                 return;
-            };
-            current = next;
+            }
         }
         if inherited.contains_key("particle") {
             return;
         }
         let particle = if let Some((name, _)) = inherited.iter().find(|(_, value)| {
-            value.as_str().is_some_and(|id| {
+            value.as_deref().is_some_and(|id| {
                 !id.is_empty()
                     && (valid_model(id)
                         || (!id.contains(':') && valid_model(&format!("minecraft:{id}"))))
@@ -6094,7 +6291,7 @@ impl Pack {
             .collect();
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
-        let mut chest_mining = ChestMining::new();
+        let mut carriers = CarrierMining::new();
         let mut mining = self.declared_mining_wires();
         let mut hidden_carriers = BTreeMap::new();
         let mut fixed_tripwire_states = BTreeSet::new();
@@ -6156,7 +6353,7 @@ impl Pack {
                     shape_key.catalog_index(&mut logical_shape_indices, &mut logical_shapes);
                 if let Some(index) = index {
                     record_fixed_tripwire(&mut fixed_tripwire_states, fixed_wire, &entry);
-                    chest_mining.record(&entry);
+                    carriers.record(&entry);
                     for (rule, selected) in mining.iter_mut().zip(material) {
                         rule.record(selected, &entry);
                     }
@@ -6176,7 +6373,8 @@ impl Pack {
                     "states": logical_states,
                     "hidden_carriers": hidden_carriers,
                     "fixed_tripwire": fixed_tripwire_states,
-                    "chest_mining": chest_mining.logical_states,
+                    "chest_mining": carriers.chest,
+                    "wool_mining": carriers.wool,
                     "dual_tool_wood_mining": wood_mining,
                     "dispenser_mining": dispenser_mining,
                     "brewing_stand_mining": brewing_mining,
@@ -6529,34 +6727,18 @@ impl Pack {
         if let Some(bytes) = self.prefetched.remove(path) {
             return Some(bytes);
         }
+        if self.prefetched_absent.contains(path) {
+            return None;
+        }
         if let Some(file) = shipped_asset(path) {
             return read_shipped_asset(&file);
         }
         self.read_jar_asset(namespace, path)
     }
 
-    /// Reads every shipped model the content refers to on several threads. Opening tens of
-    /// thousands of small files one by one dominated the pack build.
-    fn prefetch_models(&mut self, blocks: &[BlockAssets], items: &[ItemAssets]) {
-        let ids = blocks
-            .iter()
-            .flat_map(|block| {
-                block
-                    .states
-                    .iter()
-                    .flat_map(|state| [&state.model, &state.rotating_model, &state.overflow_body])
-            })
-            .chain(blocks.iter().map(|block| &block.item_model))
-            .chain(items.iter().map(|item| &item.model));
-        let mut keys = HashSet::new();
-        for id in ids {
-            if let Some((namespace, path)) = id.split_once(':')
-                && namespace != "minecraft"
-                && namespace != "moddedmc"
-                && valid_model(id)
-            {
-                keys.insert(format!("assets/{namespace}/models/{path}.json"));
-            }
+    fn prefetch_keys(&mut self, keys: HashSet<String>) -> Vec<(String, Vec<u8>)> {
+        if keys.is_empty() {
+            return Vec::new();
         }
         let mut disk_files = Vec::new();
         let mut archive_batches: HashMap<usize, ArchiveBatch> = HashMap::new();
@@ -6564,6 +6746,12 @@ impl Pack {
         {
             let mut roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
             for key in keys {
+                if self.prefetched.contains_key(&key)
+                    || self.prefetched_models.contains_key(&key)
+                    || self.prefetched_absent.contains(&key)
+                {
+                    continue;
+                }
                 if let Some(asset) = roots.find(&key) {
                     match asset {
                         ShippedAsset::File(file) => disk_files.push((file, key)),
@@ -6575,6 +6763,8 @@ impl Pack {
                                     .or_insert_with(|| (archive, Vec::new()))
                                     .1
                                     .push((key, index));
+                            } else {
+                                self.prefetched_absent.insert(key);
                             }
                         }
                     }
@@ -6583,33 +6773,150 @@ impl Pack {
                     .and_then(|path| path.split_once('/'))
                 {
                     unshipped.entry(namespace.to_owned()).or_default().push(key);
+                } else {
+                    self.prefetched_absent.insert(key);
                 }
             }
         }
-        self.prefetched = disk_files
+        let mut loaded: Vec<(String, Vec<u8>)> = disk_files
             .into_par_iter()
             .filter_map(|(file, key)| Some((key, read_shipped_file(&file)?)))
             .collect();
-        for (_, (archive, items)) in archive_batches {
-            self.prefetched
-                .extend(archive.read_batch_capped(&items, MAX_ASSET));
+        let archive_results: Vec<Vec<(String, Vec<u8>)>> = archive_batches
+            .into_par_iter()
+            .map(|(_, (archive, items))| archive.read_batch_capped(&items, MAX_ASSET))
+            .collect();
+        for batch in archive_results {
+            loaded.extend(batch);
         }
-        for (namespace, keys) in unshipped {
+        for (namespace, ns_keys) in unshipped {
             let Some(jar) = self.jar(&namespace) else {
+                self.prefetched_absent.extend(ns_keys);
                 continue;
             };
             let jar = &*jar;
-            let read: Vec<_> = keys
+            let results: Vec<(String, Option<Vec<u8>>)> = ns_keys
                 .into_par_iter()
                 .map_init(
                     || jar.clone(),
-                    |jar, key| Some((read_jar_entry(jar, &key)?, key)),
+                    |jar, key| {
+                        let bytes = read_jar_entry(jar, &key);
+                        (key, bytes)
+                    },
                 )
-                .flatten()
                 .collect();
-            self.prefetched
-                .extend(read.into_iter().map(|(bytes, key)| (key, bytes)));
+            for (key, bytes) in results {
+                if let Some(bytes) = bytes {
+                    loaded.push((key, bytes));
+                } else {
+                    self.prefetched_absent.insert(key);
+                }
+            }
         }
+        loaded
+    }
+
+    /// Reads, parses, and UV-normalizes block/item models, their transitive parents, and
+    /// referenced textures/mcmeta in parallel so the pack build avoids serial I/O and JSON work.
+    fn prefetch_models(&mut self, blocks: &[BlockAssets], items: &[ItemAssets]) {
+        const MAX_PARENT_HOPS: usize = 4;
+
+        let ids = blocks
+            .iter()
+            .flat_map(|block| {
+                block
+                    .states
+                    .iter()
+                    .flat_map(|state| [&state.model, &state.rotating_model, &state.overflow_body])
+            })
+            .chain(blocks.iter().map(|block| &block.item_model))
+            .chain(items.iter().map(|item| &item.model));
+        let mut model_keys = HashSet::new();
+        for id in ids {
+            if let Some((namespace, path)) = id.split_once(':')
+                && namespace != "minecraft"
+                && namespace != "moddedmc"
+                && valid_model(id)
+            {
+                model_keys.insert(format!("assets/{namespace}/models/{path}.json"));
+            }
+        }
+
+        let mut seen_models = HashSet::new();
+        let mut texture_keys = HashSet::new();
+        for _ in 0..MAX_PARENT_HOPS {
+            model_keys.retain(|key| seen_models.insert(key.clone()));
+            if model_keys.is_empty() {
+                break;
+            }
+            let raw_models = self.prefetch_keys(std::mem::take(&mut model_keys));
+            if raw_models.is_empty() {
+                break;
+            }
+            let parsed: Vec<_> = raw_models
+                .into_par_iter()
+                .map(|(key, bytes)| {
+                    let Ok(mut model) = serde_json::from_slice::<Value>(&bytes) else {
+                        return (key, Err(bytes), None, Vec::new());
+                    };
+                    fit_face_uvs(&mut model);
+                    let mut parent_key = None;
+                    let mut tex_keys = Vec::new();
+                    if let Some(parent) = model.get("parent").and_then(Value::as_str) {
+                        if matches!(parent, "builtin/entity" | "minecraft:builtin/entity") {
+                            if let Some(rest) = key.strip_prefix("assets/")
+                                && let Some((namespace, model_rel)) = rest.split_once("/models/")
+                                && let Some(path) = model_rel.strip_suffix(".json")
+                                && path.starts_with("item/")
+                            {
+                                tex_keys.push(format!("assets/{namespace}/textures/{path}.png"));
+                            }
+                        } else if let Some((namespace, path)) = parent.split_once(':')
+                            && namespace != "minecraft"
+                            && namespace != "moddedmc"
+                            && valid_model(parent)
+                        {
+                            parent_key = Some(format!("assets/{namespace}/models/{path}.json"));
+                        }
+                    }
+                    if let Some(textures) = model.get("textures").and_then(Value::as_object) {
+                        for value in textures.values() {
+                            let Some(id) = value.as_str() else {
+                                continue;
+                            };
+                            let Some((namespace, path)) = id.split_once(':') else {
+                                continue;
+                            };
+                            if namespace == "minecraft" || id.starts_with('#') || !valid_model(id) {
+                                continue;
+                            }
+                            let png = format!("assets/{namespace}/textures/{path}.png");
+                            tex_keys.push(format!("{png}.mcmeta"));
+                            tex_keys.push(png);
+                        }
+                    }
+                    (key, Ok(model), parent_key, tex_keys)
+                })
+                .collect();
+
+            for (key, model, parent_key, tex_keys) in parsed {
+                match model {
+                    Ok(model) => {
+                        self.prefetched_models.insert(key, model);
+                    }
+                    Err(bytes) => {
+                        self.prefetched.insert(key, bytes);
+                    }
+                }
+                if let Some(parent_key) = parent_key {
+                    model_keys.insert(parent_key);
+                }
+                texture_keys.extend(tex_keys);
+            }
+        }
+
+        let loaded_textures = self.prefetch_keys(texture_keys);
+        self.prefetched.extend(loaded_textures);
     }
 
     fn has_jar(&mut self, namespace: &str) -> bool {
@@ -6639,42 +6946,102 @@ impl Pack {
         read_jar_entry(self.jar(namespace)?, path)
     }
 
+    #[cfg(test)]
     fn write_zip<W: Write + Seek>(&self, writer: W) -> io::Result<W> {
+        let files: Vec<(String, Vec<u8>)> = self
+            .files
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let per_file: Vec<([u8; 32], usize)> = files
+            .iter()
+            .map(|(_, bytes)| ([0u8; 32], bytes.len()))
+            .collect();
+        let (writer, _) = Self::write_zip_consuming(files, per_file, writer)?;
+        Ok(writer)
+    }
+
+    fn write_zip_consuming<W: Write + Seek>(
+        files: Vec<(String, Vec<u8>)>,
+        per_file: Vec<([u8; 32], usize)>,
+        writer: W,
+    ) -> io::Result<(W, Vec<HashedPackFile>)> {
         // Deflating ~100k entries is CPU bound. Contiguous slices are compressed into separate
-        // archives in parallel, then merged in order without recompressing.
-        let files: Vec<_> = self.files.iter().collect();
-        let chunk = files.len().div_ceil(rayon::current_num_threads()).max(1);
-        let parts = files
-            .par_chunks(chunk)
-            .map(|files| -> io::Result<Vec<u8>> {
+        // archives in parallel (dropping each file's uncompressed bytes immediately after writing),
+        // then merged in order directly into `writer` without buffering a full copy in RAM.
+        type ChunkEntry = (String, Vec<u8>, [u8; 32], usize);
+        let file_count = files.len();
+        let chunk_len = file_count.div_ceil(rayon::current_num_threads()).max(1);
+        let mut chunks: Vec<Vec<ChunkEntry>> = Vec::new();
+        let mut iter = files
+            .into_iter()
+            .zip(per_file)
+            .map(|((name, bytes), (digest, size))| (name, bytes, digest, size));
+        loop {
+            let chunk: Vec<_> = iter.by_ref().take(chunk_len).collect();
+            if chunk.is_empty() {
+                break;
+            }
+            chunks.push(chunk);
+        }
+        let parts = chunks
+            .into_par_iter()
+            .map(|chunk| -> io::Result<(Vec<u8>, Vec<HashedPackFile>)> {
                 let mut zip = ZipWriter::new(io::Cursor::new(Vec::new()));
                 let deflated = SimpleFileOptions::default()
                     .compression_method(zip::CompressionMethod::Deflated)
                     .compression_level(Some(1));
                 let stored =
                     SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-                for (name, bytes) in files {
-                    let options = if std::path::Path::new(name).extension().is_some_and(|ext| {
+                let mut meta = Vec::with_capacity(chunk.len());
+                for (name, bytes, digest, size) in chunk {
+                    let options = if std::path::Path::new(&name).extension().is_some_and(|ext| {
                         ext.eq_ignore_ascii_case("ogg") || ext.eq_ignore_ascii_case("png")
                     }) {
                         stored
                     } else {
                         deflated
                     };
-                    zip.start_file(*name, options)?;
-                    zip.write_all(bytes)?;
+                    zip.start_file(&name, options)?;
+                    zip.write_all(&bytes)?;
+                    drop(bytes);
+                    meta.push(HashedPackFile {
+                        path: name,
+                        digest,
+                        size,
+                    });
                 }
-                Ok(zip.finish()?.into_inner())
+                Ok((zip.finish()?.into_inner(), meta))
             })
             .collect::<io::Result<Vec<_>>>()?;
         let mut zip = ZipWriter::new(writer);
-        for part in parts {
+        let mut hashed = Vec::with_capacity(file_count);
+        for (part, meta) in parts {
             zip.merge_archive(ZipArchive::new(io::Cursor::new(part))?)?;
+            hashed.extend(meta);
         }
-        Ok(zip.finish()?)
+        Ok((zip.finish()?, hashed))
     }
 
-    fn catalog(self, version: &str, cache: &FilePath) -> io::Result<Option<CatalogFiles>> {
+    #[cfg(test)]
+    fn catalog(&self, version: &str, cache: &FilePath) -> io::Result<Option<CatalogFiles>> {
+        let hashed: Vec<HashedPackFile> = self
+            .files
+            .iter()
+            .map(|(path, bytes)| HashedPackFile {
+                path: path.clone(),
+                digest: Sha256::digest(bytes).into(),
+                size: bytes.len(),
+            })
+            .collect();
+        Self::catalog_from_hashed(&hashed, version, cache)
+    }
+
+    fn catalog_from_hashed(
+        hashed: &[HashedPackFile],
+        version: &str,
+        cache: &FilePath,
+    ) -> io::Result<Option<CatalogFiles>> {
         #[derive(serde::Serialize)]
         struct AssetEntry<'a> {
             path: &'a str,
@@ -6687,45 +7054,36 @@ impl Pack {
             assets: Vec<AssetEntry<'a>>,
         }
 
-        if self.files.len() > MAX_CATALOG_FILES
-            || self
-                .files
-                .values()
-                .any(|bytes| bytes.len() as u64 > MAX_ASSET)
-            || self.files.values().map(Vec::len).sum::<usize>() > 256 * 1024 * 1024
+        if hashed.len() > MAX_CATALOG_FILES
+            || hashed.iter().any(|file| file.size as u64 > MAX_ASSET)
+            || hashed.iter().map(|file| file.size).sum::<usize>() > 256 * 1024 * 1024
         {
             tracing::warn!("moddedmc: asset catalog exceeds companion limits");
             return Ok(None);
         }
-        let file_count = self.files.len();
-        let files: Vec<(String, Vec<u8>)> = self.files.into_iter().collect();
-        let hashed: Vec<(String, [u8; 32], [u8; 64], usize)> = files
-            .into_par_iter()
-            .map(|(path, bytes)| {
-                let digest: [u8; 32] = Sha256::digest(&bytes).into();
-                let sha256 = hex_sha256(&digest);
-                let size = bytes.len();
-                (path, digest, sha256, size)
-            })
-            .collect();
+        let file_count = hashed.len();
+        let hex_digests: Vec<[u8; 64]> = hashed.iter().map(|f| hex_sha256(&f.digest)).collect();
         let mut seen_digests = HashSet::with_capacity(file_count);
         let mut blob_paths = String::new();
         let mut blob_entries = Vec::with_capacity(file_count);
-        for (path, digest, _, _) in &hashed {
-            if seen_digests.insert(*digest)
-                && let (Ok(start), Ok(len)) =
-                    (u32::try_from(blob_paths.len()), u32::try_from(path.len()))
+        for file in hashed {
+            if seen_digests.insert(file.digest)
+                && let (Ok(start), Ok(len)) = (
+                    u32::try_from(blob_paths.len()),
+                    u32::try_from(file.path.len()),
+                )
             {
-                blob_paths.push_str(path);
-                blob_entries.push((*digest, start, len));
+                blob_paths.push_str(&file.path);
+                blob_entries.push((file.digest, start, len));
             }
         }
         let assets: Vec<AssetEntry<'_>> = hashed
             .iter()
-            .map(|(path, _, sha256, size)| AssetEntry {
-                path,
+            .zip(&hex_digests)
+            .map(|(file, sha256)| AssetEntry {
+                path: &file.path,
                 sha256: std::str::from_utf8(sha256).unwrap_or(""),
-                size: *size,
+                size: file.size,
             })
             .collect();
         let manifest = serde_json::to_vec(&Manifest {
@@ -6743,8 +7101,12 @@ impl Pack {
         let blob_index_size = blob_bytes.len() as u64;
         let manifest_path = cache.join(manifest_file_name(&manifest_hash));
         let blob_index_path = cache.join(blob_index_file_name(&manifest_hash));
-        write_atomic_file(cache, &manifest_path, &manifest)?;
-        write_atomic_file(cache, &blob_index_path, &blob_bytes)?;
+        let (manifest_res, blob_res) = rayon::join(
+            || write_atomic_file(cache, &manifest_path, &manifest),
+            || write_atomic_file(cache, &blob_index_path, &blob_bytes),
+        );
+        manifest_res?;
+        blob_res?;
         Ok(Some(CatalogFiles {
             manifest_hash,
             manifest_size,
@@ -7107,6 +7469,219 @@ fn damaged_named_jar_is_distinct_from_absent_artwork() -> io::Result<()> {
     ZipWriter::new(File::create(&empty)?).finish()?;
     assert!(select_jar("other", vec![empty], &mut seen).is_none());
     assert!(!damaged_jar("other", &seen));
+    Ok(())
+}
+
+#[test]
+fn item_and_tinted_item_json_match_serde_json_byte_for_byte() -> io::Result<()> {
+    let mut pack = Pack::default();
+    pack.prefetched.insert(
+        "assets/demo/models/item/plain.json".into(),
+        br#"{"parent":"minecraft:item/generated"}"#.to_vec(),
+    );
+    pack.prefetched.insert(
+        "assets/demo/models/item/tinted.json".into(),
+        br#"{"parent":"minecraft:item/generated"}"#.to_vec(),
+    );
+    pack.item("assets/demo/items/plain.json", "demo:item/plain")?;
+    // Second call hits `resolved_models` cache directly.
+    pack.item("assets/demo/items/plain2.json", "demo:item/plain")?;
+
+    let mut tints = BTreeMap::new();
+    tints.insert(
+        0,
+        ModelTint {
+            kind: 0,
+            rgb: 0x3F_76E4,
+            item_rgb: 0x3F_76E4,
+            position_noise: None,
+        },
+    );
+    tints.insert(
+        2,
+        ModelTint {
+            kind: 0,
+            rgb: 0x12_3456,
+            item_rgb: 0x12_3456,
+            position_noise: None,
+        },
+    );
+    pack.tinted_item("assets/demo/items/tinted.json", "demo:item/tinted", &tints)?;
+
+    let expected_plain = serde_json::to_vec(&json!({
+        "model": {
+            "type": "minecraft:model",
+            "model": "demo:item/plain",
+        }
+    }))?;
+    let expected_tinted = serde_json::to_vec(&json!({
+        "model": {
+            "type": "minecraft:model",
+            "model": "demo:item/tinted",
+            "tints": [
+                { "type": "minecraft:constant", "value": 0x3F_76E4 },
+                { "type": "minecraft:constant", "value": 0xFF_FFFF },
+                { "type": "minecraft:constant", "value": 0x12_3456 },
+            ],
+        }
+    }))?;
+
+    assert_eq!(
+        pack.files
+            .get("assets/demo/items/plain.json")
+            .map(Vec::as_slice),
+        Some(expected_plain.as_slice()),
+    );
+    assert_eq!(
+        pack.files
+            .get("assets/demo/items/plain2.json")
+            .map(Vec::as_slice),
+        Some(expected_plain.as_slice()),
+    );
+    assert_eq!(
+        pack.files
+            .get("assets/demo/items/tinted.json")
+            .map(Vec::as_slice),
+        Some(expected_tinted.as_slice()),
+    );
+    Ok(())
+}
+
+#[test]
+fn previously_failed_model_lookup_sees_a_later_generated_model() -> io::Result<()> {
+    let mut pack = Pack::default();
+    let later = "demo:block/generated";
+    let later_key = "assets/demo/models/block/generated.json";
+    let missing = "demo:block/still_missing";
+    let missing_key = "assets/demo/models/block/still_missing.json";
+    let source = "demo:block/source";
+    let source_key = "assets/demo/models/block/source.json";
+    // Invalid synthetic inputs exercise the failed lookup path without
+    // consulting a shipped resource or release JAR.
+    pack.prefetched.insert(later_key.into(), b"{".to_vec());
+    pack.prefetched.insert(missing_key.into(), b"{".to_vec());
+    pack.prefetched
+        .insert(source_key.into(), br#"{"elements":[]}"#.to_vec());
+
+    let parts = [MergePart::Model(later.into())];
+    assert!(pack.merge_model_elements(&parts).is_none());
+    assert_eq!(pack.model(missing), PLACEHOLDER);
+    assert!(!pack.files.contains_key(later_key));
+    assert!(!pack.files.contains_key(missing_key));
+    assert!(pack.missing);
+
+    // Follow the existing model_merges publication path: a later merge
+    // installs its target and records the visited key.
+    let generated = pack
+        .merge_model_elements(&[MergePart::Model(source.into())])
+        .ok_or_else(|| io::Error::other("expected generated model"))?;
+    pack.json(later_key, &generated)?;
+    pack.visited.insert(later_key.into());
+    assert!(pack.merge_model_elements(&parts).is_some());
+    assert_eq!(pack.model(later), later);
+    assert_eq!(pack.model(missing), PLACEHOLDER);
+    assert!(pack.missing);
+
+    let item_path = "assets/demo/items/generated.json";
+    pack.item(item_path, later)?;
+    let expected = serde_json::to_vec(&json!({
+        "model": {"type": "minecraft:model", "model": later}
+    }))?;
+    assert_eq!(
+        pack.files.get(item_path).map(Vec::as_slice),
+        Some(expected.as_slice()),
+    );
+    Ok(())
+}
+
+#[test]
+fn tinted_item_keeps_all_layers_at_the_highest_u8_index() -> io::Result<()> {
+    let mut pack = Pack::default();
+    let tints = BTreeMap::from([(
+        u8::MAX,
+        ModelTint {
+            kind: 0,
+            rgb: 0x12_3456,
+            item_rgb: 0x12_3456,
+            position_noise: None,
+        },
+    )]);
+    let path = "assets/demo/items/highest_tint.json";
+    let id = "minecraft:item/stick";
+    pack.tinted_item(path, id, &tints)?;
+
+    // The pre-optimization serializer expands every layer, including holes.
+    let colors = tint_layers(&tints);
+    assert_eq!(colors.len(), 256);
+    assert_eq!(
+        colors[0],
+        json!({"type": "minecraft:constant", "value": 0xFF_FFFF})
+    );
+    assert_eq!(
+        colors[254],
+        json!({"type": "minecraft:constant", "value": 0xFF_FFFF})
+    );
+    assert_eq!(
+        colors[255],
+        json!({"type": "minecraft:constant", "value": 0x12_3456})
+    );
+    let expected = serde_json::to_vec(&json!({
+        "model": {"type": "minecraft:model", "model": id, "tints": colors}
+    }))?;
+    assert_eq!(
+        pack.files.get(path).map(Vec::as_slice),
+        Some(expected.as_slice()),
+    );
+    Ok(())
+}
+
+#[test]
+fn prepare_and_hash_streams_zip_reuses_cache_and_builds_catalog() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let make_pack = || -> io::Result<Pack> {
+        let mut pack = Pack::default();
+        pack.files.insert(
+            "pack.mcmeta".into(),
+            br#"{"pack":{"pack_format":61}}"#.to_vec(),
+        );
+        pack.files.insert(
+            "assets/demo/models/item/widget.json".into(),
+            br#"{"parent":"minecraft:item/generated"}"#.to_vec(),
+        );
+        pack.files.insert(
+            "assets/demo/textures/item/widget.png".into(),
+            PLACEHOLDER_PNG.to_vec(),
+        );
+        Ok(pack)
+    };
+
+    let (first, reused_first, hashed_first) =
+        archive::Archive::prepare_and_hash(make_pack()?, dir.path())?;
+    assert!(!reused_first);
+    assert_eq!(hashed_first.len(), 3);
+
+    let catalog = Pack::catalog_from_hashed(&hashed_first, &hex(&first.sha256), dir.path())?
+        .ok_or_else(|| io::Error::other("expected catalog"))?;
+    let blob_index = BlobIndex::load(&catalog.blob_index_path)?;
+    let png_hash = hex(&Sha256::digest(PLACEHOLDER_PNG));
+    assert_eq!(
+        blob_index.get(&png_hash),
+        Some("assets/demo/textures/item/widget.png")
+    );
+
+    let mut zip = open_asset_archive(&first.path(dir.path()))?;
+    assert_eq!(
+        read_zip_asset(&mut zip, "assets/demo/textures/item/widget.png")?.as_ref(),
+        PLACEHOLDER_PNG
+    );
+
+    // Second run with identical files reuses the persisted archive and still produces hashes.
+    let (second, reused_second, hashed_second) =
+        archive::Archive::prepare_and_hash(make_pack()?, dir.path())?;
+    assert!(reused_second);
+    assert_eq!(first.sha1, second.sha1);
+    assert_eq!(first.sha256, second.sha256);
+    assert_eq!(hashed_second.len(), 3);
     Ok(())
 }
 

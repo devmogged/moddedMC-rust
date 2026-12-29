@@ -15,6 +15,10 @@ pub(super) struct ProcessingOutput {
     components: Option<Json>,
 }
 
+fn custom_data_key(key: &str) -> bool {
+    matches!(key, "minecraft:custom_data" | "custom_data")
+}
+
 fn max_stack_size_key(key: &str) -> bool {
     matches!(key, "minecraft:max_stack_size" | "max_stack_size")
 }
@@ -44,10 +48,64 @@ fn valid_stack_limit(patch: &Json, count: u64) -> bool {
     true
 }
 
+/// Both accepted names resolve to one native component. A duplicate patch
+/// can have a different effective value from the later saved value.
+fn valid_custom_data(patch: &Json) -> bool {
+    let Some(fields) = patch.as_object() else {
+        return false;
+    };
+    let mut seen = false;
+    for (key, value) in fields {
+        if !custom_data_key(key) {
+            continue;
+        }
+        if seen
+            || fields.contains_key("!minecraft:custom_data")
+            || fields.contains_key("!custom_data")
+            || !value.is_object()
+        {
+            return false;
+        }
+        seen = true;
+    }
+    true
+}
+
+/// The native component registry accepts a qualified name or its generated
+/// bare alias (including slash-to-underscore variants). Two positive patch
+/// entries for one identity can otherwise read the first value and save the
+/// last. Removal-only entries keep their existing parser policy.
+fn distinct_component_aliases(patch: &Json) -> bool {
+    let Some(fields) = patch.as_object() else {
+        return false;
+    };
+    for key in fields.keys() {
+        let (name, removed) = key
+            .strip_prefix('!')
+            .map_or((key.as_str(), false), |name| (name, true));
+        if !removed && fields.contains_key(&format!("!{name}")) {
+            return false;
+        }
+        let Some(canonical) = name.strip_prefix("minecraft:") else {
+            continue;
+        };
+        // Compare only the qualified name to its bare codegen spelling, not
+        // two different qualified component IDs or a foreign namespace.
+        if canonical.is_empty() || canonical.contains(':') || canonical.starts_with('!') {
+            continue;
+        }
+        let alias = canonical.replace('/', "_");
+        if fields.contains_key(&alias) || (!removed && fields.contains_key(&format!("!{alias}"))) {
+            return false;
+        }
+    }
+    true
+}
+
 fn component_preserved(key: &str, expected: &Value, readback: &[u8]) -> bool {
     // Keep the existing policy for other component codecs. These literal
     // values have an exact, known saved-NBT representation.
-    if key != "minecraft:custom_data" && !max_stack_size_key(key) {
+    if !custom_data_key(key) && !max_stack_size_key(key) {
         return true;
     }
     fastnbt::from_bytes::<HashMap<String, Value>>(readback)
@@ -87,9 +145,11 @@ impl ProcessingOutput {
             || matches!(id, "air" | "minecraft:air")
             || !(1..=99).contains(&count)
             || !(0.0..=1.0).contains(&chance)
-            || components
-                .as_ref()
-                .is_some_and(|c| !valid_stack_limit(c, count))
+            || components.as_ref().is_some_and(|c| {
+                !valid_stack_limit(c, count)
+                    || !valid_custom_data(c)
+                    || !distinct_component_aliases(c)
+            })
         {
             return None;
         }
@@ -187,6 +247,52 @@ mod tests {
     }
 
     #[test]
+    fn custom_data_aliases_preserve_one_literal_compound() {
+        let marker = json!({"Mark":2688, "Wide":4294967297u64});
+        let actual = |value| fastnbt::to_bytes(&HashMap::from([("value", value)])).unwrap();
+        for key in ["minecraft:custom_data", "custom_data"] {
+            let raw = json!({"item":"paper","components":{(key):marker}});
+            let fields = ProcessingOutput::parse(&raw).unwrap().fields().unwrap();
+            let Value::Compound(parts) = &fields["components"] else {
+                panic!("expected the authored component patch");
+            };
+            let expected = fastnbt::nbt!({"Mark":2688i32, "Wide":4294967297i64});
+            assert_eq!(parts[key], expected);
+            assert!(component_preserved(
+                key,
+                &expected,
+                &actual(expected.clone())
+            ));
+            let wrong = actual(fastnbt::nbt!({"Mark":9i32}));
+            assert!(!component_preserved(key, &expected, &wrong));
+            assert!(!component_preserved(key, &expected, b"bad NBT"));
+            let raw = json!({"item":"paper","components":{(key):1}});
+            assert!(ProcessingOutput::parse(&raw).is_none());
+        }
+
+        for patch in [
+            json!({"minecraft:custom_data":{"Mark":1},"custom_data":{"Mark":2}}),
+            json!({"minecraft:custom_data":{"Mark":1},"custom_data":{"Mark":1}}),
+            json!({"minecraft:custom_data":{"Mark":1},"!custom_data":{}}),
+            json!({"custom_data":{"Mark":1},"!minecraft:custom_data":{}}),
+            json!({"custom_data":{"Mark":1},"!custom_data":{}}),
+            json!({"minecraft:custom_data":{"Mark":1},"!minecraft:custom_data":{}}),
+        ] {
+            let raw = json!({"item":"paper","components":patch});
+            assert!(ProcessingOutput::parse(&raw).is_none(), "{raw}");
+        }
+        // Do not change the existing removal-only or unrelated codec policy.
+        for patch in [
+            json!({"!custom_data":{}}),
+            json!({"!minecraft:custom_data":{}}),
+            json!({"minecraft:custom_name":{"text":"Test"}}),
+        ] {
+            let raw = json!({"item":"paper","components":patch});
+            assert!(ProcessingOutput::parse(&raw).is_some());
+        }
+    }
+
+    #[test]
     fn literal_stack_limit_is_bounded_and_unchanged_before_recipe_admission() {
         for key in ["minecraft:max_stack_size", "max_stack_size"] {
             for limit in [1, 64, 99] {
@@ -225,6 +331,42 @@ mod tests {
         ] {
             let raw = json!({"item":"paper","components":patch});
             assert!(ProcessingOutput::parse(&raw).is_none());
+        }
+    }
+
+    #[test]
+    fn positive_component_aliases_cannot_have_two_native_patch_entries() {
+        for patch in [
+            json!({"minecraft:damage":1,"damage":2}),
+            json!({"minecraft:damage":1,"damage":1}),
+            json!({"minecraft:custom_name":"First","custom_name":"Second"}),
+            json!({"minecraft:wolf/variant":"minecraft:pale","wolf_variant":"minecraft:ashen"}),
+            json!({"minecraft:wolf/variant":"minecraft:pale","!wolf_variant":{}}),
+            json!({"!minecraft:wolf/variant":{},"wolf_variant":"minecraft:pale"}),
+            json!({"minecraft:damage":1,"!damage":{}}),
+            json!({"damage":1,"!minecraft:damage":{}}),
+            json!({"damage":1,"!damage":{}}),
+            json!({"minecraft:damage":1,"!minecraft:damage":{}}),
+        ] {
+            let raw = json!({"item":"paper","components":patch});
+            assert!(ProcessingOutput::parse(&raw).is_none(), "{raw}");
+        }
+        // Each existing spelling and distinct native component is still
+        // carried into the same authored NBT. This is parser admission, not
+        // a claim that an arbitrary component codec is supported by the host.
+        for patch in [
+            json!({"minecraft:damage":2,"minecraft:max_damage":20}),
+            json!({"damage":2,"minecraft:max_damage":20}),
+            json!({"minecraft:wolf/variant":"minecraft:pale"}),
+            json!({"wolf_variant":"minecraft:pale"}),
+            json!({"!minecraft:wolf/variant":{},"!wolf_variant":{}}),
+            json!({"!minecraft:unknown":{},"!unknown":{}}),
+            json!({"minecraft:unknown/field":{},"minecraft:unknown_field":{}}),
+            json!({"demo:damage":1,"damage":2}),
+        ] {
+            let raw = json!({"item":"paper","components":patch});
+            let fields = ProcessingOutput::parse(&raw).unwrap().fields().unwrap();
+            assert_eq!(fields["components"], json_to_nbt(&patch).unwrap(), "{raw}");
         }
     }
 

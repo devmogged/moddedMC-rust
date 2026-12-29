@@ -13,7 +13,12 @@ from port_crafting import item
 from port_jar import Release, canonical, decode, local_data, safe_path, write_files
 
 ROOT = "neoforge/biome_modifier/"
+MAX_NATIVE_WORLDGEN_JSON = 8 << 20
 BIOMES = {"#minecraft:is_overworld", "#minecraft:is_nether", "#minecraft:is_end"}
+# Pinned native generation_step accepts these steps in addition to underground_ores.
+NON_ORE_STEPS = ("raw_generation", "lakes", "local_modifications", "underground_structures",
+                 "surface_structures", "strongholds", "underground_decoration", "fluid_springs",
+                 "vegetal_decoration", "top_layer_modification")
 
 
 def fields(value, *names):
@@ -97,6 +102,63 @@ def state_ids(feature, namespace, release):
         yield block
 
 
+def absolute_height(anchor):
+    fields(anchor, "absolute")
+    y = anchor["absolute"]
+    # YOffset::Absolute is an i16. Save the height verbatim, including negative Y.
+    if type(y) is not int or not -(2**15) <= y < 2**15:
+        raise ValueError("invalid absolute height")
+    return y
+
+
+def height_report(interval):
+    if not isinstance(interval, dict):
+        raise ValueError("review ore height distribution")
+    kind = interval.get("type")
+    if "type" not in interval or kind == "minecraft:constant":
+        # Native height_range accepts both a bare vertical anchor and an
+        # explicit constant provider. Neither draws a random height.
+        if "type" not in interval:
+            y = absolute_height(interval)
+        else:
+            fields(interval, "type", "value")
+            y = absolute_height(interval["value"])
+        return {"heights": [y, y]}
+    if kind not in ("minecraft:uniform", "minecraft:trapezoid"):
+        raise ValueError("review ore height distribution")
+    if kind == "minecraft:trapezoid" and "plateau" in interval:
+        fields(interval, "type", "min_inclusive", "max_inclusive", "plateau")
+        plateau = interval["plateau"]
+        # Native height_range parses an optional i32 plateau. For nonnegative
+        # values the sampler either draws uniformly or splits the bounded width.
+        if type(plateau) is not int or not 0 <= plateau <= 2**31 - 1:
+            raise ValueError("invalid ore trapezoid plateau")
+    else:
+        fields(interval, "type", "min_inclusive", "max_inclusive")
+    anchors = [interval[key] for key in ("min_inclusive", "max_inclusive")]
+    relative = isinstance(anchors[0], dict) and "above_bottom" in anchors[0]
+    if relative:
+        bounds = []
+        for anchor in anchors:
+            fields(anchor, "above_bottom")
+            offset = anchor["above_bottom"]
+            # Native adds the signed generation minimum Y (i8) to this offset.
+            # Keep margin below i16 limits for the admitted ore size and the
+            # native ore feature's later narrowing of candidate Y to i16.
+            if type(offset) is not int or not -32000 <= offset <= 32000:
+                raise ValueError("invalid above-bottom height offset")
+            bounds.append(offset)
+    else:
+        bounds = [absolute_height(anchor) for anchor in anchors]
+    if bounds[0] > bounds[1]:
+        raise ValueError("inverted ore height range")
+    # Same-kind endpoints are ordered independently of the dimension bottom.
+    # Preserve the original provider and optional plateau in staged JSON.
+    if relative:
+        return {"height_anchor": "above_bottom", "height_offsets": bounds}
+    return {"heights": bounds}
+
+
 def placement(value, filters):
     fields(value, "feature", "placement")
     steps = value["placement"]
@@ -128,35 +190,13 @@ def placement(value, filters):
     if square != {"type": "minecraft:in_square"}:
         raise ValueError("review ore spread")
     fields(height, "type", "height")
-    interval = height["height"]
-    if (height["type"] != "minecraft:height_range" or not isinstance(interval, dict)
-            or interval.get("type") not in ("minecraft:uniform", "minecraft:trapezoid")):
+    if height["type"] != "minecraft:height_range":
         raise ValueError("review ore height distribution")
-    if interval["type"] == "minecraft:trapezoid" and "plateau" in interval:
-        fields(interval, "type", "min_inclusive", "max_inclusive", "plateau")
-        plateau = interval["plateau"]
-        # Native height_range parses an optional i32 plateau. For nonnegative
-        # values the sampler either draws uniformly or splits the bounded width.
-        if type(plateau) is not int or not 0 <= plateau <= 2**31 - 1:
-            raise ValueError("invalid ore trapezoid plateau")
-    else:
-        fields(interval, "type", "min_inclusive", "max_inclusive")
-    bounds = []
-    for key in ("min_inclusive", "max_inclusive"):
-        fields(interval[key], "absolute")
-        y = interval[key]["absolute"]
-        # YOffset::Absolute is an i16. Save the height verbatim, including negative Y.
-        if type(y) is not int or not -(2**15) <= y < 2**15:
-            raise ValueError("invalid absolute height")
-        bounds.append(y)
-    if bounds[0] > bounds[1]:
-        raise ValueError("inverted ore height range")
-    # Ordered absolute i16 endpoints bound the native signed width to 65535.
-    # Keep the actual authored provider and optional plateau in the staged JSON.
+    report = height_report(height["height"])
     fields(last, "type")
     if last["type"] != "minecraft:biome" and item(last["type"]) not in filters:
         raise ValueError(f"review placement filter {last['type']}")
-    return bounds
+    return report
 
 
 def roots(release):
@@ -185,11 +225,11 @@ def resolve(release, root, filters=()):
         raise ValueError("review biome selector or generation step")
     placed = path_for(namespace, "placed_feature", modifier["features"])
     placement_data = read(release, placed)
-    bounds = placement(placement_data, filters)
+    height = placement(placement_data, filters)
     key = placement_data["feature"]
     source, target = configured_path(release, namespace, key)
     blocks = list(dict.fromkeys(state_ids(read(release, source), namespace, release)))
-    return dict(root=root, biomes=modifier["biomes"], heights=bounds, blocks=blocks,
+    return dict(root=root, biomes=modifier["biomes"], **height, blocks=blocks,
                 paths={root: root, placed: placed, target: source})
 
 
@@ -199,6 +239,190 @@ def inspect(release, filters=()):
             yield resolve(release, root, filters)
         except ValueError as exc:
             yield dict(root=root, review=str(exc))
+
+
+def dependency_path(namespace, registry, reference):
+    # Native local holder lookups interpret bare IDs in the minecraft
+    # namespace. Recognize that spelling only for dependency ownership; the
+    # regular path_for still enforces item grammar and the namespace fence.
+    if isinstance(reference, str) and ":" not in reference:
+        reference = "minecraft:" + reference
+    return path_for(namespace, registry, reference)
+
+
+def declared_dependencies(release, root):
+    """Protect explicit local references even when the ore chain needs review."""
+    paths = set()
+    namespace = root.split("/")[0]
+    try:
+        modifier = read(release, root)
+    except ValueError:
+        return paths
+    if not isinstance(modifier, dict):
+        return paths
+    features = modifier.get("features")
+    # Native AddFeatures accepts a literal or a HolderSet list. List roots
+    # still need review in resolve(), but each explicit local member can
+    # independently establish ownership of shared placed/configured data.
+    for reference in features if isinstance(features, list) else [features]:
+        try:
+            if isinstance(reference, str) and ":" in reference:
+                owner = item(reference).split(":")[0]
+                if owner != namespace:
+                    # Native qualified holder IDs address a global placed
+                    # registry. Protect the direct declaration only; do
+                    # not read or traverse the foreign placed record.
+                    if (modifier.get("type") == "neoforge:add_features"
+                            and modifier.get("step") in ("underground_ores", *NON_ORE_STEPS)):
+                        paths.add(path_for(owner, "placed_feature", reference))
+                    continue
+            placed = dependency_path(namespace, "placed_feature", reference)
+            paths.add(placed)
+            placement_data = read(release, placed)
+            if isinstance(placement_data, dict):
+                configured = placement_data.get("feature")
+                if isinstance(configured, str) and ":" in configured:
+                    owner = item(configured).split(":")[0]
+                    if owner != namespace:
+                        # This placed record is already within the modifier's
+                        # namespace. Its explicit qualified configured holder
+                        # names a global leaf; protect the path without
+                        # reading or traversing that foreign configured data.
+                        if (modifier.get("type") == "neoforge:add_features"
+                                and modifier.get("step") in ("underground_ores", *NON_ORE_STEPS)):
+                            paths.add(path_for(owner, "feature", configured))
+                        continue
+                paths.add(dependency_path(namespace, "feature", configured))
+        except ValueError:
+            # Preserve any proven edge and continue with other literal
+            # members. Do not infer damaged, custom or inline refs, or
+            # traverse foreign placed/configured chains.
+            continue
+    return paths
+
+
+def non_ore_dependencies(release):
+    """Collect explicit local ownership outside ore admission; do not stage these roots."""
+    paths = set()
+    for root, (value, _) in release.data.items():
+        if (root.partition("/")[2].startswith(ROOT) and root not in release.issues
+                and isinstance(value, dict) and value.get("type") == "neoforge:add_features"
+                and value.get("step") in NON_ORE_STEPS):
+            paths.update(declared_dependencies(release, root))
+    return paths
+
+
+def local_only_records(local, after, before, prefix):
+    """Read effective top-level fields of local records absent from both releases."""
+    class ObjectPairs(list):
+        pass
+
+    for root, local_path in sorted(local.items()):
+        if (not root.partition("/")[2].startswith(prefix)
+                or root in after.data or root in after.issues
+                or before is not None and (root in before.data or root in before.issues)):
+            continue
+        path = safe_path(local_path)
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_NATIVE_WORLDGEN_JSON + 1)
+        if len(raw) > MAX_NATIVE_WORLDGEN_JSON:
+            continue
+        try:
+            value, _ = decode(raw, root, ObjectPairs)
+        except ValueError:
+            continue
+        if not isinstance(value, ObjectPairs):
+            continue
+        # Native reads a JSON value, using the final value of duplicate
+        # object keys. Only these effective literal holder fields matter.
+        yield root, dict(value)
+
+
+def local_override_records(local, after, before, prefix, selected_paths):
+    """Read genuinely edited, source-owned local records outside selected paths."""
+    for root, local_path in sorted(local.items()):
+        if root in selected_paths or not root.partition("/")[2].startswith(prefix):
+            continue
+        known = set()
+        for release in (after, before):
+            if release is None:
+                continue
+            if root in release.issues:
+                known.clear()
+                break
+            if root in release.data:
+                digest = release.hashes.get(("data", root))
+                if digest is None:
+                    known.clear()
+                    break
+                known.add(digest)
+        if not known:
+            continue
+        path = safe_path(local_path)
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_NATIVE_WORLDGEN_JSON + 1)
+        if len(raw) > MAX_NATIVE_WORLDGEN_JSON:
+            continue
+        try:
+            # Native JSON values use final object-key values. Hash the
+            # effective record as for valid source JSON, not its formatting.
+            record, digest = decode(raw, root, dict)
+        except ValueError:
+            continue
+        if isinstance(record, dict) and digest not in known:
+            yield root, record
+
+
+def direct_placed_owners(records):
+    """Recognize explicit qualified direct holders without traversal."""
+    def holders(value):
+        if isinstance(value, str):
+            return [value]
+        if type(value) is list and all(isinstance(item_id, str) for item_id in value):
+            return value
+        return []
+
+    owners = {}
+    for root, modifier in records:
+        if (modifier.get("type") != "neoforge:add_features"
+                or modifier.get("step") not in ("underground_ores", *NON_ORE_STEPS)
+                or not holders(modifier.get("biomes"))):
+            continue
+        for reference in holders(modifier.get("features")):
+            if ":" not in reference:
+                continue
+            try:
+                owner = item(reference).split(":")[0]
+                placed = path_for(owner, "placed_feature", reference)
+            except ValueError:
+                continue
+            owners.setdefault(placed, root)
+    return owners
+
+
+def local_only_placed_owners(local, after, before):
+    return direct_placed_owners(local_only_records(local, after, before, ROOT))
+
+
+def direct_configured_owners(records):
+    """Recognize explicit qualified configured holders without traversal."""
+    owners = {}
+    for root, record in records:
+        reference = record.get("feature")
+        if (type(record.get("placement")) is not list
+                or not isinstance(reference, str) or ":" not in reference):
+            continue
+        try:
+            owner = item(reference).split(":")[0]
+            configured = path_for(owner, "feature", reference)
+        except ValueError:
+            continue
+        owners.setdefault(configured, root)
+    return owners
+
+
+def local_only_configured_owners(local, after, before):
+    return direct_configured_owners(local_only_records(local, after, before, "worldgen/placed_feature/"))
 
 
 def compare(after, before, port, patterns=(), filters=()):
@@ -217,8 +441,27 @@ def compare(after, before, port, patterns=(), filters=()):
     if not selected:
         return selected, pending
     local = local_data(port)
+    selected_paths = {row["root"] for row in selected}
+    selected_paths.update(target for row in selected for target in row.get("paths", {}))
     omitted = graphs.keys() - {row["root"] for row in selected}
     shared = {target for root in omitted for target in graphs[root].get("paths", {})}
+    # An omitted root can still own a staged dependency after its current
+    # chain fails admission or is retired. Changing a shared dependency
+    # would bypass that root's review. Check explicit edges in both releases.
+    for root in omitted:
+        shared.update(declared_dependencies(after, root))
+        if before:
+            shared.update(declared_dependencies(before, root))
+    # Other recognized native generation steps can reference the same placed
+    # or configured feature. They are not ore selection/report candidates;
+    # keep their current and retired explicit dependencies outside writes.
+    non_ore_shared = non_ore_dependencies(after)
+    if before:
+        non_ore_shared.update(non_ore_dependencies(before))
+    local_owners = None
+    configured_owners = None
+    override_placed_owners = None
+    override_configured_owners = None
     for row in selected:
         if "review" in row:
             continue
@@ -241,15 +484,49 @@ def compare(after, before, port, patterns=(), filters=()):
                 continue
             if current == digest:
                 status[target] = "match"
-            elif target in shared:
+            elif target in shared or target in non_ore_shared:
                 status[target] = "shared"
-                row["review"] = f"select all ore additions using {target}"
+                row["review"] = (f"review non-ore additions using {target}" if target in non_ore_shared
+                                 else f"select all ore additions using {target}")
             elif current != prior:
                 status[target] = "local edit" if current else "local omission"
                 row["review"] = f"review {target} before replacing this feature"
             else:
+                if target.partition("/")[2].startswith("worldgen/placed_feature/"):
+                    if local_owners is None:
+                        local_owners = local_only_placed_owners(local, after, before)
+                    if target in local_owners:
+                        status[target] = "shared"
+                        row["review"] = f"review local biome modifier {local_owners[target]} using {target}"
+                        continue
+                    if override_placed_owners is None:
+                        override_placed_owners = direct_placed_owners(
+                            local_override_records(local, after, before, ROOT, selected_paths))
+                    if target in override_placed_owners:
+                        status[target] = "shared"
+                        row["review"] = f"review locally edited biome modifier {override_placed_owners[target]} using {target}"
+                        continue
+                elif target.partition("/")[2].startswith("worldgen/feature/"):
+                    if configured_owners is None:
+                        configured_owners = local_only_configured_owners(local, after, before)
+                    if target in configured_owners:
+                        status[target] = "shared"
+                        row["review"] = f"review local placed feature {configured_owners[target]} using {target}"
+                        continue
+                    if override_configured_owners is None:
+                        override_configured_owners = direct_configured_owners(
+                            local_override_records(local, after, before, "worldgen/placed_feature/", selected_paths))
+                    if target in override_configured_owners:
+                        status[target] = "shared"
+                        row["review"] = f"review locally edited placed feature {override_configured_owners[target]} using {target}"
+                        continue
+                content = (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
+                if len(content) > MAX_NATIVE_WORLDGEN_JSON:
+                    status[target] = "oversized"
+                    row["review"] = f"review {target}: generated worldgen JSON exceeds native size limit"
+                    continue
                 status[target] = "update" if current else "add"
-                pending[path] = (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
+                pending[path] = content
     return selected, pending
 
 

@@ -1197,8 +1197,48 @@ class ReadStructureRefs {
             throw new AdmissionReview("block position outside declared template size");
     }
 
-    public static void main(String[] args) throws IOException {
-        var stream = new DataInputStream(new BufferedInputStream(System.in));
+    static final class FramedOutput extends OutputStream {
+        private final DataOutputStream wire;
+        private final byte[] buffer = new byte[65536];
+        private int used;
+
+        FramedOutput(DataOutputStream wire) { this.wire = wire; }
+
+        @Override
+        public void write(int value) throws IOException {
+            if (used == buffer.length) flush();
+            buffer[used++] = (byte) value;
+        }
+
+        @Override
+        public void write(byte[] value, int start, int count) throws IOException {
+            while (count > 0) {
+                if (used == buffer.length) flush();
+                int amount = Math.min(count, buffer.length - used);
+                System.arraycopy(value, start, buffer, used, amount);
+                start += amount;
+                count -= amount;
+                used += amount;
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            if (used == 0) return;
+            wire.writeInt(used);
+            wire.write(buffer, 0, used);
+            wire.flush();
+            used = 0;
+        }
+
+        void finish() throws IOException {
+            flush();
+            wire.writeInt(0);
+            wire.flush();
+        }
+    }
+
+    static void readRequest(DataInputStream stream) throws IOException {
         long budget = 1L << 30;
         int output = MAX_OUTPUT;
         for (int length; (length = stream.readInt()) != 0;) {
@@ -1222,5 +1262,33 @@ class ReadStructureRefs {
             }
             System.out.println("=");
         }
+    }
+
+    public static void main(String[] args) throws IOException {
+        var stream = new DataInputStream(new BufferedInputStream(System.in));
+        if (args.length == 1 && args[0].equals("--request-stream")) {
+            var original = System.out;
+            var wire = new DataOutputStream(original);
+            while (true) {
+                int count;
+                try {
+                    count = stream.readInt();
+                } catch (EOFException e) {
+                    return;
+                }
+                if (count != 0) throw new IOException("Invalid reader options");
+                var output = new FramedOutput(wire);
+                var response = new PrintStream(output, false, original.charset());
+                System.setOut(response);
+                try {
+                    readRequest(stream);
+                    if (response.checkError()) throw new IOException("Structure response failed");
+                    output.finish();
+                } finally {
+                    System.setOut(original);
+                }
+            }
+        }
+        readRequest(stream);
     }
 }
