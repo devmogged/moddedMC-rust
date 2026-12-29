@@ -1219,6 +1219,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 ## Create: Enchantment Industry
 - [x] Grindstone draining
 - [x] Experience fluids, hatch and basin
+- [x] The ordinary Experience Hatch accepts a marked Water Bucket as a ghost only with the effective plain-fluid unit map, refusing an unmapped sample without consuming it or waterlogging the dry hatch. The [Native case](../tests/scenarios/cei-experience-hatch-mapped-fluid-paid.txt) and [stock Java 26.4.1 case](../tests/client/cei-experience-hatch-mapped-fluid-paid.txt) pay the configured seven millibuckets per XP in finite exchanges, preserve the released unlimited and floor-remainder exchanges, retain 214 and 34 mB in the ordinary singleton tank across normal cold restarts, and refuse exchange when the map is removed without deleting the saved ghost or fluid. The final original marked items and 34 XP remain, with no additional ground or tank copy. Other fluid/component variants, broader multiblock persistence and arbitrary interruption remain unqualified.
 - [x] Experience lantern
 - [x] Printer books, names, paper, capacity, fluid family, pipes and [client sound](../tests/client/cei-printer-sound.txt)
 - [x] [Printer schematics on depots](../tests/scenarios/cei-printer-schematic-normal.txt), including template components, ink cost, a full buffer and [overflow recovery](../tests/scenarios/cei-printer-schematic-after-drop-entity-persist.txt)
