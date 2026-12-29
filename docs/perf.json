@@ -3168,6 +3168,86 @@
           "—"
         ]
       ]
+    },
+    {
+      "id": "saved-region-io",
+      "title": "Chunk storage with saved terrain metadata",
+      "date": "2026-12-22",
+      "commit": "ed874dc07aa6ae5b69d21465059d8b1cc7653505",
+      "source": "engine/pumpkin/crates/pumpkin-world/benches/chunk_io.rs",
+      "setup": "Windows, Core i7-12700H, shared build machine. Criterion, 30 samples per case, 2 s warmup and 9 s measurement. In run order, B is engine 8205ac12ab and A is 58c8c97e8a. The serializer benchmark measures existing chunk records. It excludes clock sampling and the batch loop at save time. Timing varied with other builds. These samples cannot establish a speedup or exclude a regression.",
+      "columns": [
+        "Run",
+        "NBT write (µs)",
+        "NBT read (µs)",
+        "PUMP write (µs)",
+        "PUMP read (µs)"
+      ],
+      "rows": [
+        [
+          "B 1",
+          487.006,
+          947.374,
+          49.342,
+          316.096
+        ],
+        [
+          "A 2",
+          491.658,
+          511.003,
+          28.006,
+          326.427
+        ],
+        [
+          "A 3",
+          313.455,
+          637.384,
+          25.89,
+          381.592
+        ],
+        [
+          "B 4",
+          335.427,
+          415.035,
+          25.899,
+          225.077
+        ]
+      ]
+    },
+    {
+      "id": "saved-region-generation",
+      "title": "Chunk generation with saved terrain metadata",
+      "date": "2026-12-22",
+      "commit": "ed874dc07aa6ae5b69d21465059d8b1cc7653505",
+      "source": "engine/pumpkin/crates/pumpkin-world/benches/chunk_gen.rs",
+      "setup": "Windows, Core i7-12700H, shared build machine. Criterion, 30 samples per case, 2 s warmup and 9 s measurement. In run order, B is engine 8205ac12ab and A is 58c8c97e8a. The generation benchmark uses the Overworld. Timing varied with other builds. These samples cannot establish a speedup or exclude a regression.",
+      "columns": [
+        "Run",
+        "Generation (µs)",
+        "Conversion (µs)"
+      ],
+      "rows": [
+        [
+          "B 1",
+          17067.178,
+          552.046
+        ],
+        [
+          "A 2",
+          18729.536,
+          439.533
+        ],
+        [
+          "A 3",
+          20547.809,
+          475.204
+        ],
+        [
+          "B 4",
+          17675.343,
+          495.089
+        ]
+      ]
     }
   ]
 }

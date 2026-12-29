@@ -364,6 +364,51 @@ class IntakeTest(unittest.TestCase):
         self.assertLessEqual(len(reason), 512)
         self.assertFalse(list(Path("cache/port-jars/local").iterdir()))
 
+    def test_plan_scan_respects_reserved_worker_ceiling_and_preserves_reports(self):
+        import port_intake_plan
+
+        for index in range(3):
+            mod = f"cap{index}"
+            recipe = {"type": "minecraft:crafting_shapeless",
+                      "ingredients": ["stick"], "result": {"id": "paper"}}
+            self.local_jar(mod + ".jar", dict(id=mod),
+                           {f"data/{mod}/recipe/test.json": json.dumps(recipe)})
+        out, _ = self.local("capacity")
+        entries = port_suite.inputs([out / "manifest.json"])
+        batch = port_suite.port_batch
+        cap = dict(cpus=8, ram_mib=32768, disk_mib=32768)
+        with (patch.object(batch.port_capacity, "snapshot", return_value=cap),
+              patch.object(batch.port_capacity, "_slots",
+                           side_effect=lambda wanted, cpus: contextlib.nullcontext(wanted)),
+              patch.object(batch, "ProcessPoolExecutor", wraps=batch.ProcessPoolExecutor) as pool):
+            with patch.dict("os.environ", {"MMC_PORT_JOBS": "1"}):
+                serial = port_intake_plan.analyze(entries)
+            pool.assert_not_called()
+            with patch.dict("os.environ", {"MMC_PORT_JOBS": "2"}):
+                parallel = port_intake_plan.analyze(entries)
+            pool.assert_called_once_with(max_workers=2)
+            self.assertEqual(serial, parallel)
+
+            pool.reset_mock()
+            report = io.StringIO()
+            with (patch.dict("os.environ", {"MMC_PORT_JOBS": "2"}),
+                  contextlib.redirect_stdout(report)):
+                result = batch.main([str(out / "manifest.json"), "--plan", "--json", "--jobs", "1"])
+            self.assertEqual(result, int(bool(serial["drift"])))
+            self.assertEqual(json.loads(report.getvalue()), serial)
+            pool.assert_not_called()
+
+            paired = [dict(entries[0], against=entries[0]["jar"]), entries[1]]
+            with (patch.dict("os.environ", {"MMC_PORT_JOBS": "2"}),
+                  patch.object(batch.port_capacity, "batch_workers",
+                               wraps=batch.port_capacity.batch_workers) as workers):
+                compared = port_intake_plan.analyze(paired)
+            self.assertEqual(workers.call_args.args[1:3], (1, "scan"))
+            self.assertEqual(compared["releases"][0]["previous_sha256"],
+                             compared["releases"][0]["sha256"])
+            pool.assert_not_called()
+        self.get.assert_not_called()
+
     def test_pack_plan_excludes_collisions_and_preserves_failed_group_evidence(self):
         for mod in ("ok", "broken", "next", "either", "also"):
             self.local_jar(mod + ".jar", dict(id="choice" if mod in {"either", "also"} else mod),

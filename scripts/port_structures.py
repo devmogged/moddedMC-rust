@@ -16,10 +16,26 @@ from collections import defaultdict
 from itertools import chain
 from pathlib import Path
 
-from port_classfile import read_classes
+from port_classfile import read_classes, reuse_registration_process
 from port_registry import ASSETS
 from port_crafting import item
 from port_jar import CONDITIONS, Release, canonical, decode, local_data, safe_path, tag_member
+from port_structure_metadata import (
+    MAX_NATIVE_I32, entries, key, native_i32, obj, raw_height_provider, raw_jigsaw_metadata,
+    raw_placement_metadata, raw_structure_spawn, raw_structure_spawn_overrides,
+    raw_vertical_anchor, spawn_count_alias,
+)
+from port_structure_processors import (
+    LOOT, MAX_CAPPED_CHAIN, MAX_STRUCTURE_GRAVITY_OFFSET, PROCESSOR, PROCESSORS,
+    pool_processors, position_rule_test, processor_int_provider, processor_rule,
+    processor_scalar_fields, processor_tag, processors, provider_field, rule_probability,
+    rule_state, rule_test, weighted,
+)
+from port_structure_loot import (
+    MAX_LOOT_CONDITION_DEPTH, PREDICATE, TEMPLATE, excessive_predicate_depth,
+    loot_kind, loot_predicate_sites, nested_loot, predicate_dependencies, predicate_reference,
+    resource,
+)
 
 MAX_TEMPLATE = 8 << 20  # pack-mod.ps1 and the host's per-resource limit
 MAX_BATCH = 32 << 20
@@ -27,28 +43,48 @@ MAX_ALIAS_CONTEXT_NODES = 65536  # bound only new context-dependent pool/templat
 MAX_ALIAS_CONTEXTS = 1024
 MAX_ALIAS_EXPANSIONS = 65536
 MAX_ALIAS_DEPTH = 32
-MAX_NATIVE_I32 = (1 << 31) - 1
-# Bound recursive native RawProcessor conversion, cap collection and execution.
-# A small chain leaves headroom for the existing nested IntProvider budget and
-# serde_json's normal input nesting limit; this is an importer review bound.
-MAX_CAPPED_CHAIN = 16
+# Native raw Jigsaw list elements recurse through an object and a child array.
+# Leave headroom under serde_json's normal nesting limit; this conservative
+# importer review bound is not an exact codec or whole-document depth check.
+MAX_JIGSAW_LIST_DEPTH = 32
+# Native get_shuffled_elements expands each weight into repeated Arc entries
+# before shuffling. Bound each raw pool's expanded count for review; this is
+# not a codec limit or a bound on combined target/fallback and recursive work.
+MAX_JIGSAW_EXPANDED_WEIGHT = 65536
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
 MAX_SET_WEIGHT = MAX_NATIVE_I32
+# Current /locate searches 100 region offsets in either direction. For a
+# signed i32 block origin, chunk c = origin >> 4 is in [-2^27, 2^27-1].
+# floor_div(c, spacing) * spacing is in [c-spacing+1, c]; the ring offset
+# and nonnegative draw extend the candidate envelope by at most 101 spacings.
+# This bounds that signed region arithmetic only, not all locate/block geometry
+# or the native codec range. Keep larger authored spacing for explicit review.
+MAX_LOCATE_RANDOM_SPREAD_SPACING = ((MAX_NATIVE_I32 + 1) - (1 << 27)) // 101
+# Native exclusion checks use unchecked signed chunk +/- radius arithmetic
+# and visit an inclusive square per referenced set. Keep a conservative
+# importer review limit (not a claim about the current upstream codec).
+# Radius zero retains the previously admitted same-chunk native behavior.
+MAX_STRUCTURE_EXCLUSION_RADIUS = 16
+# The raw native loop visits every authored other_set selector independently,
+# even if the importer's dependency graph folds repeated canonical targets.
+# Bound one zone's selector count (not an upstream codec or total recursion
+# work guarantee) and require review for duplicate canonical selectors.
+MAX_STRUCTURE_EXCLUSION_SELECTORS = 16
+# Native placement recursively follows exclusion edges even in an acyclic
+# graph. Review long known-local chains; engine leaves remain opaque and this
+# is not a bound on all recursive work or a measured native stack limit.
+MAX_LOCAL_EXCLUSION_DEPTH = 32
+# Runtime worldgen_overrides::read_json rejects structure and structure-set
+# source JSON above 8 MiB on both file and packaged-byte paths.
+MAX_NATIVE_STRUCTURE_JSON = 8 * 1024 * 1024
 VANILLA = ASSETS / "datapack/data"
-PROCESSORS = {"rule", "block_rot", "block_age", "block_ignore", "gravity", "protected_blocks", "blackstone_replace",
-              "jigsaw_replacement", "lava_submerged_block", "capped", "nop"}
 SET = "worldgen/structure_set"
 STRUCTURE = "worldgen/structure"
 POOL = "worldgen/template_pool"
-PROCESSOR = "worldgen/processor_list"
 BIOME_TAG = "tags/worldgen/biome"
 BIOME = "worldgen/biome"
 FEATURE = "worldgen/placed_feature"
-LOOT = "loot_table"
-PREDICATE = "predicate"
-MAX_LOOT_CONDITION_DEPTH = 128  # native Parser::condition recursion guard
-TEMPLATE = "structure"
 # Engine-only receipt: the generated EntityType::from_name table is built
 # from assets/entities.json, not a dynamically staged datapack definition.
 NATIVE_ENTITY_REGISTRY = "minecraft/engine_registry/entities.json"
@@ -57,15 +93,12 @@ NATIVE_TRIAL_REGISTRY = "minecraft/engine_registry/trial_spawner_configs.json"
 NATIVE_TRIAL_DEFAULT_LOOT = "minecraft/engine_registry/trial_spawner_ominous_default.json"
 
 
-def key(value):
-    if not isinstance(value, str) or not value or len(value) > 256:
-        raise ValueError("invalid structure reference")
-    return item(value if ":" in value else "minecraft:" + value)
-
-
-def resource(kind, name):
-    ns, path = key(name).split(":")
-    return canonical(f"{ns}/{kind}/{path}" + (".nbt" if kind == TEMPLATE else ".json"))
+def structure_json_size(path, raw):
+    # Other definition kinds use different native readers; preserve their
+    # existing admission policy here.
+    if (path.partition("/")[2].startswith((SET + "/", STRUCTURE + "/"))
+            and len(raw) > MAX_NATIVE_STRUCTURE_JSON):
+        raise ValueError("structure JSON exceeds native 8 MiB size limit")
 
 
 def native_entity_registry():
@@ -1114,311 +1147,32 @@ def template_entries(archive, names):
 def read_templates(release, archive, source, targets, members):
     names, frames = [], bytearray()
     result = {}
-    for path in sorted(targets):
-        if path not in source:
-            result[path] = {"review": ["missing template"]}
-            continue
-        info = members.get(source[path])
-        if info is None:
-            raise ValueError(f"template changed while reading {path}")
-        if not 0 < info.file_size <= MAX_TEMPLATE:
-            result[path] = {"review": ["empty template or above the 8 MiB host limit"]}
-            continue
-        if len(names) >= 512 or len(frames) + 4 + info.file_size > MAX_BATCH:
+    with reuse_registration_process():
+        for path in sorted(targets):
+            if path not in source:
+                result[path] = {"review": ["missing template"]}
+                continue
+            info = members.get(source[path])
+            if info is None:
+                raise ValueError(f"template changed while reading {path}")
+            if not 0 < info.file_size <= MAX_TEMPLATE:
+                result[path] = {"review": ["empty template or above the 8 MiB host limit"]}
+                continue
+            if len(names) >= 512 or len(frames) + 4 + info.file_size > MAX_BATCH:
+                result.update(read_batch(names, frames))
+                names, frames = [], bytearray()
+            raw = archive.read(info)
+            if hashlib.sha256(raw).hexdigest() != release.hashes["other", source[path]]:
+                raise ValueError(f"template changed while reading {path}")
+            names.append(path)
+            frames.extend(struct.pack(">I", len(raw)))
+            frames.extend(raw)
+        if names:
             result.update(read_batch(names, frames))
-            names, frames = [], bytearray()
-        raw = archive.read(info)
-        if hashlib.sha256(raw).hexdigest() != release.hashes["other", source[path]]:
-            raise ValueError(f"template changed while reading {path}")
-        names.append(path)
-        frames.extend(struct.pack(">I", len(raw)))
-        frames.extend(raw)
-    if names:
-        result.update(read_batch(names, frames))
     return result
 
 
-def entries(value):
-    if not isinstance(value, list):
-        raise ValueError("expected a list")
-    return value
-
-
-def obj(value):
-    if not isinstance(value, dict):
-        raise ValueError("expected an object")
-    if value.keys() & CONDITIONS:
-        raise ValueError("conditional data")
-    return value
-
-
-def weighted(rows, field, *, maximum=150, default=1, total_limit=None, total_label="structure-set"):
-    total = 0
-    for row in entries(rows):
-        weight = obj(row).get("weight", default)
-        if type(weight) is not int or not 1 <= weight <= maximum:
-            raise ValueError("invalid weight")
-        if total_limit is not None:
-            total += weight
-            if total > total_limit:
-                raise ValueError(f"{total_label} total weight exceeds signed 32-bit range")
-        yield row.get(field)
-
-
-def rule_probability(value, label="rule"):
-    # JSON booleans are not serde f32, and NaN fails the range comparison.
-    if type(value) not in (int, float) or not 0 <= value <= 1:
-        raise ValueError(f"invalid {label} probability")
-
-
-def rule_state(value):
-    """Validate raw state shape without claiming registry/property resolution."""
-    if isinstance(value, str):
-        key(value)
-        return
-    state = obj(value)
-    ids = [field for field in ("id", "Name") if field in state]
-    property_fields = [field for field in ("properties", "Properties") if field in state]
-    if len(ids) != 1 or len(property_fields) > 1:
-        raise ValueError("ambiguous or missing rule state ID/properties")
-    key(state[ids[0]])
-    if property_fields:
-        properties = obj(state[property_fields[0]])
-        if any(not isinstance(value, str) for value in properties.values()):
-            raise ValueError("invalid rule state properties")
-
-
-def rule_test(value):
-    predicate = obj(value)
-    kind = key(predicate.get("predicate_type"))
-    if kind == "minecraft:always_true":
-        return
-    if kind in ("minecraft:block_match", "minecraft:random_block_match"):
-        key(predicate.get("block"))
-    elif kind in ("minecraft:blockstate_match", "minecraft:random_blockstate_match"):
-        block, state = predicate.get("block"), predicate.get("block_state")
-        if (block is None) == (state is None):
-            raise ValueError("rule state predicate requires exactly one block or block_state")
-        if block is not None:
-            key(block)
-        else:
-            rule_state(state)
-    elif kind == "minecraft:tag_match":
-        tag = predicate.get("tag")
-        key(tag.removeprefix("#") if isinstance(tag, str) else tag)
-    else:
-        raise ValueError(f"unsupported rule predicate {kind}")
-    if kind in ("minecraft:random_block_match", "minecraft:random_blockstate_match"):
-        rule_probability(predicate.get("probability"))
-
-
-def position_rule_test(value):
-    predicate = obj(value)
-    kind = key(predicate.get("predicate_type"))
-    if kind == "minecraft:always_true":
-        allowed = {"predicate_type"}
-    elif kind in ("minecraft:linear_pos", "minecraft:axis_aligned_linear_pos"):
-        allowed = {"predicate_type", "min_dist", "max_dist", "min_chance", "max_chance"}
-        if kind == "minecraft:axis_aligned_linear_pos":
-            allowed.add("axis")
-    else:
-        # The native lenient deserializer treats invalid input as an absent
-        # predicate (AlwaysTrue). Report the loss rather than certifying it.
-        raise ValueError(f"unsupported position rule predicate {kind}")
-    # RawPosRuleTest also ignores unknown fields, including misspelled optional
-    # bounds/chances. Do not accept a silently defaulted predicate as reviewed.
-    if predicate.keys() - allowed:
-        raise ValueError("unsupported position rule fields")
-    if kind == "minecraft:always_true":
-        return
-    lower, upper = (predicate.get(field, 0) for field in ("min_dist", "max_dist"))
-    if any(type(distance) is not int or not -MAX_NATIVE_I32 - 1 <= distance <= MAX_NATIVE_I32
-           for distance in (lower, upper)) or upper - lower > MAX_NATIVE_I32:
-        raise ValueError("invalid position rule distance range")
-    for field in ("min_chance", "max_chance"):
-        rule_probability(predicate.get(field, 0))
-    if kind == "minecraft:axis_aligned_linear_pos":
-        axis = predicate.get("axis", "y")
-        if not isinstance(axis, str) or axis.lower() not in ("x", "y", "z"):
-            raise ValueError("invalid position rule axis")
-
-
-def processor_rule(value):
-    rule = obj(value)
-    if "input_predicate" not in rule or "output_state" not in rule:
-        raise ValueError("rule requires input_predicate and output_state")
-    rule_test(rule["input_predicate"])
-    rule_state(rule["output_state"])
-    if rule.get("location_predicate") is not None:
-        rule_test(rule["location_predicate"])
-    if rule.get("position_predicate") is not None:
-        position_rule_test(rule["position_predicate"])
-    if (modifier := rule.get("block_entity_modifier")) is not None:
-        action = key(obj(modifier).get("type"))
-        if action == "minecraft:append_loot":
-            yield LOOT, modifier.get("loot_table")
-        elif action not in {"minecraft:clear", "minecraft:passthrough"}:
-            raise ValueError(f"review block entity modifier {action}")
-
-
-def native_i32(value, label):
-    if type(value) is not int or not -MAX_NATIVE_I32 - 1 <= value <= MAX_NATIVE_I32:
-        raise ValueError(f"invalid {label}")
-    return value
-
-
-def provider_field(row, field, alias):
-    fields = [name for name in (field, alias) if name in row]
-    if len(fields) != 1:
-        raise ValueError(f"integer provider requires exactly one {field}/{alias}")
-    return row[fields[0]]
-
-
-def processor_int_provider(value, depth=0):
-    """Trace native IntProvider shapes and refuse unsafe signed draw bounds."""
-    if type(value) is int:
-        native_i32(value, "processor integer provider")
-        return
-    if depth >= 32:
-        raise ValueError("processor integer provider exceeds nesting limit")
-    provider = obj(value)
-    # Unlike the processor types, NormalIntProvider supports only namespaced names.
-    kind = provider.get("type")
-    if not isinstance(kind, str):
-        raise ValueError("invalid processor integer provider type")
-    if kind == "minecraft:constant":
-        native_i32(provider.get("value"), "processor integer constant")
-        return
-    if kind == "minecraft:weighted_list":
-        rows = entries(provider.get("distribution"))
-        if not rows:
-            raise ValueError("empty processor weighted distribution")
-        for child in weighted(rows, "data", maximum=MAX_NATIVE_I32, default=None,
-                              total_limit=MAX_NATIVE_I32, total_label="processor integer provider"):
-            processor_int_provider(child, depth + 1)
-        return
-    ranged = {"minecraft:uniform", "minecraft:biased_to_bottom", "minecraft:very_biased_to_bottom",
-              "minecraft:clamped", "minecraft:trapezoid", "minecraft:clamped_normal"}
-    if kind not in ranged:
-        raise ValueError(f"unsupported processor integer provider {kind}")
-    low, high = (
-        (provider_field(provider, "min_inclusive", "min"),
-         provider_field(provider, "max_inclusive", "max"))
-        if kind == "minecraft:trapezoid"
-        else (provider.get("min_inclusive"), provider.get("max_inclusive"))
-    )
-    low, high = native_i32(low, "processor provider minimum"), native_i32(high, "processor provider maximum")
-    if low > high:
-        raise ValueError("inverted processor provider range")
-    if kind in {"minecraft:uniform", "minecraft:biased_to_bottom", "minecraft:very_biased_to_bottom",
-                "minecraft:trapezoid"} and high - low + 1 > MAX_NATIVE_I32:
-        raise ValueError("processor provider inclusive draw exceeds signed 32-bit range")
-    if kind == "minecraft:very_biased_to_bottom":
-        # The current native sampler ignores the stored inner parameter
-        # and always uses the default number of nested draws.
-        if native_i32(provider.get("inner", 1), "processor provider inner") != 1:
-            raise ValueError("review unsupported processor provider inner")
-    elif kind == "minecraft:trapezoid":
-        plateau = native_i32(provider.get("plateau"), "processor provider plateau")
-        if plateau < 0 or (plateau == 0 and low == -MAX_NATIVE_I32 - 1):
-            raise ValueError("invalid processor provider plateau")
-    elif kind == "minecraft:clamped":
-        processor_int_provider(provider.get("source"), depth + 1)
-    elif kind == "minecraft:clamped_normal":
-        # Numeric parameters must be representable by native f32.
-        mean, deviation = provider.get("mean"), provider.get("deviation")
-        f32_max = 3.4028234663852886e38
-        if (type(mean) not in (int, float) or not -f32_max <= mean <= f32_max
-                or type(deviation) not in (int, float) or not 0 <= deviation <= f32_max):
-            raise ValueError("invalid clamped normal processor provider parameters")
-
-
-def processor_tag(value):
-    key(value.removeprefix("#") if isinstance(value, str) else value)
-
-
-def processor_scalar_fields(kind, processor):
-    if kind == "minecraft:block_rot":
-        rule_probability(processor.get("integrity"), "processor integrity")
-        blocks = processor.get("rottable_blocks")
-        if blocks is not None:
-            if isinstance(blocks, str):
-                processor_tag(blocks)
-            else:
-                for block in entries(blocks):
-                    key(block)
-    elif kind == "minecraft:block_age":
-        rule_probability(processor.get("mossiness"), "processor mossiness")
-    elif kind == "minecraft:block_ignore":
-        for state in entries(processor.get("blocks")):
-            rule_state(state)
-    elif kind == "minecraft:gravity":
-        heightmap = processor.get("heightmap", "WORLD_SURFACE_WG")
-        if heightmap not in ("WORLD_SURFACE_WG", "WORLD_SURFACE", "OCEAN_FLOOR_WG", "OCEAN_FLOOR",
-                             "MOTION_BLOCKING", "MOTION_BLOCKING_NO_LEAVES"):
-            # The native converter silently substitutes WORLD_SURFACE_WG.
-            raise ValueError("unsupported processor heightmap")
-        native_i32(processor.get("offset", 0), "processor gravity offset")
-    elif kind == "minecraft:protected_blocks":
-        processor_tag(processor.get("value"))
-    elif kind == "moddedmc:position_loot_seed":
-        key(processor.get("block"))
-    elif kind == "minecraft:capped":
-        processor_int_provider(provider_field(processor, "limit", "value"))
-
-
-def processors(value):
-    # A named processor-list resource is a definition, not another reference.
-    if isinstance(value, str):
-        raise ValueError("processor-list definition must be an object or array")
-    if isinstance(value, dict):
-        value = obj(value).get("processors")
-    for processor in entries(value):
-        capped_count = 0
-        while True:
-            kind = key(obj(processor).get("processor_type"))
-            if kind == "moddedmc:position_loot_seed":
-                processor_scalar_fields(kind, processor)
-                break
-            if not kind.startswith("minecraft:") or kind[10:] not in PROCESSORS:
-                raise ValueError(f"custom processor {kind}")
-            if kind == "minecraft:capped":
-                capped_count += 1
-                if capped_count > MAX_CAPPED_CHAIN:
-                    raise ValueError("review capped processor delegate nesting limit")
-            processor_scalar_fields(kind, processor)
-            if kind == "minecraft:rule":
-                for rule in entries(processor.get("rules")):
-                    yield from processor_rule(rule)
-            if kind != "minecraft:capped":
-                break
-            processor = processor.get("delegate")
-            delegate_kind = key(obj(processor).get("processor_type"))
-            # Engine #612 preserves nested cap slots when an exhausted cap
-            # skips its delegate. The adopted native path supports bounded
-            # nested cap chains; validate each provider and terminal processor.
-            # Gravity still executes only in the top-level template loop.
-            if delegate_kind == "minecraft:gravity":
-                raise ValueError(f"review unsupported capped delegate {delegate_kind}")
-
-
-def pool_processors(value):
-    """Raw pool elements support a named list or only an empty inline object."""
-    if isinstance(value, str):
-        yield PROCESSOR, value
-    elif isinstance(value, dict):
-        row = obj(value)
-        if set(row) != {"processors"}:
-            raise ValueError("invalid inline pool processor reference")
-        if entries(row["processors"]):
-            # RawPoolElement::single currently discards nonempty inline lists
-            # (debug-asserting they are empty). Do not stage lost behavior.
-            raise ValueError("nonempty inline pool processors require a named processor list")
-    else:
-        raise ValueError("invalid pool processor reference")
-
-
-def elements(row, *, nested=False):
+def elements(row, *, nested=False, list_depth=0):
     kind = key(obj(row).get("element_type"))
     if kind == "minecraft:empty_pool_element":
         return
@@ -1430,8 +1184,10 @@ def elements(row, *, nested=False):
             # An empty list has no resolvable template in native placement.
             # Preserve the explicit empty-pool-element form instead.
             raise ValueError("review empty Jigsaw list element")
+        if list_depth >= MAX_JIGSAW_LIST_DEPTH:
+            raise ValueError("review Jigsaw list nesting limit")
         for child in children:
-            yield from elements(child, nested=True)
+            yield from elements(child, nested=True, list_depth=list_depth + 1)
     elif kind in {"minecraft:single_pool_element", "minecraft:legacy_single_pool_element"}:
         yield TEMPLATE, row.get("location")
         yield from pool_processors(row.get("processors"))
@@ -1446,150 +1202,6 @@ def elements(row, *, nested=False):
         yield FEATURE, row["feature"]
     else:
         raise ValueError(f"custom pool element {kind}")
-
-
-def nested_loot(value):
-    if isinstance(value, list):
-        for child in value:
-            yield from nested_loot(child)
-    elif isinstance(value, dict):
-        # Loot entries and functions legitimately have vanilla conditions.
-        if value.keys() & (CONDITIONS - {"conditions"}):
-            raise ValueError("conditional loot data")
-        if value.get("type") in ("minecraft:loot_table", "loot_table"):
-            target = value.get("value", value.get("name"))
-            if not isinstance(target, dict):
-                yield LOOT, target
-        for child in value.values():
-            yield from nested_loot(child)
-
-
-def loot_kind(value):
-    # The native dynamic loot parser admits the short spelling too.
-    kind = value.get("type", value.get("condition", value.get("function")))
-    return kind.removeprefix("minecraft:") if isinstance(kind, str) else ""
-
-
-def predicate_reference(name, depth, receipt):
-    if receipt is not None:
-        path = resource(PREDICATE, name)
-        references = receipt["references"]
-        # The named condition is parsed at depth+1, including the local
-        # composite prefix. Multiple references keep their deepest entry.
-        references[path] = max(references.get(path, 0), depth + 1)
-    return PREDICATE, name
-
-
-def predicate_dependencies(value, depth=0, *, receipt=None):
-    """Trace the named condition forms the dynamic loot parser resolves."""
-    if depth >= MAX_LOOT_CONDITION_DEPTH:
-        raise ValueError("loot predicate nesting exceeds native condition limit")
-    if receipt is not None:
-        receipt["local"] = max(receipt["local"], depth)
-    if isinstance(value, str):
-        yield predicate_reference(value, depth, receipt)
-        return
-    if isinstance(value, list):
-        for child in value:
-            yield from predicate_dependencies(child, depth + 1, receipt=receipt)
-        return
-    if not isinstance(value, dict):
-        raise ValueError("invalid loot condition")
-    if value.keys() & (CONDITIONS - {"conditions"}):
-        raise ValueError("conditional loot predicate data")
-    kind = loot_kind(value)
-    if kind == "reference":
-        yield predicate_reference(value.get("name"), depth, receipt)
-    elif kind in ("all_of", "any_of"):
-        for term in entries(value.get("terms")):
-            yield from predicate_dependencies(term, depth + 1, receipt=receipt)
-    elif kind == "inverted":
-        yield from predicate_dependencies(value.get("term"), depth + 1, receipt=receipt)
-    # Other native condition types have their own leaf payloads. This is
-    # dependency tracing, not full condition or registry semantic validation.
-
-
-def loot_predicate_sites(table, *, receipt=None):
-    """Walk actual pool, entry and function condition positions, not item data."""
-    def conditions(node):
-        fields = [field for field in ("condition", "conditions") if field in node]
-        if len(fields) > 1:
-            raise ValueError("ambiguous loot condition fields")
-        if fields:
-            yield from predicate_dependencies(node[fields[0]], receipt=receipt)
-
-    def functions(node):
-        fields = [field for field in ("modifier", "functions") if field in node]
-        if len(fields) > 1:
-            raise ValueError("ambiguous loot function fields")
-        if fields:
-            value = node[fields[0]]
-            rows = value if isinstance(value, list) else [value]
-            for function in rows:
-                if isinstance(function, dict):
-                    yield from conditions(function)
-
-    def visit_entry(entry):
-        if not isinstance(entry, dict):
-            raise ValueError("invalid loot entry")
-        yield from conditions(entry)
-        yield from functions(entry)
-        kind = loot_kind(entry)
-        if kind in ("alternatives", "group", "sequence"):
-            for child in entries(entry.get("children", [])):
-                yield from visit_entry(child)
-        elif kind == "loot_table":
-            inline = entry.get("value", entry.get("name"))
-            if isinstance(inline, dict):
-                yield from visit_table(inline)
-
-    def visit_table(value):
-        if not isinstance(value, dict):
-            raise ValueError("invalid loot table")
-        yield from functions(value)
-        for pool in entries(value.get("pools", [])):
-            if not isinstance(pool, dict):
-                raise ValueError("invalid loot pool")
-            yield from conditions(pool)
-            yield from functions(pool)
-            for entry in entries(pool.get("entries", [])):
-                yield from visit_entry(entry)
-
-    yield from visit_table(table)
-
-
-def excessive_predicate_depth(receipts):
-    """Longest known condition depth, weighted across named local files.
-
-    Each loot condition starts at zero. Named lookups enter at depth+1
-    after any local composite prefix. Process the acyclic portion from
-    leaves back to parents, once per resource; cycles already require
-    separate review. Hashed opaque engine leaves count their entry depth,
-    not unknown contents beyond that entry.
-    """
-    parents = defaultdict(list)
-    remaining, depths = {}, {}
-    for path, receipt in receipts.items():
-        remaining[path] = 0
-        depths[path] = receipt["local"]
-        for target, offset in receipt["references"].items():
-            if target in receipts:
-                parents[target].append((path, offset))
-                remaining[path] += 1
-            else:
-                depths[path] = max(depths[path], offset)
-    ready = [path for path, count in remaining.items() if count == 0]
-    excessive = set()
-    while ready:
-        resolved = ready.pop()
-        if depths[resolved] >= MAX_LOOT_CONDITION_DEPTH:
-            excessive.add(resolved)
-        for parent, offset in parents[resolved]:
-            depths[parent] = max(depths[parent], offset + max(0, depths[resolved]))
-            remaining[parent] -= 1
-            if remaining[parent] == 0:
-                ready.append(parent)
-    return excessive
 
 
 def alias_id(value):
@@ -1719,192 +1331,6 @@ def pool_alias_contexts(structure):
     return tuple(sorted(resolved))
 
 
-def raw_placement_metadata(placement):
-    # Native salt deserialization deliberately matches Gson intValue:
-    # read an i64 and reinterpret the low 32 bits as a nonnegative i32.
-    # Do not truncate or rewrite the source bytes here.
-    salt = placement.get("salt")
-    if type(salt) is not int or not -(1 << 63) <= salt < (1 << 63) or salt & (1 << 31):
-        raise ValueError("invalid raw structure placement salt")
-    if "locate_offset" in placement:
-        offset = entries(placement["locate_offset"])
-        if len(offset) != 3 or any(type(value) is not int or not -16 <= value <= 16 for value in offset):
-            raise ValueError("invalid structure locate_offset")
-    method = placement.get("frequency_reduction_method")
-    if method is not None and method not in ("default", "legacy_type_1", "legacy_type_2", "legacy_type_3"):
-        raise ValueError("unsupported structure frequency reduction method")
-    frequency = placement.get("frequency")
-    if frequency is not None and (type(frequency) not in (int, float) or not 0 <= frequency <= 1):
-        raise ValueError("invalid structure placement frequency")
-    spread = placement.get("spread_type")
-    if spread is not None and spread not in ("linear", "triangular"):
-        raise ValueError("unsupported random-spread distribution")
-
-
-def raw_vertical_anchor(value):
-    if type(value) is int:
-        kind, coordinate = "absolute", value
-    else:
-        anchor = obj(value)
-        names = [name for name in ("absolute", "above_bottom", "below_top", "relative_to_sea_level")
-                 if name in anchor]
-        if len(names) != 1:
-            raise ValueError("ambiguous or missing vertical anchor")
-        kind = names[0]
-        coordinate = anchor[kind]
-    if type(coordinate) is not int or not -(1 << 15) <= coordinate < (1 << 15):
-        raise ValueError("invalid native i16 vertical anchor")
-    return kind, coordinate
-
-
-def raw_height_provider(value):
-    if type(value) is int:
-        raw_vertical_anchor(value)
-        return
-    provider = obj(value)
-    kind = provider.get("type")
-    if kind is None:
-        raw_vertical_anchor(provider)
-        return
-    kind = key(kind)
-    if kind == "minecraft:constant":
-        raw_vertical_anchor(provider.get("value"))
-        return
-    if kind not in ("minecraft:uniform", "minecraft:trapezoid", "minecraft:very_biased_to_bottom"):
-        raise ValueError(f"unsupported structure height provider {kind}")
-    low_kind, low = raw_vertical_anchor(provider.get("min_inclusive"))
-    high_kind, high = raw_vertical_anchor(provider.get("max_inclusive"))
-    # Same-kind anchors share the dimension base, so their order is known.
-    # below_top resolves as top - offset; every other anchor increases with
-    # its offset. Native silently returns the minimum for an inverted range.
-    # Mixed anchor kinds still depend on the actual generating dimension.
-    if low_kind == high_kind and (low < high if low_kind == "below_top" else low > high):
-        raise ValueError("inverted structure height range")
-    if kind == "minecraft:trapezoid":
-        if (plateau := provider.get("plateau")) is not None:
-            if native_i32(plateau, "structure height plateau") < 0:
-                raise ValueError("negative structure height plateau")
-    elif kind == "minecraft:very_biased_to_bottom":
-        if (inner := provider.get("inner")) is not None:
-            # Native stores a NonZero<u32>, casts it to i32 in the sampler,
-            # then computes max_y - min_y - inner + 1. Reserve enough
-            # signed range for any native i16 anchor / i8 min_y / u16 height
-            # combination. This is conservative input review, not a Java
-            # codec maximum or a dimension-specific placement assertion.
-            if type(inner) is not int or not 1 <= inner <= MAX_NATIVE_I32 - (1 << 18):
-                raise ValueError("review unsupported structure height inner")
-
-
-def spawn_count_alias(entry, field, legacy):
-    names = [name for name in (field, legacy) if name in entry]
-    if len(names) > 1:
-        raise ValueError("ambiguous structure spawn count alias")
-    return entry[names[0]] if names else None
-
-
-def raw_structure_spawn(entry):
-    row = obj(entry)
-    key(row.get("type"))
-    weight = row.get("weight")
-    if type(weight) is not int or not 1 <= weight <= MAX_NATIVE_I32:
-        raise ValueError("invalid structure spawn weight")
-    old_low = spawn_count_alias(row, "min_count", "minCount")
-    old_high = spawn_count_alias(row, "max_count", "maxCount")
-    count = row.get("count")
-    if count is None:
-        low = 1 if old_low is None else old_low
-        high = 1 if old_high is None else old_high
-    else:
-        # Native prefers count and otherwise defaults legacy endpoints
-        # independently. Refuse ambiguous or malformed authored intent.
-        if old_low is not None or old_high is not None:
-            raise ValueError("ambiguous modern and legacy structure spawn count")
-        if type(count) is int:
-            low = high = count
-        else:
-            count = obj(count)
-            if (count.get("type") not in (None, "uniform", "minecraft:uniform")
-                    or not {"min_inclusive", "max_inclusive"} & count.keys()):
-                raise ValueError("unsupported structure spawn count provider")
-            low = count.get("min_inclusive", 1)
-            high = count.get("max_inclusive", low)
-    # The native pack loop uses signed max-min and default-to-one conversion.
-    # Keep the established port_spawns importer review bound (1..1024),
-    # without claiming this is the native codec's maximum.
-    if type(low) is not int or type(high) is not int or not 1 <= low <= high <= 1024:
-        raise ValueError("review invalid or excessive structure spawn count")
-
-
-def raw_structure_spawn_overrides(structure):
-    categories = ("monster", "creature", "ambient", "axolotls", "underground_water_creature",
-                  "water_creature", "water_ambient", "misc")
-    for category, value in obj(structure.get("spawn_overrides", {})).items():
-        if category not in categories:
-            # Native conversion drops unknown categories.
-            raise ValueError(f"unsupported structure spawn category {category}")
-        override = obj(value)
-        if override.get("bounding_box") not in ("piece", "full"):
-            # Any non-piece string currently silently becomes Full.
-            raise ValueError("unsupported structure spawn bounding box")
-        for entry in entries(override.get("spawns")):
-            raw_structure_spawn(entry)
-
-
-def raw_jigsaw_metadata(structure):
-    # The registry requires step; the generation entry point also requires
-    # size, and clamps out-of-range depth rather than honoring it.
-    steps = ("raw_generation", "lakes", "local_modifications", "underground_structures",
-             "surface_structures", "strongholds", "underground_ores", "underground_decoration",
-             "fluid_springs", "vegetal_decoration", "top_layer_modification")
-    if structure.get("step") not in steps:
-        raise ValueError("missing or unsupported structure generation step")
-    size = structure.get("size")
-    if type(size) is not int or not 0 <= size <= 20:
-        raise ValueError("missing or unsupported Jigsaw depth")
-    adaptation = structure.get("terrain_adaptation")
-    if adaptation is not None and adaptation not in ("none", "beard_thin", "beard_box", "bury", "encapsulate"):
-        raise ValueError("unsupported structure terrain adaptation")
-    start_height, height = structure.get("start_height"), structure.get("height")
-    if start_height is not None and height is not None:
-        raise ValueError("ambiguous structure start_height and height")
-    if (provider := start_height if start_height is not None else height) is not None:
-        raw_height_provider(provider)
-    # The native Jigsaw path currently uses only the presence of this
-    # field with its world-surface sampler, not a caller-selected heightmap.
-    if structure.get("project_start_to_heightmap") not in (None, "WORLD_SURFACE_WG"):
-        raise ValueError("review unsupported Jigsaw start projection")
-    if structure.get("liquid_settings") not in (None, "apply_waterlogging", "ignore_waterlogging"):
-        raise ValueError("unsupported Jigsaw liquid setting")
-    if (name := structure.get("start_jigsaw_name")) is not None:
-        key(name)
-    expansion = structure.get("use_expansion_hack")
-    if expansion is not None and type(expansion) is not bool:
-        raise ValueError("invalid Jigsaw expansion flag")
-    if (distance := structure.get("max_distance_from_center")) is not None:
-        if type(distance) is int:
-            horizontal = vertical = distance
-        else:
-            axes = obj(distance)
-            horizontal = axes.get("horizontal")
-            vertical = axes.get("vertical", 4064)  # native MaxDistanceJson Y_SIZE
-        # The engine refuses horizontal values >128. A vertical value
-        # outside its default dimension reach requires explicit review
-        # rather than certification of arbitrary coordinate arithmetic.
-        if type(horizontal) is not int or not 0 <= horizontal <= 128:
-            raise ValueError("unsupported horizontal Jigsaw range")
-        if type(vertical) is not int or not 0 <= vertical <= 4064:
-            raise ValueError("review vertical Jigsaw range outside safe admission")
-    if (padding := structure.get("dimension_padding")) is not None:
-        if type(padding) is not int or not 0 <= padding <= 4064:
-            raise ValueError("review Jigsaw dimension padding outside safe admission")
-    raw_structure_spawn_overrides(structure)
-    # Native StructureStruct does not deserialize either placement predicate
-    # field. Preserve the authored bytes but require review rather than certify
-    # a structure whose terrain condition would be silently discarded.
-    if any(structure.get(field) is not None for field in ("predicate", "predicates")):
-        raise ValueError("review unsupported Jigsaw placement predicates")
-
-
 def children(kind, value, *, known_optional, aliases=None, predicate_receipt=None):
     if kind == PROCESSOR:
         yield from processors(value)
@@ -1935,16 +1361,29 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
             raise ValueError("invalid random-spread spacing")
         if type(separation) is not int or not 0 <= separation < spacing:
             raise ValueError("invalid random-spread separation")
+        if spacing > MAX_LOCATE_RANDOM_SPREAD_SPACING:
+            raise ValueError("review random-spread spacing above bounded locator admission")
         if (zone := placement.get("exclusion_zone")) is not None:
             zone = obj(zone)
-            if native_i32(zone.get("chunk_count"), "structure exclusion radius") < 0:
+            radius = native_i32(zone.get("chunk_count"), "structure exclusion radius")
+            if radius < 0:
                 raise ValueError("negative structure exclusion radius")
+            if radius > MAX_STRUCTURE_EXCLUSION_RADIUS:
+                raise ValueError("review structure exclusion radius above bounded admission")
             other = zone.get("other_set")
             # The runtime HolderSet accepts one ID or a list of literal IDs.
             # It does not resolve structure-set exclusion tags yet.
-            for name in other if isinstance(other, list) else [other]:
+            selectors = other if isinstance(other, list) else [other]
+            if len(selectors) > MAX_STRUCTURE_EXCLUSION_SELECTORS:
+                raise ValueError("review structure exclusion selectors above bounded admission")
+            seen = set()
+            for name in selectors:
                 if isinstance(name, str) and name.startswith("#"):
                     raise ValueError("review structure-set exclusion tag " + name)
+                canonical_name = key(name)
+                if canonical_name in seen:
+                    raise ValueError("review duplicate structure exclusion selector " + canonical_name)
+                seen.add(canonical_name)
                 yield SET, name
     elif kind == STRUCTURE:
         generator = key(value.get("type"))
@@ -1980,11 +1419,12 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
         raise ValueError(f"review {kind} definition")
     elif kind == POOL:
         yield POOL, value.get("fallback")
-        # The raw runtime JSON deserializer requires an explicit weight.
-        # Keep the existing Jigsaw per-entry range, but no implicit default
-        # for staged pool definitions and a positive signed aggregate.
+        # Keep the explicit Jigsaw per-entry range and no implicit default.
+        # The conservative expanded-count review limit also fits within the
+        # native positive signed draw bound for any nonempty admitted pool.
         for entry in weighted(value.get("elements"), "element", default=None,
-                              total_limit=MAX_NATIVE_I32, total_label="template-pool"):
+                              total_limit=MAX_JIGSAW_EXPANDED_WEIGHT,
+                              total_diagnostic="review template-pool expanded weight above bounded admission"):
             yield from elements(entry)
     elif kind == TEMPLATE:
         for name in value.get("pool", ()):
@@ -1998,8 +1438,8 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
         yield from loot_predicate_sites(value, receipt=predicate_receipt)
 
 
-def cyclic_kind_dependencies(edges, kind):
-    """Remove terminal local nodes until a same-kind cycle or its ancestor remains."""
+def cyclic_kind_dependencies(edges, kind, *, depths=None):
+    """Strip terminal local nodes; optionally record longest resolved local suffixes."""
     local = {path for path in edges if path.split("/", 1)[1].startswith(kind + "/")}
     outgoing = {path: {child for child, target_kind in edges[path].items()
                        if target_kind == kind and child in local}
@@ -2012,16 +1452,20 @@ def cyclic_kind_dependencies(edges, kind):
     while ready:
         resolved = ready.pop()
         for parent in parents[resolved]:
+            if depths is not None:
+                # Count edges, not nodes or the sum of parallel branches.
+                # A terminal has suffix depth zero.
+                depths[parent] = max(depths.get(parent, 0), depths.get(resolved, 0) + 1)
             outgoing[parent].remove(resolved)
             if not outgoing[parent]:
                 ready.append(parent)
     return {path for path, dependencies in outgoing.items() if dependencies}
 
 
-def cyclic_exclusions(edges):
+def cyclic_exclusions(edges, *, depths=None):
     # Only structure-set exclusion dependencies must terminate; Jigsaw
     # pool/template cycles are ordinary and hashed engine leaves are opaque.
-    return cyclic_kind_dependencies(edges, SET)
+    return cyclic_kind_dependencies(edges, SET, depths=depths)
 
 
 def inspect(release, *, port=None, patterns=(), package=None):
@@ -2151,6 +1595,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
                         else:
                             value, raw = release.data[path]
                             digest = release.hashes["data", path]
+                        structure_json_size(path, raw)
                         values[path] = value
                         files[path] = raw
                         json_raw_hashes[path] = hashlib.sha256(raw).hexdigest()
@@ -2270,8 +1715,12 @@ def inspect(release, *, port=None, patterns=(), package=None):
     plain_edges = {path: {child[0]: kind for child, kind in targets.items()}
                    for (path, context), targets in edges.items()
                    if context == 0 and path.split("/", 1)[1].startswith((SET + "/", PREDICATE + "/"))}
-    for path in cyclic_exclusions(plain_edges):
+    exclusion_depths = {}
+    for path in cyclic_exclusions(plain_edges, depths=exclusion_depths):
         issues.setdefault((path, 0), "cyclic local structure-set exclusion dependency")
+    for path, depth in exclusion_depths.items():
+        if depth > MAX_LOCAL_EXCLUSION_DEPTH:
+            issues.setdefault((path, 0), "review local structure-set exclusion depth above bounded admission")
     # Named loot predicates are recursively resolved at runtime. Do not
     # certify a hard local reference cycle (or a root that reaches one).
     for path in cyclic_kind_dependencies(plain_edges, PREDICATE):
@@ -2468,6 +1917,7 @@ def stage(target, release, report, files):
         # the exact JSON bytes inspected, including local-port formatting.
         if not isinstance(raw, bytes) or hashlib.sha256(raw).hexdigest() != raw_hashes[path]:
             raise ValueError(f"structure JSON changed before staging {path}")
+        structure_json_size(path, raw)
         _, digest = decode(raw, path)
         if digest != report["hashes"][path]:
             raise ValueError(f"structure JSON digest differs {path}")

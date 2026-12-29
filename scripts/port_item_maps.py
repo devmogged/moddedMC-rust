@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import struct
 import sys
 import zipfile
 from pathlib import Path
@@ -24,6 +25,11 @@ def scalar(path, value):
             value = value.get("chance")
         if type(value) not in (int, float) or not 0 < value <= 1:
             raise ValueError("expected a positive composting probability")
+        # The source codec and native ABI use floats. A positive JSON number
+        # that rounds to zero is not source-compostable, but the native
+        # registered zero chance would still admit the item at level zero.
+        if struct.unpack(">f", struct.pack(">f", value))[0] == 0:
+            raise ValueError("expected a positive f32 composting probability")
         return float(value)
     if isinstance(value, dict) and value.keys() == {"burn_time"}:
         value = value["burn_time"]

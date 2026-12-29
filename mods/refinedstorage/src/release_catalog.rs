@@ -251,6 +251,16 @@ fn definition(content: Content, state: u32) -> Option<&'static Definition> {
 
 pub(crate) const MANAGER: &str = "refinedstorage:autocrafter_manager";
 
+/// The separate release-catalog network families share exactly one native
+/// source block-entity type per registered family, not per color.
+pub(crate) fn configuration_family(id: &str) -> Option<&'static str> {
+    match BLOCKS.iter().find(|definition| definition.id == id)?.family {
+        Family::Relay => Some("refinedstorage:relay"),
+        Family::Manager => Some(MANAGER),
+        Family::Portable => None,
+    }
+}
+
 pub(crate) fn network_states(
     content: Content,
 ) -> impl Iterator<Item = (u32, blocks::Definition, u8, bool)> {
@@ -516,5 +526,38 @@ mod released_geometry_tests {
             assert_eq!(actual.min.map(f64::to_bits), expected.min.map(f64::to_bits));
             assert_eq!(actual.max.map(f64::to_bits), expected.max.map(f64::to_bits));
         }
+    }
+}
+
+#[cfg(test)]
+mod configuration_family_tests {
+    use super::*;
+
+    #[test]
+    fn configuration_families_use_exact_release_catalog_ids() {
+        let mut manager_count = 0;
+        let mut relay_count = 0;
+        for definition in BLOCKS {
+            let expected = match definition.family {
+                Family::Manager => {
+                    manager_count += 1;
+                    Some(MANAGER)
+                }
+                Family::Relay => {
+                    relay_count += 1;
+                    Some("refinedstorage:relay")
+                }
+                Family::Portable => None,
+            };
+            assert_eq!(
+                configuration_family(definition.id),
+                expected,
+                "{}",
+                definition.id
+            );
+        }
+        assert_eq!((manager_count, relay_count), (16, 16));
+        assert_eq!(configuration_family("refinedstorage:fake_relay"), None);
+        assert_eq!(configuration_family("other:blue_relay"), None);
     }
 }

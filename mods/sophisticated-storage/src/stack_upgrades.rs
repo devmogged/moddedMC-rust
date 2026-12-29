@@ -391,7 +391,7 @@ pub(crate) fn accepts(view: View, bytes: &[u8]) -> bool {
     decode_stack(bytes).as_ref().is_some_and(|stack| {
         if view.compression {
             crate::compression::accepts_beside_partition(stack)
-                || crate::compression::accepts_workstation(view, stack)
+                || crate::compression::accepts_placed_auxiliary(view, stack)
                 || crate::compression::accepts(view, stack)
         } else {
             supports_ordinary(stack) || crate::compression::accepts(view, stack)
@@ -553,6 +553,11 @@ pub(crate) fn apply(
             return Some(false);
         }
         if compressed {
+            if !crate::compression::feeding_pair_allowed(upgrades.iter().flatten())
+                || !crate::compression::alchemy_pair_allowed(upgrades.iter().flatten())
+            {
+                return Some(false);
+            }
             let limit = proposed_limit(container.storage, &upgrades);
             crate::compression::resize(event.world, &mut inventory, old_limit, limit)?;
         }

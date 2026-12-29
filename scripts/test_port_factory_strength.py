@@ -105,6 +105,16 @@ class FactoryStrength(JavaFixture):
         self.assertEqual(skipped.keys(), checks.keys() | review.keys())
 
     def test_locked_literal_strength_arguments_and_initial_generation(self):
+        from unittest.mock import patch
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            with patch.object(self, "root", root):
+                self._exercise_locked_literal_strength_arguments_and_initial_generation()
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def _exercise_locked_literal_strength_arguments_and_initial_generation(self):
         import hashlib
         import subprocess
         from contextlib import redirect_stdout
@@ -257,6 +267,34 @@ class FactoryStrength(JavaFixture):
         self.assertIn(b"PAINTING_HARDNESS: f32 = f32::from_bits(0x3f99_999a);", generated)
         self.assertNotIn(b"STONE_RESISTANCE", generated)
         self.assertNotIn(b"CABLE_RESISTANCE", generated)
+
+        # A pinned base factory from a differently declared archive must
+        # not acquire the replacement archive's identity after verification.
+        from port_jar import Release
+
+        substituted = self.root / "substituted-strength.jar"
+        with zipfile.ZipFile(path) as source, zipfile.ZipFile(substituted, "w") as archive:
+            for info in source.infolist():
+                raw = (b'[[mods]]\nmodId="other"\n' if info.filename == "META-INF/neoforge.mods.toml"
+                       else source.read(info))
+                archive.writestr(info, raw)
+        stale_digest = hashlib.sha256(substituted.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "source or namespace"):
+            strength.released_strength_module(substituted, rules, stale_digest)
+        verified = []
+
+        def substitute_after_release(source, *args, **kwargs):
+            self.assertEqual(source, substituted)
+            receipt = Release(source, *args, **kwargs)
+            verified.append(receipt.sha256)
+            source.write_bytes(path.read_bytes())
+            return receipt
+
+        with patch("port_jar.Release", side_effect=substitute_after_release):
+            with self.assertRaisesRegex(ValueError, "metadata bytes changed since release analysis"):
+                strength.released_strength_module(substituted, rules, stale_digest)
+        self.assertEqual(verified, [stale_digest])
+        self.assertEqual(substituted.read_bytes(), path.read_bytes())
 
         port = self.root / "demo-port"
         (port / "src").mkdir(parents=True)

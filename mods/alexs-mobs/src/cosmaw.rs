@@ -25,7 +25,7 @@ pub const TEMPT: u64 = 64805;
 pub const WANDER: u64 = 64806;
 pub const ITEMS: u64 = 64807;
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     owner: Option<[u8; 16]>,
@@ -43,10 +43,10 @@ struct State {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn begin_bite(&mut self) {
         if self.attack_ticks == 0 && self.bite == 0 {
@@ -161,6 +161,10 @@ fn visible(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> bool {
     world
         .raycast(eye, at, Some(mob.id()))
         .is_some_and(|(b, _)| b.is_none())
+}
+
+fn wander_radial_start(sampled: [f64; 3]) -> [f64; 3] {
+    sampled.map(|coordinate| f64::from(coordinate as i32))
 }
 
 fn ground(world: World<'_>, at: [f64; 3]) -> Option<[f64; 3]> {
@@ -595,11 +599,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         let angle = f64::from(v.yaw).to_radians() + 3.15 * (random(2001) as f64 / 1000. - 1.);
         let radius = (5 + random(10)) as f64;
-        let radial = [
+        // The source AMBlockPos truncates the sampled coordinates before ground lookup.
+        let radial = wander_radial_start([
             v.position[0] - radius * angle.sin(),
             v.position[1],
             v.position[2] + radius * angle.cos(),
-        ];
+        ]);
         let at = ground(world, radial)
             .map_or(
                 [
@@ -769,4 +774,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod wander_radial_start_tests {
+    use super::wander_radial_start;
+
+    #[test]
+    fn sampled_wander_coordinates_cast_toward_zero() {
+        assert_eq!(wander_radial_start([-4.75, -2.5, 3.75]), [-4., -2., 3.]);
+        assert_eq!(wander_radial_start([4.75, 2.5, -3.75]), [4., 2., -3.]);
+        assert_eq!(wander_radial_start([-0.75, 0.75, -0.5]), [0., 0., 0.]);
+        assert_eq!(wander_radial_start([-4., 2., -3.]), [-4., 2., -3.]);
+        assert_eq!(wander_radial_start([2.25, -0.75, 4.]), [2., 0., 4.]);
+    }
 }

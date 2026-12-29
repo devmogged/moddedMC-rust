@@ -405,6 +405,26 @@ fn with_breeding_partner<T>(
         .flatten()
 }
 
+fn breeding_candidates(
+    bounds: Option<([f64; 3], [f64; 3])>,
+    triops: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let Some((min, max)) = bounds else {
+        return Vec::new();
+    };
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    let extent = [10.0, 8.0, 10.0];
+    let min = std::array::from_fn(|i| min[i] - extent[i]);
+    let max = std::array::from_fn(|i| max[i] + extent[i]);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, triops, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (
         mobs::require(),
@@ -424,12 +444,11 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                 } else {
                     s.delay = 50 + random(50) as u32;
                     let mut best = None;
-                    for id in es.entities_in(
-                        w,
-                        [v.position[0] - 10., v.position[1] - 8., v.position[2] - 10.],
-                        [v.position[0] + 10., v.position[1] + 8., v.position[2] + 10.],
-                        e.id(),
-                    ) {
+                    let bounds = e.body().map(|body| (body.min, body.max));
+                    let query = |min, max, except, exclude| {
+                        es.entities_matching(w, min, max, except, exclude)
+                    };
+                    for id in breeding_candidates(bounds, e.id(), query) {
                         if let Some(Some((d, uuid))) = es.with_entity(w, id, |o| {
                             let t = o.view()?;
                             (m.kind(o) == Some(KIND)
@@ -462,7 +481,15 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                 let mut best = None;
                 if let Ok(st) = stacks::require() {
                     let (min, max) = item_bounds(v.position);
-                    for id in es.entities_in(w, min, max, e.id()) {
+                    for id in es.entities_matching(
+                        w,
+                        min,
+                        max,
+                        e.id(),
+                        entities::ENTITY_HANGING
+                            | entities::ENTITY_PUSH_IGNORED
+                            | entities::ENTITY_IS_PLAYER,
+                    ) {
                         if let Some(Some((d, uuid))) = es.with_entity(w, id, |o| {
                             let b = st.entity_stack(o)?;
                             let id = food_items::item(&b)?;
@@ -839,5 +866,44 @@ mod tests {
             ),
             None
         );
+    }
+}
+
+#[cfg(test)]
+mod breeding_query_tests {
+    use super::breeding_candidates;
+
+    #[test]
+    fn breeding_query_uses_anisotropic_body_bounds_and_keeps_candidate_order() {
+        let ids = breeding_candidates(
+            Some(([10.0, 20.0, 30.0], [14.0, 24.0, 34.0])),
+            701,
+            |min, max, except, exclude| {
+                assert_eq!(min, [0.0, 12.0, 20.0]);
+                assert_eq!(max, [24.0, 32.0, 44.0]);
+                assert_eq!(except, 701);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                (1..=300).collect()
+            },
+        );
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn missing_or_malformed_breeding_bounds_never_query() {
+        for bounds in [
+            None,
+            Some(([f64::NAN, 0.0, 0.0], [1.0; 3])),
+            Some(([0.0; 3], [1.0, f64::INFINITY, 1.0])),
+            Some(([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3])),
+            Some(([0.0, 2.0, 0.0], [1.0; 3])),
+        ] {
+            assert!(
+                breeding_candidates(bounds, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
     }
 }

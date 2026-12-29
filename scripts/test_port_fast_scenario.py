@@ -21,6 +21,117 @@ from port_test_fixture import executable_stub
 import port_trial
 
 
+class _TimedReplies:
+    """A deterministic console stream; no process, socket or wall-clock wait."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.lines = []
+        self.pending = []
+
+    def clock(self):
+        return self.now
+
+    def schedule(self, delay, reply):
+        self.pending.append((self.now + delay, reply))
+        self.pending.sort()
+
+    def slice_from(self, cursor):
+        while self.pending and self.pending[0][0] <= self.now:
+            _, reply = self.pending.pop(0)
+            self.lines.append(reply)
+        return self.lines[cursor:]
+
+    def wait_for_update(self, known_count, timeout):
+        if len(self.slice_from(0)) > known_count:
+            return len(self.lines)
+        deadline = self.now + timeout
+        self.now = min(deadline, self.pending[0][0]) if self.pending else deadline
+        self.slice_from(0)
+        return len(self.lines)
+
+
+class TestAssertionPolling(unittest.TestCase):
+    def test_strict_cadence_does_not_retry_before_150ms_reply(self):
+        def first_query(strict):
+            stream = _TimedReplies()
+            sent = []
+            def send(command):
+                sent.append((command, stream.now))
+                stream.schedule(0.15, "Test passed" if command == "A" else "Test failed")
+
+            pattern = [re.compile(r"^Test passed$")]
+            fast_scenario._wait_assertion_window(
+                stream, 0, 0.50, pattern, "A", probe_interval_s=0.10,
+                strict_proof=strict, send_probe=send,
+                server_exited=lambda: False, clock=stream.clock,
+            )
+            self.assertEqual(stream.slice_from(0), ["Test passed"])
+            self.assertAlmostEqual(stream.now, 0.15)
+            return stream, sent, send, pattern
+
+        # At the exploratory cadence this latency sends A twice and leaves an
+        # unconsumed positive reply; the strict floor avoids that duplicate
+        # for this controlled timing. It cannot correlate arbitrary late replies.
+        fast, fast_sent, _, _ = first_query(False)
+        self.assertEqual([command for command, _ in fast_sent], ["A", "A"])
+        fast.wait_for_update(1, 0.20)
+        self.assertEqual(fast.slice_from(1), ["Test passed"])
+
+        strict, strict_sent, send, pattern = first_query(True)
+        self.assertEqual([command for command, _ in strict_sent], ["A"])
+        cursor = 1  # run_scenario consumes through the first matching reply.
+        fast_scenario._wait_assertion_window(
+            strict, cursor, 0.50, pattern, "B", probe_interval_s=0.10,
+            strict_proof=True, send_probe=send,
+            server_exited=lambda: False, clock=strict.clock,
+        )
+        replies = strict.slice_from(cursor)
+        self.assertTrue(replies)
+        self.assertTrue(all(reply == "Test failed" for reply in replies))
+        self.assertFalse(any(pattern[0].search(reply) for reply in replies))
+        self.assertAlmostEqual(strict.now, 0.65)
+
+    def test_assertion_window_preserves_match_deadline_and_server_exit(self):
+        def never_send(_):
+            self.fail("a non-command assertion must not send a probe")
+
+        # Both existing multi-pattern matches are immediately available.
+        ready = _TimedReplies()
+        ready.schedule(0, "alpha")
+        ready.schedule(0, "beta")
+        patterns = [re.compile("alpha"), re.compile("beta")]
+        fast_scenario._wait_assertion_window(
+            ready, 0, 2.0, patterns, None, probe_interval_s=0.10,
+            strict_proof=True, send_probe=never_send,
+            server_exited=lambda: False, clock=ready.clock,
+        )
+        self.assertEqual(ready.now, 0.0)
+
+        for dead, deadline in ((True, 0.0), (False, 0.30)):
+            with self.subTest(dead=dead):
+                empty = _TimedReplies()
+                fast_scenario._wait_assertion_window(
+                    empty, 0, 0.30, patterns, None, probe_interval_s=0.10,
+                    strict_proof=True, send_probe=never_send,
+                    server_exited=lambda: dead, clock=empty.clock,
+                )
+                self.assertAlmostEqual(empty.now, deadline)
+                self.assertEqual(empty.slice_from(0), [])
+
+    def test_explicit_slower_strict_probe_interval_is_preserved(self):
+        stream = _TimedReplies()
+        sent = []
+        fast_scenario._wait_assertion_window(
+            stream, 0, 0.80, [re.compile("reply")], "query",
+            probe_interval_s=0.50, strict_proof=True,
+            send_probe=lambda _: sent.append(stream.now),
+            server_exited=lambda: False, clock=stream.clock,
+        )
+        self.assertEqual(sent, [0.0, 0.50])
+        self.assertAlmostEqual(stream.now, 0.80)
+
+
 class TestFastScenario(unittest.TestCase):
     def setUp(self):
         # These existing process/custody tests must always execute, never use
@@ -92,6 +203,66 @@ class TestFastScenario(unittest.TestCase):
                 self.assertIn(line, steps)
 
 
+    def test_preflight_refuses_observed_three_word_entity_uuid_matchers(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        three = r"following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$"
+        four = r"following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$"
+        # Actual Belt R2 Thrower red; Blaze later caught the same direct UUID
+        # matcher before admission (not an additional gameplay failure).
+        item = ('data get entity @e[type=minecraft:item,limit=1,x=5.5,y=152.1325,z=4.5,'
+                'distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,'
+                'components:{"minecraft:custom_data":{BeltDrain:8002}}}}] Thrower')
+        player = "data get entity tester UUID"
+        # Actual current Quark Armor Stand Native line 53 returned four words.
+        armor = "data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID"
+        named = "Armor Stand has the " + three
+        named_four = "Armor Stand has the " + four
+
+        def check(name, command, pattern=three):
+            path = root / (name + ".txt")
+            line = f"await-cmd 30 {pattern} && {command}"
+            path.write_text("start\nbotstart tester\n" + line + "\nstop\n", encoding="utf-8")
+            return fast_scenario.read_strict_scenario(path)
+
+        for name, command, field in (("belt", item, "Thrower"), ("blaze", player, "UUID"),
+                                     ("selected-uuid", item.removesuffix("Thrower") + "UUID", "UUID")):
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, rf"{name}\.txt:3: entity {field} needs 4 signed integer UUID IntArray entries"):
+                check(name, command)
+        for pattern in (named, "^" + named):
+            with self.subTest(named=pattern), self.assertRaisesRegex(
+                    ValueError, r"armor\.txt:3: entity UUID needs 4 signed integer UUID IntArray entries"):
+                check("armor", armor, pattern)
+        # The Native batch's independent scalar preflight (including profiles
+        # without the strict reader) recognizes the same exact new form.
+        from native_batch import check_uuid_assertion
+        with self.assertRaisesRegex(ValueError, r"armor\.txt:53: entity UUID needs 4 signed integers, assertion expects 3"):
+            check_uuid_assertion(f"await-cmd 30 {named} && {armor}", "armor.txt", 53)
+        for query, pattern in ((armor, named_four), (armor.removesuffix(" UUID"), named),
+                               (armor + "[0]", named), (armor + " 1", named),
+                               (armor, "Armor.* Stand has the " + three)):
+            check_uuid_assertion(f"await-cmd 30 {pattern} && {query}", "armor.txt", 53)
+        for i, (command, pattern) in enumerate((
+                (armor, named_four),
+                (armor, "Armor.* Stand has the " + three),
+                (armor, r"Armor Stand has the following entity data: \[I;.*\]$"),
+                (armor.removesuffix(" UUID"), named),
+                (armor.replace("UUID", "Pos"), named),
+                (armor + "[0]", named), (armor + " 1", named),
+                (item, four), (player, four), (player, r"\[I;.*\]"),
+                (player, r"\[I; -?[0-9]+, -?[0-9]+\]"),
+                (player.replace("UUID", "Pos"), three),
+                (player + "[0]", three), (player + " 1", three),
+                (player.replace("tester", "@s"), three),
+                (item.replace("minecraft:item", "minecraft:zombie"), three),
+                (item.replace("type=minecraft:item,", ""), three),
+                ("execute as tester run " + player, three),
+                ("data get block 1 2 3 UUID", three),
+        )):
+            with self.subTest(allowed=i):
+                check(f"allowed-{i}", command, pattern)
+
+
     def test_preflight_rejects_observed_actorless_initial_sprint_report(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         # Three actual initial setup reds, before any bot could receive the
@@ -123,6 +294,20 @@ class TestFastScenario(unittest.TestCase):
                     ("other-pattern", (command, "await 45 (?:The game is sprinting|Sprint completed with )", completed)),
                     ("other-sprint-form", ("cmd tick query", report)),
                     ("partial-pattern", (command, "await 45 sprint", completed))):
+                with self.subTest(name=name, variant=variant):
+                    parsed, _ = fast_scenario.read_strict_scenario(write(name + "-" + variant, steps))
+                    self.assertEqual(parsed, ["start frozen", *steps, "stop"])
+
+            # A previous bot's name is not a connected player on a new server.
+            # The old scope tracked declared names across boots, so this exact
+            # cold report accidentally escaped the initial-boot guard.
+            cold = ("botstart tester", "bot quit", "stop", "start frozen")
+            with self.subTest(name=name, variant="cold-actorless"), self.assertRaisesRegex(
+                    ValueError, rf"{name}-cold\.txt:7: actorless sprint completion report is player-only"):
+                fast_scenario.read_strict_scenario(write(name + "-cold", (*cold, command, report, completed)))
+            for variant, steps in (
+                    ("cold-ack", (*cold, command, "await 45 ^The game is sprinting$", completed, "botstart tester")),
+                    ("cold-online", (*cold, "botstart tester", command, report, completed))):
                 with self.subTest(name=name, variant=variant):
                     parsed, _ = fast_scenario.read_strict_scenario(write(name + "-" + variant, steps))
                     self.assertEqual(parsed, ["start frozen", *steps, "stop"])
@@ -675,6 +860,82 @@ class TestFastScenario(unittest.TestCase):
             self.assertFalse(result.passed)
             self.assertTrue(any("registration failed" in message for message in result.failures))
 
+    def test_failed_boot_preserves_exact_observed_duplicate_registration(self):
+        paths = [Path("alexscaves.mmc")]
+        generic = "\x1b[2m02:00:19\x1b[0m \x1b[31mERROR\x1b[0m moddedmc: alexscaves failed to register (code 2); its content is disabled"
+        observed = "ERROR moddedmc: alexscaves observed duplicate Content.add_block id=alexscaves:geothermal_vent"
+        old = "No package load summary this boot"
+        exact = ("moddedmc: alexscaves failed to register (code 2); observed duplicate "
+                 "Content.add_block id=alexscaves:geothermal_vent; " + old)
+        with self.assertRaises(RuntimeError) as failed:
+            fast_scenario.assert_loaded_packages(paths, [observed, generic], 1)
+        self.assertEqual(str(failed.exception), exact)
+        plain = "moddedmc: alexscaves failed to register (code 2); " + old
+        for lines in ([generic], [generic, observed], [observed, observed, generic],
+                      [observed.replace("alexscaves observed", "create observed"), generic],
+                      [observed.replace("geothermal_vent", "x" * 121), generic],
+                      [observed.replace("alexscaves:geothermal_vent", "minecraft:stone"), generic]):
+            with self.subTest(lines=lines), self.assertRaises(RuntimeError) as failed:
+                fast_scenario.assert_loaded_packages(paths, lines, 1)
+            self.assertEqual(str(failed.exception), plain)
+        self.assertEqual(fast_scenario.registration_boot_failure(old, [observed, generic.replace("code 2", "code 1")]),
+                         plain.replace("code 2", "code 1"))
+        summary = "moddedmc: loaded 1 mods in 5ms"
+        self.assertEqual(fast_scenario.assert_loaded_packages(
+            paths, [observed, "moddedmc: loaded alexscaves 1 from mods/alexscaves.mmc", summary], 1), summary)
+        longest_id = "alexscaves:" + "x" * 109
+        longest_module = "a" * 64
+        longest_reason = fast_scenario.registration_boot_failure(old, [
+            observed.replace("alexscaves observed", longest_module + " observed").replace(
+                "alexscaves:geothermal_vent", longest_id),
+            generic.replace("alexscaves failed", longest_module + " failed"),
+        ])
+        self.assertIn(f"id={longest_id}; {old}", longest_reason)
+        self.assertEqual(len(longest_reason), 299)  # fits first_failure's 300-character cap
+
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {
+            "MODDEDMC_PACKAGED_ASSETS_ONLY": "1", "MODDEDMC_ASSET_JARS": os.pathsep,
+        }):
+            root = Path(td)
+            package = root / "alexscaves.mmc"
+            package.write_bytes(b"mock package")
+            server = root / "server.py"
+            stale = observed.replace("geothermal_vent", "older_vent")
+            server.write_text(
+                "#!/usr/bin/env python3\nimport sys\nfrom pathlib import Path\n"
+                "first = not Path('boot-seen').exists()\n"
+                "Path('boot-seen').touch()\n"
+                "if first:\n"
+                f"    print({stale!r}, flush=True)\n"
+                "    print('moddedmc: loaded alexscaves 1 from mods/alexscaves.mmc', flush=True)\n"
+                "    print('moddedmc: loaded 1 mods in 5ms', flush=True)\n"
+                "else:\n"
+                f"    print({observed!r}, flush=True)\n"
+                f"    print({generic!r}, flush=True)\n"
+                "print('Started server; took 5ms', flush=True)\n"
+                "for line in sys.stdin:\n    if line.strip() == 'stop': break\n", encoding="utf-8")
+            exe = executable_stub(server)
+            scenario = root / "registration.txt"
+            scenario.write_text("start\nstop\nstart\nstop\n", encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                result = fast_scenario.run_scenario(
+                    scenario, server_exe=exe, bot_exe=exe, mods=[package], strict_proof=True,
+                    required_mmc_count=1, keep_run_dir=True, run_dir_override=root / "run")
+            self.assertFalse(result.passed)
+            self.assertEqual(result.failures[0], exact)
+            self.assertEqual(output.getvalue().count("[scenario] strict-boot loaded-mmc-count=1"), 1)
+            raw = Path(result.log_path).read_text(encoding="utf-8")
+            self.assertIn(stale, raw)
+            self.assertIn(generic, raw)
+            self.assertIn(observed, raw)
+            self.assertEqual(raw.count("[scenario] normal-stop exit-code=0"), 1)
+            # This is the existing first-failure receipt parser, not an extra launch.
+            import port_checks
+            log = root / "outer.log"
+            log.write_text(f"> start\n[FAIL] registration.txt\n  - {exact}\n", encoding="utf-8")
+            self.assertEqual(port_checks.first_failure(log, "raw")["reason"], exact)
+
     def test_explicit_kit_is_fully_staged_without_mods_directive(self):
         with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {
             "MODDEDMC_PACKAGED_ASSETS_ONLY": "1", "MODDEDMC_ASSET_JARS": os.pathsep,
@@ -718,6 +979,84 @@ class TestFastScenario(unittest.TestCase):
             self.assertFalse(result.passed)
             self.assertIn("staged package set or bytes changed during gameplay", result.failures)
             self.assertEqual(sorted(p.name for p in kit.iterdir()), ["create.mmc", "createaddition.mmc"])
+
+    def test_strict_config_destinations_cannot_be_each_others_parent(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            fixtures = root / "tests" / "fixtures"
+            fixtures.mkdir(parents=True)
+            (fixtures / "first.toml").write_text("first = 1\n", encoding="utf-8")
+            (fixtures / "second.toml").write_text("second = 2\n", encoding="utf-8")
+            scene = root / "tests" / "scenarios" / "config-paths.txt"
+            scene.parent.mkdir()
+
+            def parse(*steps):
+                scene.write_text("\n".join(steps) + "\n", encoding="utf-8")
+                return fast_scenario.read_strict_scenario(scene)[0]
+
+            def setup(first, second):
+                return (f"config-file ../fixtures/first.toml {first}",
+                        f"config-file ../fixtures/second.toml {second}", "start", "stop")
+
+            with patch.object(fast_scenario, "ROOT", root):
+                for first, second in (("tree", "tree/leaf.toml"), ("tree/leaf.toml", "tree")):
+                    with self.subTest(first=first, second=second):
+                        with self.assertRaisesRegex(ValueError, "overlapping strict config destinations"):
+                            parse(*setup(first, second))
+                with self.assertRaisesRegex(ValueError, "invalid strict config staging"):
+                    parse(*setup("tree", "tree"))
+                for first, second in (("tree/a.toml", "tree/b.toml"), ("tree", "treehouse/leaf.toml")):
+                    steps = setup(first, second)
+                    self.assertEqual(parse(*steps), list(steps))
+
+                # Preserve the parser's existing platform normcase policy.
+                case_steps = setup("Tree", "tree/leaf.toml")
+                if os.path.normcase("Tree") == os.path.normcase("tree"):
+                    with self.assertRaisesRegex(ValueError, "overlapping strict config destinations"):
+                        parse(*case_steps)
+                else:
+                    self.assertEqual(parse(*case_steps), list(case_steps))
+
+                staged = "config-file ../fixtures/first.toml tree/leaf.toml"
+                update = "config-update ../fixtures/second.toml tree/leaf.toml"
+                with self.assertRaisesRegex(ValueError, "invalid strict config staging"):
+                    parse(staged, "start", "config-update ../fixtures/second.toml tree", "stop")
+                self.assertEqual(parse(staged, "start", update, "stop"),
+                                 [staged, "start", update, "stop"])
+
+    def test_strict_config_destinations_use_portable_plain_names(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            fixtures = root / "tests" / "fixtures"
+            fixtures.mkdir(parents=True)
+            fixture = fixtures / "settings.toml"
+            fixture.write_text("value = 1\n", encoding="utf-8")
+            scene = root / "tests" / "scenarios" / "config-paths.txt"
+            scene.parent.mkdir()
+
+            with patch.object(fast_scenario, "ROOT", root):
+                for dest in ("CON", "prn.toml", "dir/AuX.json", "nul.txt",
+                             "COM1", "dir/com9.toml", "Lpt1.json", "lpt9/file.toml",
+                             "settings.", "tree./leaf.toml", "nested/leaf."):
+                    with self.subTest(dest=dest):
+                        # Neither device names nor ambiguous trailing dots become
+                        # actual destination paths in this parser-only fixture.
+                        for verb in ("config-file", "config-update"):
+                            line = f"{verb} ../fixtures/settings.toml {dest}"
+                            setup = [line, "start", "stop"] if verb == "config-file" else [
+                                "config-file ../fixtures/settings.toml safe.toml",
+                                "start", line, "stop"]
+                            scene.write_text("\n".join(setup) + "\n", encoding="utf-8")
+                            with self.assertRaisesRegex(ValueError, "unsafe strict config fixture"):
+                                fast_scenario.read_strict_scenario(scene)
+
+                for dest in ("com0", "COM10.toml", "lpt0", "LPT10.json",
+                             "conifer/v1.2/settings.toml", "ordinary.name.json"):
+                    with self.subTest(dest=dest):
+                        steps = [f"config-file ../fixtures/settings.toml {dest}", "start",
+                                 f"config-update ../fixtures/settings.toml {dest}", "stop"]
+                        scene.write_text("\n".join(steps) + "\n", encoding="utf-8")
+                        self.assertEqual(fast_scenario.read_strict_scenario(scene)[0], steps)
 
     def test_authored_defaults_and_unsupported_scenario(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1009,6 +1348,23 @@ class TestFastScenarioCacheAndShutdown(unittest.TestCase):
                     self.assertNotIn("normal-stop", exploratory_log.getvalue())
                     self.assertEqual(counter.read_text().splitlines(), ["1", "1", "1"])
                     self.assertEqual(finished.read_text().splitlines(), ["1", "1"])
+
+    def test_observed_replies_surfaces_moddedmc_errors_and_up_to_six_lines(self):
+        lines = [
+            "INFO server tick 1",
+            "WARN moddedmc: create failed to apply kinetic recipe",
+            "Alex has the following entity data: 17",
+            "INFO sound packet 1",
+            "INFO sound packet 2",
+            "INFO sound packet 3",
+            "INFO sound packet 4",
+            "[bot] error: click rejected",
+        ]
+        obs = fast_scenario.observed_replies(lines)
+        self.assertEqual(len(obs), 6)
+        self.assertEqual(obs[0], "[bot] error: click rejected")
+        self.assertEqual(obs[1], "WARN moddedmc: create failed to apply kinetic recipe")
+        self.assertEqual(obs[2], "Alex has the following entity data: 17")
 
 
 if __name__ == "__main__":

@@ -637,6 +637,16 @@ class LayoutTest(JavaFixture):
             l.width_rules({"WIDTH": {**rule, "delegate": "trial/Foreign$1"}})
 
     def test_real_anonymous_handler_widths_and_dependency_shadow(self):
+        from unittest.mock import patch
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            with patch.object(self, "root", root):
+                self._exercise_real_anonymous_handler_widths_and_dependency_shadow()
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def _exercise_real_anonymous_handler_widths_and_dependency_shadow(self):
         l = port_layouts
         classes = {
             l.HANDLER: """public class ItemStackHandler {
@@ -817,6 +827,16 @@ class LayoutTest(JavaFixture):
                                   ("INSTANCE", "this$0", f"L{owner};")]}, rule)
 
     def test_real_fixed_physical_inventory_limits_and_additive_receipt(self):
+        from unittest.mock import patch
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            with patch.object(self, "root", root):
+                self._exercise_real_fixed_physical_inventory_limits_and_additive_receipt()
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def _exercise_real_fixed_physical_inventory_limits_and_additive_receipt(self):
         l = port_layouts
         classes = {
             l.HANDLER_IFACE: "public interface IItemHandlerModifiable { int getSlotLimit(int slot); }",

@@ -7,14 +7,122 @@
 use std::{
     collections::{HashMap, HashSet},
     fs::File,
-    io::{Cursor, Read, Seek},
+    io::{self, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
 
+#[cfg(unix)]
+use std::os::unix::fs::FileExt as _;
+#[cfg(windows)]
+use std::os::windows::fs::FileExt as _;
+
 use pumpkin_core::data::datapack::DatapackArchive;
 use rayon::prelude::*;
 use zip::ZipArchive;
+
+const POSITIONAL_BUF_SIZE: usize = 8192;
+
+/// Lock-free positional reader over a shared `File` handle with a small per-clone read buffer.
+/// Lets parallel Rayon workers clone a `ZipArchive` and read only requested entries from the OS
+/// page cache without loading the entire `.mmc` archive (including the native binary) into RAM.
+struct PositionalFile {
+    file: Arc<File>,
+    len: u64,
+    pos: u64,
+    buf: Vec<u8>,
+    buf_start: u64,
+    buf_len: usize,
+}
+
+impl PositionalFile {
+    fn open(path: &Path) -> io::Result<Self> {
+        let file = File::open(path)?;
+        let len = file.metadata()?.len();
+        Ok(Self {
+            file: Arc::new(file),
+            len,
+            pos: 0,
+            buf: Vec::new(),
+            buf_start: 0,
+            buf_len: 0,
+        })
+    }
+
+    fn read_at_exact_pos(file: &File, offset: u64, dst: &mut [u8]) -> io::Result<usize> {
+        #[cfg(unix)]
+        {
+            file.read_at(dst, offset)
+        }
+        #[cfg(windows)]
+        {
+            file.seek_read(dst, offset)
+        }
+    }
+}
+
+impl Clone for PositionalFile {
+    fn clone(&self) -> Self {
+        Self {
+            file: Arc::clone(&self.file),
+            len: self.len,
+            pos: self.pos,
+            buf: Vec::new(),
+            buf_start: 0,
+            buf_len: 0,
+        }
+    }
+}
+
+impl Read for PositionalFile {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if out.is_empty() || self.pos >= self.len {
+            return Ok(0);
+        }
+        let buf_end = self.buf_start.saturating_add(self.buf_len as u64);
+        if self.pos >= self.buf_start && self.pos < buf_end {
+            let start = (self.pos - self.buf_start) as usize;
+            let avail = self.buf_len - start;
+            let n = avail.min(out.len());
+            out[..n].copy_from_slice(&self.buf[start..start + n]);
+            self.pos += n as u64;
+            return Ok(n);
+        }
+        if out.len() >= POSITIONAL_BUF_SIZE {
+            let n = Self::read_at_exact_pos(&self.file, self.pos, out)?;
+            self.pos += n as u64;
+            return Ok(n);
+        }
+        if self.buf.len() < POSITIONAL_BUF_SIZE {
+            self.buf.resize(POSITIONAL_BUF_SIZE, 0);
+        }
+        let n = Self::read_at_exact_pos(&self.file, self.pos, &mut self.buf)?;
+        self.buf_start = self.pos;
+        self.buf_len = n;
+        let copy = n.min(out.len());
+        out[..copy].copy_from_slice(&self.buf[..copy]);
+        self.pos += copy as u64;
+        Ok(copy)
+    }
+}
+
+impl Seek for PositionalFile {
+    fn seek(&mut self, style: SeekFrom) -> io::Result<u64> {
+        let next = match style {
+            SeekFrom::Start(offset) => offset,
+            SeekFrom::End(delta) => self
+                .len
+                .checked_add_signed(delta)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "seek before start"))?,
+            SeekFrom::Current(delta) => self
+                .pos
+                .checked_add_signed(delta)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "seek before start"))?,
+        };
+        self.pos = next;
+        Ok(next)
+    }
+}
 
 /// Resource handle attached to a loaded mod: either a bare directory (dev/tests) or a `.mmc` ZIP.
 #[derive(Clone)]
@@ -41,9 +149,9 @@ pub struct MmcArchive {
     asset_paths: Box<[Box<str>]>,
     /// Parallel `(zip_entry_index, uncompressed_size)` for `asset_paths`.
     asset_meta: Box<[(u32, u64)]>,
-    /// Lazily opened file-backed ZIP reader reused across single-entry asset reads during
+    /// Lazily opened buffered file-backed ZIP reader reused across single-entry asset reads during
     /// `content_pack` build without holding the entire `.mmc` (including the native library) in RAM.
-    reader: Mutex<Option<ZipArchive<File>>>,
+    reader: Mutex<Option<ZipArchive<BufReader<File>>>>,
 }
 
 impl MmcArchive {
@@ -51,14 +159,15 @@ impl MmcArchive {
     /// (which also include the large native library). Subsequent bulk reads hit the OS page cache.
     #[cfg(test)]
     pub fn from_bytes(key: String, path: PathBuf, bytes: &[u8]) -> Result<Arc<Self>, String> {
-        let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|error| error.to_string())?;
+        let mut zip = ZipArchive::new(io::Cursor::new(bytes)).map_err(|error| error.to_string())?;
         Self::index_zip(key, path, &mut zip)
     }
 
     /// Indexes a `.mmc` archive by reading only its ZIP central directory from disk.
     pub fn from_file(key: String, path: PathBuf) -> Result<Arc<Self>, String> {
         let file = File::open(&path).map_err(|error| error.to_string())?;
-        let mut zip = ZipArchive::new(file).map_err(|error| error.to_string())?;
+        let mut zip = ZipArchive::new(BufReader::with_capacity(16 * 1024, file))
+            .map_err(|error| error.to_string())?;
         Self::index_zip(key, path, &mut zip)
     }
 
@@ -171,7 +280,7 @@ impl MmcArchive {
         let mut slot = self.reader.lock().unwrap_or_else(PoisonError::into_inner);
         if slot.is_none() {
             let file = File::open(&self.path).ok()?;
-            *slot = Some(ZipArchive::new(file).ok()?);
+            *slot = Some(ZipArchive::new(BufReader::with_capacity(16 * 1024, file)).ok()?);
         }
         let zip = slot.as_mut()?;
         read_zip_index(zip, index, max_bytes)
@@ -187,7 +296,8 @@ impl MmcArchive {
         self.read_index_capped(index, max_bytes)
     }
 
-    /// Reads a batch of `(key, zip_index)` pairs in parallel from a transient ZIP buffer.
+    /// Reads a batch of `(key, zip_index)` pairs in parallel using positional I/O so the native
+    /// library embedded in the `.mmc` archive is never copied into heap memory.
     #[must_use]
     pub fn read_batch_capped(
         &self,
@@ -197,11 +307,10 @@ impl MmcArchive {
         if items.is_empty() {
             return Vec::new();
         }
-        let Ok(bytes) = std::fs::read(&self.path) else {
+        let Ok(file) = PositionalFile::open(&self.path) else {
             return Vec::new();
         };
-        let bytes: Arc<[u8]> = bytes.into();
-        let Ok(zip) = ZipArchive::new(Cursor::new(bytes)) else {
+        let Ok(zip) = ZipArchive::new(file) else {
             return Vec::new();
         };
         items
@@ -216,20 +325,30 @@ impl MmcArchive {
             .collect()
     }
 
-    /// Bulk-reads the specified pack-relative paths in parallel from a transient ZIP buffer.
+    /// Bulk-reads the specified pack-relative paths in parallel using positional I/O.
     pub fn read_paths_parallel<S: AsRef<str>>(
         &self,
         paths: &[S],
         _release_after: bool,
     ) -> Vec<(String, Vec<u8>)> {
+        self.map_paths_parallel(paths, |path, data| (path.to_owned(), data))
+    }
+
+    /// Visits the specified pack-relative paths in parallel using positional I/O, passing each
+    /// entry's inflated bytes to `visit` so callers can scan without retaining all bytes in RAM.
+    pub fn map_paths_parallel<S, T, F>(&self, paths: &[S], visit: F) -> Vec<T>
+    where
+        S: AsRef<str>,
+        T: Send,
+        F: Fn(&str, Vec<u8>) -> T + Sync,
+    {
         if paths.is_empty() {
             return Vec::new();
         }
-        let Ok(bytes) = std::fs::read(&self.path) else {
+        let Ok(file) = PositionalFile::open(&self.path) else {
             return Vec::new();
         };
-        let bytes: Arc<[u8]> = bytes.into();
-        let Ok(zip) = ZipArchive::new(Cursor::new(bytes)) else {
+        let Ok(zip) = ZipArchive::new(file) else {
             return Vec::new();
         };
         let indexed: Vec<(&str, usize)> = paths
@@ -244,7 +363,7 @@ impl MmcArchive {
             .map_init(
                 || zip.clone(),
                 |zip, &(path, idx)| {
-                    read_zip_index(zip, idx, u64::MAX).map(|data| (path.to_owned(), data))
+                    read_zip_index(zip, idx, u64::MAX).map(|data| visit(path, data))
                 },
             )
             .flatten()
@@ -422,6 +541,63 @@ mod tests {
         assert_eq!(
             archive.read("data/sample/recipe/bar.json"),
             Some(br#"{"type":"test"}"#.to_vec())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn positional_file_reads_small_and_large_entries_in_parallel() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mmc = dir.path().join("bulk.mmc");
+        let small = br#"{"small":true}"#.to_vec();
+        // Exceeds POSITIONAL_BUF_SIZE (8192 bytes) to exercise both buffered and direct positional reads.
+        let large: Vec<u8> = (0..32_768usize)
+            .map(|i| (i.wrapping_mul(31) & 0xff) as u8)
+            .collect();
+        let native_blob = vec![0x7fu8; 64 * 1024];
+        write_test_zip(
+            &mmc,
+            &[
+                ("native/linux-x86_64/libbulk.so", &native_blob),
+                ("data/bulk/recipe/small.json", &small),
+                ("data/bulk/loot_table/large.bin", &large),
+                ("assets/bulk/models/small.json", &small),
+                ("assets/bulk/textures/large.png", &large),
+            ],
+        )?;
+        let archive = MmcArchive::from_file("bulk-0123456789abcdef".into(), mmc)
+            .map_err(std::io::Error::other)?;
+        let (small_idx, _) = archive
+            .entry_meta("assets/bulk/models/small.json")
+            .ok_or_else(|| std::io::Error::other("missing small entry"))?;
+        let (large_idx, _) = archive
+            .entry_meta("assets/bulk/textures/large.png")
+            .ok_or_else(|| std::io::Error::other("missing large entry"))?;
+
+        let mut batch = archive.read_batch_capped(
+            &[("small".into(), small_idx), ("large".into(), large_idx)],
+            64 * 1024,
+        );
+        batch.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(batch.len(), 2);
+        assert_eq!(batch[0], ("large".into(), large.clone()));
+        assert_eq!(batch[1], ("small".into(), small.clone()));
+
+        // Capped batch drops entries exceeding max_bytes.
+        let capped = archive.read_batch_capped(
+            &[("small".into(), small_idx), ("large".into(), large_idx)],
+            1024,
+        );
+        assert_eq!(capped, vec![("small".into(), small.clone())]);
+
+        let mut data = archive.read_all();
+        data.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            data,
+            vec![
+                ("data/bulk/loot_table/large.bin".into(), large),
+                ("data/bulk/recipe/small.json".into(), small),
+            ]
         );
         Ok(())
     }
