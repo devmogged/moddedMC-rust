@@ -215,10 +215,21 @@ enum Action {
 }
 
 impl Action {
-    fn dispenser(item: &Value) -> Option<Self> {
+    fn for_stack(item: &Value, dropper: bool, archive_outputs: bool) -> Option<Self> {
+        if dropper {
+            Some(Self::Ordinary)
+        } else {
+            Self::dispenser(item, archive_outputs)
+        }
+    }
+
+    fn dispenser(item: &Value, archive_outputs: bool) -> Option<Self> {
         let id = item_id(item)?;
         Some(match id {
             "minecraft:firework_rocket" => Self::Firework,
+            // Only the rail/cart owner has the real archive payment boundary.
+            // Leave non-rail behavior unchanged until its settlement is available.
+            "minecraft:snowball" if archive_outputs => Self::NativeDispense,
             "minecraft:splash_potion"
             | "minecraft:lingering_potion"
             | "minecraft:fire_charge"
@@ -648,11 +659,7 @@ fn select_stack(
     for (slot_id, mut raw) in private {
         let amount = count(&raw);
         let sample = stack_without_slot(&raw, 1);
-        let Some(action) = (if dropper {
-            Some(Action::Ordinary)
-        } else {
-            Action::dispenser(&sample)
-        }) else {
+        let Some(action) = Action::for_stack(&sample, dropper, archive_outputs) else {
             continue;
         };
         if amount <= 0
@@ -771,3 +778,27 @@ fn sound(world: World<'_>, pos: Pos, sound: &str) {
 
 mod carriage;
 pub(crate) use carriage::Visit;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moving_dispenser_snowball_uses_only_the_archive_backed_native_route() {
+        let snowball = plain_stack("minecraft:snowball");
+        assert!(matches!(
+            Action::for_stack(&snowball, false, true),
+            Some(Action::NativeDispense)
+        ));
+        assert!(matches!(
+            Action::for_stack(&snowball, false, false),
+            Some(Action::Ordinary)
+        ));
+        for archive_outputs in [false, true] {
+            assert!(matches!(
+                Action::for_stack(&snowball, true, archive_outputs),
+                Some(Action::Ordinary)
+            ));
+        }
+    }
+}

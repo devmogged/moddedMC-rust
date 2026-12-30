@@ -10,6 +10,7 @@ use pumpkin_core::{
             lingering_potion::LingeringPotionEntity,
             mounted_payload::{DURABLE_MOUNTED_MARKER, is_durable_mounted_record},
             small_fireball::SmallFireballEntity,
+            snowball::SnowballEntity,
             splash_potion::SplashPotionEntity,
         },
         tnt::TNTEntity,
@@ -19,6 +20,7 @@ use pumpkin_core::{
 };
 use pumpkin_data::{
     BlockDirection,
+    dispense_behavior::DEFAULT_PROJECTILE,
     entity::EntityType,
     game_event::GameEvent,
     item::Item,
@@ -59,6 +61,13 @@ fn carrier_motion(site: &abi::MountedDispenseSite) -> Option<Vector3<f64>> {
         .then_some(Vector3::new(x, y, z))
 }
 
+// Snowball has the ordinary projectile settings, not the potion multiplier.
+// Create's mounted wrapper adds the carrier motion before computing the speed.
+fn snowball_launch(face: Vector3<f64>, motion: Vector3<f64>) -> (Vector3<f64>, f64) {
+    let direction = face * f64::from(DEFAULT_PROJECTILE.power) + motion;
+    (direction, f64::from(direction.dot(&direction).sqrt() as f32))
+}
+
 fn stage(
     world: &World,
     pos: Vector3<f64>,
@@ -95,6 +104,21 @@ fn stage(
                 .thrown
                 .set_velocity(v.x, v.y, v.z, f64::from(v.dot(&v).sqrt() as f32), 3.0);
             Arc::new(potion)
+        }
+        item if item == &Item::SNOWBALL => {
+            let snowball = SnowballEntity::new(base(&EntityType::SNOWBALL));
+            if !snowball.set_flight_item(stack) {
+                return None;
+            }
+            let (v, speed) = snowball_launch(face, motion);
+            snowball.thrown.set_velocity(
+                v.x,
+                v.y,
+                v.z,
+                speed,
+                f64::from(DEFAULT_PROJECTILE.uncertainty),
+            );
+            Arc::new(snowball)
         }
         item if item == &Item::FIRE_CHARGE => {
             let fireball = SmallFireballEntity::new(base(&EntityType::SMALL_FIREBALL));
@@ -142,7 +166,13 @@ unsafe extern "C" fn dispense(
     };
     let activation = block_pos(site.activation);
     let pos = activation.to_centered_f64() + direction * 0.7;
-    let projectile = (stack.item != &Item::TNT).then(|| DispenserBlock::shoot_config(&stack));
+    let projectile = (stack.item != &Item::TNT).then(|| {
+        if stack.item == &Item::SNOWBALL {
+            &DEFAULT_PROJECTILE
+        } else {
+            DispenserBlock::shoot_config(&stack)
+        }
+    });
     let Some(plan) = stage(world, pos, direction, motion, stack) else {
         return false;
     };
@@ -229,4 +259,25 @@ fn shoot_smoke(world: &World, pos: BlockPos, direction: Vector3<f64>) {
         }
     }
     world.sync_world_event(WorldEvent::ParticlesShootSmoke, pos, i32::from(facing));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snowball_launch_adds_carrier_motion_before_float_speed() {
+        let face = Vector3::new(0.0, 0.0, 1.0);
+        let motion = Vector3::new(0.25, -0.1, 0.5);
+        let (direction, speed) = snowball_launch(face, motion);
+        let expected = Vector3::new(0.25, -0.1, 0.5 + f64::from(1.1f32));
+        assert_eq!(direction, expected);
+        assert_eq!(speed, f64::from(expected.dot(&expected).sqrt() as f32));
+        assert_eq!(DEFAULT_PROJECTILE.uncertainty, 6.0);
+
+        let (cancelled, speed) =
+            snowball_launch(face, Vector3::new(0.0, 0.0, -f64::from(1.1f32)));
+        assert_eq!(cancelled, Vector3::default());
+        assert_eq!(speed, 0.0);
+    }
 }

@@ -1013,8 +1013,8 @@ impl MountedDispenseSite {
 }
 
 impl MountedNativeDispensing {
-    /// Stage exactly one Splash Potion, Lingering Potion, fire charge, or primed
-    /// TNT after the real mounted owner inventory can pay. The caller owns
+    /// Stage exactly one Splash Potion, Lingering Potion, snowball, fire charge,
+    /// or primed TNT after the real mounted owner inventory can pay. The caller owns
     /// container admission; the Host emits the native cue only on payment.
     pub fn dispense(
         self,
