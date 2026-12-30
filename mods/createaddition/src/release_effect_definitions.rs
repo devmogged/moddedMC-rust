@@ -16,14 +16,12 @@ pub(crate) fn register_shocking(
         SHOCKING_ID,
         EffectCategory::Harmful,
         SHOCKING_COLOR,
-        &[
-            EffectModifier {
-                attribute: "minecraft:movement_speed",
-                id: "createaddition:shocking",
-                amount: -100.0,
-                operation: EffectModifierOperation::AddMultipliedTotal,
-            },
-        ],
+        &[EffectModifier {
+            attribute: "minecraft:movement_speed",
+            id: "createaddition:shocking",
+            amount: -100.0,
+            operation: EffectModifierOperation::AddMultipliedTotal,
+        }],
         tick,
     )
 }

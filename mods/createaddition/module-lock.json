@@ -30,7 +30,7 @@
       "rules": {
         "effect_definitions-rules.json": "e240c5df741da73e82447723d40186ab09d29fcbf318fc9b258da190c492792a"
       },
-      "sha256": "b2dabf2120be0b1f1f63dd33516ea58f7fd920c2147f48943a400e7cc4f82d4d"
+      "sha256": "e52b9f219fc9d0553317433021bd6ad24f94620bdb53641fb3325c30ad4f3252"
     },
     "fluids": {
       "path": "src/release_fluids.rs",
