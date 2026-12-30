@@ -560,6 +560,350 @@ jobs:
             exit 1
           fi
 
+      - name: Reproduce and adopt the corrected CCA singleton effect definition
+        if: github.event_name == 'pull_request' && github.head_ref == 'dot/importer-cca-singleton-effect-format-release-codegen-dec30' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'
+        id: cca_effect_singleton_codegen
+        timeout-minutes: 8
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          "$RUNNER_TEMP/mmc-importer-python/bin/python" -I -B - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import shutil
+          import subprocess
+          import sys
+          import tempfile
+          import unicodedata
+          
+          # One bounded reproduction of the actual singleton formatting correction.
+          # The original released CCA effect, not a prospective Rust body, is input.
+          if not __debug__ or any(os.environ.get(key) for key in ("PYTHONOPTIMIZE", "PYTHONPATH", "PYTHONHOME")):
+              raise RuntimeError("unexpected Python configuration")
+          prior = "ae47c137f4fa60ab89da1451258c55ea0fa12b24"
+          head = os.environ["PR_HEAD"]
+          assert re.fullmatch(r"[0-9a-f]{40}", head) and os.environ["PR_BASE"] == prior
+          repo = Path.cwd().resolve(strict=True)
+          runner = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+          port = repo / "mods/createaddition"
+          rule = port / "effect_definitions-rules.json"
+          output = port / "src/release_effect_definitions.rs"
+          lock = port / "module-lock.json"
+          releases = [
+              {
+                  "port": "createaddition",
+                  "file": "createaddition-1.7.2.jar",
+                  "size": 1772844,
+                  "sha256": "71e9c3ac39089e72c1e47a129a44e41eb55efc9534eecfdead8da8fb64313414",
+                  "sha512": "f3a3ddb5600189da818fc71ea659d17f0d1097c5ad664433eed400b3ecc67d0f9305b348e5b7c5fd872d7a6e51330c7158b3181e77192c576c205a74dd0298ff",
+                  "url": "https://cdn.modrinth.com/data/kU1G12Nn/versions/hsjVajlP/createaddition-1.7.2.jar"
+              },
+              {
+                  "port": "create-sibling",
+                  "file": "create-1.21.1-6.0.10.jar",
+                  "size": 19123767,
+                  "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+                  "sha512": "11cc8fc049d2f67f6548c7abfada6b82a3adb5c7ca410a742de04bbca76e03862c518721b88d806f6e6d768a4d68531fdb903a85859b25d1484d550cc7bafd4b",
+                  "url": "https://cdn.modrinth.com/data/LNytGWDc/versions/UjX6dr61/create-1.21.1-6.0.10.jar"
+              }
+          ]
+          expected = {
+              "new_rule": [
+                  527,
+                  "e240c5df741da73e82447723d40186ab09d29fcbf318fc9b258da190c492792a",
+                  "51593befb199a6bf22d96941900cbe050cd9151b"
+              ],
+              "old_lock": [
+                  7912,
+                  "3bbd8e4b55ed21adab582b0f56eac7ed893d14cbca3d5a1dab7cd87ae5e2ecbc",
+                  "7095d646bdde372a3e5b5063500fde4641ce439c"
+              ],
+              "new_generated": [
+                  880,
+                  "e52b9f219fc9d0553317433021bd6ad24f94620bdb53641fb3325c30ad4f3252",
+                  "072f12312af4f8a86afd23eec9edde086eb420fb"
+              ],
+              "new_lock_comparison": [
+                  8215,
+                  "28bad63d5a0018ab951b822eefb34b0eb0e5d577b0b92219887f2d06932aa842",
+                  "6ca6a85855b438c3cecf4ca284aaa056c84cbacc"
+              ],
+              "gen_old": [
+                  34331,
+                  "35c28d8409894da03927fbf139db0ccd886b37ba04c6131768923c6d38cd3e14",
+                  "0d383bd3fe24065b6e25636abd17f9de0d18b0c9"
+              ],
+              "gen_new": [
+                  34542,
+                  "6a650e042edad28a89dd812f154005fff485e34d1fc360cd48a75ad1ae737716",
+                  "24ec9e80e817b45b7e208c83c5052f41a89be8a5"
+              ],
+              "test_old": [
+                  451681,
+                  "2f7ea9127623163af0b673bbebafad15e5ca2cccd9a6713d6c575ba340eae7ca",
+                  "34bffdf77f73dc9b504c90e1133ea0834091f75b"
+              ],
+              "test_new": [
+                  452507,
+                  "cba503b9e1c0fcdfca4945b1ef5e6a07db42458ad83ccbcda13589dcdc8215a0",
+                  "bbb0d1978fbbf64a5f725a4cd918fcb8bd7e5307"
+              ]
+          }
+          
+          def git(*args, cwd=repo):
+              return subprocess.check_output(["git", "--no-replace-objects", "-c", "core.hooksPath=/dev/null", *args],
+                                             cwd=cwd, timeout=30)
+          
+          def pin(raw):
+              return [len(raw), hashlib.sha256(raw).hexdigest(),
+                      hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()]
+          
+          def read_exact(path, compare):
+              assert path.is_file() and not path.is_symlink()
+              raw = path.read_bytes()
+              assert pin(raw) == compare, str(path)
+              return raw
+          
+          def safe_text(raw):
+              value = raw.decode("utf-8", errors="strict")
+              assert all(c in "\t\r\n" or not unicodedata.category(c).startswith("C") for c in value)
+              return value
+          
+          def status(want):
+              actual = set(git("status", "--porcelain=v1", "--untracked-files=all").decode().splitlines())
+              assert actual == set(want), (actual, want)
+          
+          assert len(releases) == 2 and sum(row["size"] for row in releases) == 20896611
+          assert git("rev-parse", "HEAD^1").strip().decode() == prior
+          assert git("rev-parse", "HEAD^2").strip().decode() == head
+          assert git("rev-parse", "HEAD^{tree}") == git("rev-parse", head + "^{tree}")
+          parents = [line for line in git("cat-file", "commit", head).split(b"\n\n", 1)[0].splitlines()
+                     if line.startswith(b"parent ")]
+          assert parents == [b"parent " + prior.encode()]
+          assert set(git("diff", "--name-status", "--no-renames", prior, head).decode().splitlines()) == {
+              "M\t.github/workflows/ci.yml", "M\tscripts/port_effects.py", "M\tscripts/test_port_modules.py",
+              "A\tmods/createaddition/effect_definitions-rules.json"}
+          status([])
+          git("sparse-checkout", "add", "mods/createaddition")
+          status([])
+          for path, pre, post in (
+              ("scripts/port_effects.py", expected["gen_old"], expected["gen_new"]),
+              ("scripts/test_port_modules.py", expected["test_old"], expected["test_new"]),
+          ):
+              assert git("rev-parse", prior + ":" + path).strip().decode() == pre[2]
+              assert git("rev-parse", "HEAD:" + path).strip().decode() == post[2]
+              assert pin(git("cat-file", "blob", pre[2])) == pre
+              read_exact(repo / path, post)
+          
+          # The ordinary Scripts checkout already has this exact public engine
+          # submodule. Old material donors require these two exact checked-in JSON
+          # inputs, not a new owner checkout or external asset acquisition.
+          owner = repo / "engine/pumpkin"
+          owner_head = "8619917b0f2ba9c49119889b81b03e6a001c09d1"
+          assert git("rev-parse", "HEAD:engine/pumpkin").strip().decode() == owner_head
+          assert git("rev-parse", "HEAD", cwd=owner).strip().decode() == owner_head
+          assert git("rev-parse", "HEAD^{tree}", cwd=owner).strip().decode() == "3370f48fdd2711d3822d6b84e53e3bf18ba9e18c"
+          owner_data = {
+              "assets/blocks.json": [10447175, "0292bbe370c37a655f49d42c9e73c056c54e9a8fedd3bad406c8672e9b90a1fa", "1a75aeec0795c1296facb27df665042de465fb5f"],
+              "assets/map_colors.json": [5047, "6556dfe26390f4cb2992a13c6df0cbb4ca66504b224d09ca8055ad53cf05a84f", "c710526b7a35e47493478d61abcfb7215d461e55"],
+          }
+          for path, compare in owner_data.items():
+              assert git("rev-parse", "HEAD:" + path, cwd=owner).strip().decode() == compare[2]
+              read_exact(owner / path, compare)
+          assert not git("ls-tree", prior, "--", "mods/createaddition/effect_definitions-rules.json",
+                         "mods/createaddition/src/release_effect_definitions.rs")
+          assert not git("ls-tree", "HEAD", "--", "mods/createaddition/src/release_effect_definitions.rs")
+          assert git("rev-parse", "HEAD:mods/createaddition/effect_definitions-rules.json").strip().decode() == expected["new_rule"][2]
+          assert git("rev-parse", "HEAD:mods/createaddition/module-lock.json").strip().decode() == expected["old_lock"][2]
+          assert git("rev-parse", prior + ":mods/createaddition/module-lock.json").strip().decode() == expected["old_lock"][2]
+          rule_raw = read_exact(rule, expected["new_rule"])
+          old_lock = read_exact(lock, expected["old_lock"])
+          before = json.loads(old_lock)
+          assert before["sha256"] == releases[0]["sha256"] and len(before["modules"]) == 14
+          assert "effect_definitions" not in before["modules"] and not output.exists() and not output.is_symlink()
+          
+          with tempfile.TemporaryDirectory(prefix="mmc-cca-singleton-release-", dir=runner) as scratch:
+              work = Path(scratch)
+              receipts = work / "text"
+              receipts.mkdir()
+              stages = []
+              java_home = Path(os.environ["JAVA_HOME"]).resolve(strict=True)
+              venv_bin = Path(sys.executable).parent.resolve(strict=True)
+              assert venv_bin == (runner / "mmc-importer-python/bin").resolve(strict=True)
+              # Public generation children receive no Actions service token or
+              # ambient credentials; parent exact Git and artifact output stay unchanged.
+              child_env = {"JAVA_HOME": str(java_home),
+                           "PATH": os.pathsep.join((str(java_home / "bin"), str(venv_bin), os.defpath)),
+                           "HOME": str(work), "TMPDIR": str(work), "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8",
+                           "MMC_PORT_BACKEND": "local", "MMC_HOST_ROLE": "ci",
+                           "PYTHONDONTWRITEBYTECODE": "1", "NO_COLOR": "1", "TERM": "dumb"}
+          
+              def stage(name, expect, argv, timeout=180):
+                  assert name not in stages
+                  stages.append(name)
+                  out, err = (receipts / (name + ext) for ext in (".stdout", ".stderr"))
+                  with out.open("xb") as stdout, err.open("xb") as stderr:
+                      proc = subprocess.run(argv, cwd=repo, env=child_env, stdout=stdout, stderr=stderr,
+                                            timeout=timeout, check=False)
+                  (receipts / (name + ".rc")).write_text(str(proc.returncode) + "\n")
+                  assert out.stat().st_size <= 1 << 20 and err.stat().st_size <= 1 << 20
+                  stdout, stderr = out.read_bytes(), err.read_bytes()
+                  safe_text(stdout)
+                  safe_text(stderr)
+                  if proc.returncode != expect:
+                      raise RuntimeError(f"{name}: expected {expect}, actual {proc.returncode}")
+                  return stdout, stderr
+          
+              java, javac = (java_home / "bin" / name for name in ("java", "javac"))
+              jo, je = stage("java-version", 0, [str(java), "-version"], timeout=15)
+              co, ce = stage("javac-version", 0, [str(javac), "-version"], timeout=15)
+              assert re.search(rb'(?m)^openjdk version "25(?:[.+-]|")', jo + je)
+              versions = [line.strip() for line in safe_text(co + ce).splitlines()
+                          if re.match(r"javac(?:\s|$)", line.strip())]
+              assert len(versions) == 1 and re.match(r"javac 25(?:[.+-]|$)", versions[0])
+              assert Path(shutil.which("java", path=child_env["PATH"])).resolve() == java.resolve()
+              assert Path(shutil.which("javac", path=child_env["PATH"])).resolve() == javac.resolve()
+          
+              def verify_jar(row):
+                  path = work / row["file"]
+                  assert path.is_file() and not path.is_symlink() and path.stat().st_size == row["size"]
+                  with path.open("rb") as fp:
+                      assert hashlib.file_digest(fp, "sha512").hexdigest() == row["sha512"]
+                  with path.open("rb") as fp:
+                      assert hashlib.file_digest(fp, "sha256").hexdigest() == row["sha256"]
+                  return path
+          
+              def verify_releases():
+                  for row in releases:
+                      verify_jar(row)
+          
+              for row in releases:
+                  path = work / row["file"]
+                  assert not path.exists()
+                  curl_text, _ = stage(row["port"] + "-download", 0, [
+                      "curl", "--disable", "--proto", "=https", "--fail", "--silent", "--show-error",
+                      "--max-time", "90", "--max-filesize", str(row["size"]), "--output", str(path),
+                      "--write-out", "%{http_code}\n", row["url"]], timeout=100)
+                  assert curl_text == b"200\n"
+                  verify_jar(row)
+              verify_releases()
+              jar = verify_jar(releases[0])
+              digest = releases[0]["sha256"]
+              previous = sorted(before["modules"])
+              family = "effect_definitions"
+              current = sorted([*previous, family])
+              relative = "mods/createaddition"
+              common = [sys.executable, "-B", "scripts/port_batch.py", str(jar), "--port-dir", relative, "--json", "-j", "1"]
+          
+              def modules(name, rc, names, changes, extra=()):
+                  stdout, _ = stage(name, rc, common + ["--modules", *extra])
+                  assert json.loads(stdout) == [{"port": relative, "sha256": digest, "modules": names,
+                                                "changes": changes}], name
+                  verify_releases()
+          
+              def initial(name, rc, changes, extra=()):
+                  stdout, _ = stage(name, rc, common + ["--initial-modules", family,
+                                                        "--source-sha256", digest, *extra])
+                  assert json.loads(stdout) == {"port": relative, "sha256": digest, "modules": [family],
+                                                "changes": changes, "receipt_written": False}, name
+                  verify_releases()
+          
+              try:
+                  modules("old-modules", 0, previous, [])
+                  assert read_exact(lock, expected["old_lock"]) == old_lock and not output.exists()
+                  initial("initial-preview", 1, ["src/release_effect_definitions.rs"])
+                  assert read_exact(lock, expected["old_lock"]) == old_lock and not output.exists()
+                  initial("initial-write", 0, ["src/release_effect_definitions.rs"], ["--write"])
+                  actual = read_exact(output, expected["new_generated"])
+                  assert read_exact(lock, expected["old_lock"]) == old_lock
+                  status(["?? mods/createaddition/src/release_effect_definitions.rs"])
+                  modules("adopt-preview", 1, current, ["module-lock.json"], ["--adopt", family])
+                  assert read_exact(lock, expected["old_lock"]) == old_lock
+                  modules("adopt-write", 0, current, ["module-lock.json"], ["--adopt", family, "--write"])
+                  actual_lock = read_exact(lock, expected["new_lock_comparison"])
+                  after = json.loads(actual_lock)
+                  assert {k:v for k,v in before.items() if k!="modules"} == {k:v for k,v in after.items() if k!="modules"}
+                  assert {k:v for k,v in after["modules"].items() if k!=family} == before["modules"]
+                  assert after["modules"][family] == {
+                      "path": "src/release_effect_definitions.rs",
+                      "rules": {"effect_definitions-rules.json": expected["new_rule"][1]},
+                      "sha256": expected["new_generated"][1]}
+                  modules("new-modules", 0, current, [])
+                  assert read_exact(output, expected["new_generated"]) == actual
+                  assert read_exact(lock, expected["new_lock_comparison"]) == actual_lock
+                  assert read_exact(rule, expected["new_rule"]) == rule_raw
+                  status([" M mods/createaddition/module-lock.json", "?? mods/createaddition/src/release_effect_definitions.rs"])
+                  test_code = ("import sys,unittest;sys.path.insert(0,sys.argv[1]);import test_port_modules as t;"
+                               "s=unittest.defaultTestLoader.loadTestsFromTestCase(t.RegisteredEffectDefinitions);"
+                               "assert s.countTestCases()==2;r=unittest.TextTestRunner(verbosity=2).run(s);"
+                               "sys.exit(0 if r.wasSuccessful() and r.testsRun==2 and not r.skipped else 1)")
+                  stage("registered-effect-definitions-tests", 0,
+                        [sys.executable, "-I", "-B", "-c", test_code, str(repo / "scripts")], timeout=120)
+                  verify_releases()
+                  for path, compare in owner_data.items():
+                      read_exact(owner / path, compare)
+                  read_exact(repo / "scripts/port_effects.py", expected["gen_new"])
+                  read_exact(repo / "scripts/test_port_modules.py", expected["test_new"])
+                  assert read_exact(output, expected["new_generated"]) == actual
+                  assert read_exact(lock, expected["new_lock_comparison"]) == actual_lock
+                  assert read_exact(rule, expected["new_rule"]) == rule_raw
+                  status([" M mods/createaddition/module-lock.json", "?? mods/createaddition/src/release_effect_definitions.rs"])
+                  files = {"effect_definitions-rules.json": rule_raw, "release_effect_definitions.rs": actual,
+                           "module-lock.json": actual_lock}
+                  for name, raw in files.items():
+                      safe_text(raw)
+                      (receipts / name).write_bytes(raw)
+                  summary = {"status": "ACTUAL_CCA_ORIGINAL_RELEASE_SINGLETON_FORMAT_ADOPTED",
+                             "prior": prior, "head": head, "release_sha256": digest,
+                             "release_sha512": releases[0]["sha512"], "release_bytes": releases[0]["size"],
+                             "existing_create_dependency_sha256": releases[1]["sha256"],
+                             "old_lock": expected["old_lock"], "actual_new_lock": pin(actual_lock),
+                             "new_rules": pin(rule_raw), "actual_generated": pin(actual),
+                             "unchanged_sibling_lock_rows": len(previous), "stages": stages,
+                             "gameplay": "not_run", "native_compilation": "not_run"}
+                  (receipts / "summary.json").write_text(json.dumps(summary, sort_keys=True, indent=2)+"\n")
+                  assert len(stages)==11
+                  selected = set(files) | {"summary.json"} | {
+                      name+ext for name in stages for ext in (".stdout", ".stderr", ".rc")}
+                  assert {path.name for path in receipts.iterdir()} == selected
+                  assert all((receipts / name).is_file() and not (receipts / name).is_symlink() for name in selected)
+                  assert sum((receipts/name).stat().st_size for name in selected) <= 1 << 20
+                  artifact = Path(tempfile.mkdtemp(prefix="mmc-cca-singleton-text-", dir=runner))
+                  for name in sorted(selected):
+                      raw = (receipts / name).read_bytes()
+                      safe_text(raw)
+                      shutil.copyfile(receipts / name, artifact / name)
+                      assert (artifact / name).read_bytes() == raw
+                  assert {path.name for path in artifact.iterdir()} == selected
+              finally:
+                  # No reviewed source is overwritten. Only restore prior generated
+                  # receipt and remove exactly the ephemeral missing-only new output.
+                  assert lock.is_file() and not lock.is_symlink()
+                  if lock.read_bytes() != old_lock:
+                      lock.write_bytes(old_lock)
+                  if output.exists() or output.is_symlink():
+                      assert output.is_file() and not output.is_symlink()
+                      output.unlink()
+              status([])
+          
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as target:
+              target.write("artifact_dir=" + str(artifact) + "\n")
+          print("Actual original CCA singleton registration re-rendered and adopted; exact verified text only.")
+          PY
+      - name: Upload verified CCA singleton generated text only
+        if: github.event_name == 'pull_request' && github.head_ref == 'dot/importer-cca-singleton-effect-format-release-codegen-dec30' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && steps.cca_effect_singleton_codegen.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cca-singleton-effect-definition-${{ github.event.pull_request.head.sha }}
+          path: ${{ steps.cca_effect_singleton_codegen.outputs.artifact_dir }}
+          if-no-files-found: error
+          retention-days: 3
+
   # This is the required check. Cancellation or an unexplained skip must fail.
   # Add every new job to needs.
   gate:
