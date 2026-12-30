@@ -1563,12 +1563,14 @@ mod native_registered_cooking_tests {
 
     #[test]
     fn registered_output_refusal_never_pays_input_or_fuel() {
-        let mut state = Smelting::default();
-        state.slots = [
-            Some(raw("create:raw_zinc", 2)),
-            Some(raw("minecraft:coal", 2)),
-            Some(raw("create:brass_ingot", 64)),
-        ];
+        let mut state = Smelting {
+            slots: [
+                Some(raw("create:raw_zinc", 2)),
+                Some(raw("minecraft:coal", 2)),
+                Some(raw("create:brass_ingot", 64)),
+            ],
+            ..Default::default()
+        };
         let before = state.slots.clone();
         state.advance(
             2,
