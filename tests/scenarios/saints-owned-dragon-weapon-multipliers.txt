@@ -22,13 +22,13 @@ await 10 Summoned new Ravager
 cmd data merge entity @e[tag=wr_case,limit=1] {NoAI:1b,PersistenceRequired:1b}
 await 10 Modified entity data|Nothing changed
 cmd effect give @e[tag=wr_case,limit=1] minecraft:fire_resistance infinite 0 true
-await 10 Applied effect|already has
+await-cmd 10 following entity data: -1$ && data get entity @e[tag=wr_case,limit=1] active_effects[{id:"minecraft:fire_resistance"}].duration
 cmd attribute @e[tag=wr_case,limit=1] minecraft:armor base set 0
 await 10 The base value for attribute Armor
 cmd attribute @e[tag=wr_case,limit=1] minecraft:knockback_resistance base set 1
 await 10 The base value for attribute
-bot expect entity minecraft:ravager near 1027.5 120 1032.5 within 1 count 1
-await 10 \[bot\] expect entity ok
+bot expect entity-within 20 minecraft:ravager near 1027.5 120 1032.5 within 1 count 1
+await 25 \[bot\] expect entity ok minecraft:ravager
 cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_sword
 await 10 Replaced a slot on tester
 cmd tp @e[tag=wr_case,limit=1] 1027.5 120 1032.5
@@ -63,13 +63,13 @@ await 10 Added tag
 cmd data merge entity @e[tag=wr_case,limit=1] {NoAI:1b,PersistenceRequired:1b}
 await 10 Modified entity data|Nothing changed
 cmd effect give @e[tag=wr_case,limit=1] minecraft:fire_resistance infinite 0 true
-await 10 Applied effect|already has
+await-cmd 10 following entity data: -1$ && data get entity @e[tag=wr_case,limit=1] active_effects[{id:"minecraft:fire_resistance"}].duration
 cmd attribute @e[tag=wr_case,limit=1] minecraft:armor base set 0
 await 10 The base value for attribute Armor
 cmd attribute @e[tag=wr_case,limit=1] minecraft:knockback_resistance base set 1
 await 10 The base value for attribute
-bot expect entity minecraft:ravager near 1027.5 120 1032.5 within 1 count 1
-await 10 \[bot\] expect entity ok
+bot expect entity-within 20 minecraft:ravager near 1027.5 120 1032.5 within 1 count 1
+await 25 \[bot\] expect entity ok minecraft:ravager
 # A solitary first target receives the katana's independent 10-point lightning follow-up.
 # Divert that existing effect to a separate live witness so this measures only the direct hit.
 cmd summon minecraft:iron_golem 1033.5 120 1033.5 {NoAI:1b,PersistenceRequired:1b,Tags:["wr_chain_witness"]}
@@ -113,13 +113,13 @@ await 10 Added tag
 cmd data merge entity @e[tag=wr_case,limit=1] {NoAI:1b,PersistenceRequired:1b}
 await 10 Modified entity data|Nothing changed
 cmd effect give @e[tag=wr_case,limit=1] minecraft:fire_resistance infinite 0 true
-await 10 Applied effect|already has
+await-cmd 10 following entity data: -1$ && data get entity @e[tag=wr_case,limit=1] active_effects[{id:"minecraft:fire_resistance"}].duration
 cmd attribute @e[tag=wr_case,limit=1] minecraft:armor base set 0
 await 10 The base value for attribute Armor
 cmd attribute @e[tag=wr_case,limit=1] minecraft:knockback_resistance base set 1
 await 10 The base value for attribute
-bot expect entity minecraft:ravager near 1027.5 120 1032.5 within 1 count 1
-await 10 \[bot\] expect entity ok
+bot expect entity-within 20 minecraft:ravager near 1027.5 120 1032.5 within 1 count 1
+await 25 \[bot\] expect entity ok minecraft:ravager
 cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
 await 10 Replaced a slot on tester
 cmd tp @e[tag=wr_case,limit=1] 1027.5 120 1032.5

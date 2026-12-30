@@ -38,9 +38,17 @@ wait 1.5
 cmd data get entity @e[tag=vara_target,limit=1] Health
 wait 0.5
 expect Husk has the following entity data: 100(?:\.0)?f
+# Freeze before opening sight so the AI cannot choose a bite or tail lash at the old range.
+cmd tick freeze
+await 5 The game is frozen
 cmd fill 1007 120 1027 1043 125 1027 minecraft:air
 await 30 Successfully filled
 cmd tp @e[tag=vara_dragon,limit=1] 1025.5 120 1025.5 0 0
+# At this gap 1.0.0c prioritizes Horn Thrust. Confirm both positions before combat resumes.
+await-cmd 5 ^Test passed && execute if entity @e[tag=vara_dragon,x=1025.5,y=120,z=1025.5,distance=..0.05] if entity @e[tag=vara_target,x=1025.5,y=120,z=1029.5,distance=..0.05]
+cmd tick unfreeze
+await 5 The game is running normally
+await 5 \[bot\] entity sound: saintsdragons:varasuchus_horngore\b
 # 8 raw horn damage against 17 effective armor gives 3.84 damage.
 await-cmd 5 Husk has the following entity data: 96\.1[56][0-9]*f && data get entity @e[tag=vara_target,limit=1] Health
 # At exactly half health the phase shift is eligible and the wounded water-seeking goal stays idle.

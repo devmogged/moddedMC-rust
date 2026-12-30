@@ -99,6 +99,9 @@ await 10 ^Nothing changed\. The specified properties already have these values\.
 await-cmd 15 ^Test passed && execute positioned 3296 80 -416 if data block 3296 150 -416 Items[0].components."minecraft:custom_data".appearance if data entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:appearance"
 cmd execute positioned 3296 80 -416 run data modify block 3296 150 -416 Items[0].components."minecraft:custom_data".appearance set from entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:appearance"
 await 10 ^Nothing changed\. The specified properties already have these values\.?$
+# After teleport the resident is queryable before the surrounding chunks.
+# Check all four corners of the roost area before flushing with tester online.
+await-cmd 90 ^Test passed && execute if loaded 3232 80 -480 if loaded 3360 80 -480 if loaded 3232 80 -352 if loaded 3360 80 -352
 cmd save-all flush
 await 45 Saved the game
 reject-log (?i)panicked|failed to register|\[bot\] error

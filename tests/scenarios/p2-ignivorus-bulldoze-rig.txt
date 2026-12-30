@@ -1,4 +1,4 @@
-# 0.9.88 IgnivorusAnimationHandler chooses two grounded bulldoze loops using rider input.
+# 1.0.0c IgnivorusAnimationHandler.selectMovementAnimation checks bulldozing before water and idle.
 # This checks server-synchronized original clip IDs, not graphical pose or key bindings.
 mods target/mods/saints-dragons.mmc
 start
@@ -14,6 +14,15 @@ bot input none
 bot action moddedmc:double_tap/forward pressed
 bot action moddedmc:double_tap/forward released
 await-cmd 10 has the following entity data: 0b$ && data get entity @e[tag=q_ignivorus,limit=1] data."saintsdragons:ignivorus_combat".bulldoze
+# The shared waterlogged fence can flood the course. Guarantee water contact
+# after exiting bulldoze, then drain the source and its runoff for dry idle.
+cmd execute at @e[tag=q_ignivorus,limit=1] run fill ~-2 100 ~-2 ~2 100 ~2 minecraft:water
+await 10 Successfully filled|No blocks were filled
+await-cmd 10 has the following entity data: "animation.ignivorus.swim" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+cmd setblock 1027 101 1031 minecraft:oak_fence[waterlogged=false]
+cmd fill 1001 100 1001 1041 101 1041 minecraft:air replace minecraft:water
+await 10 Successfully filled
+await-cmd 5 ^Test passed && execute as tester on vehicle if entity @s[tag=q_ignivorus]
 await-cmd 10 has the following entity data: "animation.ignivorus.idle" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
 bot quit
 stop

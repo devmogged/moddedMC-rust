@@ -5,21 +5,31 @@ await 10 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
-cmd tp tester 1038.5 301 1040.5
-await 10 \[bot\] teleported to .*1038\.5.*1040\.5
 cmd forceload add 1007 1007 1051 1063
 await 10 Marked .*force loaded
 await-cmd 60 ^Test passed && execute if loaded 1007 299 1007 if loaded 1007 299 1008 if loaded 1007 299 1024 if loaded 1007 299 1040 if loaded 1007 299 1056 if loaded 1008 299 1007 if loaded 1008 299 1008 if loaded 1008 299 1024 if loaded 1008 299 1040 if loaded 1008 299 1056 if loaded 1024 299 1007 if loaded 1024 299 1008 if loaded 1024 299 1024 if loaded 1024 299 1040 if loaded 1024 299 1056 if loaded 1040 299 1007 if loaded 1040 299 1008 if loaded 1040 299 1024 if loaded 1040 299 1040 if loaded 1040 299 1056
 cmd fill 1007 299 1007 1051 299 1063 minecraft:stone
 await 60 Successfully filled|No blocks were filled
+# Keep a ground engagement with room for the six-block body but no takeoff corridor.
+cmd fill 1018 307 1018 1032 307 1032 minecraft:stone
+await 60 Successfully filled|No blocks were filled
+# Keep the floor clear of the animated mouth and its line of fire.
+cmd fill 1024 299 1034 1030 299 1046 minecraft:air
+await 10 Successfully filled|No blocks were filled
+cmd tp tester 1038.5 301 1040.5
+await 10 \[bot\] teleported to .*1038\.5.*1040\.5
 cmd saintsdragons spawn ignivorus 1025 300 1025
-await 10 saintsdragons:ignivorus: spawned \d+
+await-all 30 saintsdragons:ignivorus: spawned \d+ && \[bot\] entity dimensions ravager
 cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1025,y=300,z=1025,distance=..8,limit=1] add breath_dragon
 await 5 Added tag 'breath_dragon' to Ravager
-# DragonEntity.isAlly in 0.9.88 includes Iron Golems. Verify the ally
-# exclusion, then use the hostile attacker from p21 to create a ribbon.
 cmd summon minecraft:iron_golem 1025.5 300 1030.5 {NoAI:1b,Tags:["breath_ally"]}
 await 5 Summoned new Iron Golem
+# In 1.0.0c village defenders are protected only during raids. Use a real team here.
+cmd team add dragon_allies
+cmd team join dragon_allies @e[tag=breath_dragon,limit=1]
+await 10 ^Added [0-9a-f-]+ to team dragon_allies$
+cmd team join dragon_allies @e[tag=breath_ally,limit=1]
+await 10 ^Added [0-9a-f-]+ to team dragon_allies$
 cmd damage @e[tag=breath_dragon,limit=1] 1 minecraft:mob_attack by @e[tag=breath_ally,limit=1]
 await 5 Applied 1 damage to Ravager
 cmd tick sprint 20t
@@ -27,33 +37,34 @@ await 30 \[bot\] chat: .*commands\.tick\.sprint\.report
 await-cmd 10 has the following entity data: [0-9]+$ && data get entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".last_hurt
 await-cmd 10 has the following entity data: 0$ && data get entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".target
 await-cmd 10 has the following entity data: 100f$ && data get entity @e[tag=breath_ally,limit=1] Health
-cmd kill @e[tag=breath_ally]
-cmd tp @e[tag=breath_dragon,limit=1] 1025.5 300 1025.5 0 0
-cmd summon minecraft:husk 1025.5 300 1030.5 {NoAI:1b,Tags:["breath_target"]}
-await 5 Summoned new Husk
-cmd damage @e[tag=breath_dragon,limit=1] 1 minecraft:mob_attack by @e[tag=breath_target,limit=1]
-await 5 Applied 1 damage to Ravager
-await-cmd 15 has the following entity data: [1-9][0-9]* && data get entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".target
 cmd tick freeze
 await 5 The game is frozen
-# Slow stepping makes the exact ribbon creation tick easy to observe.
-cmd tick rate 1
-await 5 Set the target tick rate to 1\.0
+cmd kill @e[tag=breath_ally]
+await 5 Killed Iron Golem
 cmd tp @e[tag=breath_dragon,limit=1] 1025.5 300 1025.5 0 0
 await 5 Teleported Ravager to 1025\.5, 300, 1025\.5
-cmd tp @e[tag=breath_target,limit=1] 1025.5 300 1040.5
-await 5 Teleported Husk to 1025\.5, 300, 1040\.5
-cmd data modify entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".next_decision set value 2147483647L
+# Keep Roar (slot 5) on cooldown so its magma pillars cannot displace the target.
+cmd data modify entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".ready[5] set value 2147483647L
 await 5 Modified entity data of Ravager
-cmd data modify entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".age set value 9
-await 5 Modified entity data of Ravager|Nothing changed\. The specified properties already have these values
-cmd data modify entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".attack set value "Breath"
-await 5 Modified entity data of Ravager|Nothing changed\. The specified properties already have these values
-cmd tick step 2t
-await 5 Stepping 2 tick\(s\)
+# Let the AI choose breath against a hostile attacker within the 10 to 24 block body gap.
+cmd summon minecraft:husk 1025.5 300 1050.5 {NoAI:1b,Health:100f,attributes:[{id:"minecraft:max_health",base:100.0d}],Tags:["breath_target"]}
+await 5 Summoned new Husk
+await-cmd 5 ^Test passed && execute if entity @e[tag=breath_target,x=1025.5,y=300,z=1050.5,distance=..0.1,nbt={Health:100f}]
+cmd damage @e[tag=breath_dragon,limit=1] 1 minecraft:mob_attack by @e[tag=breath_target,limit=1]
+await 5 Applied 1 damage to Ravager
+cmd tick unfreeze
+await-all 15 The game is running normally && \[bot\] entity sound: saintsdragons:ignivorus_fire_breath_start
+cmd tick freeze
+await 5 The game is frozen
+await-cmd 15 has the following entity data: [1-9][0-9]* && data get entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".target
+await-cmd 5 ^Test passed && execute if data entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat"{attack:"Breath",breath_used:0f} unless entity @e[type=minecraft:item_display,nbt={item:{id:"saintsdragons:lightning_arc_display"}}]
+# The first active section emits at age ten. Sample one tick into its five-tick lifetime.
+cmd summon minecraft:item 1037.5 303 1038.5 {Tags:["ribbon_clock"],NoGravity:1b,PickupDelay:32767s,Age:0s,Item:{id:"minecraft:stick",count:1}}
+await-cmd 5 ^Test passed && execute if entity @e[tag=ribbon_clock,nbt={Age:0s}]
+cmd tick step 11t
+await 5 Stepping 11 tick\(s\)
+await-cmd 5 ^Test passed && execute if entity @e[tag=ribbon_clock,nbt={Age:11s}]
 await-cmd 6 ^Test passed && execute if entity @e[type=minecraft:item_display,nbt={item:{id:"saintsdragons:lightning_arc_display",components:{"minecraft:custom_data":{"moddedmc:ribbon":{lifetime:5}}}}}]
-cmd tick rate 20
-await 5 Set the target tick rate to 20\.0
 # Both the five-tick ribbon and the dragon rig survive more than 40 frozen host ticks.
 wait 3
 await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item_display,nbt={item:{id:"saintsdragons:lightning_arc_display"}}]
@@ -62,6 +73,7 @@ cmd kill @e[tag=breath_dragon]
 await 5 Killed Ravager
 cmd tick step 5t
 await 5 Stepping 5 tick\(s\)
+await-cmd 5 has the following entity data: 16s$ && data get entity @e[tag=ribbon_clock,limit=1] Age
 await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{id:"saintsdragons:lightning_arc_display"}}]
 cmd tick unfreeze
 await 5 The game is running normally

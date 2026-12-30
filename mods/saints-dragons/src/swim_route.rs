@@ -1033,6 +1033,17 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     {
         return false;
     }
+    // DragonSwimWanderBehaviour.canYieldIdle: investigation takes precedence
+    // over Varasuchus wander even before the attacker comes into view.
+    if name == "varasuchus"
+        && key == SWIM_IDLE
+        && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        && water
+        && !fighting
+        && crate::senses::varasuchus_investigating_hit(mob.id())
+    {
+        return false;
+    }
     let wanted = eligible
         && water
         && if key == ESCAPE {

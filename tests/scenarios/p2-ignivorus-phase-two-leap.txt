@@ -1,4 +1,4 @@
-# Saint's Dragons 0.9.88 Ignivorus: the same mounted forward binds bulldoze in phase one and leap in phase two.
+# Saint's Dragons 1.0.0c Ignivorus: the same mounted forward binds bulldoze in phase one and leap in phase two.
 # Actual client actions, world-space rise/travel/landing and attributed impact; no graphical or key-mapping claim.
 mods target/mods/saints-dragons.mmc
 start
@@ -35,6 +35,12 @@ cmd summon minecraft:pig 1033.5 100 1016.5 {NoAI:1b,Silent:1b,Health:100.0f,attr
 await 10 Summoned new Pig
 cmd summon minecraft:villager 1020.5 100 1066.5 {NoAI:1b,Silent:1b,Tags:["leap_ally"]}
 await 10 Summoned new Villager
+# In 1.0.0c village defenders are protected only during raids. Use a real team here.
+cmd team add dragon_allies
+cmd team join dragon_allies @e[tag=q_ignivorus,limit=1]
+await 10 ^Added [0-9a-f-]+ to team dragon_allies$
+cmd team join dragon_allies @e[tag=leap_ally,limit=1]
+await 10 ^Added [0-9a-f-]+ to team dragon_allies$
 await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=q_ignivorus] if entity @e[tag=leap_landing,nbt={Health:100.0f}] if entity @e[tag=leap_ally,nbt={Health:20.0f}] if entity @e[tag=leap_launch_control,nbt={Health:100.0f}]
 bot action moddedmc:double_tap/forward pressed
 bot action moddedmc:double_tap/forward released

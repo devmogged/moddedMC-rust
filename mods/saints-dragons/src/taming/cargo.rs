@@ -144,9 +144,16 @@ fn item(stack: &Stack) -> Option<&str> {
 }
 
 fn capacity(mob: Entity<'_>) -> Option<usize> {
-    match MOBS.get()?.kind(mob)? {
-        "saintsdragons:cindervane" | "saintsdragons:stegonaut" => Some(15),
-        "saintsdragons:sylvestria" => Some(15),
+    equipment_capacity(MOBS.get()?.kind(mob)?)
+}
+
+fn equipment_capacity(kind: &str) -> Option<usize> {
+    match kind {
+        "saintsdragons:cindervane"
+        | "saintsdragons:stegonaut"
+        | "saintsdragons:hakuguma"
+        | "saintsdragons:sylvestria" => Some(15),
+        kind if super::release_equipment::armor_for(kind).is_some() => Some(0),
         "saintsdragons:atroxiia" => Some(10),
         _ => None,
     }
@@ -174,7 +181,7 @@ fn access(context: &[u8; 18]) -> [Access; SLOTS] {
         },
         1 => Access {
             take: chest,
-            insert: saddle && !chest,
+            insert: context[16] != 0 && saddle && !chest,
         },
         _ => {
             let active = chest && i < 2 + usize::from(context[16]);
@@ -217,10 +224,9 @@ pub(crate) fn open(world: World<'_>, rider: Entity<'_>, mob: Entity<'_>) {
     open_checked(world, rider, mob);
 }
 
-pub(super) fn open_sylvestria_equipment(world: World<'_>, rider: Entity<'_>, mob: Entity<'_>) {
+pub(super) fn open_equipment(world: World<'_>, rider: Entity<'_>, mob: Entity<'_>) {
     let Some(mobs) = MOBS.get() else { return };
-    if mobs.kind(mob) == Some("saintsdragons:sylvestria")
-        && !crate::eggs::is_juvenile(mob)
+    if !crate::eggs::is_juvenile(mob)
         && tamed(mob).is_some_and(|s| !s.saddle && mobs.uuid(rider) == Some(s.owner))
     {
         open_checked(world, rider, mob);
@@ -405,7 +411,7 @@ pub(crate) fn changed(mut event: ManagedChange<'_>) {
             if mob.flags() & ENTITY_ALIVE == 0
                 || state.owner != event.change.player_uuid
                 || !matches(mob, state, &before, event.change.inventory, event.context)
-                || chest && !saddle
+                || chest && (!saddle || cap == 0)
                 || state.chest && !saddle
                 || proposed[2 + cap..STATE_SLOT].iter().any(|s| !s.is_empty())
                 || !state.chest && proposed[2..STATE_SLOT].iter().any(|s| !s.is_empty())
@@ -506,6 +512,37 @@ pub(super) fn drop_stacks(world: World<'_>, mob: Entity<'_>, stacks: Vec<Stack>)
 #[cfg(test)]
 mod presentation_tests {
     use super::*;
+
+    #[test]
+    fn equipment_slots_follow_the_species_chest_inventory() {
+        let mut context = [0; 18];
+        let saddle = fastnbt::to_bytes(&attachment(SADDLE)).unwrap();
+        let chest = fastnbt::to_bytes(&attachment(CHEST)).unwrap();
+        for (species, slots) in [
+            ("raevyx", 0),
+            ("varasuchus", 0),
+            ("volitans", 0),
+            ("atroxiia", 10),
+            ("cindervane", 15),
+            ("hakuguma", 15),
+            ("stegonaut", 15),
+            ("sylvestria", 15),
+        ] {
+            assert_eq!(
+                equipment_capacity(&format!("saintsdragons:{species}")),
+                Some(slots)
+            );
+            context[16] = slots as u8;
+            context[17] = 0;
+            assert!(accepts(&context, 0, &saddle));
+            assert!(!accepts(&context, 1, &chest));
+            context[17] = 1;
+            assert!(!accepts(&context, 0, &saddle));
+            assert_eq!(accepts(&context, 1, &chest), slots > 0);
+        }
+        assert_eq!(equipment_capacity("saintsdragons:ignivorus"), None);
+        assert_eq!(equipment_capacity("saintsdragons:nulljaw"), None);
+    }
 
     #[test]
     fn marker_preserves_identity_and_cargo_visibility() {

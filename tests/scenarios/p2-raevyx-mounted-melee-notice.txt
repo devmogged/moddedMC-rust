@@ -29,13 +29,23 @@ wait 0.5
 bot use-entity ravager 1025.5 100 1025.5 off
 await 15 Dragon tamed\.
 cmd item replace entity tester weapon.offhand with minecraft:air
-cmd item replace entity tester weapon.mainhand with minecraft:air
-wait 0.5
+cmd gamemode survival tester
+await 15 Set tester's game mode to Survival Mode
+cmd item replace entity tester weapon.mainhand with minecraft:saddle
+bot expect inventory-within 10 slot 36 minecraft:saddle 1
+await 15 expect inventory ok slot 36 (?:minecraft:)?saddle 1
+bot use-entity ravager 1025.5 100 1025.5 main
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 15 expect inventory ok slot 36 (?:minecraft:)?air 0
 cmd data merge entity @e[tag=q_raevyx,limit=1] {NoAI:0b}
 await-cmd 5 ^Test passed && execute if entity @e[tag=q_raevyx,limit=1] unless entity @e[tag=q_raevyx,nbt={NoAI:1b}]
 await-cmd 15 ^Test passed && execute at @e[tag=q_raevyx,limit=1] as @e[type=minecraft:item_display,distance=..8] if data entity @s item.components."minecraft:custom_data"."moddedmc:rig_beaming" unless data entity @s item.components."minecraft:custom_data"."saintsdragons:beam_energy"
 bot use-entity ravager 1025.5 100 1025.5 main
-wait 0.75
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=q_raevyx]
+# Let any landing recovery finish before rider input.
+cmd tick sprint 42t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=q_raevyx]
 bot expect riding ravager
 await 15 \[bot\] expect riding ok ravager
 await-cmd 10 ^Test passed && execute at @e[tag=q_raevyx,limit=1] as @e[type=minecraft:item_display,distance=..8] if data entity @s item.components."minecraft:custom_data"."moddedmc:rig_beaming" if data entity @s item.components."minecraft:custom_data"{"saintsdragons:beam_energy":1.0f}

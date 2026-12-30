@@ -29,29 +29,33 @@ await 10 Added tag 'ground_swimmer'
 cmd summon minecraft:iron_golem 1025.5 100 1040.5 {NoAI:1b,Tags:["ground_target"]}
 cmd damage @e[tag=ground_swimmer,limit=1] 1 minecraft:mob_attack by @e[tag=ground_target,limit=1]
 await 10 Applied 1 damage to Ravager
-wait 15
+# Require the swimmer to reach the far side in water and actually hit the attacker.
+# Move the golem on the first hit so it survives to lead the shore pursuit.
+await-cmd 30 Test passed && execute if entity @e[tag=ground_swimmer,x=1000,y=100,z=1033,dx=48,dy=8,dz=27]
+await-cmd 15 Iron Golem has the following entity data: [1-9][0-9]?(?:\.[0-9]+)?f$ && data get entity @e[tag=ground_target,limit=1] Health
 cmd data get entity @e[tag=ground_swimmer,limit=1] Pos
 await 10 has the following entity data:
-# Manual: verify the swimmer routes around the obstacle and does not cross the dry wall.
+cmd execute if block 1025 104 1031 minecraft:stone
+await 10 Test passed
 cmd tp @e[tag=ground_target,limit=1] 1054.5 109 1040.5
-wait 15
-cmd data get entity @e[tag=ground_swimmer,limit=1] Pos
-await 10 has the following entity data:
+await 10 Teleported Iron Golem
 # Require dry ground contact well past the bank (the eight-tick handoff itself needs tick instrumentation).
 # Water routing is tick-budgeted; a loaded server can fall hundreds of ticks behind.
 await-cmd 90 Test passed && execute if entity @e[tag=ground_swimmer,x=1051,y=108,z=1000,dx=9,dy=3,dz=60,nbt={OnGround:1b}]
+cmd data get entity @e[tag=ground_swimmer,limit=1] Pos
+await 10 Ravager has the following entity data:
 cmd saintsdragons spawn nulljaw 1008 113 1008
 await 30 saintsdragons:nulljaw: spawned
 cmd saintsdragons spawn nulljaw 1030 113 1008
 await 30 saintsdragons:nulljaw: spawned
 cmd saintsdragons spawn nulljaw 1010 113 1020
 await 30 saintsdragons:nulljaw: spawned
-wait 8
 cmd damage @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1,sort=nearest] 1 minecraft:mob_attack by @e[tag=ground_target,limit=1]
+await 10 Applied 1 damage to Spider
 wait 8
 cmd execute if entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}}]
-await 10 Test passed
+await 10 Test passed. Count: 3
 # Manual: observe pack movement and response to retaliation; leader ranking is covered by a unit case.
-reject (?i)panic|panicked
+reject-log (?i)panic|panicked
 bot quit
 stop

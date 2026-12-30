@@ -37,9 +37,9 @@ cmd summon minecraft:villager 1025.5 105 1026.5 {NoAI:1b,Tags:["mossback_toxin_p
 await 10 Summoned new Villager
 bot look 0 80
 bot use-item main
-# Sound packets can arrive in either order; assert both in one log window.
+# Sound packets can arrive in any order. Check all three in the same window.
 wait 5
-expect-all \[bot\] sound: saintsdragons:mossback_landed && \[bot\] sound: saintsdragons:mossback_toxin
+expect-all \[bot\] sound: entity\.snowball\.throw && \[bot\] sound: saintsdragons:mossback_landed && \[bot\] sound: saintsdragons:mossback_toxin
 cmd data get entity @e[tag=mossback_toxin_probe,limit=1] active_effects
 await 5 Villager has the following entity data: (?=.*minecraft:poison)(?=.*minecraft:nausea)(?=.*minecraft:blindness)
 cmd data get entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1025.5,y=105,z=1025.5,distance=..5,sort=nearest,limit=1] Health
@@ -67,11 +67,34 @@ await 10 (?i)unfrozen|running normally
 cmd kill @e[tag=thrown_mossback,limit=1]
 wait 3
 expect-all \[bot\] sound: saintsdragons:mossback_die && Killed Wolf
+# Freeze both launches before the first growth tick. Capture the first baby
+# in flight and throw the captured stack at a fresh target away from adult loot.
+cmd tp tester 1033.5 105 1033.5 0 80
+await 10 Teleported tester
+cmd summon minecraft:villager 1033.5 105 1035.5 {NoAI:1b,Tags:["baby_toxin_probe"]}
+await 10 Summoned new Villager
+cmd tick freeze
+await 10 The game is frozen
 cmd item replace entity tester hotbar.0 with saintsdragons:mossback[minecraft:custom_data={BabyMossback:1b}]
 await 5 Replaced a slot on tester
+bot look 0 80
 bot use-item main
+await 5 \[bot\] sound: entity\.snowball\.throw
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}},Age:-24000,Health:1f,OnGround:0b},x=1033.5,y=105,z=1033.5,distance=..2] unless data entity tester Inventory[{Slot:0b}]
+bot use-entity wolf 1033.5 105.73 1033.61 main
+await-cmd 5 tester has the following entity data: (?=.*BabyMossback: 1b)(?=.*count: 1\b)(?=.*id: "saintsdragons:mossback") && data get entity tester Inventory[{Slot:0b}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:wolf,x=1033.5,y=105,z=1033.5,distance=..2]
+bot look 0 80
+bot use-item main
+await 5 \[bot\] sound: entity\.snowball\.throw
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}},Age:-24000,Health:1f,OnGround:0b},x=1033.5,y=105,z=1033.5,distance=..2] unless data entity tester Inventory[{Slot:0b}]
+cmd tick unfreeze
 wait 5
-expect-all \[bot\] sound: saintsdragons:mossback_landed && \[bot\] sound: saintsdragons:mossback_die
-reject (?i)panic|panicked|\[bot\] error
+reject \[bot\] sound: saintsdragons:mossback_hurt
+expect-all \[bot\] sound: saintsdragons:mossback_landed && \[bot\] sound: saintsdragons:mossback_toxin && \[bot\] sound: saintsdragons:mossback_die
+cmd data get entity @e[tag=baby_toxin_probe,limit=1] active_effects
+await 5 Villager has the following entity data: (?=.*minecraft:poison)(?=.*minecraft:nausea)(?=.*minecraft:blindness)
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}}] unless entity @e[type=minecraft:item,x=1033.5,y=105,z=1033.5,distance=..4,nbt={Item:{id:"saintsdragons:raw_mossback"}}] unless data entity tester Inventory[{id:"saintsdragons:raw_mossback"}]
 bot quit
 stop
+reject-log (?i)panic|panicked|\[bot\] error|\[bot\] (entity )?sound: (minecraft:)?entity\.wolf\.

@@ -1178,25 +1178,12 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
             UseResult::Pass
         };
     }
-    if kind == "saintsdragons:sylvestria" {
-        if player.vehicle().is_some() {
-            return UseResult::Consume;
-        }
-        if owner && !state.saddle {
-            drop(_guard);
-            cargo::open_sylvestria_equipment(click.world, player, mob);
-            return UseResult::Consume;
-        }
+    if kind == "saintsdragons:sylvestria" && player.vehicle().is_some() {
+        return UseResult::Consume;
     }
     if owner && profile.saddle && !state.saddle {
-        let name = crate::binders::saved_name(mob).unwrap_or_else(|| {
-            crate::roster::display(kind.trim_start_matches("saintsdragons:")).to_owned()
-        });
-        mobs.message(
-            player,
-            &format!("{name} won't let you ride without a saddle."),
-            true,
-        );
+        drop(_guard);
+        cargo::open_equipment(click.world, player, mob);
         return UseResult::Consume;
     }
 
@@ -1352,12 +1339,8 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             "minecraft:entity.donkey.chest"
         }
         _ if atroxiia_requires_saddle(kind, click.sneaking, state.saddle) => {
-            let name = crate::binders::saved_name(mob).unwrap_or_else(|| "Atroxiia".to_owned());
-            mobs.message(
-                player,
-                &format!("{name} won't let you ride without a saddle."),
-                true,
-            );
+            drop(_guard);
+            cargo::open_equipment(click.world, player, mob);
             return Some(UseResult::Success);
         }
         _ => return None,
@@ -1381,7 +1364,7 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 }
 
 // AtroxiiaInteractionHandler.java:193-215 calls the saddle helper before feeding;
-// DragonSaddleInteractionHelper.java:51-54 handles every standing unsaddled click.
+// DragonSaddleInteractionHelper opens the owned adult's menu on a standing unsaddled click.
 fn atroxiia_requires_saddle(kind: &str, sneaking: bool, saddled: bool) -> bool {
     kind == "saintsdragons:atroxiia" && !sneaking && !saddled
 }

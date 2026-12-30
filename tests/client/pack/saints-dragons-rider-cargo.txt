@@ -13,8 +13,10 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":3}
 cmd saintsdragons spawn cindervane 0 150 0
 cmd tag @e[type=minecraft:ravager,limit=1,sort=nearest] add cargo_mount
+tick 2
 cmd data merge entity @e[tag=cargo_mount,limit=1] {NoAI:1b}
 cmd tp @e[tag=cargo_mount,limit=1] 0.5 150 0.5 0 0
+cmd item replace entity TestClient weapon.mainhand with minecraft:air
 cmd item replace entity TestClient weapon.offhand with saintsdragons:creative_dragon_tame_meal
 client-step 6 use {"ticks":1}
 cmd item replace entity TestClient weapon.offhand with minecraft:air
@@ -52,6 +54,10 @@ client assert_result {"pointer":"/slots/0/item","equals":"minecraft:saddle"}
 client assert_result {"pointer":"/slots/1/item","equals":"minecraft:chest"}
 client screen_move {"dx":-37,"dy":-47,"rendered":true}
 client frame_stats {"frames":3,"timeout_ms":30000}
+cmd data get entity @e[tag=cargo_mount,limit=1] OnGround
+expect following entity data: 1b
+cmd data get entity @e[type=minecraft:item_display,nbt={item:{id:"saintsdragons:cindervane_display"}},limit=1] item.components."minecraft:custom_data"."moddedmc:rig_clip"
+expect "animation\.cindervane\.idle"
 client screenshot {"name":"rider-cargo-attached"}
 client assert_screenshot_pixels {"names":["rider-cargo-attached"],"x":622,"y":228,"width":180,"height":108,"rgb":"8B8B8B","min":15480,"max":15480}
 client assert_screenshot_pixels {"names":["rider-cargo-attached"],"x":622,"y":228,"width":180,"height":108,"rgb":"373737","min":1980,"max":1980}

@@ -58,7 +58,7 @@ await 10 Replaced a slot on tester
 await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:1,Inventory:[{Slot:1b,id:"saintsdragons:dragonlord_sword",count:1}]}]
 await-cmd 10 Found 1 matching item && clear tester #saintsdragons:worldroot_tools 0
 cmd effect give @e[tag=sd_wr_target,limit=1] minecraft:fire_resistance infinite 0 true
-await 10 Applied effect|Gave effect
+await-cmd 10 following entity data: -1$ && data get entity @e[tag=sd_wr_target,limit=1] active_effects[{id:"minecraft:fire_resistance"}].duration
 await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:1,Inventory:[{Slot:1b,id:"saintsdragons:dragonlord_sword",count:1}]}]
 await-cmd 10 ^The value of attribute Attack Damage for entity tester is 13(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 steps saints-owned-worldroot-grounded-hit

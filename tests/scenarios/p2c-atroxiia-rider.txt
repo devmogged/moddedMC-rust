@@ -9,11 +9,13 @@ cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 100 1029.5 0 0
-cmd forceload add 1013 1013 1037 1037
-await-cmd 60 ^Test passed && execute if loaded 1013 99 1013 if loaded 1013 99 1037 if loaded 1037 99 1013 if loaded 1037 99 1037
-cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
+# Gungnir and Precise Strike both move the mounted dragon forward (+Z).
+# Keep both attacks on dry ground for the next ability.
+cmd forceload add 1018 1013 1032 1155
+await-cmd 60 ^Test passed && execute if loaded 1018 99 1013 if loaded 1018 99 1155 if loaded 1032 99 1013 if loaded 1032 99 1155
+cmd fill 1018 99 1013 1032 99 1155 minecraft:stone
 await 30 Successfully filled|No blocks were filled
-cmd fill 1013 100 1013 1037 112 1037 minecraft:air
+cmd fill 1018 100 1013 1032 112 1155 minecraft:air
 await 30 Successfully filled|No blocks were filled
 cmd saintsdragons spawn atroxiia 1025 100 1025
 await 30 saintsdragons:atroxiia: spawned
@@ -75,11 +77,14 @@ bot action saintsdragons:ability_tertiary pressed
 bot action saintsdragons:ability_tertiary released
 await-cmd 8 has the following entity data: 2$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
 await-cmd 12 ^Test passed && execute if entity @e[tag=q_atroxiia,limit=1] unless data entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+await-cmd 5 ^Test passed && execute as tester on vehicle if entity @s[tag=q_atroxiia,x=1018,y=100,z=1038,dx=14,dy=0,dz=40,nbt={OnGround:1b}]
 bot action saintsdragons:ability_tertiary pressed
-wait 0.4
-bot action saintsdragons:ability_tertiary released
+wait 0.3
+bot action saintsdragons:ability_tertiary held
 await-cmd 8 has the following entity data: 3$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+bot action saintsdragons:ability_tertiary released
 await-cmd 12 ^Test passed && execute if entity @e[tag=q_atroxiia,limit=1] unless data entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active
+await-cmd 5 ^Test passed && execute as tester on vehicle if entity @s[tag=q_atroxiia,x=1018,y=100,z=1080,dx=14,dy=0,dz=75,nbt={OnGround:1b}]
 # A held quake runs the second phase at tick 22.
 bot action saintsdragons:ability_secondary pressed
 await-cmd 8 has the following entity data: 1$ && data get entity @e[tag=q_atroxiia,limit=1] data."saintsdragons:atroxiia_rider".active

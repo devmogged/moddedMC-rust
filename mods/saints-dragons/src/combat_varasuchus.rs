@@ -240,6 +240,12 @@ enum Guard {
     Parry(u64),
 }
 impl Guard {
+    // VarasuchusStatProfile.TailguardAbility includes two blend ticks per transition.
+    const STARTUP: u64 = 23 + 2;
+    const HOLD: u64 = 400 - Self::STARTUP;
+    const CANCEL: u64 = 20 + 2;
+    const PARRY: u64 = 15 + 2;
+
     fn can_parry(self, now: u64) -> bool {
         matches!(self, Self::Hold(end) if now < end)
     }
@@ -252,14 +258,14 @@ impl Guard {
     }
     fn release(self, now: u64) -> Self {
         match self {
-            Self::Startup(_) | Self::Hold(_) => Self::Cancel(now + 8),
+            Self::Startup(_) | Self::Hold(_) => Self::Cancel(now + Self::CANCEL),
             _ => self,
         }
     }
     fn advance(self, now: u64) -> Option<Self> {
         match self {
-            Self::Startup(end) if now >= end => Some(Self::Hold(end + 383)),
-            Self::Hold(end) if now >= end => Some(Self::Cancel(now + 8)),
+            Self::Startup(end) if now >= end => Some(Self::Hold(end + Self::HOLD)),
+            Self::Hold(end) if now >= end => Some(Self::Cancel(now + Self::CANCEL)),
             Self::Cancel(end) | Self::Parry(end) if now >= end => None,
             _ => Some(self),
         }
@@ -285,6 +291,7 @@ struct State {
     next: u64,
     ready: [u64; 7],
     last_hurt: Option<i32>,
+    projectile_hit: Option<(i32, i32)>,
     next_roost_poll: u64,
     linger: u16,
     water_history: WaterHistory,
@@ -579,7 +586,7 @@ impl GroundJump {
 impl State {
     fn try_parry(&mut self, now: u64) -> bool {
         if self.guard.is_some_and(|g| g.can_parry(now)) {
-            self.guard = Some(Guard::Parry(now + 17));
+            self.guard = Some(Guard::Parry(now + Guard::PARRY));
             self.clear_movement_input();
             true
         } else {
@@ -986,7 +993,9 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
             .save(mob);
         }
         "ability_primary" if !saved.phase_two && now >= s.guard_ready => {
-            state(mob, |s| s.guard = Some(Guard::Startup(now + 17)));
+            state(mob, |s| {
+                s.guard = Some(Guard::Startup(now + Guard::STARTUP))
+            });
             lock_guard_motion(world, mob);
             sound(world, mob, "saintsdragons:varasuchus_guarding", 1.2);
         }
@@ -1873,6 +1882,19 @@ fn nearest(
         .map(|(_, id)| id)
 }
 
+// DragonTargetingBehaviour.pollRetaliation uses a projectile bearing for an
+// unseen shooter. Match the impact to this attacker's hurt timestamp, even
+// when the projectile had already been seen in flight.
+pub(crate) fn record_projectile_hit(mob: Entity<'_>, attacker: i32) {
+    let impact = mob.age().map(|stamp| (attacker, stamp));
+    state(mob, |s| s.projectile_hit = impact);
+}
+
+fn retaliation_age(age: i32, stamp: i32) -> Option<u64> {
+    let elapsed = age.checked_sub(stamp)?;
+    (0..=100).contains(&elapsed).then_some(elapsed as u64)
+}
+
 /// VarasuchusTargetingBehaviour: owner defense, retaliation, wild baby defense and hunting.
 #[allow(clippy::too_many_lines)]
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -1919,14 +1941,19 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         protecting = true;
         defense = threat.filter(|id| usable(*id)).map(|id| (id, 2));
     }
+    let mut retaliation = None;
     if defense.is_none()
         && let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hurt != Some(stamp)
+        && let Some(age) = mob.age().and_then(|now| retaliation_age(now, stamp))
         && usable(id)
         && (!defending_roost || recent_attacker(mob, id))
     {
         state(mob, |s| s.last_hurt = Some(stamp));
         defense = Some((id, 3));
+        if s.projectile_hit != Some((id, stamp)) {
+            retaliation = Some((id, age));
+        }
     }
     // A fresh defense event has a one-shot timestamp. Preserve its UUID
     // behind cover without binding an unseen target to native navigation.
@@ -1942,6 +1969,8 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 s.committed = true;
                 s.baby_protection_target = None;
             });
+        } else if let Some((id, age)) = retaliation {
+            crate::senses::varasuchus_retaliation_lead(world, mob, id, age);
         }
         return false;
     }
@@ -2820,6 +2849,45 @@ fn forward_target(toward: [f64; 3], direction: [f64; 3], gap: f64, reach: f64, c
                 .map(|(a, b)| a * b)
                 .sum::<f64>()
                 > 0.0)
+}
+
+#[cfg(test)]
+mod retaliation_tests {
+    use super::retaliation_age;
+
+    #[test]
+    fn combat_observation_uses_the_original_hurt_tick() {
+        assert_eq!(retaliation_age(1, 0), Some(1));
+        assert_eq!(retaliation_age(107, 7), Some(100));
+        assert_eq!(retaliation_age(108, 7), None);
+        assert_eq!(retaliation_age(6, 7), None);
+    }
+}
+
+#[cfg(test)]
+mod tailguard_tests {
+    use super::Guard;
+
+    #[test]
+    fn guard_uses_release_transitions_and_four_hundred_ticks_total() {
+        let start = Guard::Startup(90 + Guard::STARTUP);
+        assert_eq!(start.advance(114), Some(start));
+        assert!(!start.can_parry(114));
+        let hold = start.advance(115).unwrap();
+        assert!(hold.can_parry(115));
+        assert!(hold.can_parry(489));
+        assert!(!hold.can_parry(490));
+        let cancel = hold.advance(490).unwrap();
+        assert_eq!(cancel.advance(511), Some(cancel));
+        assert_eq!(cancel.advance(512), None);
+        assert_eq!(start.release(92), Guard::Cancel(114));
+        assert_eq!(hold.release(116), Guard::Cancel(138));
+        let parry = Guard::Parry(116 + Guard::PARRY);
+        assert_eq!(parry.advance(132), Some(parry));
+        assert_eq!(parry.advance(133), None);
+        assert_eq!(parry.cooldown(), 300);
+        assert_eq!(cancel.cooldown(), 40);
+    }
 }
 
 #[cfg(test)]

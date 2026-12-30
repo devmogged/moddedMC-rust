@@ -1316,11 +1316,18 @@ fn fire_aura_bounds(min: [f64; 3], max: [f64; 3], allies: bool) -> ([f64; 3], [f
     (offset(min, inflation), add(max, inflation))
 }
 
-/// DragonEntity.isAlly protects village defenders from targeting and impacts.
+/// DragonEntity.isAlly also includes native teams via companion_ally.
 pub(crate) fn impact_ally(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
     crate::allies::is_ally(world, mob, target)
-        || village_defender(target.type_id())
-        || MOBS.get().is_some_and(|mobs| mobs.allied(mob, target))
+        || MOBS.get().is_some_and(|mobs| {
+            let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
+            protected_from_dragons(kind, || mobs.active_raid(world, target) == Some(true))
+        })
+}
+
+/// DragonTargetingHelper.isProtectedFromDragons checks the defender's position.
+fn protected_from_dragons(kind: &str, raided: impl FnOnce() -> bool) -> bool {
+    kind == crate::ivy::KIND || (village_defender(kind) && raided())
 }
 
 pub(crate) fn village_defender(kind: &str) -> bool {
@@ -1559,6 +1566,25 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
     }
     for shot in shots.drain(..) {
         crate::effect_actors::fireball(world, mob, shot.position, shot.motion);
+    }
+}
+
+#[cfg(test)]
+mod targeting_tests {
+    use super::protected_from_dragons;
+
+    #[test]
+    fn only_ivy_has_unconditional_protection_from_dragons() {
+        for defender in [
+            "minecraft:iron_golem",
+            "villager",
+            "minecraft:wandering_trader",
+        ] {
+            assert!(!protected_from_dragons(defender, || false));
+            assert!(protected_from_dragons(defender, || true));
+        }
+        assert!(protected_from_dragons(crate::ivy::KIND, || unreachable!()));
+        assert!(!protected_from_dragons("minecraft:husk", || unreachable!()));
     }
 }
 

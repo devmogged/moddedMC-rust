@@ -760,11 +760,11 @@ pub(crate) fn clear_combat_memory(id: i32) {
 
 /// DragonVision.observeProjectileImpact: the impact itself is evidence even
 /// if the shooter was not recognized or the projectile has no owner.
-pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, _kind: &str) {
+pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, kind: &str) {
     let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
         return;
     };
-    let Some((_, direct)) = ai.damage_source() else {
+    let Some((causing, direct)) = ai.damage_source() else {
         return;
     };
     let Some(Some((uuid, source, previous, position, velocity))) =
@@ -778,6 +778,16 @@ pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, _kind: &s
             }
             let view = projectile.view()?;
             let source = projectile_source(world, mob, projectile)?;
+            if kind == crate::wild::VARASUCHUS {
+                let attacker = if causing >= 0 {
+                    Some(causing)
+                } else {
+                    crate::combat::projectile_owner_in_world(world, projectile)
+                };
+                if let Some(attacker) = attacker {
+                    crate::combat_varasuchus::record_projectile_hit(mob, attacker);
+                }
+            }
             let previous = previous_projectile_position(
                 view.position,
                 view.motion,
@@ -1721,6 +1731,58 @@ pub(crate) fn defend_on_sight(
     }
     clear_unseen_defense(mob.id());
     choose_ground_target(world, mob, id, threat.priority, true, busy)
+}
+
+/// VarasuchusTargetingBehaviour calls DragonTargetingBehaviour.locatedChoice.
+/// A fresh hit supplies one combat observation, never a live route to an unseen foe.
+pub(crate) fn varasuchus_retaliation_lead(
+    world: World<'_>,
+    mob: Entity<'_>,
+    attacker: i32,
+    age: u64,
+) {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return;
+    };
+    let Some((source, body)) = entities
+        .with_entity(world, attacker, |e| mobs.uuid(e).zip(e.body()))
+        .flatten()
+    else {
+        return;
+    };
+    let now = tick_count();
+    let observed = now.saturating_sub(age);
+    let at = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    let expires = observed + investigation_ttl(mob, at);
+    memory(mob.id(), |m| {
+        // A pending owner or baby defense has higher priority.
+        if !m
+            .unseen_defense
+            .is_some_and(|d| d.source == source && d.priority == 3)
+        {
+            return;
+        }
+        let evidence = Track {
+            source: Some(source),
+            at,
+            kind: None,
+            observed,
+            expires,
+            confidence: 1.0,
+            hostile: true,
+            assess_until: now,
+        };
+        m.observe_target(evidence, false);
+        m.remember_track(evidence);
+    });
+}
+
+pub(crate) fn varasuchus_investigating_hit(id: i32) -> bool {
+    let now = tick_count();
+    memory(id, |m| {
+        m.track
+            .is_some_and(|track| track.hostile && now < track.expires)
+    })
 }
 
 /// The source priority belongs to the retained target, not to the most recent event.
