@@ -4,7 +4,11 @@ use crate::{
     Runtime,
     autocrafting::{self, Resource},
     blocks, chaining_root, interface, loaded_node, network, sink_id,
-    task::{Layout, SinkDetails, SinkResult, Sinks, Step, Storage, Task, TaskPattern, TaskState},
+    stack::Stack,
+    task::{
+        Layout, MappingId, SinkDetails, SinkResult, Sinks, Step, Storage, Task, TaskPattern,
+        TaskState,
+    },
 };
 use moddedmc_api::{
     Pos,
@@ -541,6 +545,8 @@ impl SinkLocks {
 
 struct Machines<'a, 'w> {
     patterns: &'a mut crate::Patterns<'w>,
+    net: &'a network::Network,
+    counted: Option<(Stack, u64, Option<MappingId>)>,
     locks: SinkLocks,
     staged: &'a RefCell<Option<Staged>>,
     failed: &'a Flag<bool>,
@@ -629,6 +635,29 @@ impl Machines<'_, '_> {
         let mut state = [UNLOADED_STATE];
         if !world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
             return None;
+        }
+        // A waiting counted task stays narrow even after its guarded bit was
+        // saved. Demand whole retained input on the actual captured owner;
+        // only the Empty policy additionally requires an empty machine.
+        if let Some((expected, quantity, _)) = &self.counted {
+            let [(Resource::Item(item), amount)] = inputs else {
+                return None;
+            };
+            if item != expected || amount != quantity {
+                return None;
+            }
+            let before = world
+                .entity_snapshot(pos)
+                .filter(|cell| cell.state == state[0])?;
+            let target = crate::transfer::Endpoint { pos, face: side };
+            let slots = native_batch::counted_storage_slots(api, world, target, &before)?;
+            if lock == autocrafting::LockMode::UntilConnectedMachineIsEmpty
+                && crate::machine_empty(api, world, root) != Some(true)
+            {
+                return None;
+            }
+            let after = slots.machine_batch(api, &before, inputs, true)?;
+            return Some(Staged::Storage(Cell { pos, before, after }));
         }
         if blocks::node(api.content, state[0])
             .is_some_and(|node| node.role == crate::Role::Interface)
@@ -841,6 +870,21 @@ impl Machines<'_, '_> {
         let Some((before, mut crafter)) = self.locks.read(self.patterns.world, root) else {
             return SinkResult::Skipped;
         };
+        if let Some((_, _, mapping)) = &self.counted
+            && (sink != 0
+                || site != root
+                || !native_batch::counted_root_current(
+                    self.patterns.api,
+                    self.patterns.world,
+                    self.net,
+                    layout,
+                    *mapping,
+                    root,
+                    &crafter,
+                ))
+        {
+            return SinkResult::Skipped;
+        }
         if crafter.locked {
             return SinkResult::Locked;
         }
@@ -949,7 +993,7 @@ pub(crate) fn tick(
     world: World<'_>,
     site: Pos,
     net: &network::Network,
-    admitted_orders: &std::collections::HashSet<u64>,
+    admitted_orders: &native_batch::GuardedOrders,
     steps: &mut dyn FnMut(&TaskPattern<Resource>) -> u32,
 ) {
     let Some(before) = world.entity_snapshot(site) else {
@@ -1009,7 +1053,7 @@ struct Frame<'a, 'w> {
     state: autocrafting::Autocrafter,
     root: crate::settings::Compound,
     providers: crate::Patterns<'w>,
-    admitted_orders: &'a std::collections::HashSet<u64>,
+    admitted_orders: &'a native_batch::GuardedOrders,
 }
 
 impl Frame<'_, '_> {
@@ -1059,15 +1103,45 @@ impl Frame<'_, '_> {
             net: self.net,
             staged: &staged,
         };
+        let mut next = self.state.tasks[index].clone();
+        let pin = !next.guarded_items && self.admitted_orders.contains(&next.id);
+        let counted_pin = pin && self.admitted_orders.counted(&next.id);
+        let counted = if (next.guarded_counted_items || counted_pin) && pattern.is_some() {
+            let [only] = next.patterns.as_slice() else {
+                return Some(Step::Idle);
+            };
+            let crate::task::Progress::External(progress) = &only.progress else {
+                return Some(Step::Idle);
+            };
+            if pattern != Some(0) {
+                return Some(Step::Idle);
+            }
+            if progress.iterations_to_send != 0 || counted_pin {
+                let Some((item, amount, mapping)) =
+                    native_batch::counted_current_input(self.api, &next)
+                else {
+                    return Some(Step::Idle);
+                };
+                Some((item.clone(), amount, mapping))
+            } else {
+                None
+            }
+        } else {
+            if counted_pin {
+                return Some(Step::Idle);
+            }
+            None
+        };
         let mut machines = Machines {
             patterns: &mut self.providers,
+            net: self.net,
+            counted,
             locks: SinkLocks::default(),
             staged: &staged,
             failed: &failed,
         };
-        let mut next = self.state.tasks[index].clone();
-        let pin = !next.guarded_items && self.admitted_orders.contains(&next.id);
         next.guarded_items |= pin;
+        next.guarded_counted_items |= counted_pin;
         let result = if let Some(slot) = pattern {
             next.step_pattern(slot, &mut stock, &mut machines)
         } else if next.step(&mut stock, &mut machines, &mut |_| 0)
