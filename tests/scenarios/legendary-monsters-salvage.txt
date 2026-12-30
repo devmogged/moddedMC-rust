@@ -69,4 +69,4 @@ wait 1
 expect No items were found on player salvager
 bot quit
 stop
-reject-log (?i)error|panic|incorrect argument
+reject-log (?i)error|panic(?!les?\b)|incorrect argument

@@ -88,7 +88,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     health.require_attributes()?;
     let _ = HEALTH.set(health);
     combat::require()?;
-    moddedmc_api::effects::require()?.require_effect_veto()
+    let effects = moddedmc_api::effects::require()?;
+    effects.require_mob_sounds()?;
+    effects.require_effect_veto()
 }
 
 pub(crate) fn sleeping(mob: Entity<'_>) -> bool {
@@ -540,8 +542,15 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     structures.on_load(registry, ID, crate::encounters::structure_init)?;
     MOBS.get().ok_or(missing)?.on_death(registry, ID, death)?;
     combat::register(registry)?;
-    EFFECTS
-        .get()
-        .ok_or(missing)?
-        .on_effect(registry, ID, crate::encounters::effect_allowed)
+    let effects = EFFECTS.get().ok_or(missing)?;
+    // Ancient_GuardianEntity.getDeathSound() shares the Colossus cue in 2.2.4.
+    effects.mob_sounds(
+        registry,
+        ID,
+        "",
+        "legendary_monsters:ancient_guardian_hurt",
+        "legendary_monsters:overgrown_colossus_death",
+        "legendary_monsters:step_sound",
+    )?;
+    effects.on_effect(registry, ID, crate::encounters::effect_allowed)
 }

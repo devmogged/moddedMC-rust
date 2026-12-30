@@ -1,0 +1,36 @@
+# Isolate the Guardian from the Colossus and Frostbitten Golem, which share its death cue.
+seed 12345
+area -16 145 -16 16 165 16
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd fill -8 150 -8 8 158 8 minecraft:air
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client assert_result {"pointer":"/reload_completed","equals":true}
+client camera {"pos":[0.5,150,-5.5],"yaw":0,"pitch":0}
+cmd summon legendary_monsters:ancient_guardian 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3301],Rotation:[180.0f,0.0f]}
+client-step 10 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000ce5 Health
+expect following entity data: 170(?:[.]0)?[fF]$
+cmd damage 00000000-0000-0000-0000-000000000ce5 10 minecraft:magic
+client-step 12 wait_chunks
+client assert_sound {"id":"legendary_monsters:ancient_guardian_hurt","since_tick":0}
+probe data get entity 00000000-0000-0000-0000-000000000ce5 Health
+expect following entity data: 160(?:[.]0)?[fF]$
+cmd damage 00000000-0000-0000-0000-000000000ce5 1000 minecraft:out_of_world
+client-step 12 wait_chunks
+client assert_sound {"id":"legendary_monsters:overgrown_colossus_death","since_tick":0}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce5","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian","pose":"death"}}
+client-step 55 wait_chunks
+probe execute unless entity @e[type=minecraft:iron_golem]
+expect ^Test passed[.]?$
+# A lethal hit must neither replay the hurt cue nor repeat the death cue during removal.
+client assert_sound {"id":"legendary_monsters:ancient_guardian_hurt","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client assert_sound {"id":"legendary_monsters:overgrown_colossus_death","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+stop
