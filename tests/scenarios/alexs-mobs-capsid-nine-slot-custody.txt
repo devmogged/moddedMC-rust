@@ -1,0 +1,68 @@
+# Safety regression for hosts with only a single-slot mixed transfer on droppers and dispensers.
+# Release parity needs one atomic multi-slot decision. Until then, keep the full source on retry.
+mods target/mods/alexs-mobs.mmc
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1039
+await-cmd 45 ^Completed overworld game time 301: 0 tick\(s\)$ && execute if loaded 1024 184 1024 if loaded 1039 184 1039 run tick query completed 301
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+bot hotbar 0
+cmd setblock 1030 185 1026 alexsmobs:capsid[facing=west]
+cmd setblock 1030 186 1026 minecraft:dropper[facing=north,triggered=false]{Items:[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:75}}},{Slot:1b,id:"minecraft:raw_iron",count:61,components:{"minecraft:custom_data":{CapsidLift:98}}}]}
+cmd tp tester 1028.5 185 1026.5
+await 30 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1026\.5
+bot expect block-within 20 1030 184 1026 minecraft:stone
+await 25 \[bot\] expect block ok 1030 184 1026
+cmd item replace entity tester hotbar.0 with minecraft:raw_iron[minecraft:custom_data={CapsidLift:75}] 2
+await-cmd 45 ^Completed overworld game time 302: 0 tick\(s\)$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidLift:75}}}] unless data block 1030 185 1026 stack run tick query completed 302
+bot use 1030 185 1026 west
+await-cmd 45 ^Completed overworld game time 303: 0 tick\(s\)$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CapsidLift:75}}}] if data block 1030 185 1026 {stack:{id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CapsidLift:75}}}} run tick query completed 303
+bot use 1030 185 1026 west
+await-cmd 45 ^Completed overworld game time 304: 0 tick\(s\)$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1026 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidLift:75}}}} run tick query completed 304
+cmd setblock 1030 185 1029 alexsmobs:capsid[facing=west]
+cmd setblock 1030 186 1029 minecraft:dispenser[facing=north,triggered=false]{Items:[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:76}}},{Slot:1b,id:"minecraft:raw_iron",count:61,components:{"minecraft:custom_data":{CapsidLift:98}}},{Slot:2b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:76}}}]}
+cmd tp tester 1028.5 185 1029.5
+await 30 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1029\.5
+bot expect block-within 20 1030 184 1029 minecraft:stone
+await 25 \[bot\] expect block ok 1030 184 1029
+cmd item replace entity tester hotbar.0 with minecraft:raw_iron[minecraft:custom_data={CapsidLift:76}] 2
+await-cmd 45 ^Completed overworld game time 305: 0 tick\(s\)$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidLift:76}}}] unless data block 1030 185 1029 stack run tick query completed 305
+bot use 1030 185 1029 west
+await-cmd 45 ^Completed overworld game time 306: 0 tick\(s\)$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CapsidLift:76}}}] if data block 1030 185 1029 {stack:{id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CapsidLift:76}}}} run tick query completed 306
+bot use 1030 185 1029 west
+await-cmd 45 ^Completed overworld game time 307: 0 tick\(s\)$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1029 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidLift:76}}}} run tick query completed 307
+cmd tick step 20
+await-cmd 45 The game time is 20 tick\(s\)$ && time query gametime
+await-cmd 45 ^Completed overworld game time 308: 20 tick\(s\)$ && execute if block 1030 185 1026 alexsmobs:capsid if block 1030 186 1026 minecraft:dropper[facing=north,triggered=false] if data block 1030 185 1026 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidLift:75}}}} if data block 1030 186 1026 {Items:[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:75}}},{Slot:1b,id:"minecraft:raw_iron",count:61,components:{"minecraft:custom_data":{CapsidLift:98}}}]} unless data block 1030 186 1026 Items[2] run tick query completed 308
+await-cmd 45 ^Completed overworld game time 309: 20 tick\(s\)$ && execute if block 1030 185 1029 alexsmobs:capsid if block 1030 186 1029 minecraft:dispenser[facing=north,triggered=false] if data block 1030 185 1029 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidLift:76}}}} if data block 1030 186 1029 {Items:[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:76}}},{Slot:1b,id:"minecraft:raw_iron",count:61,components:{"minecraft:custom_data":{CapsidLift:98}}},{Slot:2b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:76}}}]} unless data block 1030 186 1029 Items[3] run tick query completed 309
+await-cmd 45 ^Completed overworld game time 310: 20 tick\(s\)$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"minecraft:raw_iron"}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=5,dz=15] run tick query completed 310
+cmd tick step 1
+await-cmd 45 The game time is 21 tick\(s\)$ && time query gametime
+await-cmd 45 ^Completed overworld game time 311: 21 tick\(s\)$ && execute if block 1030 185 1026 alexsmobs:capsid if block 1030 186 1026 minecraft:dropper[facing=north,triggered=false] if data block 1030 185 1026 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidLift:75}}}} if data block 1030 186 1026 {Items:[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:75}}},{Slot:1b,id:"minecraft:raw_iron",count:61,components:{"minecraft:custom_data":{CapsidLift:98}}}]} unless data block 1030 186 1026 Items[2] run tick query completed 311
+await-cmd 45 ^Completed overworld game time 312: 21 tick\(s\)$ && execute if block 1030 185 1029 alexsmobs:capsid if block 1030 186 1029 minecraft:dispenser[facing=north,triggered=false] if data block 1030 185 1029 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidLift:76}}}} if data block 1030 186 1029 {Items:[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:76}}},{Slot:1b,id:"minecraft:raw_iron",count:61,components:{"minecraft:custom_data":{CapsidLift:98}}},{Slot:2b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:76}}}]} unless data block 1030 186 1029 Items[3] run tick query completed 312
+await-cmd 45 ^Completed overworld game time 313: 21 tick\(s\)$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"minecraft:raw_iron"}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=5,dz=15] run tick query completed 313
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd forceload add 1024 1024 1039 1039
+await-cmd 45 ^Completed overworld game time 314: 21 tick\(s\)$ && execute if loaded 1024 184 1024 if loaded 1039 184 1039 run tick query completed 314
+await-cmd 45 ^Completed overworld game time 315: 21 tick\(s\)$ && execute if block 1030 185 1026 alexsmobs:capsid if block 1030 186 1026 minecraft:dropper[facing=north,triggered=false] if data block 1030 185 1026 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidLift:75}}}} if data block 1030 186 1026 {Items:[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:75}}},{Slot:1b,id:"minecraft:raw_iron",count:61,components:{"minecraft:custom_data":{CapsidLift:98}}}]} unless data block 1030 186 1026 Items[2] run tick query completed 315
+await-cmd 45 ^Completed overworld game time 316: 21 tick\(s\)$ && execute if block 1030 185 1029 alexsmobs:capsid if block 1030 186 1029 minecraft:dispenser[facing=north,triggered=false] if data block 1030 185 1029 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidLift:76}}}} if data block 1030 186 1029 {Items:[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:76}}},{Slot:1b,id:"minecraft:raw_iron",count:61,components:{"minecraft:custom_data":{CapsidLift:98}}},{Slot:2b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:76}}}]} unless data block 1030 186 1029 Items[3] run tick query completed 316
+await-cmd 45 ^Completed overworld game time 317: 21 tick\(s\)$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"minecraft:raw_iron"}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=5,dz=15] run tick query completed 317
+cmd tick step 21
+await-cmd 45 The game time is 42 tick\(s\)$ && time query gametime
+await-cmd 45 ^Completed overworld game time 318: 42 tick\(s\)$ && execute if block 1030 185 1026 alexsmobs:capsid if block 1030 186 1026 minecraft:dropper[facing=north,triggered=false] if data block 1030 185 1026 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidLift:75}}}} if data block 1030 186 1026 {Items:[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:75}}},{Slot:1b,id:"minecraft:raw_iron",count:61,components:{"minecraft:custom_data":{CapsidLift:98}}}]} unless data block 1030 186 1026 Items[2] run tick query completed 318
+await-cmd 45 ^Completed overworld game time 319: 42 tick\(s\)$ && execute if block 1030 185 1029 alexsmobs:capsid if block 1030 186 1029 minecraft:dispenser[facing=north,triggered=false] if data block 1030 185 1029 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidLift:76}}}} if data block 1030 186 1029 {Items:[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:76}}},{Slot:1b,id:"minecraft:raw_iron",count:61,components:{"minecraft:custom_data":{CapsidLift:98}}},{Slot:2b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidLift:76}}}]} unless data block 1030 186 1029 Items[3] run tick query completed 319
+await-cmd 45 ^Completed overworld game time 320: 42 tick\(s\)$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"minecraft:raw_iron"}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=5,dz=15] run tick query completed 320
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error|mixed native item transfer requires recovery

@@ -1,4 +1,4 @@
-//! One passive upstairs inventory. The payer is underneath, but the released
+//! One native inventory above the Capsid. The payer is underneath, but the released
 //! Capsid asks for the receiver's UP view. These are deliberately separate.
 use super::{Capsid, CapsidRise, EntitySnapshot, Participant, Pos, UpperReceiver, World};
 use crate::MobNbt;
@@ -11,6 +11,7 @@ pub(super) fn single_inventory(selector: &str) -> bool {
 
 fn receiver_slots(selector: &str) -> Option<u32> {
     match selector.split('[').next()? {
+        "minecraft:hopper" => Some(5),
         "minecraft:dropper" | "minecraft:dispenser" => Some(9),
         _ if batch_inventory(selector) => Some(27),
         _ => None,
@@ -39,7 +40,7 @@ fn try_plan(
     slots: u32,
     mut simulate: impl FnMut(u32, u32) -> Option<(Vec<u8>, u32)>,
 ) -> Result<Option<Vec<Piece>>, ()> {
-    if count == 0 || !matches!(slots, 9 | 27) {
+    if count == 0 || !matches!(slots, 5 | 9 | 27) {
         return Err(());
     }
     let mut left = count;
@@ -71,9 +72,11 @@ fn plan(
     try_plan(count, slots, simulate).ok().flatten()
 }
 
+/// The host only journals single-slot credits for hoppers, droppers and dispensers.
 /// A split that fits is unavailable, not a capacity refusal. In particular,
 /// it must not authorize the Eye over an End Rod to hatch instead.
-fn settle_nine(
+fn settle_single(
+    slots: u32,
     count: u32,
     plan: &[Piece],
     commit: impl FnOnce(&Piece) -> bool,
@@ -81,7 +84,7 @@ fn settle_nine(
     let [piece] = plan else {
         return Err(());
     };
-    if count == 0 || piece.slot >= 9 || piece.accepted != count {
+    if count == 0 || piece.slot >= slots || piece.accepted != count {
         return Err(());
     }
     commit(piece).then_some(true).ok_or(())
@@ -121,9 +124,14 @@ pub(super) fn offer(
         .describe_state(state)
         .ok_or(())?;
     let slots = receiver_slots(&selector).ok_or(())?;
-    let batch = if slots == 9 {
+    let batch = if matches!(slots, 5 | 9) {
         // Inspect the native participant before ordinary handler discovery.
-        let check = containers::require_archive_slot_transfer().map_err(|_| ())?;
+        let check = if slots == 5 {
+            containers::require_ticking_archive_slot_transfer()
+        } else {
+            containers::require_archive_slot_transfer()
+        }
+        .map_err(|_| ())?;
         if world.block_state(above) != Some(state) || !check.checkpointable_at(world, above, UP, 0)
         {
             return Err(());
@@ -172,7 +180,7 @@ pub(super) fn offer(
     }];
     let Some(batch) = batch else {
         let transfer = containers::require_ticking_mixed_item_transfer().map_err(|_| ())?;
-        return settle_nine(info.count, &plan, |piece| {
+        return settle_single(slots, info.count, &plan, |piece| {
             transfer.compare(
                 &handler,
                 piece.slot,
@@ -217,10 +225,10 @@ pub(super) fn offer(
 
 #[cfg(test)]
 mod tests {
-    use super::{plan, receiver_slots, settle_nine, single_inventory, try_plan};
+    use super::{plan, receiver_slots, settle_single, single_inventory, try_plan};
 
     #[test]
-    fn nine_slot_receivers_require_an_exact_vanilla_kind() {
+    fn receiver_selection_requires_an_exact_vanilla_kind() {
         for name in [
             "minecraft:dropper[facing=down,triggered=false]",
             "minecraft:dispenser[facing=east,triggered=true]",
@@ -231,7 +239,8 @@ mod tests {
         for name in [
             "example:dropper",
             "minecraft:crafter",
-            "minecraft:hopper",
+            "example:hopper",
+            "minecraft:hopper_minecart",
             "minecraft:chest[type=right]",
             "minecraft:ender_chest",
             "minecraft:dispenser_extra",
@@ -240,6 +249,32 @@ mod tests {
         }
         assert_eq!(receiver_slots("minecraft:barrel"), Some(27));
         assert_eq!(receiver_slots("minecraft:chest[type=single]"), Some(27));
+    }
+
+    #[test]
+    fn upward_hopper_uses_five_slots_and_keeps_the_source_on_split_or_refusal() {
+        assert_eq!(
+            receiver_slots("minecraft:hopper[facing=east,enabled=true]"),
+            Some(5)
+        );
+        assert_eq!(
+            receiver_slots("minecraft:hopper[facing=down,enabled=false]"),
+            Some(5)
+        );
+        let fit = plan(2, 5, |slot, left| {
+            Some((vec![slot as u8], if slot == 4 { 0 } else { left }))
+        })
+        .unwrap();
+        assert_eq!(settle_single(5, 2, &fit, |_| true), Ok(true));
+        assert_eq!((fit[0].slot, fit[0].accepted), (4, 2));
+        assert!(
+            try_plan(2, 5, |_, left| Some((vec![], left)))
+                .unwrap()
+                .is_none()
+        );
+        let split = plan(2, 5, |_, left| Some((vec![], left - 1))).unwrap();
+        assert_eq!(split.len(), 2);
+        assert!(settle_single(5, 2, &split, |_| panic!("partial payment")).is_err());
     }
 
     #[test]
@@ -253,7 +288,7 @@ mod tests {
         assert_eq!(visited, (0..9).collect::<Vec<_>>());
         let mut commits = 0;
         assert_eq!(
-            settle_nine(3, &pieces, |piece| {
+            settle_single(9, 3, &pieces, |piece| {
                 commits += 1;
                 assert_eq!(piece.slot, 8);
                 assert_eq!(piece.expected, [8, 42]);
@@ -263,8 +298,8 @@ mod tests {
             Ok(true)
         );
         assert_eq!(commits, 1);
-        assert!(settle_nine(3, &pieces, |_| false).is_err());
-        assert!(settle_nine(4, &pieces, |_| panic!("wrong debit")).is_err());
+        assert!(settle_single(9, 3, &pieces, |_| false).is_err());
+        assert!(settle_single(9, 4, &pieces, |_| panic!("wrong debit")).is_err());
     }
 
     #[test]
@@ -277,7 +312,7 @@ mod tests {
         .unwrap();
         assert_eq!(visited, [(0, 3), (1, 2)]);
         assert_eq!(pieces.len(), 2);
-        assert!(settle_nine(3, &pieces, |_| panic!("split payment")).is_err());
+        assert!(settle_single(9, 3, &pieces, |_| panic!("split payment")).is_err());
         assert!(try_plan(3, 9, |_, _| None).is_err());
         assert!(try_plan(3, 8, |_, _| unreachable!()).is_err());
         assert!(

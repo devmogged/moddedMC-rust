@@ -3,7 +3,7 @@ mods target/mods/alexs-mobs.mmc
 start
 cmd gamerule minecraft:spawn_mobs false
 botstart keeper
-await 25 \[bot\] joined as keeper
+await-all 25 \[bot\] joined as keeper && keeper joined the game
 bot physics manual
 cmd gamemode creative keeper
 cmd tp keeper 1028.5 185 1026.5
@@ -16,6 +16,13 @@ cmd summon minecraft:frog 1026.5 185 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags
 cmd summon minecraft:bee 1028.5 185 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["hawk"],data:{moddedmc:{mob:"alexsmobs:tarantula_hawk"}}}
 cmd summon minecraft:pig 1030.5 185 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["grade"],data:{moddedmc:{mob:"alexsmobs:endergrade"}}}
 await-cmd 8 ^Test passed && execute if entity @e[tag=toad] if entity @e[tag=hawk] if entity @e[tag=grade]
+# Server selectors can see the pets before the bot receives their spawn packets.
+bot expect entity-within 20 minecraft:frog near 1026.5 185 1028.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:frog .*\(1 visible\)$
+bot expect entity-within 20 minecraft:pig near 1030.5 185 1028.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:pig .*\(1 visible\)$
+bot expect entity-within 20 minecraft:bee near 1028.5 185 1029.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:bee .*\(1 visible\)$
 cmd gamemode survival keeper
 bot hotbar 0
 # The toad takes one larva whether or not the tame roll succeeds.
@@ -40,9 +47,11 @@ bot quit
 stop
 start
 botstart keeper
-await 25 \[bot\] joined as keeper
+await-all 25 \[bot\] joined as keeper && keeper joined the game
 await-cmd 20 following entity data: 1b$ && data get entity @e[tag=grade,limit=1] data."alexsmobs:endergrade_saddled"[0]
 await-cmd 5 following entity data: 1b$ && data get entity @e[tag=hawk,limit=1] data."alexsmobs:hawk_feedings".Bytes[0]
+bot expect entity-within 20 minecraft:bee near 1028.5 185 1029.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:bee .*\(1 visible\)$
 # The 26th feeding always tames the hawk, independent of earlier rolls.
 cmd data merge entity @e[tag=hawk,limit=1] {data:{"alexsmobs:hawk_feedings":{Bytes:[B;25b,0b,0b,0b]}}}
 await-cmd 5 following entity data: 25b$ && data get entity @e[tag=hawk,limit=1] data."alexsmobs:hawk_feedings".Bytes[0]
@@ -55,6 +64,6 @@ await-cmd 5 following entity data: 26b$ && data get entity @e[tag=hawk,limit=1] 
 await-cmd 5 following entity data: 0b$ && data get entity @e[tag=hawk,limit=1] data."alexsmobs:pack5_pet".Bytes[16]
 bot interact bee 1028.5 185 1029.5 main
 await-cmd 5 following entity data: 1b$ && data get entity @e[tag=hawk,limit=1] data."alexsmobs:pack5_pet".Bytes[16]
-reject (?i)panicked|\[bot\] error
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

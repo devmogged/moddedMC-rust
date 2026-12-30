@@ -15,10 +15,13 @@ cmd fill 1024 259 1024 1039 259 1039 minecraft:stone
 cmd fill 1024 260 1024 1039 278 1039 minecraft:air
 cmd fillbiome 1024 248 1024 1039 271 1039 minecraft:taiga
 cmd gamerule minecraft:advance_weather false
+# A snow layer at a bison's feet can block its one snowfall check on load.
+cmd gamerule minecraft:max_snow_accumulation_height 0
 cmd weather rain 99999
 cmd tick sprint 40t
 await 25 commands\.tick\.sprint\.report
 cmd fill 1034 265 1034 1038 265 1038 minecraft:stone
+await-cmd 5 ^Test passed && execute if block 1030 260 1030 minecraft:air if block 1036 260 1030 minecraft:air
 cmd summon alexsmobs:bison 1036.5 260 1036.5 {NoAI:1b,PersistenceRequired:1b,Tags:["PlayerCoat"]}
 cmd summon alexsmobs:bison 1030.5 260 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["HotBison"]}
 cmd summon alexsmobs:bison 1036.5 260 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ColdBison"]}

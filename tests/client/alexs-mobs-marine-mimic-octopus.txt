@@ -17,6 +17,7 @@ cmd fill 1 150 1 47 161 47 minecraft:water
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[24.5,150,20.5],"yaw":0,"pitch":-7}
+cmd effect give TestClient minecraft:night_vision 120 0 true
 client wait_chunks {"timeout_ms":60000}
 cmd summon alexsmobs:mimic_octopus 24.5 152 24.5 {UUID:[I;0,0,0,37784],NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Rotation:[90f,0f],Tags:["marine_rig"]}
 client-step 12 wait_ticks {"ticks":12}

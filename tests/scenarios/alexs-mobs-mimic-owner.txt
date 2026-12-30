@@ -3,6 +3,7 @@
 # Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
 mods target/mods/alexs-mobs.mmc
 start
+cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
 botstart keeper
 await-all 40 \[bot\] joined as keeper && keeper joined the game
@@ -26,13 +27,15 @@ cmd gamerule minecraft:natural_health_regeneration false
 # OfflinePlayer:keeper (same UUID shown as the NBT int array and the pet's bytes).
 await-cmd 5 following entity data: \[I; -1261719165, -973326754, -1588483595, 1320720137\]$ && data get entity keeper UUID
 cmd summon minecraft:cod 1028.5 185 1028.5 {NoAI:1b,Health:8f,CustomName:{text:"Tide"},PersistenceRequired:1b,Tags:["tide"],data:{moddedmc:{mob:"alexsmobs:mimic_octopus"},"alexsmobs:mimic_octopus":{owner:[B;-76b,-53b,-79b,-125b,-59b,-4b,54b,94b,-95b,81b,-87b,-11b,78b,-72b,-105b,9b],form:"guardian",locked:1,upgraded:1,moist:4000}}}
-cmd tick sprint 4t
+# Let the loading immunity expire before testing the owner veto.
+cmd tick sprint 60t
 await 45 commands\.tick\.sprint\.report
 bot expect entity-within 20 minecraft:cod near 1028.5 185 1028.5 within 1 count 1
 await 25 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:mimic_octopus,name=Tide]
 await-cmd 5 following entity data: 20f$ && data get entity keeper Health
 cmd damage keeper 3 minecraft:mob_attack by @e[tag=tide,limit=1]
+await 5 ^Target is invulnerable to the given damage type$
 await-cmd 5 following entity data: 20f$ && data get entity keeper Health
 cmd item replace entity keeper hotbar.0 with minecraft:water_bucket 1
 await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity keeper Inventory[{Slot:0b}].id
@@ -50,6 +53,7 @@ await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:mimi
 cmd tick sprint 15t
 await 45 commands\.tick\.sprint\.report
 cmd damage keeper 3 minecraft:mob_attack by @e[type=alexsmobs:mimic_octopus,limit=1]
+await 5 ^Target is invulnerable to the given damage type$
 await-cmd 5 following entity data: 20f$ && data get entity keeper Health
 # A second live player gets no immunity from this same pet. A source-free
 # hit on the owner must still work too.
@@ -60,13 +64,29 @@ cmd gamemode survival rival
 cmd tp rival 1029.5 185 1026.5
 await 15 \[bot\] teleported to .*1029\.5.*185\.0.*1026\.5
 await-cmd 8 ^Test passed && execute if entity @a[name=rival,gamemode=survival]
+# A newly joined player is invulnerable until PlayerLoaded or the 60-tick timeout.
+cmd tick sprint 60t
+await 45 commands\.tick\.sprint\.report
+await-cmd 5 following entity data: 20f$ && data get entity rival Health
 cmd damage rival 3 minecraft:mob_attack by @e[type=alexsmobs:mimic_octopus,limit=1]
+await 5 ^Applied 3 damage to rival$
 await-cmd 5 following entity data: 17f$ && data get entity rival Health
 await-cmd 5 following entity data: 20f$ && data get entity keeper Health
 cmd tick sprint 15t
 await 45 commands\.tick\.sprint\.report
 cmd damage keeper 2 minecraft:generic
 await-cmd 5 following entity data: 18f$ && data get entity keeper Health
+# Any player can bucket a tame octopus. The bucket must retain the original owner's UUID.
+botselect rival
+bot hotbar 0
+cmd item replace entity rival hotbar.0 with minecraft:water_bucket 1
+bot expect inventory-within 20 slot 36 minecraft:water_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot expect entity-within 20 minecraft:cod near 1028.5 185 1028.5 within 4 count 1
+await 25 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
+bot use-entity cod 1028.5 185 1028.5 main
+await-cmd 10 following entity data: "alexsmobs:mimic_octopus_bucket"$ && data get entity rival Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: \[B; -76b, -53b, -79b, -125b, -59b, -4b, 54b, 94b, -95b, 81b, -87b, -11b, 78b, -72b, -105b, 9b\]$ && data get entity rival Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".owner
 # A normal mob has no such owner, even with matching custom data.
 cmd summon minecraft:cod 1031.5 185 1028.5 {NoAI:1b,Tags:["other"],data:{"alexsmobs:mimic_octopus":{owner:[B;-76b,-53b,-79b,-125b,-59b,-4b,54b,94b,-95b,81b,-87b,-11b,78b,-72b,-105b,9b]}}}
 cmd tick sprint 15t

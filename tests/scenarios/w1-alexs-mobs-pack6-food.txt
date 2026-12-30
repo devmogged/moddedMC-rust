@@ -6,8 +6,9 @@ await 15 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 105 1025.5
-cmd forceload add 1025 1025
-await-cmd 15 ^Test passed && execute if loaded 1025 105 1025
+# The kitchen crosses both chunk boundaries. Wait for the entire floor.
+cmd forceload add 1020 1020 1030 1030
+await-cmd 15 ^Test passed && execute if loaded 1020 105 1020 if loaded 1020 105 1030 if loaded 1030 105 1020 if loaded 1030 105 1030
 cmd fill 1020 104 1030 1030 104 1020 minecraft:stone
 await 15 Successfully filled|No blocks were filled
 cmd fill 1020 105 1020 1030 109 1030 minecraft:air

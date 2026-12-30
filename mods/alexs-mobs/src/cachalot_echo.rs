@@ -26,6 +26,8 @@ struct Echo {
     cachalot_echo_owner: [u8; 16],
     #[serde(default)]
     player_launched: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    fresh_locator: bool,
     #[serde(default)]
     left_owner: bool,
     returning: bool,
@@ -34,7 +36,12 @@ struct Echo {
 }
 
 impl Echo {
-    fn reload(&mut self) {
+    fn loaded(&mut self) {
+        // InteractionEntity.attach also fires Loaded on the initial spawn.
+        // ItemEcholocator starts a player echo at tick 15, even in dry air.
+        if std::mem::take(&mut self.fresh_locator) {
+            return;
+        }
         // Only Owner, LeftOwner and Green are saved in Java; motion is base entity data.
         self.player_launched = false;
         self.returning = false;
@@ -60,6 +67,7 @@ pub(super) fn whale_echo(world: World<'_>, owner: Entity<'_>, from: [f64; 3], at
             &Echo {
                 cachalot_echo_owner: uuid,
                 player_launched: false,
+                fresh_locator: false,
                 left_owner: false,
                 returning: false,
                 age: 0,
@@ -156,7 +164,7 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
         return false;
     };
     if event.phase == Phase::Loaded {
-        echo.reload();
+        echo.loaded();
     } else if event.phase == Phase::Tick {
         if !tick(event.world, event.actor.entity, &mut echo) {
             event.actor.entity.discard();
@@ -289,6 +297,7 @@ pub(super) fn launch_locator_echo(ctx: &mut UseItem<'_>, target: Pos, before: &[
         &Echo {
             cachalot_echo_owner: owner,
             player_launched: true,
+            fresh_locator: true,
             left_owner: false,
             returning: false,
             age: 15,
@@ -378,4 +387,24 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         },
     )?;
     items.item_durability(reg, ITEM, 100)
+}
+
+#[test]
+fn locator_launch_is_transient_only_after_a_real_reload() {
+    let mut echo = Echo {
+        player_launched: true,
+        fresh_locator: true,
+        age: 15,
+        motion: [0., 0., 0.4],
+        ..Default::default()
+    };
+    echo.loaded();
+    assert!(echo.player_launched);
+    assert_eq!(echo.age, 15);
+    let saved = serde_json::to_vec(&echo).unwrap();
+    let mut restored: Echo = serde_json::from_slice(&saved).unwrap();
+    restored.loaded();
+    assert!(!restored.player_launched);
+    assert_eq!(restored.age, 0);
+    assert_eq!(restored.motion, echo.motion);
 }

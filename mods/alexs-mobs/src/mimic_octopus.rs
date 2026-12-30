@@ -816,6 +816,14 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         } else {
             return UseResult::Pass;
         }
+    } else if id == "minecraft:water_bucket" {
+        // EntityMimicOctopus.mobInteract permits any player to bucket a tamed
+        // octopus. A pass on a wild one would let the cod carrier be caught.
+        return if tame {
+            UseResult::Pass
+        } else {
+            UseResult::Fail
+        };
     } else if tame && s.moist < 24000 && items::tagged("alexsmobs:mimic_octopus_moisturizes", &id) {
         s.moist = 48000;
         consume = true;
@@ -836,10 +844,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     } else if tame
         && s.owner == mobs.uuid(player)
         && !click.sneaking
-        && !matches!(
-            id.as_str(),
-            "minecraft:water_bucket" | "minecraft:bucket" | "minecraft:name_tag"
-        )
+        && !matches!(id.as_str(), "minecraft:bucket" | "minecraft:name_tag")
     {
         s.command = (s.command + 1) % 3;
         s.sitting = s.command == 2;

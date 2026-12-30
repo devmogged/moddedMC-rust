@@ -51,6 +51,6 @@ cmd tick step 9
 await-cmd 30 ^Completed overworld game time 111: 48 tick\(s\)$ && execute if block 1034 185 1032 minecraft:sculk_sensor[sculk_sensor_phase=cooldown,power=0] run tick query completed 111
 cmd tick step 1
 await-cmd 30 ^Completed overworld game time 112: 49 tick\(s\)$ && execute if block 1034 185 1032 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0] if data block 1034 185 1032 {last_vibration_frequency:13} run tick query completed 112
-reject-log (?i)panic|panicked|\[bot\] error
+reject-log (?i)panic(?!les?\b)|\[bot\] error
 bot quit
 stop

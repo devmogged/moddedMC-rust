@@ -637,20 +637,26 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     s.save(mob);
     false
 }
-fn spawn_light(y: i32, light: u8, halloween: bool, coin: bool, roll: u8) -> bool {
-    y < 63 && (halloween || !coin) && light <= roll
-}
-pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    let halloween = config::seasons().halloween;
-    let Some(light) = world.raw_brightness(check.position, 0) else {
+fn spawn_light(
+    y: i32,
+    sea_level: Option<i32>,
+    halloween: bool,
+    mut draw: impl FnMut(u64) -> u64,
+    brightness: impl FnOnce() -> Option<u8>,
+) -> bool {
+    if sea_level.is_none_or(|sea| y >= sea) || (!halloween && draw(2) == 0) {
         return false;
-    };
+    }
+    brightness().is_some_and(|light| u64::from(light) <= draw(if halloween { 7 } else { 3 }))
+}
+
+pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     spawn_light(
         check.position.y,
-        light,
-        halloween,
-        random(2) == 0,
-        random(if halloween { 7 } else { 3 }) as u8,
+        world.sea_level(),
+        config::seasons().halloween,
+        random,
+        || world.raw_brightness(check.position, world.sky_darken()?),
     ) && world.face_sturdy(
         Pos {
             y: check.position.y - 1,
@@ -712,6 +718,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         WorldExtension::BlockSolid,
         WorldExtension::FaceSturdy,
         WorldExtension::RawBrightness,
+        WorldExtension::SkyLight,
+        WorldExtension::MobWorldQueries,
         WorldExtension::Surface,
         WorldExtension::StructureBounds,
     ] {
@@ -806,4 +814,36 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod spawn_tests {
+    use super::spawn_light;
+
+    #[test]
+    fn check_height_and_coin_before_reading_light() {
+        let no_light = || panic!("unexpected light query");
+        let no_roll = |_| panic!("unexpected roll");
+        for sea in [None, Some(32), Some(48)] {
+            assert!(!spawn_light(48, sea, true, no_roll, no_light));
+        }
+        assert!(!spawn_light(63, Some(64), false, |_| 0, no_light));
+    }
+
+    #[test]
+    fn halloween_skips_the_coin_and_expands_the_light_range() {
+        for (halloween, bounds) in [(false, &[2, 3][..]), (true, &[7][..])] {
+            let max_light = if halloween { 6 } else { 2 };
+            for light in [None, Some(0), Some(max_light), Some(max_light + 1)] {
+                let mut draws = bounds.iter();
+                let draw = |bound| {
+                    assert_eq!(draws.next(), Some(&bound));
+                    bound - 1
+                };
+                let allowed = spawn_light(70, Some(72), halloween, draw, || light);
+                assert_eq!(allowed, light.is_some_and(|v| v <= max_light));
+                assert_eq!(draws.count(), usize::from(light.is_none()));
+            }
+        }
+    }
 }

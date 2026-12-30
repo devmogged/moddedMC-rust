@@ -1,15 +1,25 @@
-# Run with -Seed 292122024. The player stays within spawning distance of two mineshafts.
+# Run with -Seed 292122024. Observe the generated mineshaft from above.
+# At Y=45 the deep caves can fill all 15 ambient slots before the first
+# Underminer attempt. Y=136 keeps the galleries in the 128-block spawn
+# radius. The border limits competing caves without altering the terrain.
 mods target/mods/alexs-mobs.mmc
 start
+cmd gamerule minecraft:spawn_mobs false
 botstart tester
 await 20 \[bot\] joined as tester
-cmd gamerule minecraft:spawn_mobs false
+bot physics manual
 cmd gamemode creative tester
-cmd tp tester -489.5 45 239.5
+cmd tp tester -505.5 136 222.5
 cmd forceload add -560 208 -496 272
-await-cmd 30 ^Test passed && execute if loaded -528 15 240
+await-cmd 30 ^Test passed && execute if loaded -528 15 240 if loaded -516 18 219 if loaded -497 11 218
+await-cmd 10 ^Test passed && execute positioned -505.5 136 222.5 if entity @a[name=tester,distance=..1] unless entity @e[type=alexsmobs:underminer]
+cmd worldborder center -505.5 222.5
+await 5 Set the center of the world border
+cmd worldborder set 32
+await 5 Set the world border to 32\.0 block
 cmd gamerule minecraft:spawn_mobs true
 await-cmd 60 ^Test passed && execute if entity @e[type=minecraft:husk,nbt={data:{moddedmc:{mob:"alexsmobs:underminer"}}},limit=1]
+await-cmd 5 ^Husk has the following entity data: && data get entity @e[type=alexsmobs:underminer,x=-522,y=-64,z=206,dx=32,dy=126,dz=32,limit=1] Pos
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

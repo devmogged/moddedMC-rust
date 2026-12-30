@@ -1,4 +1,4 @@
-# Capture a configured Mimic Octopus, restart, and release it with its saved form.
+# Only a tamed Mimic Octopus can be bucketed. Keep its owner and form across restart.
 mods target\mods\alexs-mobs.mmc
 start
 botstart tester
@@ -12,14 +12,21 @@ cmd fill 1024 104 1024 1028 104 1029 minecraft:stone
 cmd fill 1024 105 1024 1028 108 1029 minecraft:air
 bot expect block-within 15 1025 104 1027 minecraft:stone
 await 20 ^\[bot\] expect block ok 1025 104 1027
+cmd tick freeze
+await 10 The game is frozen
 cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_mimic_octopus
 bot hotbar 0
 bot expect inventory-within 20 slot 36 alexsmobs:spawn_egg_mimic_octopus 1
 await 25 ^\[bot\] expect inventory ok slot 36
 bot use 1025 104 1027 up
 await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}}]
-cmd data merge entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}},limit=1] {NoAI:1b,Health:8f,CustomName:{text:"Tide"},data:{"alexsmobs:mimic_octopus":{form:"guardian",locked:1,upgraded:1,moist:4000}}}
+cmd data merge entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}},limit=1] {NoAI:1b,Health:8f,CustomName:{text:"Tide"},data:{"alexsmobs:mimic_octopus":{form:"overlay",fish:8,moist:4000}}}
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
 cmd gamemode survival tester
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,gamemode=survival]
+cmd item replace entity tester hotbar.1 with alexsmobs:lobster_tail 2
+cmd item replace entity tester hotbar.2 with minecraft:prismarine_shard
 cmd item replace entity tester hotbar.0 with minecraft:water_bucket
 await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity tester Inventory[{Slot:0b}].id
 bot expect inventory-within 20 slot 36 minecraft:water_bucket 1
@@ -27,6 +34,25 @@ await 25 ^\[bot\] expect inventory ok slot 36
 # A server-side selector can match before the bot has received the spawn.
 bot expect entity-within 15 minecraft:cod near 1025.5 105 1027.5 within 5 count 1
 await 20 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
+# Fence the refused click with a server-observed slot change before checking both sides.
+bot use-entity cod 1025.5 105 1027.5 main
+await 10 \[bot\] did: use-entity cod
+bot hotbar 1
+await-cmd 10 ^Test passed && execute if data entity tester {SelectedItemSlot:1}
+await-cmd 5 following entity data: "minecraft:water_bucket"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:mimic_octopus,name=Tide,nbt={data:{"alexsmobs:mimic_octopus":{fish:8}}}]
+await-cmd 5 ^Test passed && execute unless data entity @e[type=alexsmobs:mimic_octopus,name=Tide,limit=1] data."alexsmobs:mimic_octopus".owner
+# EntityMimicOctopus.mobInteract guarantees the ninth feeding in uncamouflaged overlay.
+bot use-entity cod 1025.5 105 1027.5 main
+await-cmd 5 ^Test passed && execute if data entity tester Inventory[{Slot:1b,id:"alexsmobs:lobster_tail",count:1}]
+await-cmd 5 following entity data: \[B; -35b, -126b, 58b, 12b, -71b, 74b, 54b, -97b, -84b, -42b, -35b, -46b, -121b, -29b, 24b, 14b\]$ && data get entity @e[type=alexsmobs:mimic_octopus,name=Tide,limit=1] data."alexsmobs:mimic_octopus".owner
+# Configure the tamed pet, then use a prismarine shard to select its guardian form.
+cmd data merge entity @e[type=alexsmobs:mimic_octopus,name=Tide,limit=1] {data:{"alexsmobs:mimic_octopus":{locked:1,upgraded:1}}}
+bot hotbar 2
+bot use-entity cod 1025.5 105 1027.5 main
+await-cmd 5 following entity data: "guardian"$ && data get entity @e[type=alexsmobs:mimic_octopus,name=Tide,limit=1] data."alexsmobs:mimic_octopus".form
+await-cmd 5 ^Test passed && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:prismarine_shard",count:1}]
+bot hotbar 0
 bot use-entity cod 1025.5 105 1027.5 main
 await-cmd 15 following entity data: "alexsmobs:mimic_octopus_bucket" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 5 following entity data: "guardian" && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".form
@@ -39,11 +65,13 @@ bot hotbar 0
 await-cmd 10 following entity data: "alexsmobs:mimic_octopus_bucket" && data get entity tester Inventory[{Slot:0b}].id
 bot expect inventory-within 20 slot 36 alexsmobs:mimic_octopus_bucket 1
 await 25 ^\[bot\] expect inventory ok slot 36
+cmd tick freeze
+await 10 The game is frozen
 bot look 0 39
 bot use-item main
-await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"},"alexsmobs:mimic_octopus":{form:"guardian",locked:1,upgraded:1,moist:60000}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cod,name=Tide,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"},"alexsmobs:mimic_octopus":{form:"guardian",locked:1,upgraded:1,moist:60000,fish:9,owner:[B;-35b,-126b,58b,12b,-71b,74b,54b,-97b,-84b,-42b,-35b,-46b,-121b,-29b,24b,14b]}}}]
 await-cmd 5 following entity data: 8(\.0)?f && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}},limit=1] Health
 await-cmd 5 following entity data: "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
-reject (?i)panic|panicked|\[bot\] error
+reject-log (?i)panic|panicked|\[bot\] error
 bot quit
 stop

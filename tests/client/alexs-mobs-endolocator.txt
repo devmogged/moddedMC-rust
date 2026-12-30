@@ -1,0 +1,31 @@
+# ItemEcholocator.use (1.22.9). Aim between the frames and follow the nearer one.
+seed 12345
+area -10 148 -10 10 158 10
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -10 149 -10 10 149 10 minecraft:smooth_stone
+cmd fill -10 150 -10 10 157 10 minecraft:air
+cmd setblock 2 150 7 minecraft:end_portal_frame[facing=north,eye=true]
+cmd setblock -5 150 9 minecraft:end_portal_frame[facing=east,eye=false]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":9}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexsmobs:endolocator
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client-step 4 use {"ticks":1}
+tick 10
+client screenshot {"name":"endolocator-frame-echo"}
+client assert_sound {"id":"alexsmobs:cachalot_whale_click","since_tick":0}
+client assert_particle {"id":"minecraft:sonic_boom","since_tick":0}
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect "alexsmobs:endolocator"
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 1$
+cmd execute if entity @e[type=alexsmobs:cachalot_echo,x=1.6,y=150.7,z=4.5,distance=..2]
+expect Test passed
+stop

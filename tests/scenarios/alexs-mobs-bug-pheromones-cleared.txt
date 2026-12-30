@@ -25,21 +25,26 @@ await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=survival]
 cmd difficulty normal
 cmd gamerule minecraft:natural_health_regeneration false
 cmd time set midnight
-cmd fill 1025 184 1024 1031 187 1030 minecraft:stone hollow
+# Keep the whole 3x3 interior in melee reach, even if the spider climbs
+# a far corner while the keeper is protected.
+cmd fill 1026 184 1025 1030 187 1029 minecraft:stone hollow
 await-cmd 10 ^Test passed && execute if block 1028 187 1028 minecraft:stone if block 1028 185 1028 minecraft:air
 cmd effect give keeper alexsmobs:bug_pheromones 90 0 true
 await-cmd 5 alexsmobs:bug_pheromones && data get entity keeper active_effects
-cmd summon minecraft:spider 1028.5 185 1028.5 {PersistenceRequired:1b,Tags:["arthropod"]}
+cmd summon minecraft:spider 1028.5 185 1028.0 {PersistenceRequired:1b,Tags:["arthropod"]}
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:spider,tag=arthropod]
 cmd tick sprint 120t
 await 45 commands\.tick\.sprint\.report
 await-cmd 8 following entity data: 20f$ && data get entity keeper Health
 await-cmd 5 alexsmobs:bug_pheromones && data get entity keeper active_effects
+cmd execute as @e[type=minecraft:spider,tag=arthropod] on target run tag @s add targeted
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=keeper,tag=!targeted] if entity @e[type=minecraft:spider,tag=arthropod]
 cmd effect clear keeper alexsmobs:bug_pheromones
 await-cmd 5 ^Test passed && execute unless data entity keeper active_effects[{id:"alexsmobs:bug_pheromones"}]
 cmd tick sprint 120t
 await 45 commands\.tick\.sprint\.report
-await-cmd 8 following entity data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity keeper Health
+await-cmd 5 ^Test passed\. Count: 1$ && execute as @e[type=minecraft:spider,tag=arthropod] on target if entity @s[name=keeper]
+await-cmd 8 following entity data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && execute as keeper on attacker if entity @s[type=minecraft:spider,tag=arthropod] run data get entity keeper Health
 reject-log (?i)panic|trapped|failed to register|\[bot\] error
 bot quit
 stop
