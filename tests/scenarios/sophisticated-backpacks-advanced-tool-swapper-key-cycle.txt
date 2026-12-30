@@ -1,0 +1,246 @@
+# Paid Survival Advanced Tool Swapper key cycle refuses a separately retained original's different marked same-ID substitute, then performs the next paid swap.
+# -Seed 6207
+mods target/mods/sophisticated-backpacks.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 620001: 0 tick\(s\)$ && tick query completed 620001
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1030 100 1033
+cmd forceload add 1024 1024 1039 1039
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 620002: 5 tick\(s\)$ && tick query completed 620002
+await-cmd 45 \bBP_TOOL_CYCLE_ARENA_LOADED$ && execute if loaded 1030 100 1030 run say BP_TOOL_CYCLE_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1030 99 1030 minecraft:grass_block
+cmd setblock 1031 99 1030 minecraft:water[level=0]
+botstart ToolCycle
+await 40 \[bot\] joined as ToolCycle
+bot physics manual
+await 20 ^\[bot\] did: physics manual$
+cmd gamemode survival ToolCycle
+cmd tp ToolCycle 1030.5 100 1031.5 180 58
+await 25 \[bot\] teleported to .*
+cmd item replace entity ToolCycle hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={ToolShell:6201}]
+cmd item replace entity ToolCycle hotbar.1 with sophisticatedbackpacks:advanced_tool_swapper_upgrade[minecraft:custom_data={ToolUpgrade:6202}]
+cmd item replace entity ToolCycle hotbar.2 with minecraft:iron_hoe[minecraft:custom_data={ToolMark:61},minecraft:damage=7]
+cmd item replace entity ToolCycle hotbar.3 with minecraft:diamond_hoe[minecraft:custom_data={ToolMark:63},minecraft:damage=11]
+cmd item replace entity ToolCycle hotbar.4 with minecraft:stick[minecraft:custom_data={ToolMark:64}]
+cmd item replace entity ToolCycle hotbar.5 with minecraft:iron_hoe[minecraft:custom_data={ToolMark:62},minecraft:damage=7]
+cmd item replace entity ToolCycle hotbar.7 with minecraft:bread[minecraft:custom_data={ToolMark:65}]
+await-cmd 45 \bBP_TOOL_CYCLE_REAL_FUNDS$ && execute if entity @a[name=ToolCycle,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:grass_block if data entity ToolCycle Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity ToolCycle Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade",count:1,components:{"minecraft:custom_data":{ToolUpgrade:6202}}}] if data entity ToolCycle Inventory[{Slot:2b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity ToolCycle Inventory[{Slot:3b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:63},"minecraft:damage":11}}] if data entity ToolCycle Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ToolMark:64}}}] if data entity ToolCycle Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":7}}] if data entity ToolCycle Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_REAL_FUNDS
+await-cmd 45 ToolCycle has the following entity data: \[.*\]$ && data get entity ToolCycle Inventory
+await-cmd 45 ToolCycle has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ToolCycle UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620003: 29 tick\(s\)$ && tick query completed 620003
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot inventory-click 83 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 83\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620004: 47 tick\(s\)$ && tick query completed 620004
+bot inventory-click 84 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 84\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620005: 65 tick\(s\)$ && tick query completed 620005
+bot expect inventory-within 12 slot 0 minecraft:iron_hoe 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:iron_hoe\ 1$
+bot expect inventory-within 12 slot 1 minecraft:diamond_hoe 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:diamond_hoe\ 1$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620006: 83 tick\(s\)$ && tick query completed 620006
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot inventory-click 82 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 82\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620007: 101 tick\(s\)$ && tick query completed 620007
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:advanced_tool_swapper_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:advanced_tool_swapper_upgrade\ 1$
+bot expect inventory-within 12 slot 30 minecraft:lime_dye 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 30\ minecraft:lime_dye\ 1$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620008: 109 tick\(s\)$ && tick query completed 620008
+await-cmd 45 \bBP_TOOL_CYCLE_INSTALLED_AND_PAID_CARGO$ && execute if entity @a[name=ToolCycle,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:grass_block if data entity ToolCycle Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] unless data entity ToolCycle Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] unless data entity ToolCycle Inventory[{id:"minecraft:iron_hoe",components:{"minecraft:custom_data":{ToolMark:61}}}] unless data entity ToolCycle Inventory[{id:"minecraft:diamond_hoe"}] if data entity ToolCycle Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ToolMark:64}}}] if data entity ToolCycle Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":7}}] if data entity ToolCycle Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_INSTALLED_AND_PAID_CARGO
+await-cmd 45 ToolCycle has the following entity data: \[.*\]$ && data get entity ToolCycle Inventory
+await-cmd 45 ToolCycle has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ToolCycle UUID
+bot hotbar 4
+await 25 ^\[bot\] did: hotbar\ 4$
+bot look 180 58
+await 25 ^\[bot\] did: look\ 180\ 58$
+bot action sophisticatedbackpacks:tool_swap pressed
+await 25 ^\[bot\] did: action\ sophisticatedbackpacks:tool_swap\ pressed$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620009: 121 tick\(s\)$ && tick query completed 620009
+await-cmd 45 \bBP_TOOL_CYCLE_FIRST_EXACT_A1$ && execute if entity @a[name=ToolCycle,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:grass_block if data entity ToolCycle Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity ToolCycle Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity ToolCycle Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":7}}] unless data entity ToolCycle Inventory[{id:"minecraft:diamond_hoe"}] unless data entity ToolCycle Inventory[{id:"minecraft:stick"}] unless data entity ToolCycle Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity ToolCycle Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_FIRST_EXACT_A1
+await-cmd 45 ToolCycle has the following entity data: \[.*\]$ && data get entity ToolCycle Inventory
+await-cmd 45 ToolCycle has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ToolCycle UUID
+bot hotbar 5
+await 25 ^\[bot\] did: hotbar\ 5$
+bot look 180 58
+await 25 ^\[bot\] did: look\ 180\ 58$
+bot action sophisticatedbackpacks:tool_swap pressed
+await 25 ^\[bot\] did: action\ sophisticatedbackpacks:tool_swap\ pressed$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620010: 133 tick\(s\)$ && tick query completed 620010
+await-cmd 45 \bBP_TOOL_CYCLE_SECOND_DIAMOND_A2_BANK$ && execute if entity @a[name=ToolCycle,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:grass_block if data entity ToolCycle Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity ToolCycle Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity ToolCycle Inventory[{Slot:5b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:63},"minecraft:damage":11}}] unless data entity ToolCycle Inventory[{id:"minecraft:iron_hoe",components:{"minecraft:custom_data":{ToolMark:62}}}] unless data entity ToolCycle Inventory[{id:"minecraft:stick"}] unless data entity ToolCycle Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity ToolCycle Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_SECOND_DIAMOND_A2_BANK
+await-cmd 45 ToolCycle has the following entity data: \[.*\]$ && data get entity ToolCycle Inventory
+await-cmd 45 ToolCycle has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ToolCycle UUID
+bot look 180 58
+await 25 ^\[bot\] did: look\ 180\ 58$
+bot action sophisticatedbackpacks:tool_swap pressed
+await 25 ^\[bot\] did: action\ sophisticatedbackpacks:tool_swap\ pressed$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620011: 145 tick\(s\)$ && tick query completed 620011
+await-cmd 45 \bBP_TOOL_CYCLE_STALE_MARKED_SUBSTITUTE_REFUSED$ && execute if entity @a[name=ToolCycle,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:grass_block if data entity ToolCycle Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity ToolCycle Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity ToolCycle Inventory[{Slot:5b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:63},"minecraft:damage":11}}] unless data entity ToolCycle Inventory[{id:"minecraft:iron_hoe",components:{"minecraft:custom_data":{ToolMark:62}}}] unless data entity ToolCycle Inventory[{id:"minecraft:stick"}] unless data entity ToolCycle Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity ToolCycle Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_STALE_MARKED_SUBSTITUTE_REFUSED
+await-cmd 45 ToolCycle has the following entity data: \[.*\]$ && data get entity ToolCycle Inventory
+await-cmd 45 ToolCycle has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ToolCycle UUID
+bot look 180 58
+await 25 ^\[bot\] did: look\ 180\ 58$
+bot action sophisticatedbackpacks:tool_swap pressed
+await 25 ^\[bot\] did: action\ sophisticatedbackpacks:tool_swap\ pressed$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620012: 157 tick\(s\)$ && tick query completed 620012
+await-cmd 45 \bBP_TOOL_CYCLE_NEXT_PAID_A2$ && execute if entity @a[name=ToolCycle,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:grass_block if data entity ToolCycle Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity ToolCycle Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity ToolCycle Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":7}}] unless data entity ToolCycle Inventory[{id:"minecraft:diamond_hoe"}] unless data entity ToolCycle Inventory[{id:"minecraft:stick"}] unless data entity ToolCycle Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity ToolCycle Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_NEXT_PAID_A2
+await-cmd 45 ToolCycle has the following entity data: \[.*\]$ && data get entity ToolCycle Inventory
+await-cmd 45 ToolCycle has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ToolCycle UUID
+bot look 180 58
+await 25 ^\[bot\] did: look\ 180\ 58$
+bot use 1030 99 1030 up
+await 25 ^\[bot\] did: use\ 1030\ 99\ 1030\ up$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620013: 169 tick\(s\)$ && tick query completed 620013
+await-cmd 45 \bBP_TOOL_CYCLE_A2_ACTUAL_HOE_DURABILITY$ && execute if entity @a[name=ToolCycle,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:farmland if data entity ToolCycle Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity ToolCycle Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity ToolCycle Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":8}}] unless data entity ToolCycle Inventory[{id:"minecraft:diamond_hoe"}] unless data entity ToolCycle Inventory[{id:"minecraft:stick"}] unless data entity ToolCycle Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity ToolCycle Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_A2_ACTUAL_HOE_DURABILITY
+await-cmd 45 ToolCycle has the following entity data: \[.*\]$ && data get entity ToolCycle Inventory
+await-cmd 45 ToolCycle has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ToolCycle UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620014: 193 tick\(s\)$ && tick query completed 620014
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 minecraft:stick 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:stick\ 1$
+bot expect inventory-within 12 slot 1 minecraft:diamond_hoe 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:diamond_hoe\ 1$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620015: 211 tick\(s\)$ && tick query completed 620015
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:advanced_tool_swapper_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:advanced_tool_swapper_upgrade\ 1$
+bot expect inventory-within 12 slot 30 minecraft:lime_dye 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 30\ minecraft:lime_dye\ 1$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620016: 219 tick\(s\)$ && tick query completed 620016
+await-cmd 45 \bBP_TOOL_CYCLE_WARM_CUSTODY$ && execute if entity @a[name=ToolCycle,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:farmland if data entity ToolCycle Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity ToolCycle Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity ToolCycle Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":8}}] unless data entity ToolCycle Inventory[{id:"minecraft:diamond_hoe"}] unless data entity ToolCycle Inventory[{id:"minecraft:stick"}] unless data entity ToolCycle Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity ToolCycle Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_WARM_CUSTODY
+await-cmd 45 ToolCycle has the following entity data: \[.*\]$ && data get entity ToolCycle Inventory
+await-cmd 45 ToolCycle has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ToolCycle UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 620017: 219 tick\(s\)$ && tick query completed 620017
+botstart ToolCycle
+await 40 \[bot\] joined as ToolCycle
+bot physics manual
+await 20 ^\[bot\] did: physics manual$
+await-cmd 45 \bBP_TOOL_CYCLE_COLD_CUSTODY$ && execute if entity @a[name=ToolCycle,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:farmland if data entity ToolCycle Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity ToolCycle Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity ToolCycle Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":8}}] unless data entity ToolCycle Inventory[{id:"minecraft:diamond_hoe"}] unless data entity ToolCycle Inventory[{id:"minecraft:stick"}] unless data entity ToolCycle Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity ToolCycle Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_COLD_CUSTODY
+await-cmd 45 ToolCycle has the following entity data: \[.*\]$ && data get entity ToolCycle Inventory
+await-cmd 45 ToolCycle has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ToolCycle UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620018: 243 tick\(s\)$ && tick query completed 620018
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 minecraft:stick 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:stick\ 1$
+bot expect inventory-within 12 slot 1 minecraft:diamond_hoe 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:diamond_hoe\ 1$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot inventory-click 0 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 0\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620019: 261 tick\(s\)$ && tick query completed 620019
+bot inventory-click 1 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 1\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620020: 279 tick\(s\)$ && tick query completed 620020
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620021: 297 tick\(s\)$ && tick query completed 620021
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:advanced_tool_swapper_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:advanced_tool_swapper_upgrade\ 1$
+bot expect inventory-within 12 slot 30 minecraft:lime_dye 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 30\ minecraft:lime_dye\ 1$
+bot inventory-click 0 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 0\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620022: 315 tick\(s\)$ && tick query completed 620022
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 620023: 323 tick\(s\)$ && tick query completed 620023
+await-cmd 45 \bBP_TOOL_CYCLE_FINAL_PHYSICAL_RETURNS$ && execute if entity @a[name=ToolCycle,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:farmland if data entity ToolCycle Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity ToolCycle Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity ToolCycle Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":8}}] if data entity ToolCycle Inventory[{id:"minecraft:diamond_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:63},"minecraft:damage":11}}] if data entity ToolCycle Inventory[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ToolMark:64}}}] if data entity ToolCycle Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade",count:1,components:{"minecraft:custom_data":{ToolUpgrade:6202}}}] if data entity ToolCycle Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_FINAL_PHYSICAL_RETURNS
+await-cmd 45 ToolCycle has the following entity data: \[.*\]$ && data get entity ToolCycle Inventory
+await-cmd 45 ToolCycle has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ToolCycle UUID
+reject-log (?i)panicked|\[bot\] error:
+bot quit
+stop
