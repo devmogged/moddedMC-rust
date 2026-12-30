@@ -28,6 +28,6 @@ await-cmd 8 following entity data: 0$ && data get entity @e[tag=tether,limit=1] 
 await-cmd 5 Found 1 matching item && clear keeper minecraft:sponge 0
 await-cmd 5 Found 1 matching item && clear keeper minecraft:wet_sponge 0
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
-reject-log (?i)panic|trapped|failed to register|\[bot\] error
+reject-log (?i)panic(?!les?\b)|trapped|failed to register|\[bot\] error
 bot quit
 stop

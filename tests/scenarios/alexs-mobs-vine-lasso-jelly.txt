@@ -23,6 +23,6 @@ bot hotbar 1
 await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
 await-cmd 8 following entity data: 1$ && data get entity @e[tag=tether,limit=1] data."alexsmobs:rainbow_type".Type
 await-cmd 5 ^Test passed && execute unless data entity keeper Inventory[{id:"alexsmobs:rainbow_jelly"}]
-reject-log (?i)panic|trapped|failed to register|\[bot\] error
+reject-log (?i)panic(?!les?\b)|trapped|failed to register|\[bot\] error
 bot quit
 stop
