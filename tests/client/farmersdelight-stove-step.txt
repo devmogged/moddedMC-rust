@@ -8,16 +8,22 @@ cmd gamerule minecraft:natural_health_regeneration false
 cmd time set noon
 cmd fill -8 100 -8 8 107 8 minecraft:air
 cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
-cmd setblock 3 100 0 farmersdelight:stove[facing=north,lit=false]
+cmd setblock 0 100 0 farmersdelight:stove[facing=north,lit=false]
 client join
 client wait_resource_pack
-client camera {"pos":[3.5,101,0.5],"yaw":0,"pitch":55}
+client camera {"pos":[0.5,101,0.5],"yaw":0,"pitch":55}
 client wait_chunks
 client-step 8 wait_ticks {"ticks":8}
-cmd data get entity TestClient Health
+cmd execute at TestClient if data entity TestClient {OnGround:1b} if block ~ ~-1 ~ farmersdelight:stove[facing=north,lit=false] run data get entity TestClient Health
 expect following entity data: 20f$
+# Players keep ticking during world freeze. Light the stove only after the camera
+# settles and end contact before client waits can span a second burn at tick 10.
 cmd setblock 0 100 0 farmersdelight:stove[facing=north,lit=true]
-client camera {"pos":[0.5,101,0.5],"yaw":0,"pitch":55}
+tick 2
+cmd execute at TestClient if data entity TestClient {OnGround:1b} if block ~ ~-1 ~ farmersdelight:stove[facing=north,lit=true] run data get entity TestClient Health
+cmd setblock 0 100 0 farmersdelight:stove[facing=north,lit=false]
+expect following entity data: 19f$
+expect ^Changed the block at 0, 100, 0$
 client-step 8 wait_ticks {"ticks":8}
 cmd data get entity TestClient Health
 expect following entity data: 19f$
