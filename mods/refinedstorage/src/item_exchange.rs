@@ -480,10 +480,26 @@ impl<'w> ExternalSlots<'w> {
             if remaining > max.checked_mul(81)? {
                 return None;
             }
+            let split_slots = if require_stored && *quantity <= 16 && before.state == self.state {
+                api.content
+                    .describe_state(self.state)
+                    .and_then(|state| guarded_machine_slots(&state))
+                    .filter(|&slots| {
+                        self.matches_guarded_machine_slots(slots)
+                            && (slots == 27 || ordinary_split_profile(&before.nbt))
+                    })
+            } else {
+                None
+            };
             while remaining > 0 {
                 let n = remaining.min(max);
-                staged.nbt =
-                    self.propose_items(&staged, item, u32::try_from(n).ok()?, require_stored)?;
+                staged.nbt = self.propose_items_scoped(
+                    &staged,
+                    item,
+                    u32::try_from(n).ok()?,
+                    require_stored,
+                    split_slots,
+                )?;
                 remaining -= n;
             }
         }
@@ -496,6 +512,17 @@ impl<'w> ExternalSlots<'w> {
         item: &Stack,
         amount: u32,
         require_stored: bool,
+    ) -> Option<Vec<u8>> {
+        self.propose_items_scoped(before, item, amount, require_stored, None)
+    }
+
+    fn propose_items_scoped(
+        &self,
+        before: &EntitySnapshot,
+        item: &Stack,
+        amount: u32,
+        require_stored: bool,
+        split_slots: Option<u32>,
     ) -> Option<Vec<u8>> {
         let plans = containers::require_item_plans().ok()?;
         let after = plans.insert(&self.container, before, &native_stack(item, amount)?)?;
@@ -514,17 +541,34 @@ impl<'w> ExternalSlots<'w> {
         // The receiver chooses the slot. A refund or an empty-machine lock
         // additionally needs an exact physical, non-void credit.
         let wanted = u8::try_from(amount).ok()?;
-        (0..self.size)
-            .any(|slot| {
-                plans
-                    .extract(&self.container, &filled, slot, wanted)
-                    .is_some_and(|back| {
-                        Stack::parse(&back.stack)
-                            .is_some_and(|got| got.count == amount && got.same_item(item))
-                            && inventory_image(&back.entity).is_some_and(|nbt| nbt == original)
-                    })
-            })
-            .then_some(filled.nbt)
+        let single_slot = (0..self.size).any(|slot| {
+            plans
+                .extract(&self.container, &filled, slot, wanted)
+                .is_some_and(|back| {
+                    Stack::parse(&back.stack)
+                        .is_some_and(|got| got.count == amount && got.same_item(item))
+                        && inventory_image(&back.entity).is_some_and(|nbt| nbt == original)
+                })
+        });
+        (single_slot
+            || split_slots.is_some_and(|physical| {
+                split_machine_inverse(
+                    &original,
+                    &filled,
+                    item,
+                    wanted,
+                    physical,
+                    |image, slot, count| plans.extract(&self.container, image, slot, count),
+                )
+                .is_some()
+            }))
+        .then_some(filled.nbt)
+    }
+
+    /// The live sided handle adds one synthetic ingress slot. It must never
+    /// be counted as a physical source during a guarded inverse.
+    pub(crate) fn matches_guarded_machine_slots(&self, physical: u32) -> bool {
+        matches!(physical, 27 | 45 | 54) && self.size == physical + 1
     }
 
     /// Quote one ordinary local Grid gesture against the actual provider. The
@@ -788,6 +832,101 @@ fn inventory_image(raw: &[u8]) -> Option<crate::settings::Compound> {
         image.remove("Items");
     }
     Some(image)
+}
+
+/// Exact released default physical layouts, never inferred from an arbitrary
+/// owner or a live inventory which happens to have a matching number of slots.
+/// A Chest must be a single physical cell; the paired journal is separate.
+pub(crate) fn guarded_machine_slots(state: &str) -> Option<u32> {
+    let id = state.split('[').next()?;
+    match id {
+        "sophisticatedstorage:barrel" => Some(27),
+        "sophisticatedstorage:copper_barrel" => Some(45),
+        "sophisticatedstorage:copper_chest" | "sophisticatedstorage:iron_chest" => {
+            let (_, properties) = state.split_once('[')?;
+            let mut types = properties
+                .strip_suffix(']')?
+                .split(',')
+                .filter_map(|prop| {
+                    let (key, value) = prop.split_once('=')?;
+                    (key == "type").then_some(value)
+                });
+            if types.next() != Some("single") || types.next().is_some() {
+                return None;
+            }
+            Some(if id == "sophisticatedstorage:copper_chest" {
+                45
+            } else {
+                54
+            })
+        }
+        _ => None,
+    }
+}
+
+/// New non-wood split grants are limited to an ordinary upgrade-free bank
+/// or its one exact Tier 1 Stack Downgrade wrapper. The existing owner pure
+/// plans still reject unsupported/linked/packed layouts and must restore
+/// every owner field and exact paid item.
+fn ordinary_split_profile(raw: &[u8]) -> bool {
+    fastnbt::from_bytes::<crate::settings::Compound>(raw).is_ok_and(|image| {
+        match image.get("UpgradeItems") {
+            None => true,
+            Some(fastnbt::Value::List(upgrades)) => match upgrades.as_slice() {
+                [] => true,
+                [fastnbt::Value::Compound(upgrade)] => {
+                    upgrade.get("Slot") == Some(&fastnbt::Value::Byte(0))
+                        && upgrade.get("count") == Some(&fastnbt::Value::Int(1))
+                        && matches!(
+                            upgrade.get("id"),
+                            Some(fastnbt::Value::String(id))
+                                if id == "sophisticatedstorage:stack_downgrade_tier_1"
+                        )
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    })
+}
+
+/// This inverse is only for the bounded exact ordinary 27-, 45- or 54-slot
+/// Storage machine route after its full pure insertion already succeeded. A partial
+/// quote only changes the private candidate; exact restoration of the whole
+/// original image and every requested item is required before payment.
+fn split_machine_inverse(
+    original: &crate::settings::Compound,
+    filled: &EntitySnapshot,
+    item: &Stack,
+    wanted: u8,
+    physical_slots: u32,
+    mut extract: impl FnMut(&EntitySnapshot, u32, u8) -> Option<containers::ExtractedItem>,
+) -> Option<()> {
+    if !(2..=16).contains(&wanted) || !matches!(physical_slots, 27 | 45 | 54) {
+        return None;
+    }
+    let mut staged = filled.clone();
+    let mut remaining = wanted;
+    for slot in 0..physical_slots {
+        let Some(back) = extract(&staged, slot, remaining) else {
+            continue;
+        };
+        let got = Stack::parse(&back.stack)?;
+        if !got.same_item(item) {
+            // An unrelated earlier recipe row was only simulated, not paid.
+            continue;
+        }
+        let count = u8::try_from(got.count).ok()?;
+        if count == 0 || count > remaining || !changed_image(&staged.nbt, &back.entity) {
+            return None;
+        }
+        staged.nbt = back.entity;
+        remaining -= count;
+        if remaining == 0 {
+            return (inventory_image(&staged.nbt)? == *original).then_some(());
+        }
+    }
+    None
 }
 
 /// An owner with ordinary saved slots can prove retention even when its
@@ -1237,4 +1376,239 @@ fn foreign_stock_view(
         return Some(true);
     }
     Some(false)
+}
+
+#[cfg(test)]
+mod machine_split_tests {
+    use super::*;
+
+    #[test]
+    fn split_machine_inverse_requires_exact_parts() -> Result<(), &'static str> {
+        check_split().ok_or("invalid test image")
+    }
+
+    fn check_split() -> Option<()> {
+        fn image(a: u8, b: u8, decoy: bool) -> Option<Vec<u8>> {
+            use crate::settings::Compound;
+            use fastnbt::Value;
+            let mut items = Vec::new();
+            for (slot, id, count) in [
+                (0i8, "minecraft:gold_nugget", u8::from(decoy)),
+                (1i8, "minecraft:amethyst_shard", a),
+                (2i8, "minecraft:amethyst_shard", b),
+            ] {
+                if count != 0 {
+                    items.push(Value::Compound(Compound::from([
+                        ("Slot".into(), Value::Byte(slot)),
+                        ("id".into(), Value::String(id.into())),
+                        ("count".into(), Value::Int(i32::from(count))),
+                    ])));
+                }
+            }
+            fastnbt::to_bytes(&Compound::from([("Items".into(), Value::List(items))])).ok()
+        }
+
+        let item = Stack::of("minecraft:amethyst_shard")?;
+        let other = Stack::of("minecraft:gold_nugget")?;
+        let original = inventory_image(&image(0, 0, true)?)?;
+        let filled = EntitySnapshot {
+            state: 1,
+            incarnation: 1,
+            nbt: image(8, 2, true)?,
+        };
+        let quote = |candidate: &EntitySnapshot, slot, count| {
+            let (actual, variant, after) = match slot {
+                0 if count == 10 && candidate.nbt == filled.nbt => {
+                    (1, &other, image(8, 2, false)?)
+                }
+                1 if count == 10 && candidate.nbt == filled.nbt => (8, &item, image(0, 2, true)?),
+                2 if count == 2
+                    && inventory_image(&candidate.nbt)? == inventory_image(&image(0, 2, true)?)? =>
+                {
+                    (2, &item, image(0, 0, true)?)
+                }
+                _ => return None,
+            };
+            Some(containers::ExtractedItem {
+                stack: variant.with_count(actual)?,
+                entity: after,
+            })
+        };
+        assert!(split_machine_inverse(&original, &filled, &item, 10, 27, quote).is_some());
+        assert!(
+            split_machine_inverse(&original, &filled, &item, 10, 27, |candidate, slot, count| {
+                if slot == 2 {
+                    None
+                } else {
+                    quote(candidate, slot, count)
+                }
+            })
+            .is_none()
+        );
+        assert!(
+            split_machine_inverse(&original, &filled, &item, 10, 27, |candidate, slot, count| {
+                let mut back = quote(candidate, slot, count)?;
+                if slot == 2 {
+                    back.stack = other.with_count(2)?;
+                }
+                Some(back)
+            })
+            .is_none()
+        );
+        assert!(
+            split_machine_inverse(&original, &filled, &item, 10, 27, |candidate, slot, count| {
+                let mut back = quote(candidate, slot, count)?;
+                if slot == 2 {
+                    back.entity = image(0, 0, false)?;
+                }
+                Some(back)
+            })
+            .is_none()
+        );
+        assert!(
+            split_machine_inverse(&original, &filled, &item, 10, 27, |candidate, slot, count| {
+                let mut back = quote(candidate, slot, count)?;
+                if slot == 2 {
+                    back.entity = candidate.nbt.clone();
+                }
+                Some(back)
+            })
+            .is_none()
+        );
+        let mut called = false;
+        assert!(
+            split_machine_inverse(&original, &filled, &item, 17, 27, |_, _, _| {
+                called = true;
+                None
+            })
+            .is_none()
+        );
+        assert!(!called);
+        Some(())
+    }
+
+    #[test]
+    fn exact_guarded_barrel_profiles_and_copper_tail() -> Result<(), &'static str> {
+        assert_eq!(
+            guarded_machine_slots("sophisticatedstorage:barrel[facing=north]"),
+            Some(27)
+        );
+        assert_eq!(
+            guarded_machine_slots("sophisticatedstorage:copper_barrel[facing=east]"),
+            Some(45)
+        );
+        assert_eq!(
+            guarded_machine_slots("sophisticatedstorage:copper_chest[facing=east,type=single]"),
+            Some(45)
+        );
+        assert_eq!(
+            guarded_machine_slots("sophisticatedstorage:iron_chest[type=single,facing=north]"),
+            Some(54)
+        );
+        for outside in [
+            "minecraft:barrel",
+            "sophisticatedstorage:iron_barrel",
+            "sophisticatedstorage:limited_copper_barrel_1",
+            "sophisticatedstorage:copper_chest",
+            "sophisticatedstorage:copper_chest[type=left]",
+            "sophisticatedstorage:iron_chest[type=right]",
+            "sophisticatedstorage:iron_chest[type=single,type=left]",
+        ] {
+            assert_eq!(guarded_machine_slots(outside), None);
+        }
+        ordinary_tail_inverse(45).ok_or("invalid Copper test image")?;
+        ordinary_tail_inverse(54).ok_or("invalid Iron test image")
+    }
+
+    fn ordinary_tail_inverse(physical: u32) -> Option<()> {
+        use crate::settings::Compound;
+        use fastnbt::Value;
+
+        let profile = |id: &str, slot: i8, count: i32| {
+            fastnbt::to_bytes(&Compound::from([(
+                "UpgradeItems".into(),
+                Value::List(vec![Value::Compound(Compound::from([
+                    ("id".into(), Value::String(id.into())),
+                    ("Slot".into(), Value::Byte(slot)),
+                    ("count".into(), Value::Int(count)),
+                ]))]),
+            )]))
+            .ok()
+        };
+        assert!(ordinary_split_profile(&fastnbt::to_bytes(&Compound::new()).ok()?));
+        let downgrade = "sophisticatedstorage:stack_downgrade_tier_1";
+        assert!(ordinary_split_profile(&profile(downgrade, 0, 1)?));
+        assert!(!ordinary_split_profile(&profile(downgrade, 1, 1)?));
+        assert!(!ordinary_split_profile(&profile(downgrade, 0, 2)?));
+        assert!(!ordinary_split_profile(&profile("sophisticatedstorage:void_upgrade", 0, 1)?));
+
+        let first = i8::try_from(physical.checked_sub(2)?).ok()?;
+        let last = first.checked_add(1)?;
+        let image = |a: i32, b: i32| {
+            let items = [
+                (0, "minecraft:gold_nugget", 1),
+                (first, "minecraft:amethyst_shard", a),
+                (last, "minecraft:amethyst_shard", b),
+            ]
+            .into_iter()
+            .filter(|&(_, _, count)| count > 0)
+            .map(|(slot, id, count)| {
+                Value::Compound(Compound::from([
+                    ("Slot".into(), Value::Byte(slot)),
+                    ("id".into(), Value::String(id.into())),
+                    ("count".into(), Value::Int(count)),
+                ]))
+            })
+            .collect();
+            fastnbt::to_bytes(&Compound::from([("Items".into(), Value::List(items))])).ok()
+        };
+        let item = Stack::of("minecraft:amethyst_shard")?;
+        let original = inventory_image(&image(0, 0)?)?;
+        let filled = EntitySnapshot {
+            state: 1,
+            incarnation: 1,
+            nbt: image(8, 2)?,
+        };
+        let quote = |candidate: &EntitySnapshot, slot, count| {
+            let (paid, after) = match slot {
+                slot if slot == physical - 2 && count == 10 && candidate.nbt == filled.nbt => {
+                    (8, image(0, 2)?)
+                }
+                slot if slot == physical - 1
+                    && count == 2
+                    && inventory_image(&candidate.nbt)? == inventory_image(&image(0, 2)?)? =>
+                {
+                    (2, image(0, 0)?)
+                }
+                _ => return None,
+            };
+            Some(containers::ExtractedItem {
+                stack: item.with_count(paid)?,
+                entity: after,
+            })
+        };
+        assert!(split_machine_inverse(&original, &filled, &item, 10, physical, quote).is_some());
+        assert!(split_machine_inverse(&original, &filled, &item, 10, 27, quote).is_none());
+        let mut ingress_seen = false;
+        assert!(
+            split_machine_inverse(
+                &original,
+                &filled,
+                &item,
+                10,
+                physical,
+                |candidate, slot, count| {
+                    ingress_seen |= slot >= physical;
+                    if slot == physical - 1 {
+                        None
+                    } else {
+                        quote(candidate, slot, count)
+                    }
+                }
+            )
+            .is_none()
+        );
+        assert!(!ingress_seen);
+        Some(())
+    }
 }

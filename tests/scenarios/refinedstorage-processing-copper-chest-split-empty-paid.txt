@@ -1,0 +1,557 @@
+# Exact paid guarded item Processing Empty-mode machine: ordinary 45-slot single Copper Storage Chest with 8-item physical limit
+# packages: refinedstorage.mmc sophisticated-storage.mmc
+# -Seed 6753
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6753001: 0 tick\(s\)$ && tick query completed 6753001
+cmd forceload add 1018 1018 1032 1032
+cmd tick sprint 8t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6753002: 8 tick\(s\)$ && tick query completed 6753002
+await-cmd 45 \bRF_CHEST_CU_SPLIT_ARENA$ && execute if loaded 1018 99 1018 if loaded 1026 100 1023 if loaded 1022 100 1025 if loaded 1025 100 1026 run say RF_CHEST_CU_SPLIT_ARENA
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1018 99 1018 1032 99 1032 minecraft:smooth_stone
+cmd fill 1018 100 1018 1032 106 1032 minecraft:air
+cmd setworldspawn 1026 100 1029
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1025 100 1024 refinedstorage:1k_storage_block
+cmd setblock 1024 100 1025 refinedstorage:grid[facing=south]
+cmd setblock 1025 100 1026 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1026 100 1024 refinedstorage:autocrafter[facing=north]
+cmd setblock 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false]
+cmd setblock 1023 100 1025 refinedstorage:importer[facing=west]
+cmd setblock 1022 100 1025 minecraft:barrel[facing=west]
+cmd data merge block 1025 100 1026 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{SplitBatch:675301}}},{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:675304}}},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd tick sprint 12t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6753003: 20 tick\(s\)$ && tick query completed 6753003
+await-cmd 45 \bRF_CHEST_CU_SPLIT_EMPTY_WORLD$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if block 1026 100 1024 refinedstorage:autocrafter if block 1024 100 1025 refinedstorage:grid[active=true] unless data block 1026 100 1023 Items[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[0] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_EMPTY_WORLD
+botstart CuChestSplit
+await 30 \[bot\] joined as CuChestSplit
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival CuChestSplit
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753004: 32 tick\(s\)$ && tick query completed 6753004
+await-cmd 35 CuChestSplit has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CuChestSplit UUID
+cmd item replace entity CuChestSplit hotbar.0 with refinedstorage:pattern 1
+cmd item replace entity CuChestSplit hotbar.1 with minecraft:amethyst_shard[minecraft:custom_data={SplitBatch:675301}] 20
+cmd item replace entity CuChestSplit hotbar.2 with minecraft:gold_nugget[minecraft:custom_data={SplitBatch:675302}] 2
+cmd item replace entity CuChestSplit hotbar.3 with sophisticatedstorage:stack_downgrade_tier_1[minecraft:custom_data={SplitBatch:675303}] 1
+cmd item replace entity CuChestSplit hotbar.4 with minecraft:emerald[minecraft:custom_data={SplitBatch:675304}] 2
+cmd item replace entity CuChestSplit hotbar.5 with minecraft:diamond[minecraft:custom_data={SplitBatch:675305}] 3
+await-cmd 45 \bRF_CHEST_CU_SPLIT_FUNDS$ && execute if entity @a[name=CuChestSplit,gamemode=survival] if data entity CuChestSplit Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data entity CuChestSplit Inventory[{Slot:2b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{SplitBatch:675302}}}] if data entity CuChestSplit Inventory[{Slot:3b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:675303}}}] if data entity CuChestSplit Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SplitBatch:675304}}}] if data entity CuChestSplit Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitBatch:675305}}}] if data entity CuChestSplit {Health:20.0f} unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_FUNDS
+await-cmd 35 has the following (block|entity) data: .+ && data get entity CuChestSplit Inventory
+cmd tp CuChestSplit 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753005: 36 tick\(s\)$ && tick query completed 6753005
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753006: 40 tick\(s\)$ && tick query completed 6753006
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753007: 56 tick\(s\)$ && tick query completed 6753007
+await-cmd 45 \bRF_CHEST_CU_SPLIT_DOWNGRADE_PAID$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:675303}}}] unless data entity CuChestSplit Inventory[{id:"sophisticatedstorage:stack_downgrade_tier_1"}] unless data block 1026 100 1023 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_DOWNGRADE_PAID
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+cmd tp CuChestSplit 1022.5 100 1024.5 270 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753008: 60 tick\(s\)$ && tick query completed 6753008
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753009: 64 tick\(s\)$ && tick query completed 6753009
+bot look-at 1025.05 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1025\.05 100\.5 1024\.5$
+bot use 1025 100 1024 west
+await 15 ^\[bot\] did: use 1025 100 1024 west$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753010: 76 tick\(s\)$ && tick query completed 6753010
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753011: 88 tick\(s\)$ && tick query completed 6753011
+await-cmd 45 \bRF_CHEST_CU_SPLIT_FIRST_REAL_INPUT$ && execute if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SplitBatch:675301}}},amount:20L}] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget"}}] unless data entity CuChestSplit Inventory[{id:"minecraft:amethyst_shard"}] if data entity CuChestSplit Inventory[{Slot:2b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{SplitBatch:675302}}}] run say RF_CHEST_CU_SPLIT_FIRST_REAL_INPUT
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753012: 100 tick\(s\)$ && tick query completed 6753012
+bot look-at 1025.05 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1025\.05 100\.5 1024\.5$
+bot use 1025 100 1024 west
+await 15 ^\[bot\] did: use 1025 100 1024 west$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753013: 108 tick\(s\)$ && tick query completed 6753013
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753014: 128 tick\(s\)$ && tick query completed 6753014
+await-cmd 45 \bRF_CHEST_CU_SPLIT_DIGITAL_REAL_INPUTS$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SplitBatch:675301}}},amount:20L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}},amount:2L}] unless data entity CuChestSplit Inventory[{id:"minecraft:amethyst_shard"}] unless data entity CuChestSplit Inventory[{id:"minecraft:gold_nugget"}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:675303}}}] unless data block 1026 100 1023 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_DIGITAL_REAL_INPUTS
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity CuChestSplit Inventory
+cmd tp CuChestSplit 1025.5 100 1029.5 180 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753015: 132 tick\(s\)$ && tick query completed 6753015
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753016: 136 tick\(s\)$ && tick query completed 6753016
+bot look-at 1025.5 100.5 1026.95
+await 15 ^\[bot\] did: look-at 1025\.5 100\.5 1026\.95$
+bot use 1025 100 1026 south
+await 15 ^\[bot\] did: use 1025 100 1026 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753017: 148 tick\(s\)$ && tick query completed 6753017
+cmd tp CuChestSplit 1029.5 100 1024.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753018: 152 tick\(s\)$ && tick query completed 6753018
+bot look-at 1026.95 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1024\.5$
+bot use 1026 100 1024 east
+await 15 ^\[bot\] did: use 1026 100 1024 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753019: 164 tick\(s\)$ && tick query completed 6753019
+await-cmd 45 \bRF_CHEST_CU_SPLIT_PATTERN_PAID$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1024 refinedstorage_autocrafting.patterns[0] unless data entity CuChestSplit Inventory[{id:"refinedstorage:pattern"}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:675303}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_PATTERN_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753020: 168 tick\(s\)$ && tick query completed 6753020
+bot look-at 1026.95 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1024\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1024 east
+await 15 ^\[bot\] did: use 1026 100 1024 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753021: 180 tick\(s\)$ && tick query completed 6753021
+bot expect inventory-within 12 slot 0 minecraft:emerald 1
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753022: 192 tick\(s\)$ && tick query completed 6753022
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753023: 204 tick\(s\)$ && tick query completed 6753023
+await-cmd 45 \bRF_CHEST_CU_SPLIT_EMPTY_MODE$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:0b} unless data block 1026 100 1023 Items[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SplitBatch:675301}}},amount:20L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}},amount:2L}] run say RF_CHEST_CU_SPLIT_EMPTY_MODE
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753024: 216 tick\(s\)$ && tick query completed 6753024
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753025: 224 tick\(s\)$ && tick query completed 6753025
+cmd tick sprint 70t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753026: 294 tick\(s\)$ && tick query completed 6753026
+await-cmd 45 \bRF_CHEST_CU_SPLIT_FIRST_WHOLE$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:675303}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{SplitBatch:675304}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SplitBatch:675301}}},amount:10L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}},amount:1L}] unless data entity CuChestSplit Inventory[{id:"minecraft:amethyst_shard"}] unless data entity CuChestSplit Inventory[{id:"minecraft:gold_nugget"}] if data entity CuChestSplit Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SplitBatch:675304}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_FIRST_WHOLE
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity CuChestSplit Inventory
+bot quit
+stop
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6753027: 294 tick\(s\)$ && tick query completed 6753027
+botstart CuChestSplit
+await 30 \[bot\] joined as CuChestSplit
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival CuChestSplit
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753028: 306 tick\(s\)$ && tick query completed 6753028
+await-cmd 35 CuChestSplit has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CuChestSplit UUID
+await-cmd 45 \bRF_CHEST_CU_SPLIT_FIRST_COLD$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if entity @a[name=CuChestSplit,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:675303}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{SplitBatch:675304}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SplitBatch:675301}}},amount:10L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}},amount:1L}] if data entity CuChestSplit Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SplitBatch:675304}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_FIRST_COLD
+cmd tp CuChestSplit 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753029: 310 tick\(s\)$ && tick query completed 6753029
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753030: 314 tick\(s\)$ && tick query completed 6753030
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753031: 326 tick\(s\)$ && tick query completed 6753031
+bot expect inventory-within 12 menu 90
+bot expect inventory-within 12 slot 44 minecraft:air 0
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 8
+bot expect inventory-within 12 slot 1 minecraft:amethyst_shard 2
+bot expect inventory-within 12 slot 2 minecraft:gold_nugget 1
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753032: 334 tick\(s\)$ && tick query completed 6753032
+cmd tp CuChestSplit 1019.5 100 1025.5 270 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753033: 338 tick\(s\)$ && tick query completed 6753033
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753034: 342 tick\(s\)$ && tick query completed 6753034
+bot look-at 1022.05 100.5 1025.5
+await 15 ^\[bot\] did: look-at 1022\.05 100\.5 1025\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1022 100 1025 west
+await 15 ^\[bot\] did: use 1022 100 1025 west$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753035: 354 tick\(s\)$ && tick query completed 6753035
+bot expect inventory-within 12 slot 58 minecraft:emerald 2
+bot inventory-click 58 right
+await 15 ^\[bot\] did: inventory-click 58 right$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753036: 366 tick\(s\)$ && tick query completed 6753036
+bot expect inventory-within 12 cursor minecraft:emerald 1
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753037: 378 tick\(s\)$ && tick query completed 6753037
+bot expect inventory-within 12 cursor minecraft:air 0
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753038: 386 tick\(s\)$ && tick query completed 6753038
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753039: 466 tick\(s\)$ && tick query completed 6753039
+await-cmd 45 \bRF_CHEST_CU_SPLIT_FIRST_RECEIPT_LOCKED$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:675303}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:675304}}},amount:1L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SplitBatch:675301}}},amount:10L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}},amount:1L}] if data entity CuChestSplit Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:675304}}}] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_FIRST_RECEIPT_LOCKED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+cmd tp CuChestSplit 1029.5 100 1024.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753040: 470 tick\(s\)$ && tick query completed 6753040
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753041: 474 tick\(s\)$ && tick query completed 6753041
+bot look-at 1026.95 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1024\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1024 east
+await 15 ^\[bot\] did: use 1026 100 1024 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753042: 486 tick\(s\)$ && tick query completed 6753042
+bot expect inventory-within 12 slot 0 minecraft:emerald 1
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753043: 498 tick\(s\)$ && tick query completed 6753043
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753044: 506 tick\(s\)$ && tick query completed 6753044
+cmd tick sprint 55t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753045: 561 tick\(s\)$ && tick query completed 6753045
+await-cmd 45 \bRF_CHEST_CU_SPLIT_SECOND_ESCROW$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:675303}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{SplitBatch:675301}}}}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{SplitBatch:675302}}}}] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:675304}}},amount:1L}] unless data entity CuChestSplit Inventory[{id:"minecraft:amethyst_shard"}] unless data entity CuChestSplit Inventory[{id:"minecraft:gold_nugget"}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_SECOND_ESCROW
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+cmd tp CuChestSplit 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753046: 565 tick\(s\)$ && tick query completed 6753046
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753047: 569 tick\(s\)$ && tick query completed 6753047
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753048: 581 tick\(s\)$ && tick query completed 6753048
+bot expect inventory-within 12 menu 90
+bot expect inventory-within 12 slot 44 minecraft:air 0
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 8
+bot expect inventory-within 12 slot 86 minecraft:diamond 3
+bot inventory-click 86 left
+await 15 ^\[bot\] did: inventory-click 86 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753049: 593 tick\(s\)$ && tick query completed 6753049
+bot expect inventory-within 12 cursor minecraft:diamond 3
+bot inventory-click 44 left
+await 15 ^\[bot\] did: inventory-click 44 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753050: 605 tick\(s\)$ && tick query completed 6753050
+bot expect inventory-within 12 slot 44 minecraft:diamond 3
+bot expect inventory-within 12 cursor minecraft:air 0
+await-cmd 45 \bRF_CHEST_CU_SPLIT_TAIL_DECOY_PAID$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] if data block 1026 100 1023 Items[{Slot:44b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitBatch:675305}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{SplitBatch:675301}}}}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{SplitBatch:675302}}}}] unless data entity CuChestSplit Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_TAIL_DECOY_PAID
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity CuChestSplit Inventory
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753051: 617 tick\(s\)$ && tick query completed 6753051
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753052: 637 tick\(s\)$ && tick query completed 6753052
+await-cmd 45 \bRF_CHEST_CU_SPLIT_FIRST_PART_REMAINS_LOCKED$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] unless data block 1026 100 1023 Items[{Slot:0b}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{SplitBatch:675301}}}}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{SplitBatch:675302}}}}] if data entity CuChestSplit Inventory[{id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:675301}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_FIRST_PART_REMAINS_LOCKED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity CuChestSplit Inventory
+bot expect inventory-within 12 slot 1 minecraft:amethyst_shard 2
+bot inventory-click 1 shift-left
+await 15 ^\[bot\] did: inventory-click 1 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753053: 649 tick\(s\)$ && tick query completed 6753053
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753054: 669 tick\(s\)$ && tick query completed 6753054
+await-cmd 45 \bRF_CHEST_CU_SPLIT_LAST_OTHER_REMAINS_LOCKED$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] unless data block 1026 100 1023 Items[{Slot:0b}] unless data block 1026 100 1023 Items[{Slot:1b}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{SplitBatch:675301}}}}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{SplitBatch:675302}}}}] if data entity CuChestSplit Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{SplitBatch:675301}}}] unless data entity CuChestSplit Inventory[{id:"minecraft:gold_nugget"}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_LAST_OTHER_REMAINS_LOCKED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity CuChestSplit Inventory
+bot expect inventory-within 12 slot 2 minecraft:gold_nugget 1
+bot inventory-click 2 shift-left
+await 15 ^\[bot\] did: inventory-click 2 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753055: 681 tick\(s\)$ && tick query completed 6753055
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753056: 701 tick\(s\)$ && tick query completed 6753056
+await-cmd 45 \bRF_CHEST_CU_SPLIT_TAIL_ONLY_REMAINS_LOCKED$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] unless data block 1026 100 1023 Items[{Slot:0b}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 Items[{Slot:2b}] if data block 1026 100 1023 Items[{Slot:44b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitBatch:675305}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{SplitBatch:675301}}}}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{SplitBatch:675302}}}}] if data entity CuChestSplit Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data entity CuChestSplit Inventory[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] unless data entity CuChestSplit Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_TAIL_ONLY_REMAINS_LOCKED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity CuChestSplit Inventory
+bot expect inventory-within 12 slot 44 minecraft:diamond 3
+bot inventory-click 44 left
+await 15 ^\[bot\] did: inventory-click 44 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753057: 713 tick\(s\)$ && tick query completed 6753057
+bot expect inventory-within 12 cursor minecraft:diamond 3
+bot inventory-click 86 left
+await 15 ^\[bot\] did: inventory-click 86 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753058: 725 tick\(s\)$ && tick query completed 6753058
+bot expect inventory-within 12 cursor minecraft:air 0
+bot expect inventory-within 12 slot 86 minecraft:diamond 3
+await-cmd 45 \bRF_CHEST_CU_SPLIT_TAIL_DECOY_RETURNED$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] unless data block 1026 100 1023 Items[{Slot:44b}] if data entity CuChestSplit Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitBatch:675305}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_TAIL_DECOY_RETURNED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity CuChestSplit Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753059: 733 tick\(s\)$ && tick query completed 6753059
+cmd tick sprint 70t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753060: 803 tick\(s\)$ && tick query completed 6753060
+await-cmd 45 \bRF_CHEST_CU_SPLIT_SECOND_WHOLE_ON_EMPTY$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:675303}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{SplitBatch:675304}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:675304}}},amount:1L}] if data entity CuChestSplit Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data entity CuChestSplit Inventory[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_SECOND_WHOLE_ON_EMPTY
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity CuChestSplit Inventory
+bot quit
+stop
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6753061: 803 tick\(s\)$ && tick query completed 6753061
+botstart CuChestSplit
+await 30 \[bot\] joined as CuChestSplit
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival CuChestSplit
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753062: 815 tick\(s\)$ && tick query completed 6753062
+await-cmd 35 CuChestSplit has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CuChestSplit UUID
+await-cmd 45 \bRF_CHEST_CU_SPLIT_SECOND_COLD$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if entity @a[name=CuChestSplit,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:675303}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{SplitBatch:675304}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:675304}}},amount:1L}] if data entity CuChestSplit Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data entity CuChestSplit Inventory[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] if data entity CuChestSplit Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:675304}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_SECOND_COLD
+cmd tp CuChestSplit 1019.5 100 1025.5 270 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753063: 819 tick\(s\)$ && tick query completed 6753063
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753064: 823 tick\(s\)$ && tick query completed 6753064
+bot look-at 1022.05 100.5 1025.5
+await 15 ^\[bot\] did: look-at 1022\.05 100\.5 1025\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1022 100 1025 west
+await 15 ^\[bot\] did: use 1022 100 1025 west$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753065: 835 tick\(s\)$ && tick query completed 6753065
+bot expect inventory-within 12 slot 58 minecraft:emerald 1
+bot inventory-click 58 right
+await 15 ^\[bot\] did: inventory-click 58 right$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753066: 847 tick\(s\)$ && tick query completed 6753066
+bot expect inventory-within 12 cursor minecraft:emerald 1
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753067: 859 tick\(s\)$ && tick query completed 6753067
+bot expect inventory-within 12 cursor minecraft:air 0
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753068: 867 tick\(s\)$ && tick query completed 6753068
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753069: 947 tick\(s\)$ && tick query completed 6753069
+await-cmd 45 \bRF_CHEST_CU_SPLIT_SECOND_RECEIPT_LOCKED$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:675302}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:675304}}},amount:2L}] unless data entity CuChestSplit Inventory[{id:"minecraft:emerald"}] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_SECOND_RECEIPT_LOCKED
+cmd tp CuChestSplit 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753070: 951 tick\(s\)$ && tick query completed 6753070
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753071: 955 tick\(s\)$ && tick query completed 6753071
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753072: 967 tick\(s\)$ && tick query completed 6753072
+bot expect inventory-within 12 menu 90
+bot expect inventory-within 12 slot 44 minecraft:air 0
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 8
+bot expect inventory-within 12 slot 1 minecraft:amethyst_shard 2
+bot expect inventory-within 12 slot 2 minecraft:gold_nugget 1
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753073: 979 tick\(s\)$ && tick query completed 6753073
+bot inventory-click 1 shift-left
+await 15 ^\[bot\] did: inventory-click 1 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753074: 991 tick\(s\)$ && tick query completed 6753074
+bot inventory-click 2 shift-left
+await 15 ^\[bot\] did: inventory-click 2 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753075: 1003 tick\(s\)$ && tick query completed 6753075
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753076: 1011 tick\(s\)$ && tick query completed 6753076
+cmd tick sprint 30t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753077: 1041 tick\(s\)$ && tick query completed 6753077
+await-cmd 45 \bRF_CHEST_CU_SPLIT_FINAL_FREE_LOCK$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] unless data block 1026 100 1023 Items[0] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:675303}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:675304}}},amount:2L}] if data entity CuChestSplit Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data entity CuChestSplit Inventory[{id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{SplitBatch:675302}}}] unless data entity CuChestSplit Inventory[{id:"minecraft:emerald"}] if data entity CuChestSplit Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitBatch:675305}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_FINAL_FREE_LOCK
+cmd tp CuChestSplit 1024.5 100 1028.5 180 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753078: 1045 tick\(s\)$ && tick query completed 6753078
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753079: 1049 tick\(s\)$ && tick query completed 6753079
+bot look-at 1024.5 100.5 1025.95
+await 15 ^\[bot\] did: look-at 1024\.5 100\.5 1025\.95$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1024 100 1025 south
+await 15 ^\[bot\] did: use 1024 100 1025 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753080: 1061 tick\(s\)$ && tick query completed 6753080
+bot expect inventory-within 12 slot 0 minecraft:emerald 2
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753081: 1073 tick\(s\)$ && tick query completed 6753081
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753082: 1081 tick\(s\)$ && tick query completed 6753082
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6753083: 1101 tick\(s\)$ && tick query completed 6753083
+await-cmd 45 \bRF_CHEST_CU_SPLIT_FINAL_ALL_PAID$ && execute if block 1026 100 1023 sophisticatedstorage:copper_chest[facing=east,type=single,waterlogged=false] unless data block 1026 100 1023 Items[0] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:675303}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[0] unless data block 1022 100 1025 Items[0] if data entity CuChestSplit Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{SplitBatch:675301}}}] if data entity CuChestSplit Inventory[{id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{SplitBatch:675302}}}] if data entity CuChestSplit Inventory[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SplitBatch:675304}}}] if data entity CuChestSplit Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitBatch:675305}}}] unless data entity CuChestSplit Inventory[{id:"sophisticatedstorage:stack_downgrade_tier_1"}] if data entity CuChestSplit {Health:20.0f} unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_CU_SPLIT_FINAL_ALL_PAID
+await-cmd 35 has the following (block|entity) data: .+ && data get entity CuChestSplit Inventory
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1022 100 1025
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:
