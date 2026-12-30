@@ -1,0 +1,790 @@
+# Paid ordinary Survival Backpack Basic/Advanced Compactors preserve exact plain registered reciprocal material custody and annotated decoy.
+# packages: sophisticated-backpacks.mmc create.mmc
+seed 9237
+area 1024 98 1024 1039 107 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1030 100 1033
+cmd forceload add 1024 1024 1039 1039
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 1030 100 1030 run say BP_REGISTERED_COMPACT_ARENA_LOADED
+expect \bBP_REGISTERED_COMPACT_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1030.5 100 1031.5 0 0
+client wait_position {"pos":[1030.5,100,1031.5],"tolerance":0.1}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={RegCompactShell:9101}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:compacting_upgrade[minecraft:custom_data={RegCompactUpgrade:9102}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={RegCompactShell:9103}]
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:advanced_compacting_upgrade[minecraft:custom_data={RegCompactUpgrade:9104}]
+cmd item replace entity TestClient hotbar.4 with create:zinc_ingot 9
+cmd item replace entity TestClient hotbar.5 with create:cardboard 9
+cmd item replace entity TestClient hotbar.6 with create:zinc_ingot 19
+cmd item replace entity TestClient hotbar.7 with create:brass_ingot 9
+cmd item replace entity TestClient hotbar.8 with create:andesite_alloy 9
+cmd item replace entity TestClient inventory.0 with create:zinc_ingot[minecraft:custom_data={CompactDecoy:9105}] 9
+cmd item replace entity TestClient inventory.1 with minecraft:emerald[minecraft:custom_data={CompactDecoy:9106}] 3
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9102}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:advanced_compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9104}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity TestClient Inventory[{Slot:5b,id:"create:cardboard",count:9}] if data entity TestClient Inventory[{Slot:6b,id:"create:zinc_ingot",count:19}] if data entity TestClient Inventory[{Slot:7b,id:"create:brass_ingot",count:9}] if data entity TestClient Inventory[{Slot:8b,id:"create:andesite_alloy",count:9}] if data entity TestClient Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_REAL_FUNDS
+expect \bBP_REGISTERED_COMPACT_REAL_FUNDS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 29 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 47 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 18 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 65 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:compacting_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 73 tick\(s\)$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 97 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 115 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 18 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 133 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:advanced_compacting_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 141 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity TestClient Inventory[{Slot:5b,id:"create:cardboard",count:9}] if data entity TestClient Inventory[{Slot:6b,id:"create:zinc_ingot",count:19}] if data entity TestClient Inventory[{Slot:7b,id:"create:brass_ingot",count:9}] if data entity TestClient Inventory[{Slot:8b,id:"create:andesite_alloy",count:9}] if data entity TestClient Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_TWO_PAID_UPGRADES
+expect \bBP_REGISTERED_COMPACT_TWO_PAID_UPGRADES$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 157 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/40/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/40/count","equals":9}
+client-step 18 slot_click {"slot":40,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 175 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":9}
+client-step 24 slot_click {"slot":36,"button":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 199 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/40/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:5b,id:"create:cardboard",count:9}] if data entity TestClient Inventory[{Slot:6b,id:"create:zinc_ingot",count:19}] if data entity TestClient Inventory[{Slot:7b,id:"create:brass_ingot",count:9}] if data entity TestClient Inventory[{Slot:8b,id:"create:andesite_alloy",count:9}] if data entity TestClient Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_BASIC_ZINC_OFFER_PAID
+expect \bBP_REGISTERED_COMPACT_BASIC_ZINC_OFFER_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/41/properties/model","equals":"create:cardboard"}
+client assert_result {"pointer":"/slots/41/count","equals":9}
+client-step 18 slot_click {"slot":36,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 217 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedbackpacks:netherite_backpack"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":41,"button":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 241 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedbackpacks:netherite_backpack"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":36,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 259 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:6b,id:"create:zinc_ingot",count:19}] if data entity TestClient Inventory[{Slot:7b,id:"create:brass_ingot",count:9}] if data entity TestClient Inventory[{Slot:8b,id:"create:andesite_alloy",count:9}] if data entity TestClient Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_BASIC_CARDBOARD_OFFER_PAID
+expect \bBP_REGISTERED_COMPACT_BASIC_CARDBOARD_OFFER_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/42/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/42/count","equals":19}
+client-step 18 slot_click {"slot":42,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 277 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":19}
+client-step 24 slot_click {"slot":38,"button":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 301 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/42/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:7b,id:"create:brass_ingot",count:9}] if data entity TestClient Inventory[{Slot:8b,id:"create:andesite_alloy",count:9}] if data entity TestClient Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_ADVANCED_ZINC_OFFER_PAID
+expect \bBP_REGISTERED_COMPACT_ADVANCED_ZINC_OFFER_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/43/properties/model","equals":"create:brass_ingot"}
+client assert_result {"pointer":"/slots/43/count","equals":9}
+client-step 18 slot_click {"slot":38,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 319 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedbackpacks:netherite_backpack"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":43,"button":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 343 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/43/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedbackpacks:netherite_backpack"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":38,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 361 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:8b,id:"create:andesite_alloy",count:9}] if data entity TestClient Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_ADVANCED_BRASS_OFFER_PAID
+expect \bBP_REGISTERED_COMPACT_ADVANCED_BRASS_OFFER_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/44/properties/model","equals":"create:andesite_alloy"}
+client assert_result {"pointer":"/slots/44/count","equals":9}
+client-step 18 slot_click {"slot":44,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 379 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:andesite_alloy"}
+client assert_result {"pointer":"/cursor/count","equals":9}
+client-step 24 slot_click {"slot":38,"button":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 403 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/44/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:9b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_ADVANCED_ALLOY_OFFER_PAID
+expect \bBP_REGISTERED_COMPACT_ADVANCED_ALLOY_OFFER_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/9/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/9/count","equals":9}
+client-step 18 slot_click {"slot":9,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 421 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":9}
+client-step 24 slot_click {"slot":38,"button":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 445 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 453 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity TestClient Inventory[{id:"create:zinc_ingot"}] unless data entity TestClient Inventory[{id:"create:cardboard"}] unless data entity TestClient Inventory[{id:"create:brass_ingot"}] unless data entity TestClient Inventory[{id:"create:andesite_alloy"}] unless data entity TestClient Inventory[{id:"create:zinc_block"}] unless data entity TestClient Inventory[{id:"create:cardboard_block"}] unless data entity TestClient Inventory[{id:"create:brass_block"}] unless data entity TestClient Inventory[{id:"create:andesite_alloy_block"}] unless data entity TestClient Inventory[{Slot:9b}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_ANNOTATED_OFFER_STORED
+expect \bBP_REGISTERED_COMPACT_ANNOTATED_OFFER_STORED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 477 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":9}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"create:cardboard"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"create:cardboard_block"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 495 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:compacting_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 503 tick\(s\)$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 527 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"create:zinc_block"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"create:brass_block"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"create:andesite_alloy_block"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/4/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/4/count","equals":9}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 545 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:advanced_compacting_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 553 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity TestClient Inventory[{id:"create:zinc_ingot"}] unless data entity TestClient Inventory[{id:"create:cardboard"}] unless data entity TestClient Inventory[{id:"create:brass_ingot"}] unless data entity TestClient Inventory[{id:"create:andesite_alloy"}] unless data entity TestClient Inventory[{id:"create:zinc_block"}] unless data entity TestClient Inventory[{id:"create:cardboard_block"}] unless data entity TestClient Inventory[{id:"create:brass_block"}] unless data entity TestClient Inventory[{id:"create:andesite_alloy_block"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_WARM_TWO_INDEPENDENT_BANKS
+expect \bBP_REGISTERED_COMPACT_WARM_TWO_INDEPENDENT_BANKS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 553 tick\(s\)$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:compacting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity TestClient Inventory[{id:"create:zinc_ingot"}] unless data entity TestClient Inventory[{id:"create:cardboard"}] unless data entity TestClient Inventory[{id:"create:brass_ingot"}] unless data entity TestClient Inventory[{id:"create:andesite_alloy"}] unless data entity TestClient Inventory[{id:"create:zinc_block"}] unless data entity TestClient Inventory[{id:"create:cardboard_block"}] unless data entity TestClient Inventory[{id:"create:brass_block"}] unless data entity TestClient Inventory[{id:"create:andesite_alloy_block"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_FIRST_COLD_BOTH_BANKS
+expect \bBP_REGISTERED_COMPACT_FIRST_COLD_BOTH_BANKS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 577 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":9}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"create:cardboard"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"create:cardboard_block"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client-step 18 screen_key {"key":"key.keyboard.5","slot":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 595 tick\(s\)$
+client-step 18 screen_key {"key":"key.keyboard.6","slot":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 613 tick\(s\)$
+client-step 18 screen_key {"key":"key.keyboard.7","slot":2}
+completed-clock
+cmd time query gametime
+expect ^The game time is 631 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 649 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:compacting_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 18 screen_key {"key":"key.keyboard.2","slot":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 667 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 675 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity TestClient Inventory[{Slot:5b,id:"create:cardboard",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"create:cardboard_block",count:2}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_compacting_upgrade"}] unless data entity TestClient Inventory[{id:"create:zinc_block"}] unless data entity TestClient Inventory[{id:"create:brass_block"}] unless data entity TestClient Inventory[{id:"create:andesite_alloy_block"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_BASIC_COLD_PAID_RETURNS
+expect \bBP_REGISTERED_COMPACT_BASIC_COLD_PAID_RETURNS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 699 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"create:zinc_block"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"create:brass_block"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"create:andesite_alloy_block"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/4/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/4/count","equals":9}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client-step 18 screen_key {"key":"key.keyboard.8","slot":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 717 tick\(s\)$
+client-step 18 screen_key {"key":"key.keyboard.9","slot":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 735 tick\(s\)$
+client-step 18 screen_key {"key":"key.keyboard.4","slot":2}
+completed-clock
+cmd time query gametime
+expect ^The game time is 753 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client-step 18 slot_click {"slot":3,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 771 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:andesite_alloy_block"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":57,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 789 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/58/count","equals":0}
+client-step 18 slot_click {"slot":4,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 807 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":9}
+client-step 18 slot_click {"slot":58,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 825 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 843 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:advanced_compacting_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client-step 18 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 861 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedbackpacks:advanced_compacting_upgrade"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":59,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 879 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 887 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity TestClient Inventory[{Slot:5b,id:"create:cardboard",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"create:cardboard_block",count:2}] if data entity TestClient Inventory[{Slot:14b,id:"sophisticatedbackpacks:advanced_compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9104}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_block",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"create:zinc_ingot",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"create:zinc_block",count:2}] if data entity TestClient Inventory[{Slot:12b,id:"create:andesite_alloy_block",count:1}] if data entity TestClient Inventory[{Slot:13b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless data entity TestClient Inventory[{id:"create:brass_ingot"}] unless data entity TestClient Inventory[{id:"create:andesite_alloy"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_ALL_COLD_EXACT_RETURNS
+expect \bBP_REGISTERED_COMPACT_ALL_COLD_EXACT_RETURNS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 903 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/15/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/16/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/42/properties/model","equals":"create:cardboard_block"}
+client assert_result {"pointer":"/slots/42/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 18 slot_click {"slot":42,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 921 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:cardboard_block"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 18 slot_click {"slot":1,"button":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 939 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"create:cardboard_block"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:cardboard_block"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":42,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 957 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:cardboard"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 18 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 975 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:cardboard"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 18 slot_click {"slot":15,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 993 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/15/properties/model","equals":"create:cardboard"}
+client assert_result {"pointer":"/slots/15/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/42/properties/model","equals":"create:cardboard_block"}
+client assert_result {"pointer":"/slots/42/count","equals":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity TestClient Inventory[{Slot:5b,id:"create:cardboard",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"create:cardboard_block",count:1}] if data entity TestClient Inventory[{Slot:15b,id:"create:cardboard",count:4}] if data entity TestClient Inventory[{Slot:14b,id:"sophisticatedbackpacks:advanced_compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9104}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_block",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"create:zinc_ingot",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"create:zinc_block",count:2}] if data entity TestClient Inventory[{Slot:12b,id:"create:andesite_alloy_block",count:1}] if data entity TestClient Inventory[{Slot:13b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_REAL_PAID_CARDBOARD_REVERSE
+expect \bBP_REGISTERED_COMPACT_REAL_PAID_CARDBOARD_REVERSE$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/44/properties/model","equals":"create:zinc_block"}
+client assert_result {"pointer":"/slots/44/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 18 slot_click {"slot":44,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1011 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:zinc_block"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 18 slot_click {"slot":1,"button":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1029 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"create:zinc_block"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:zinc_block"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":44,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1047 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":9}
+client-step 18 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1065 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":9}
+client-step 18 slot_click {"slot":16,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1083 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/16/properties/model","equals":"create:zinc_ingot"}
+client assert_result {"pointer":"/slots/16/count","equals":9}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/44/properties/model","equals":"create:zinc_block"}
+client assert_result {"pointer":"/slots/44/count","equals":1}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1091 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity TestClient Inventory[{Slot:5b,id:"create:cardboard",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"create:cardboard_block",count:1}] if data entity TestClient Inventory[{Slot:15b,id:"create:cardboard",count:4}] if data entity TestClient Inventory[{Slot:14b,id:"sophisticatedbackpacks:advanced_compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9104}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_block",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"create:zinc_ingot",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"create:zinc_block",count:1}] if data entity TestClient Inventory[{Slot:12b,id:"create:andesite_alloy_block",count:1}] if data entity TestClient Inventory[{Slot:13b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] if data entity TestClient Inventory[{Slot:16b,id:"create:zinc_ingot",count:9}] unless data entity TestClient Inventory[{id:"create:brass_ingot"}] unless data entity TestClient Inventory[{id:"create:andesite_alloy"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_REAL_PAID_ZINC_REVERSE
+expect \bBP_REGISTERED_COMPACT_REAL_PAID_ZINC_REVERSE$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 1091 tick\(s\)$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RegCompactShell:9103}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactDecoy:9106}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9102}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:zinc_ingot",count:9}] if data entity TestClient Inventory[{Slot:5b,id:"create:cardboard",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"create:cardboard_block",count:1}] if data entity TestClient Inventory[{Slot:15b,id:"create:cardboard",count:4}] if data entity TestClient Inventory[{Slot:14b,id:"sophisticatedbackpacks:advanced_compacting_upgrade",count:1,components:{"minecraft:custom_data":{RegCompactUpgrade:9104}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_block",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"create:zinc_ingot",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"create:zinc_block",count:1}] if data entity TestClient Inventory[{Slot:12b,id:"create:andesite_alloy_block",count:1}] if data entity TestClient Inventory[{Slot:13b,id:"create:zinc_ingot",count:9,components:{"minecraft:custom_data":{CompactDecoy:9105}}}] if data entity TestClient Inventory[{Slot:16b,id:"create:zinc_ingot",count:9}] unless data entity TestClient Inventory[{id:"create:brass_ingot"}] unless data entity TestClient Inventory[{id:"create:andesite_alloy"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_COMPACT_FINAL_COLD_CONSERVED
+expect \bBP_REGISTERED_COMPACT_FINAL_COLD_CONSERVED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop
