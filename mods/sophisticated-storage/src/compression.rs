@@ -1834,13 +1834,13 @@ fn downward(craft: Crafting, world: World<'_>, coarse: &Compound) -> Option<(Com
     let (fine, ratio) = additional_reverse(craft, world, coarse, live)?;
     let raw = fastnbt::to_bytes(&fine).ok()?;
     let id = crate::filters::item_id(&fine)?;
-    crate::compacting::compression_shapes(id)
+    let admitted = crate::compacting::compression_shapes(id)
         .filter(|shape| shape.ingredient_count() == ratio)
         .any(|shape| {
             configured_exact(craft, world, shape, &raw)
                 .is_some_and(|(result, count)| result == *coarse && count == 1)
-        })
-        .then_some((fine, ratio))
+        });
+    admitted.then_some((fine, ratio))
 }
 
 fn upward(craft: Crafting, world: World<'_>, fine: &Compound) -> Option<Compound> {
