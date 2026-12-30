@@ -653,6 +653,36 @@ fn escrow_alternate_output(
     ))
 }
 
+/// Each Cradle quote already covers all its mounted carriers. Its virtual
+/// display rows must not count the same physical stock more than once.
+fn whole_input_stock(
+    entries: &[inventory::Entry<'_>],
+    machine: Endpoint,
+    requested: &Stack,
+    mut short: u32,
+    mut quote: impl FnMut(&inventory::Entry<'_>, u32) -> u32,
+) -> bool {
+    let mut cradles = std::collections::HashSet::new();
+    for entry in entries {
+        if short == 0 {
+            break;
+        }
+        if !entry.item.same_item(requested)
+            || (entry.dimension.is_none() && entry.endpoint.target == machine.target)
+        {
+            continue;
+        }
+        if entry.endpoint.is_cradle() && !cradles.insert((entry.dimension, entry.endpoint.target)) {
+            continue;
+        }
+        let Some(next) = short.checked_sub(quote(entry, short)) else {
+            return false;
+        };
+        short = next;
+    }
+    short == 0
+}
+
 fn escrow_input(
     store: &Live<'_>,
     net: &Network,
@@ -676,27 +706,19 @@ fn escrow_input(
         // A released sample requires the whole remaining count. Quote its
         // exact sided sources and machine space before staging any part,
         // including sources through a Receiver.
-        let mut short = remaining;
-        for entry in &entries {
-            if short == 0 {
-                break;
-            }
-            if entry.item.same_item(requested)
-                && (entry.dimension.is_some() || entry.endpoint.target != machine.target)
-            {
-                short -= quote_link(
-                    store,
-                    entry.dimension,
-                    entry.endpoint,
-                    LinkQuote::Take {
-                        slot: entry.slot,
-                        item: &entry.item,
-                    },
-                    short,
-                );
-            }
-        }
-        if short != 0 || !accepts_amount(store, machine, requested, remaining) {
+        let stocked = whole_input_stock(&entries, machine, requested, remaining, |entry, short| {
+            quote_link(
+                store,
+                entry.dimension,
+                entry.endpoint,
+                LinkQuote::Take {
+                    slot: entry.slot,
+                    item: &entry.item,
+                },
+                short,
+            )
+        });
+        if !stocked || !accepts_amount(store, machine, requested, remaining) {
             return 0;
         }
     }
@@ -1079,6 +1101,81 @@ impl Delivery<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whole_input_quotes_each_cradle_once_and_keeps_physical_slots_distinct()
+    -> Result<(), &'static str> {
+        use moddedmc_api::Pos;
+
+        let pos = |x| Pos { x, y: 0, z: 0 };
+        let cradle = Endpoint {
+            cable: pos(1),
+            target: pos(1),
+            face: 0,
+            role: Role::Link,
+        };
+        let ordinary = Endpoint {
+            cable: pos(2),
+            target: pos(3),
+            ..cradle
+        };
+        let machine = Endpoint {
+            cable: pos(4),
+            target: pos(5),
+            role: Role::Process,
+            ..cradle
+        };
+        let stack = |count: i32, mark: i32| -> Result<Stack, &'static str> {
+            let tag = fastnbt::nbt!({"id": "minecraft:iron_ingot", "count": count,
+                "components": {"minecraft:custom_data": {"Batch": mark}}});
+            Stack::parse(&fastnbt::to_bytes(&tag).map_err(|_| "encode")?).ok_or("stack")
+        };
+        let requested = stack(10, 7)?;
+        let entry = |dimension, endpoint, slot, item: Stack| inventory::Entry {
+            dimension,
+            endpoint,
+            slot,
+            available: u64::from(item.count),
+            item,
+        };
+        let rows = [
+            entry(None, cradle, 1, stack(2, 8)?),
+            entry(None, cradle, 2, stack(3, 7)?),
+            entry(None, cradle, 3, stack(3, 7)?),
+        ];
+        let mut calls = Vec::new();
+        let stocked = whole_input_stock(&rows, machine, &requested, 10, |row, short| {
+            calls.push(row.slot);
+            short.min(6)
+        });
+        assert!(!stocked);
+        assert_eq!(calls, [2]);
+        assert!(whole_input_stock(&rows, machine, &requested, 6, |_, short| short.min(6)));
+
+        let separate = [
+            rows[1].clone(),
+            rows[2].clone(),
+            entry(Some("minecraft:the_nether"), cradle, 1, stack(4, 7)?),
+        ];
+        let stocked = whole_input_stock(&separate, machine, &requested, 10, |row, short| {
+            short.min(if row.dimension.is_some() { 4 } else { 6 })
+        });
+        assert!(stocked);
+
+        let physical = [
+            entry(None, machine, 0, stack(10, 7)?),
+            entry(None, ordinary, 0, stack(6, 7)?),
+            entry(None, ordinary, 1, stack(4, 7)?),
+        ];
+        let mut calls = Vec::new();
+        let stocked = whole_input_stock(&physical, machine, &requested, 10, |row, short| {
+            calls.push(row.slot);
+            short.min(row.item.count)
+        });
+        assert!(stocked);
+        assert_eq!(calls, [0, 1]);
+        Ok(())
+    }
 
     #[test]
     fn filtered_alternate_is_output_only_with_an_ordinary_current_policy() {
