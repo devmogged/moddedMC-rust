@@ -312,7 +312,11 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
-          product=e9a13f879b7946d622568f6aa4c93c0359f00f52
+          # Exact corrected product and preserved previous failed temporary trial.
+          product=8534b60a95b9466967846da9fd688e9ae385ff39
+          [[ "$product" =~ ^[0-9a-f]{40}$ ]]
+          prior_product=e9a13f879b7946d622568f6aa4c93c0359f00f52
+          prior_trial=2b46479df3d0a871b4f042278c88e4629210886d
           base=ae47c137f4fa60ab89da1451258c55ea0fa12b24
           test "$PR_BASE" = "$base"
           merged=$(git rev-parse HEAD)
@@ -320,11 +324,17 @@ jobs:
           # equivalence instead of switching it, so no new historical exit trap.
           test "$(git cat-file commit "$merged" | sed -n '/^$/q; s/^parent //p')" = "$(printf '%s\n%s' "$base" "$PR_HEAD")"
           test "$(git ls-remote --exit-code --refs origin refs/heads/dot/stateful-storage-manual-cooking-awards-current-main-source-dec30)" = "$(printf '%s\t%s' "$product" 'refs/heads/dot/stateful-storage-manual-cooking-awards-current-main-source-dec30')"
-          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$product"
-          test "$(git cat-file commit "$PR_HEAD" | sed -n '/^$/q; s/^parent //p')" = "$product"
-          test "$(git rev-parse "$product^{tree}")" = 25191b228b2885d371f592afff88544241066983
+          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_trial" "$product" "$prior_product"
+          test "$(git cat-file commit "$PR_HEAD" | sed -n '/^$/q; s/^parent //p')" = "$(printf '%s\n%s' "$prior_trial" "$product")"
+          test "$(git cat-file commit "$prior_trial" | sed -n '/^$/q; s/^parent //p')" = "$prior_product"
+          test "$(git cat-file commit "$product" | sed -n '/^$/q; s/^parent //p')" = "$prior_product"
+          test "$(git rev-parse "$prior_trial^{tree}")" = 0427ede9e673fda221f4b99611279bb949801cc5
+          test "$(git rev-parse "$prior_product^{tree}")" = 25191b228b2885d371f592afff88544241066983
+          test "$(git rev-parse "$product^{tree}")" = 825c4fe510e69540406be3ea51131ed89ecc3aea
+          test "$(git diff --name-status --no-renames "$prior_product" "$product")" = $'M\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nM\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
           test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$PR_HEAD^{tree}")"
           test "$(git diff --name-status --no-renames "$product" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml'
+          test "$(git diff --name-status --no-renames "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\ttests/client/sophisticated-storage-manual-recipe-award-paid.txt\nM\ttests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt'
           test "$(git rev-parse HEAD)" = "$merged"
           test "$(git rev-parse 'HEAD:engine/pumpkin')" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
           test "$(git -C engine/pumpkin rev-parse HEAD)" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
@@ -340,7 +350,7 @@ jobs:
           test "$(git rev-parse HEAD:scripts/mod-dependencies.json)" = 4045f801aaeb24c677c0807a42c0f4bb5917afd1
           test "$(git rev-parse HEAD:scripts/pack-mod.ps1)" = bf725865e6867631b8ac414e23e4ef4ec2ed03fd
           test "$(git rev-parse HEAD:scripts/scenario.ps1)" = 0d5811f39a87a7830f9563abcf33e2b5e8a8ac5e
-          test "$(git rev-parse HEAD:tests/client/sophisticated-storage-manual-recipe-award-paid.txt)" = 7a955adde4b1d6782dab62eb65dca8bf88b9a1d3
+          test "$(git rev-parse HEAD:tests/client/sophisticated-storage-manual-recipe-award-paid.txt)" = bb11873bb127ec8972ef76df12aeeff0882b45a2
           test "$(git rev-parse HEAD:tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json)" = 5b42b7e930513b80889dcf94fa8b80692c6fddc4
           test "$(git rev-parse HEAD:tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json)" = 44a51a8f1e5dea984cdfacd1fd4f7876a8ec2cdc
           test "$(git rev-parse HEAD:tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json)" = 68543fcc3c5bdaf8b29bfecf3852d897963dbf14
@@ -348,7 +358,7 @@ jobs:
           test "$(git rev-parse HEAD:tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json)" = bc69b9a09c13dfe46d6252bb7d4d4ecb784beccc
           test "$(git rev-parse HEAD:tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json)" = 4be44867d7d164ba0b69a41d493ebfbfc54fd8aa
           test "$(git rev-parse HEAD:tests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta)" = 93ee280091da1e4ad161c9a6d0f5bbb66727fba2
-          test "$(git rev-parse HEAD:tests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt)" = 5056f050a3406e57d1bf92cdc3c05f9d0cff656b
+          test "$(git rev-parse HEAD:tests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt)" = 2cc5f4459964e97ebe8704ac7577117509532049
           root=$(pwd -P)
           test "$(realpath -e -- "$GITHUB_WORKSPACE")" = "$root"
           run_root="$root/run"
@@ -377,7 +387,7 @@ jobs:
           4059b3de32048288d624adfc937be30674fcc77c3b591a2205c1b59a53a11e80  scripts/mod-dependencies.json
           2c417fe233b81926a642d348b7d9a7cd12a2d157ac7aeb1cbeac7bd117d837f3  scripts/pack-mod.ps1
           02d28f56644ce9f563adbcd7ad21635aca21b0d1fc2357e956eca927ffa2defc  scripts/scenario.ps1
-          547b3f169771b7e56ff8b523da92a426a3d9f275682ee1e2fdde7f1cef4bfdb8  tests/client/sophisticated-storage-manual-recipe-award-paid.txt
+          df52520cd35f503131d33a9b2291c5bc81271fb5f1a263f5169909523ee533bc  tests/client/sophisticated-storage-manual-recipe-award-paid.txt
           d1aabe115ea0be71eb1c2eff514a739af441279d753a2a78ca12cf074577bd17  tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json
           7cbd1b7e857087ea3d41b9d68d69c4d01ccea25d7e99e6c20691032cdde09be6  tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json
           a56b273f2995ebccaf12f20c57cad3f444bcbf64de7a3abfba1d00b6bc9d3322  tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json
@@ -385,7 +395,7 @@ jobs:
           1ce0488c48b8b74bd29b9939be364f6cba797344de4626f22724a0f23578202c  tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json
           0da1e00ae883ba0b4b8aa88f61e395e15a32fc0c32b7abf7b8d947dfd87f1cbe  tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json
           782337832befe9919fb320a76e1d0ca89e34715fa516e747ad9ac9001f53cd3d  tests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta
-          a996236aeb3e0827dea6a5d533ae0c67d8d6239a846118a21efc5e1366c198f1  tests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt
+          529a8c63dae7e978ebf5ff92314b4a679745a229b4b8647c5d2a8993bb37209f  tests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt
           COOKING_FROZEN_INPUTS
           datapack_source="$root/tests/fixtures/sophisticated-storage-manual-recipe-award-paid"
           datapack_members=(data/storage_awards/advancement/gold_ore.json data/storage_awards/advancement/ingredient_blocked.json data/storage_awards/advancement/raw_gold.json data/storage_awards/advancement/unrelated.json data/storage_awards/loot_table/ore_recipe_reward.json data/storage_awards/loot_table/raw_recipe_reward.json pack.mcmeta)

@@ -43,7 +43,7 @@ cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:cus
 cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 5 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:smelting_upgrade",count:1,components:{"minecraft:custom_data":{AwardMark:668101}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:raw_gold",count:2,components:{"minecraft:custom_data":{AwardMark:668102}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:coal",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ore",count:1,components:{"minecraft:custom_data":{AwardMark:668103}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AwardMark:668104}}}] if entity @a[name=TestClient,advancements={storage_awards:raw_gold=false,storage_awards:gold_ore=false,storage_awards:unrelated=false,storage_awards:ingredient_blocked=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless data entity TestClient Inventory[{id:"minecraft:feather"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CA_INITIAL_FUNDS
 expect \bCA_INITIAL_FUNDS$
 cmd data get block 4 150 5
-expect following block data:
+expect ^The target block is not a block entity$
 cmd data get entity TestClient Inventory
 expect TestClient has the following entity data:
 cmd data get entity TestClient XpTotal
