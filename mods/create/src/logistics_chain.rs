@@ -1170,7 +1170,7 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                     && kinetics
                         .get(offset(pos, step))
                         .and_then(|be| be.conveyor.as_ref())
-                        .is_some_and(Conveyor::can_accept_from_other)
+                        .is_some_and(|c| c.can_accept_from_other())
                 {
                     item.position = 0.;
                     conveyor.add_travel(step, item);
