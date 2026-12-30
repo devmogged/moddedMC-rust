@@ -171,11 +171,9 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
 }
 
 fn use_special_item(click: &mut UseMob<'_>) -> UseResult {
-    // ServerEvents.onInteractWithEntity runs before held-item interactions,
-    // including empty-hand clicks on ordinary animals, not just AM targets.
-    if super::pack6h_lasso::interact(click) == UseResult::Success {
-        return UseResult::Success;
-    }
+    // ServerEvents.java:373-434 cancels the click on release but continues
+    // checking chorus fruit, sponges and spores within the same handler.
+    let lasso = super::pack6h_lasso::interact(click);
     match feed_ender_flu(click) {
         UseResult::Pass => {}
         result => return result,
@@ -184,9 +182,15 @@ fn use_special_item(click: &mut UseMob<'_>) -> UseResult {
         UseResult::Pass => {}
         result => return result,
     }
-    match super::comb_jelly::apply_jelly(click) {
-        UseResult::Pass => feed_rabbit(click),
-        result => result,
+    match feed_rabbit(click) {
+        UseResult::Pass => {}
+        result => return result,
+    }
+    // ItemRainbowJelly.interactLivingEntity runs only after an uncancelled event.
+    if lasso == UseResult::Pass {
+        super::comb_jelly::apply_jelly(click)
+    } else {
+        lasso
     }
 }
 
