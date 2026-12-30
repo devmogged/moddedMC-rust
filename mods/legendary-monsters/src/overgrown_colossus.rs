@@ -33,6 +33,7 @@ static STATES: arena::Runtime<State> = arena::Runtime::new();
 struct State {
     targeting: arena::TargetState,
     life: lifecycle::Lifecycle,
+    hurt_count: u8,
     repath: u64,
     cycle: Cooldowns,
     pending: Action,
@@ -41,6 +42,14 @@ struct State {
 }
 
 impl State {
+    // IAnimatedMiniBoss.hurt resets before incrementing. Like the attack
+    // frame, this counter is transient and independent of the healing clock.
+    fn record_hit(&mut self) -> bool {
+        let clear = self.hurt_count >= 2;
+        self.hurt_count = if clear { 1 } else { self.hurt_count + 1 };
+        clear
+    }
+
     fn advance(&mut self) -> (Action, u8) {
         self.frame = self.frame.saturating_add(1);
         let action = self.action;
@@ -279,6 +288,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let ai = MOB_AI.get().ok_or(missing)?;
     let effects = EFFECTS.get().ok_or(missing)?;
+    crate::ENTITIES.get().ok_or(missing)?.on_damage_accepted(
+        registry,
+        ID,
+        terrain::accepted_hit,
+    )?;
     mobs::require_policies()
         .map_err(|_| missing)?
         .set_base_experience_reward(registry, ID, 100)?;
@@ -319,6 +333,24 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn third_hit_then_every_second_hit_clears_even_across_attack_changes() {
+        let mut state = State {
+            action: Action::Swing,
+            ..State::default()
+        };
+        let mut other = State::default();
+        assert!(!state.record_hit());
+        assert!(!state.record_hit());
+        assert!(!state.stop());
+        assert_eq!(state.action, Action::Idle);
+        assert!(!other.record_hit());
+        assert!(state.record_hit());
+        assert!(!state.record_hit());
+        assert!(state.record_hit());
+        assert!(!other.record_hit());
+    }
 
     #[test]
     fn interrupted_wake_does_not_release_sleep_protection() {

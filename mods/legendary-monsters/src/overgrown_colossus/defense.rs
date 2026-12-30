@@ -90,7 +90,7 @@ fn admitted(
     if (asleep && !bypass)
         || matches!(
             damage,
-            "minecraft:in_fire" | "minecraft:magic" | "minecraft:fall"
+            "minecraft:in_fire" | "minecraft:magic" | "minecraft:fall" | "minecraft:in_wall"
         )
         || blocked_source
         || height_delta.is_some_and(|d| d.abs() >= 4.0)
@@ -102,6 +102,13 @@ fn admitted(
 }
 
 pub(crate) fn damage_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
+    // IAnimatedMonster.hurt rejects even bypass damage while carrying a passenger.
+    if MOBS
+        .get()
+        .is_some_and(|mobs| !mobs.passengers(mob).is_empty())
+    {
+        return false;
+    }
     let bypass = mini_boss::bypasses_invulnerability(damage);
     let blocked_source = MOB_AI
         .get()
@@ -166,7 +173,12 @@ mod tests {
 
     #[test]
     fn immunity_is_not_a_blanket_exclusion_for_fire_or_magic_damage() {
-        for kind in ["minecraft:in_fire", "minecraft:magic", "minecraft:fall"] {
+        for kind in [
+            "minecraft:in_fire",
+            "minecraft:magic",
+            "minecraft:fall",
+            "minecraft:in_wall",
+        ] {
             assert_eq!(admitted(false, false, kind, 7.0, None, false), None);
         }
         for kind in [

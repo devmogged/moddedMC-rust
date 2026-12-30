@@ -229,6 +229,7 @@ impl Mod for LegendaryMonsters {
         content.require_extension(moddedmc_api::content::WorldExtension::GameTime)?;
         content.require_extension(moddedmc_api::content::WorldExtension::CollisionShape)?;
         content.require_extension(moddedmc_api::content::WorldExtension::FluidId)?;
+        content.require_extension(moddedmc_api::content::WorldExtension::EntityBlockBreak)?;
         release_spawns::require(content)?;
         content.require_extension(moddedmc_api::content::WorldExtension::Random)?;
         let _ = WORLDGEN.set(moddedmc_api::worldgen_lookup::require()?);
@@ -252,6 +253,7 @@ impl Mod for LegendaryMonsters {
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Carriers)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Player)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::IncomingDamage)?;
+        entities.require_extension(moddedmc_api::entities::EntitiesExtension::DamageAccepted)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Players)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Movement)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::PlayerInventory)?;
