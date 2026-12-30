@@ -11,8 +11,8 @@ cmd gamerule minecraft:advance_time false
 await-cmd 45 ^Game rule respawn_radius is now set to 0$ && gamerule minecraft:respawn_radius 0
 cmd forceload add 1024 1024 1071 1039
 await-cmd 180 \bRE_ARENA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 run say RE_ARENA_LOADED
-cmd fill 1024 149 1071 149 1039 minecraft:bedrock
-cmd fill 1024 150 1071 156 1039 minecraft:air
+cmd fill 1024 149 1024 1071 149 1039 minecraft:bedrock
+cmd fill 1024 150 1024 1071 156 1039 minecraft:air
 cmd setworldspawn 1027 150 1027
 cmd time set midnight
 await-cmd 30 \bRE_SAFE_SPAWN$ && execute if block 1027 149 1027 minecraft:bedrock if block 1027 150 1027 minecraft:air if block 1027 151 1027 minecraft:air unless entity @e[x=1027.5,y=150,z=1027.5,distance=..2] run say RE_SAFE_SPAWN

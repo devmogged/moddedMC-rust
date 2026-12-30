@@ -1,7 +1,7 @@
 # Ordinary non-group Vallumraptor elder spawn and combat. Twelve actual paid eggs sample the release's one-in-two branch; no RNG or Elder attributes are set by the fixture. The pair checks both observed classes, identical marked sword attacks, cold identities and the first real reload tick. Natural group data, live demotion and tamed/elder ownership are out of scope.
 # packages: alexscaves.mmc
 seed 12345
-area 1024 148 1071 156 1039
+area 1024 148 1024 1071 156 1039
 gamerules deterministic
 properties save-player-data=true
 properties gamemode=survival
@@ -17,8 +17,8 @@ expect ^Game rule respawn_radius is now set to 0$
 cmd forceload add 1024 1024 1071 1039
 cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 run say RE_ARENA_LOADED
 expect \bRE_ARENA_LOADED$
-cmd fill 1024 149 1071 149 1039 minecraft:bedrock
-cmd fill 1024 150 1071 156 1039 minecraft:air
+cmd fill 1024 149 1024 1071 149 1039 minecraft:bedrock
+cmd fill 1024 150 1024 1071 156 1039 minecraft:air
 cmd setworldspawn 1027 150 1027
 cmd time set midnight
 cmd execute if block 1027 149 1027 minecraft:bedrock if block 1027 150 1027 minecraft:air if block 1027 151 1027 minecraft:air unless entity @e[x=1027.5,y=150,z=1027.5,distance=..2] run say RE_SAFE_SPAWN
