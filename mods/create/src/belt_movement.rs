@@ -114,7 +114,13 @@ pub fn entity_inside(
         // BeltBlock.entityInside only admits loose stacks on an uncovered
         // segment. Native tunnels are represented by their registered loaded
         // states; they have no independent ordinary Andesite block entity.
-        let cover = crate::belt_tunnel::read(world, Pos { y: pos.y + 1, ..pos });
+        let cover = crate::belt_tunnel::read(
+            world,
+            Pos {
+                y: pos.y + 1,
+                ..pos
+            },
+        );
         if cover == content::UNLOADED_STATE || states.tunnels.contains_key(&cover) {
             return;
         }
@@ -528,7 +534,10 @@ mod tests {
         ));
         assert!(!admits_contact(true, ENTITY_SNEAKING, None));
         assert!(admits_contact(false, 0, None));
-        for id in ["create:copper_diving_boots", "create:netherite_diving_boots"] {
+        for id in [
+            "create:copper_diving_boots",
+            "create:netherite_diving_boots",
+        ] {
             boots[3] = id.to_owned();
             assert!(!admits_contact(true, 0, Some(&boots)));
             assert!(!admits_contact(false, 0, Some(&boots)));

@@ -2003,15 +2003,17 @@ fn use_held_package(kinetics: &mut Kinetics, context: &UseBlock<'_>) -> Option<B
     }
     let selected = player.player_selected_slot().filter(|slot| *slot < 9)?;
     let slot = if context.main_hand { selected } else { 40 };
-    Some(match settle_held_package(kinetics, context, player, slot, hand) {
-        Some(true) => BlockUseResult::Success,
-        // Match the released ItemHandler refusal. The belt took nothing;
-        // the ordinary Package item-use fallback may still place its actor.
-        Some(false) => BlockUseResult::TryEmptyHand,
-        // The intended package route was identified but saved/live custody
-        // could not be compared. Never fall back after an uncertain payment.
-        None => BlockUseResult::Fail,
-    })
+    Some(
+        match settle_held_package(kinetics, context, player, slot, hand) {
+            Some(true) => BlockUseResult::Success,
+            // Match the released ItemHandler refusal. The belt took nothing;
+            // the ordinary Package item-use fallback may still place its actor.
+            Some(false) => BlockUseResult::TryEmptyHand,
+            // The intended package route was identified but saved/live custody
+            // could not be compared. Never fall back after an uncertain payment.
+            None => BlockUseResult::Fail,
+        },
+    )
 }
 
 /// `BeltBlock.useItemOn`: a paid Package takes the ordinary segment route;
