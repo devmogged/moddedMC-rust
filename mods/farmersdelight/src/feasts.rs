@@ -351,10 +351,15 @@ pub(super) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
             BlockUseResult::Fail
         });
     }
-    let hand = args.stack.read().and_then(|bytes| Stack::read(&bytes));
+    let original = args.stack.read();
+    let hand = original.as_deref().and_then(Stack::read);
     let bowls = feast.kind != RICE_ROLL_MEDLEY;
     if bowls && hand.as_ref().is_none_or(|stack| stack.id != BOWL) {
-        args.action_bar("You need a Bowl to eat this.");
+        // A carrier can predict Pass and send an offhand fallback even after
+        // the main hand served a portion. Only the first hand should prompt.
+        if args.main_hand {
+            args.action_bar("You need a Bowl to eat this.");
+        }
         return Some(BlockUseResult::Pass);
     }
     let portion = Stack::plain(portion_item(feast)?).bytes()?;
@@ -366,11 +371,21 @@ pub(super) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     if !args.world.compare_state(pos, args.state, next) {
         return Some(BlockUseResult::Fail);
     }
+    // Only the last bowl frees an inventory slot. Keep the normal post-insertion
+    // debit for stacks so hand writeback cannot charge a second bowl.
+    let spend = bowls && !args.creative;
+    let last_bowl = spend && args.stack.count() == 1;
+    if last_bowl {
+        args.stack.shrink(1);
+    }
     if !args.give(&portion) {
+        if let Some(bowl) = original.filter(|_| last_bowl) {
+            args.stack.write(&bowl);
+        }
         args.world.compare_state(pos, next, args.state);
         return Some(BlockUseResult::Fail);
     }
-    if bowls && !args.creative {
+    if spend && !last_bowl {
         args.stack.shrink(1);
     }
     if let Some(hand) = hand {

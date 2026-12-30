@@ -25,11 +25,26 @@ client assert_model {"pos":[0,100,1],"expected":"farmersdelight:block/gleaming_s
 client assert_model {"pos":[1,100,1],"expected":"farmersdelight:block/rice_roll_medley_block_stage0"}
 client look_at {"pos":[0.5,100.35,0.55]}
 client screenshot {"name":"roast-chicken-full","hide_hud":true}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":""}
 cmd item replace entity TestClient hotbar.0 with minecraft:bowl
 client-step 10 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"farmersdelight:roast_chicken",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}]
+expect ^Test passed$
 cmd clear TestClient farmersdelight:roast_chicken 0
 expect Found 1 matching item
 client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/roast_chicken_block_stage1"}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":""}
 client screenshot {"name":"roast-chicken-served"}
+# Only a subsequent empty-hand tap should prompt, without taking another portion.
+client hotbar_select {"slot":1}
+client-step 10 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"You need a Bowl to eat this."}
+cmd clear TestClient farmersdelight:roast_chicken 0
+expect Found 1 matching item
+cmd execute if block 0 100 0 farmersdelight:roast_chicken_block[servings=3]
+expect ^Test passed$
 client assert_no_render_errors
 stop

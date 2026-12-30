@@ -186,23 +186,20 @@ fn food_components(
     let consume_seconds = profile
         .consume_seconds
         .unwrap_or(if profile.fast == Some(true) { 0.8 } else { 1.6 });
+    let (animation, sound) = if drink {
+        ("drink", "minecraft:entity.generic.drink")
+    } else {
+        ("eat", "minecraft:entity.generic.eat")
+    };
     let mut consumable = HashMap::from([
         ("consume_seconds".into(), Value::Float(consume_seconds)),
-        (
-            "animation".into(),
-            Value::String(if drink { "drink" } else { "eat" }.into()),
-        ),
+        ("animation".into(), Value::String(animation.into())),
+        ("sound".into(), Value::String(sound.into())),
         (
             "has_consume_particles".into(),
             Value::Byte(i8::from(!drink)),
         ),
     ]);
-    if drink {
-        consumable.insert(
-            "sound".into(),
-            Value::String("minecraft:entity.generic.drink".into()),
-        );
-    }
     let effects = profile
         .effects
         .iter()
