@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 from port_jar import Release, changed_files, decode, identifier, lang, safe_path, write_files
@@ -206,12 +207,19 @@ def select(archive, policy, *, expected=None, optional=False, localized_sha=None
         if any(key == "locales" or key.startswith("locales/") for key in entries):
             raise ValueError("book entry conflicts with the localized resource folder")
         result["locales"] = {}
+        result["unavailable_locale_labels"] = []
         locales = localized_files.keys() | locale_labels.keys()
         if len(locales) > MAX_LOCALES:
             raise ValueError("too many distinct guide locales")
         for locale in sorted(locales):
             locale_files = localized_files.get(locale, {})
-            words = lang(locale_labels.get(locale, b"{}"), f"{lang_prefix}{locale}.json")
+            try:
+                words = lang(locale_labels.get(locale, b"{}"), f"{lang_prefix}{locale}.json")
+            except ValueError:
+                # Keep optional malformed labels separate from verified prose.
+                # The reader already falls back to the English title per page.
+                words = {}
+                result["unavailable_locale_labels"].append(locale)
             rows = {}
             for key, page in pages.items():
                 raw = locale_files.get(page["text"])
@@ -329,6 +337,8 @@ def main():
         if args.pack:
             if changes:
                 raise ValueError(f"{output}: book content differs from the reviewed module")
+            for locale in book.get("unavailable_locale_labels", []):
+                print(f"guide {locale}: malformed optional labels; using English titles", file=sys.stderr)
             print(json.dumps(resources(book), separators=(",", ":")))
             return 0
         if args.scenario:

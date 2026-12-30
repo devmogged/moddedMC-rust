@@ -188,7 +188,8 @@ def native_inputs(name, packages, *, fast=False):
             raw = file.read_bytes()
             if b"\0" in raw:
                 raise ValueError(f"expected text fixture {path}")
-            files[path] = raw.decode("utf-8-sig").splitlines()
+            encoding = "ascii" if path.endswith(".nbt.hex") else "utf-8-sig"
+            files[path] = raw.decode(encoding).splitlines()
             if path.startswith(("tests/scenarios/", "tests/fixtures/scenario-steps/")):
                 for number, line in enumerate(files[path], 1):
                     parts = line.split(None, 2)

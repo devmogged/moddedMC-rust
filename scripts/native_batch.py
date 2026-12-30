@@ -161,7 +161,8 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
 
     def lines(path):
         data = preview[path] if folder is None else (folder / path).read_bytes()
-        return data.decode("utf-8-sig").splitlines()
+        encoding = "ascii" if path.endswith(".nbt.hex") else "utf-8-sig"
+        return data.decode(encoding).splitlines()
 
     def datapack_members(source):
         raw = git(repo, "ls-tree", "-rlz", rev, "--", ":(literal)" + source)
@@ -254,9 +255,17 @@ def inspect_inputs(cases, packages, lines, stage, *, profile, infer_seeds, datap
                     else:
                         check_literal_botstart_name(step, helper, helper_number)
                     if step and not step.startswith("#"):
+                        need(step.split(None, 2)[:2] != ["bot", "screen-upload"],
+                             f"screen-upload requires direct scenario declaration: {helper}")
                         need(step.split()[0] in {"cmd", "wait", "expect", "expect-all", "await", "await-all",
                              "await-cmd", "reject", "reject-log", "botstart", "botselect", "bot"},
                              f"unsupported helper operation: {helper}")
+            elif op == "bot" and words[1:2] == ["screen-upload"]:
+                need(running and datapack_members is not None, "screen-upload requires live strict fast v3")
+                from fast_scenario import screen_upload_fixture_hex, screen_upload_fixture_spec
+                relative, expected = screen_upload_fixture_spec(" ".join(words[1:]))
+                stage(relative)
+                screen_upload_fixture_hex(lines(relative), expected)
             elif op in ("config-file", "config-update"):
                 need(len(words) == 3, f"bad config directive: {line}")
                 dest = words[2]
