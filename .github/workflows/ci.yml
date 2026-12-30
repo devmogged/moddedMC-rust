@@ -563,7 +563,7 @@ jobs:
           (( evidence_ready == 1 ))
       - name: Retain exact Corium Native evidence
         if: always() && steps.corium_native.outputs.evidence_ready == 'true' && github.event_name == 'pull_request' && github.event.pull_request.number == 5954 && github.head_ref == 'dot/host-new-age-corium-persistent-fall-r4-dec30' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2, existing perf workflow pin
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: corium-native-current-5954
           path: |
