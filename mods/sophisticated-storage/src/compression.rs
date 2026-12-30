@@ -1822,8 +1822,7 @@ fn additional_reverse(
     if fine == *coarse || !(2..=9).contains(&ratio) {
         return None;
     }
-    (unique_exact(craft, world, 1, 1, &[fastnbt::to_bytes(coarse).ok()?])?
-        == (fine.clone(), ratio))
+    (unique_exact(craft, world, 1, 1, &[fastnbt::to_bytes(coarse).ok()?])? == (fine.clone(), ratio))
         .then_some((fine, ratio))
 }
 
@@ -1880,9 +1879,9 @@ fn upward(craft: Crafting, world: World<'_>, fine: &Compound) -> Option<Compound
         let reverse = standard_reverse(craft, world, &coarse, live.clone())
             .map(|(result, count, _)| (result, count))
             .or_else(|| additional_reverse(craft, world, &coarse, live));
-        if reverse.is_some_and(|(result, count)| {
-            &result == fine && count == shape.ingredient_count()
-        }) {
+        if reverse
+            .is_some_and(|(result, count)| &result == fine && count == shape.ingredient_count())
+        {
             return Some(coarse);
         }
     }

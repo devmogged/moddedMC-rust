@@ -505,7 +505,10 @@ fn eligible(
 // A loaded ordinary linked primary keeps the canonical partition's intrinsic
 // filter membership. The secondary may read the same bank, but this narrow
 // Controller grant does not add a second routing position or a new lease.
-fn linked_primary_intrinsic(container: &Container, inventory: &crate::inventory::Inventory) -> bool {
+fn linked_primary_intrinsic(
+    container: &Container,
+    inventory: &crate::inventory::Inventory,
+) -> bool {
     let Some(bank) = container.shared_bank() else {
         return false;
     };
