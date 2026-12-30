@@ -1,7 +1,7 @@
 //! Exact ordinary Caniac combat timing, excluding Licowitch possession and presentation.
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, abi,
-    content::{Content, World, WorldExtension},
+    content::{Content, World},
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
     mob_ai::{self, Goal, MobAiExtension, NativeGoal, NearestTarget, StatefulGoal, goal_control},
     mobs::{self, AttributeOperation, MobsExtension},
@@ -11,11 +11,11 @@ pub(crate) const ID: &str = "alexscaves:caniac";
 const SPEED: &str = "minecraft:movement_speed";
 const RUNNING: &str = "alexscaves:caniac_pursuit_speed";
 
-pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
-    content.require_extension(WorldExtension::Random)?;
+pub(crate) fn require(_: Content) -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
+    entities.require_extension(EntitiesExtension::CombatRandom)?;
     entities.require_extension(EntitiesExtension::DominantArm)?;
     entities.require_extension(EntitiesExtension::MobGeometry)?;
     let mobs = mobs::require()?;
@@ -167,6 +167,17 @@ fn length(v: [f64; 3]) -> f64 {
     v.into_iter().map(|x| x * x).sum::<f64>().sqrt()
 }
 
+// Entity.distanceTo returns a float: cast each coordinate delta to f32,
+// then square and sum in f32 before Mth.sqrt's f64 sqrt and f32 result.
+fn released_distance(displacement: [f64; 3]) -> f32 {
+    let [x, y, z] = displacement.map(|delta| delta as f32);
+    f64::from((x * x + y * y) + z * z).sqrt() as f32
+}
+
+fn released_reach(width_a: f64, width_b: f64) -> f32 {
+    width_a as f32 + width_b as f32
+}
+
 fn motion(entity: Entity<'_>, value: [f64; 3]) {
     entity.change(&abi::EntityChange {
         mask: abi::SET_MOTION,
@@ -192,7 +203,7 @@ fn sweep(world: World<'_>, mob: Entity<'_>, pose: abi::EntityView, hand: usize) 
         mob_ai::require(),
         mob.attribute_value("minecraft:attack_damage"),
         mob.attribute_value("minecraft:scale"),
-        world.random_float(),
+        mob.combat_random_float(),
     ) else {
         return;
     };
@@ -222,7 +233,7 @@ fn sweep(world: World<'_>, mob: Entity<'_>, pose: abi::EntityView, hand: usize) 
             }
             Ok(other.view().and_then(|view| {
                 let direction = delta(view.position, pose.position);
-                (length(direction) < f64::from(3.15_f32)).then_some(direction)
+                (released_distance(direction) < 3.15).then_some(direction)
             }))
         });
         let (x, z) = match contact {
@@ -313,16 +324,19 @@ impl StatefulGoal for Combat {
             return;
         };
         let displacement = delta(other.position, pose.position);
-        let distance = length(displacement);
+        let distance = released_distance(displacement);
         ai.look_at(mob, eyes);
         if let Some(age) = self.lunge {
             self.arms.settle(40.0);
             self.lunge = (age < 34).then_some(age + 1);
             ai.stop(mob);
             let (launch, pull, hit) = pulse(age);
-            if launch && distance > 0.0 {
+            // The source uses the separate double-precision Vec3 normal
+            // here; the float distance above only selects the attack gates.
+            let magnitude = length(displacement);
+            if launch && magnitude > 0.0 {
                 let [x, y, z] = std::array::from_fn(|i| {
-                    pose.motion[i] + displacement[i] / distance * f64::from(1.3_f32)
+                    pose.motion[i] + displacement[i] / magnitude * f64::from(1.3_f32)
                 });
                 motion(mob, [x, y + 0.35, z]);
             }
@@ -342,7 +356,8 @@ impl StatefulGoal for Combat {
             return;
         }
         self.chase = self.chase.saturating_add(1).min(6);
-        let running = distance > width + body.max[0] - body.min[0];
+        let reach = released_reach(width, body.max[0] - body.min[0]);
+        let running = distance > reach;
         self.running(mob, running);
         self.path_in = self.path_in.saturating_sub(1);
         if running {
@@ -350,7 +365,7 @@ impl StatefulGoal for Combat {
                 ai.walk_to(mob, other.position, 1.0);
                 self.path_in = 4;
             }
-            if distance > 4.0 && distance < 12.0 && world.random_int(15) == Some(0) {
+            if distance > 4.0 && distance < 12.0 && mob.combat_random_int(15) == Some(0) {
                 self.lunge = Some(0);
             }
         } else {
@@ -496,6 +511,25 @@ mod tests {
             [20, 21, 22]
         );
         assert!(!pulse(15).1 && pulse(16).1);
+    }
+
+    #[test]
+    fn released_float_distance_controls_the_strict_strike_and_lunge_boundaries() {
+        // The narrower double-precision values used by the old port would
+        // be on the other side of each strict release threshold.
+        assert!(length([3.15, 0., 0.]) < f64::from(3.15_f32));
+        assert_eq!(released_distance([3.15, 0., 0.]), 3.15);
+        assert!(released_distance([3.149_999_9, 0., 0.]) < 3.15);
+        assert_eq!(released_distance([4.000_000_1, 0., 0.]), 4.);
+        assert_eq!(released_distance([0., 11.999_999_8, 0.]), 12.);
+        assert_eq!(released_distance([0., 0., 9.999_999_8]), 10.);
+        assert_eq!(released_distance([0., 0., 3.499_999_9]), 3.5);
+        assert_eq!(released_distance([3., 4., 12.]), 13.);
+        let non_axis = [0.005, 0.27, 3.138_403_256_434_711];
+        assert_eq!(released_distance(non_axis).to_bits(), 0x4049_9999);
+        assert_eq!((length(non_axis) as f32).to_bits(), 0x4049_999a);
+        assert_eq!(released_reach(0.1, 0.6).to_bits(), 0x3f33_3334);
+        assert_eq!(((0.1_f64 + 0.6) as f32).to_bits(), 0x3f33_3333);
     }
 
     #[test]
