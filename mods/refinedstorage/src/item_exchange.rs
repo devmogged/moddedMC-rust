@@ -852,13 +852,10 @@ pub(crate) fn guarded_machine_slots(state: &str) -> Option<u32> {
         "sophisticatedstorage:copper_barrel" => Some(45),
         "sophisticatedstorage:copper_chest" | "sophisticatedstorage:iron_chest" => {
             let (_, properties) = state.split_once('[')?;
-            let mut types = properties
-                .strip_suffix(']')?
-                .split(',')
-                .filter_map(|prop| {
-                    let (key, value) = prop.split_once('=')?;
-                    (key == "type").then_some(value)
-                });
+            let mut types = properties.strip_suffix(']')?.split(',').filter_map(|prop| {
+                let (key, value) = prop.split_once('=')?;
+                (key == "type").then_some(value)
+            });
             if types.next() != Some("single") || types.next().is_some() {
                 return None;
             }
@@ -1426,12 +1423,11 @@ mod machine_split_tests {
         };
         let quote = |candidate: &EntitySnapshot, slot, count| {
             let (actual, variant, after) = match slot {
-                0 if count == 10 && candidate.nbt == filled.nbt => {
-                    (1, &other, image(8, 2, false)?)
-                }
+                0 if count == 10 && candidate.nbt == filled.nbt => (1, &other, image(8, 2, false)?),
                 1 if count == 10 && candidate.nbt == filled.nbt => (8, &item, image(0, 2, true)?),
                 2 if count == 2
-                    && inventory_image(&candidate.nbt)? == inventory_image(&image(0, 2, true)?)? =>
+                    && inventory_image(&candidate.nbt)?
+                        == inventory_image(&image(0, 2, true)?)? =>
                 {
                     (2, &item, image(0, 0, true)?)
                 }
@@ -1444,43 +1440,71 @@ mod machine_split_tests {
         };
         assert!(split_machine_inverse(&original, &filled, &item, 10, 27, quote).is_some());
         assert!(
-            split_machine_inverse(&original, &filled, &item, 10, 27, |candidate, slot, count| {
-                if slot == 2 {
-                    None
-                } else {
-                    quote(candidate, slot, count)
+            split_machine_inverse(
+                &original,
+                &filled,
+                &item,
+                10,
+                27,
+                |candidate, slot, count| {
+                    if slot == 2 {
+                        None
+                    } else {
+                        quote(candidate, slot, count)
+                    }
                 }
-            })
+            )
             .is_none()
         );
         assert!(
-            split_machine_inverse(&original, &filled, &item, 10, 27, |candidate, slot, count| {
-                let mut back = quote(candidate, slot, count)?;
-                if slot == 2 {
-                    back.stack = other.with_count(2)?;
+            split_machine_inverse(
+                &original,
+                &filled,
+                &item,
+                10,
+                27,
+                |candidate, slot, count| {
+                    let mut back = quote(candidate, slot, count)?;
+                    if slot == 2 {
+                        back.stack = other.with_count(2)?;
+                    }
+                    Some(back)
                 }
-                Some(back)
-            })
+            )
             .is_none()
         );
         assert!(
-            split_machine_inverse(&original, &filled, &item, 10, 27, |candidate, slot, count| {
-                let mut back = quote(candidate, slot, count)?;
-                if slot == 2 {
-                    back.entity = image(0, 0, false)?;
+            split_machine_inverse(
+                &original,
+                &filled,
+                &item,
+                10,
+                27,
+                |candidate, slot, count| {
+                    let mut back = quote(candidate, slot, count)?;
+                    if slot == 2 {
+                        back.entity = image(0, 0, false)?;
+                    }
+                    Some(back)
                 }
-                Some(back)
-            })
+            )
             .is_none()
         );
         assert!(
-            split_machine_inverse(&original, &filled, &item, 10, 27, |candidate, slot, count| {
-                let mut back = quote(candidate, slot, count)?;
-                if slot == 2 {
-                    back.entity = candidate.nbt.clone();
+            split_machine_inverse(
+                &original,
+                &filled,
+                &item,
+                10,
+                27,
+                |candidate, slot, count| {
+                    let mut back = quote(candidate, slot, count)?;
+                    if slot == 2 {
+                        back.entity = candidate.nbt.clone();
+                    }
+                    Some(back)
                 }
-                Some(back)
-            })
+            )
             .is_none()
         );
         let mut called = false;
@@ -1543,12 +1567,18 @@ mod machine_split_tests {
             )]))
             .ok()
         };
-        assert!(ordinary_split_profile(&fastnbt::to_bytes(&Compound::new()).ok()?));
+        assert!(ordinary_split_profile(
+            &fastnbt::to_bytes(&Compound::new()).ok()?
+        ));
         let downgrade = "sophisticatedstorage:stack_downgrade_tier_1";
         assert!(ordinary_split_profile(&profile(downgrade, 0, 1)?));
         assert!(!ordinary_split_profile(&profile(downgrade, 1, 1)?));
         assert!(!ordinary_split_profile(&profile(downgrade, 0, 2)?));
-        assert!(!ordinary_split_profile(&profile("sophisticatedstorage:void_upgrade", 0, 1)?));
+        assert!(!ordinary_split_profile(&profile(
+            "sophisticatedstorage:void_upgrade",
+            0,
+            1
+        )?));
 
         let first = i8::try_from(physical.checked_sub(2)?).ok()?;
         let last = first.checked_add(1)?;

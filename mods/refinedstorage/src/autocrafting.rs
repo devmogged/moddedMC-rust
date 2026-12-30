@@ -719,7 +719,10 @@ mod resource_tests {
         let Value::Compound(fields) = &mut saved else {
             return Err("saved fields");
         };
-        fields.insert("guardedCountedItems".into(), Value::String("invalid".into()));
+        fields.insert(
+            "guardedCountedItems".into(),
+            Value::String("invalid".into()),
+        );
         assert!(decode_task(&saved).is_none());
         let Value::Compound(fields) = &mut saved else {
             return Err("saved fields");

@@ -695,10 +695,15 @@ mod tests {
         );
 
         let mut wrong = task.clone();
-        wrong.patterns[0].layout.ingredients[0].inputs.push(output.clone());
+        wrong.patterns[0].layout.ingredients[0]
+            .inputs
+            .push(output.clone());
         assert!(counted_single_input(&wrong).is_none());
         let mut wrong = task.clone();
-        wrong.patterns[0].layout.byproducts.push((output.clone(), 1));
+        wrong.patterns[0]
+            .layout
+            .byproducts
+            .push((output.clone(), 1));
         assert!(counted_single_input(&wrong).is_none());
         for amount in [1, 17] {
             let mut layout = repository.0.clone();
