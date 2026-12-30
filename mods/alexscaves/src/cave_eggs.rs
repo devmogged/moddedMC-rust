@@ -1,13 +1,13 @@
 use std::sync::OnceLock;
 
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{BlockUpdate, CollisionBox},
     block_physics::BlockPhysics,
     content::{self, Content, World, placement},
     effects,
-    entities::{self, Entity, RegisteredJuvenile},
-    items, mobs, tags,
+    entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity, RegisteredJuvenile},
+    items, mob_ai, mobs, tags,
 };
 
 use crate::{
@@ -61,6 +61,9 @@ const EGGS: &[(&str, &str, u8, u8, bool)] = &[
     ),
 ];
 
+const DINOSAURS: &str = "alexscaves:dinosaurs";
+const TREMORZILLA_EGG: &str = "alexscaves:tremorzilla_egg";
+
 static ATLATITAN_JUVENILE: OnceLock<RegisteredJuvenile> = OnceLock::new();
 static RELICHEIRUS_JUVENILE: OnceLock<RegisteredJuvenile> = OnceLock::new();
 
@@ -86,6 +89,20 @@ fn properties(count: u8, hatch: u8, needs_player: bool, multiple: bool) -> Strin
     } else {
         format!("hatch={hatch},needs_player={needs_player}")
     }
+}
+
+pub(crate) fn require_trampling(physics: BlockPhysics) -> Result<(), InterfaceUnavailable> {
+    physics.require_step()?;
+    physics.require_land()?;
+    let actors = entities::require()?;
+    actors.require_registry_id()?;
+    actors.require_extension(EntitiesExtension::Carriers)?;
+    let mobs = mobs::require()?;
+    mobs.require_extension(mobs::MobsExtension::Taming)?;
+    mobs.require_extension(mobs::MobsExtension::PetsSeats)?;
+    mob_ai::require()?;
+    tags::require()?;
+    Ok(())
 }
 
 pub(crate) fn register(
@@ -173,6 +190,11 @@ pub(crate) fn register(
                 .set(registry, id, &bytes)?;
         }
     }
+    // TremorzillaEggBlock overrides both methods and never tramples. The
+    // other logical eggs need their own native events, not the display template.
+    let eggs = incubating().collect::<Vec<_>>();
+    physics.on_step(registry, &eggs, step_on)?;
+    physics.on_land(registry, &eggs, land_on)?;
     Ok(())
 }
 
@@ -184,7 +206,7 @@ pub(crate) fn incubating() -> impl Iterator<Item = &'static str> {
     // TremorzillaEggBlock.canHatchAt always returns false.
     EGGS.iter()
         .map(|egg| egg.0)
-        .filter(|id| *id != "alexscaves:tremorzilla_egg")
+        .filter(|id| *id != TREMORZILLA_EGG)
 }
 
 struct Clutch {
@@ -221,6 +243,124 @@ fn clutch(state: u32) -> Option<Clutch> {
         needs_player,
         multiple,
     })
+}
+
+fn eligible_trampler(living: bool, dinosaur: bool, player: bool, mob_griefing: bool) -> bool {
+    living && !dinosaur && (player || mob_griefing)
+}
+
+fn is_vanilla_zombie(kind: &str) -> bool {
+    // Class membership for the ordinary 1.20.1 vanilla Zombie family.
+    // Match the logical identity, not a port's unrelated presentation body.
+    matches!(
+        kind,
+        "minecraft:zombie"
+            | "minecraft:husk"
+            | "minecraft:drowned"
+            | "minecraft:zombie_villager"
+            | "minecraft:zombified_piglin"
+    )
+}
+
+fn step_on(world: World<'_>, pos: Pos, state: u32, trampler: Entity<'_>, _: bool) {
+    // DinosaurEggBlock does not add a careful-step exclusion.
+    trample(world, pos, state, trampler, 100);
+}
+
+fn land_on(world: World<'_>, pos: Pos, state: u32, trampler: Entity<'_>, _: f64) {
+    if !is_vanilla_zombie(crate::mob_catalog::logical_entity_id(trampler)) {
+        trample(world, pos, state, trampler, 3);
+    }
+    // Host invokes the original native fall damage after this callback.
+}
+
+fn remaining_after_trample(egg: &Clutch) -> Option<Clutch> {
+    let count = egg.count.checked_sub(1).filter(|&count| count > 0)?;
+    Some(Clutch {
+        count,
+        id: egg.id,
+        hatch: egg.hatch,
+        needs_player: egg.needs_player,
+        multiple: egg.multiple,
+    })
+}
+
+fn trample(world: World<'_>, pos: Pos, state: u32, trampler: Entity<'_>, chance: i32) {
+    let (Some(egg), Ok(mobs), Ok(tags)) = (clutch(state), mobs::require(), tags::require()) else {
+        return;
+    };
+    if egg.id == TREMORZILLA_EGG || world.block_state(pos) != Some(state) {
+        return;
+    }
+    let player = mobs.game_mode(trampler);
+    let kind = crate::mob_catalog::logical_entity_id(trampler);
+    let living = mobs.health(trampler).is_some();
+    let dinosaur = tags.contains("entity_type", DINOSAURS, kind);
+    let mob_griefing = living
+        && !dinosaur
+        && player.is_none()
+        && mobs.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true);
+    if !eligible_trampler(living, dinosaur, player.is_some(), mob_griefing)
+        || world.random_int(chance) != Some(0)
+    {
+        return;
+    }
+
+    let remainder = if let Some(next) = remaining_after_trample(&egg) {
+        next.state().map(|state| (state, content::UPDATE_CLIENTS))
+    } else {
+        CONTENT
+            .get()
+            .and_then(|content| content.state("minecraft:air"))
+            .map(|state| (state, content::UPDATE_ALL))
+    };
+    let Some((next, flags)) = remainder else {
+        return;
+    };
+    // The real physical block is consumed without drops. A surviving multi
+    // clutch keeps its hatch and needs_player fields exactly.
+    if !world.compare_transition(
+        BlockUpdate {
+            position: pos,
+            state: next,
+            flags,
+        },
+        state,
+        Some(("minecraft:block_destroy", center(pos), None)),
+    ) {
+        return;
+    }
+    if player != Some(1) {
+        alert_parents(world, pos, egg.id.trim_end_matches("_egg"), trampler);
+    }
+    sound(world, pos, "minecraft:entity.turtle.egg_break", 0.7);
+}
+
+fn alert_parents(world: World<'_>, pos: Pos, species: &str, trampler: Entity<'_>) {
+    let (Ok(mobs), Ok(actors), Ok(ai)) = (mobs::require(), entities::require(), mob_ai::require())
+    else {
+        return;
+    };
+    let Some(trampler_uuid) = mobs.uuid(trampler) else {
+        return;
+    };
+    let at = [pos.x, pos.y, pos.z].map(f64::from);
+    for id in actors.entities_matching(
+        world,
+        at.map(|n| n - 25.0),
+        at.map(|n| n + 26.0),
+        trampler.id(),
+        0,
+    ) {
+        actors.with_entity(world, id, |parent| {
+            if parent.flags() & ENTITY_ALIVE != 0
+                && mobs.kind(parent) == Some(species)
+                && mobs.pet_owner(parent) != Some(trampler_uuid)
+            {
+                ai.set_target(world, parent, Some(trampler.id()));
+            }
+        });
+    }
 }
 
 pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
@@ -498,5 +638,66 @@ pub(crate) fn nuclear_hatch(world: World<'_>, source: Entity<'_>, pos: Pos, stat
                 );
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_step_and_landing_exclusions_use_logical_kind_and_mob_griefing() {
+        assert!(eligible_trampler(true, false, true, false));
+        assert!(eligible_trampler(true, false, false, true));
+        assert!(!eligible_trampler(true, false, false, false));
+        assert!(!eligible_trampler(false, false, true, true));
+        assert!(!eligible_trampler(true, true, false, true));
+        assert!(!eligible_trampler(true, true, true, true));
+        for kind in [
+            "minecraft:zombie",
+            "minecraft:husk",
+            "minecraft:drowned",
+            "minecraft:zombie_villager",
+            "minecraft:zombified_piglin",
+        ] {
+            assert!(is_vanilla_zombie(kind), "{kind}");
+        }
+        assert!(!is_vanilla_zombie("minecraft:player"));
+        assert!(!is_vanilla_zombie("minecraft:cow"));
+        assert!(!is_vanilla_zombie("alexscaves:caniac"));
+        let eggs = incubating().collect::<Vec<_>>();
+        assert_eq!(eggs.len(), 6);
+        assert!(!eggs.contains(&TREMORZILLA_EGG));
+    }
+
+    #[test]
+    fn trample_consumes_only_one_egg_and_keeps_the_other_clutch_properties()
+    -> Result<(), &'static str> {
+        let mut clutch = Clutch {
+            id: "alexscaves:vallumraptor_egg",
+            count: 4,
+            hatch: 2,
+            needs_player: true,
+            multiple: true,
+        };
+        for count in (1..4).rev() {
+            let next = remaining_after_trample(&clutch).ok_or("a paid clutch still has eggs")?;
+            assert_eq!(next.id, clutch.id);
+            assert_eq!(next.count, count);
+            assert_eq!(next.hatch, 2);
+            assert!(next.needs_player);
+            assert!(next.multiple);
+            clutch = next;
+        }
+        assert!(remaining_after_trample(&clutch).is_none());
+        let single = Clutch {
+            id: "alexscaves:grottoceratops_egg",
+            count: 1,
+            hatch: 1,
+            needs_player: false,
+            multiple: false,
+        };
+        assert!(remaining_after_trample(&single).is_none());
+        Ok(())
     }
 }

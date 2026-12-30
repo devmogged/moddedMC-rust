@@ -1,0 +1,709 @@
+# -Seed 12345
+# Real paid ordinary clutches and Tremorzilla egg: actual native low falls / ground, exact mob-griefing and logical dinosaur exclusions. One fixed real fall cohort, no retries for RNG.
+mods target/mods/alexscaves.mmc
+datapack tests/fixtures/survival-raid-flat-world flat-world
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+await-cmd 45 \bEGG_TRAMPLE_ARENA$ && execute if loaded 1024 149 1024 if loaded 1039 149 1055 if loaded 1055 149 1039 if loaded 1055 149 1055 run say EGG_TRAMPLE_ARENA
+cmd fill 1024 149 1024 1055 149 1055 minecraft:smooth_stone
+cmd fill 1024 150 1024 1055 162 1055 minecraft:air
+botstart egg_keeper
+await 30 \[bot\] joined as egg_keeper
+bot physics manual
+cmd gamemode survival egg_keeper
+cmd tp egg_keeper 1040.5 150 1048.5 0 0
+await 15 \[bot\] teleported to .*1040\.5.*1048\.5
+await-cmd 45 ^Completed overworld game time 98520001: 0 tick\(s\)$ && tick query completed 98520001
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity egg_keeper UUID
+cmd item replace entity egg_keeper hotbar.0 with alexscaves:vallumraptor_egg[minecraft:custom_data={EggBatch:662101}] 8
+cmd item replace entity egg_keeper hotbar.1 with alexscaves:tremorzilla_egg[minecraft:custom_data={EggBatch:662102}] 1
+cmd item replace entity egg_keeper hotbar.2 with minecraft:cow_spawn_egg[minecraft:custom_data={EggBatch:662103}] 1
+cmd item replace entity egg_keeper hotbar.3 with alexscaves:spawn_egg_vallumraptor[minecraft:custom_data={EggBatch:662104}] 1
+cmd item replace entity egg_keeper hotbar.8 with minecraft:paper[minecraft:custom_data={EggBank:662109}] 17
+await-cmd 45 \bEGG_TRAMPLE_INITIAL_MARKED_FUNDS$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity egg_keeper Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:8,components:{"minecraft:custom_data":{EggBatch:662101}}}] if data entity egg_keeper Inventory[{Slot:1b,id:"alexscaves:tremorzilla_egg",count:1,components:{"minecraft:custom_data":{EggBatch:662102}}}] if data entity egg_keeper Inventory[{Slot:2b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{EggBatch:662103}}}] if data entity egg_keeper Inventory[{Slot:3b,id:"alexscaves:spawn_egg_vallumraptor",count:1,components:{"minecraft:custom_data":{EggBatch:662104}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_INITIAL_MARKED_FUNDS
+cmd tp egg_keeper 1032.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1029\.5
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot look-at 1032.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 12 ^\[bot\] did: use 1032 149 1032 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520002: 5 tick\(s\)$ && tick query completed 98520002
+await-cmd 45 \bEGG_TRAMPLE_PAID_OFF_1$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity egg_keeper Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:7,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_OFF_1
+bot look-at 1032.5 150.55 1032.5
+await 12 ^\[bot\] did: look-at 1032\.5 150\.55 1032\.5$
+bot use 1032 150 1032 up
+await 12 ^\[bot\] did: use 1032 150 1032 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520003: 10 tick\(s\)$ && tick query completed 98520003
+await-cmd 45 \bEGG_TRAMPLE_PAID_OFF_2$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity egg_keeper Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:6,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_OFF_2
+cmd tp egg_keeper 1040.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1040\.5.*1029\.5
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot look-at 1040.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at 1040\.5 149\.99 1032\.5$
+bot use 1040 149 1032 up
+await 12 ^\[bot\] did: use 1040 149 1032 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520004: 15 tick\(s\)$ && tick query completed 98520004
+await-cmd 45 \bEGG_TRAMPLE_PAID_ACTIVE_1$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity egg_keeper Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:5,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_ACTIVE_1
+bot look-at 1040.5 150.55 1032.5
+await 12 ^\[bot\] did: look-at 1040\.5 150\.55 1032\.5$
+bot use 1040 150 1032 up
+await 12 ^\[bot\] did: use 1040 150 1032 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520005: 20 tick\(s\)$ && tick query completed 98520005
+await-cmd 45 \bEGG_TRAMPLE_PAID_ACTIVE_2$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity egg_keeper Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:4,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_ACTIVE_2
+bot look-at 1040.5 150.43 1032.5
+await 12 ^\[bot\] did: look-at 1040\.5 150\.43 1032\.5$
+bot use 1040 150 1032 up
+await 12 ^\[bot\] did: use 1040 150 1032 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520006: 25 tick\(s\)$ && tick query completed 98520006
+await-cmd 45 \bEGG_TRAMPLE_PAID_ACTIVE_3$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity egg_keeper Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:3,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_ACTIVE_3
+bot look-at 1040.5 150.43 1032.5
+await 12 ^\[bot\] did: look-at 1040\.5 150\.43 1032\.5$
+bot use 1040 150 1032 up
+await 12 ^\[bot\] did: use 1040 150 1032 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520007: 30 tick\(s\)$ && tick query completed 98520007
+await-cmd 45 \bEGG_TRAMPLE_PAID_ACTIVE_4$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity egg_keeper Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:2,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_ACTIVE_4
+cmd tp egg_keeper 1040.5 150 1037.5 0 0
+await 15 \[bot\] teleported to .*1040\.5.*1037\.5
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot look-at 1040.5 149.99 1040.5
+await 12 ^\[bot\] did: look-at 1040\.5 149\.99 1040\.5$
+bot use 1040 149 1040 up
+await 12 ^\[bot\] did: use 1040 149 1040 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520008: 35 tick\(s\)$ && tick query completed 98520008
+await-cmd 45 \bEGG_TRAMPLE_PAID_DINO_1$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if data entity egg_keeper Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:1,components:{"minecraft:custom_data":{EggBatch:662101}}}] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_DINO_1
+bot look-at 1040.5 150.55 1040.5
+await 12 ^\[bot\] did: look-at 1040\.5 150\.55 1040\.5$
+bot use 1040 150 1040 up
+await 12 ^\[bot\] did: use 1040 150 1040 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520009: 40 tick\(s\)$ && tick query completed 98520009
+await-cmd 45 \bEGG_TRAMPLE_PAID_DINO_2$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless data entity egg_keeper Inventory[{Slot:0b}] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_DINO_2
+cmd tp egg_keeper 1048.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1048\.5.*1029\.5
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+bot look-at 1048.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at 1048\.5 149\.99 1032\.5$
+bot use 1048 149 1032 up
+await 12 ^\[bot\] did: use 1048 149 1032 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520010: 45 tick\(s\)$ && tick query completed 98520010
+await-cmd 45 \bEGG_TRAMPLE_PAID_TREMOR$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless data entity egg_keeper Inventory[{Slot:1b}] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_TREMOR
+cmd tp egg_keeper 1032.5 150 1042.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1042\.5
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+bot look-at 1032.5 149.99 1045.5
+await 12 ^\[bot\] did: look-at 1032\.5 149\.99 1045\.5$
+bot use 1032 149 1045 up
+await 12 ^\[bot\] did: use 1032 149 1045 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520011: 50 tick\(s\)$ && tick query completed 98520011
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,x=1030,y=149,z=1043,dx=4,dy=6,dz=4]
+cmd tag @e[type=minecraft:cow,x=1030,y=149,z=1043,dx=4,dy=6,dz=4] add egg_cow
+cmd data merge entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 45 \bEGG_TRAMPLE_PAID_COW$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless data entity egg_keeper Inventory[{Slot:2b}] if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_COW
+cmd tp egg_keeper 1048.5 150 1042.5 0 0
+await 15 \[bot\] teleported to .*1048\.5.*1042\.5
+bot hotbar 3
+await 12 ^\[bot\] did: hotbar 3$
+bot look-at 1048.5 149.99 1045.5
+await 12 ^\[bot\] did: look-at 1048\.5 149\.99 1045\.5$
+bot use 1048 149 1045 up
+await 12 ^\[bot\] did: use 1048 149 1045 up$
+cmd tick sprint 5t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520012: 55 tick\(s\)$ && tick query completed 98520012
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,x=1046,y=149,z=1043,dx=4,dy=6,dz=4]
+cmd tag @e[type=alexscaves:vallumraptor,x=1046,y=149,z=1043,dx=4,dy=6,dz=4] add egg_dino
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 45 \bEGG_TRAMPLE_PAID_DINO$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless data entity egg_keeper Inventory[{Slot:3b}] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {NoAI:1b,PersistenceRequired:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] run say EGG_TRAMPLE_PAID_DINO
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+cmd tp egg_keeper 1040.5 150 1048.5 0 0
+await 15 \[bot\] teleported to .*1040\.5.*1048\.5
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] UUID
+await-cmd 45 following entity data: (?:[1-9]\d?)(?:\.\d+)?f$ && data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] UUID
+await-cmd 45 following entity data: (?:[1-9]\d?)(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity egg_keeper Inventory
+await-cmd 45 \bEGG_TRAMPLE_PAID_ALL_WARM$ && execute if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] unless data entity egg_keeper Inventory[{Slot:0b}] unless data entity egg_keeper Inventory[{Slot:1b}] unless data entity egg_keeper Inventory[{Slot:2b}] unless data entity egg_keeper Inventory[{Slot:3b}] run say EGG_TRAMPLE_PAID_ALL_WARM
+# Eight genuine low landing opportunities with mob griefing disabled, then real standing time. Only a physically grounded actor is admitted.
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520013: 71 tick\(s\)$ && tick query completed 98520013
+await-cmd 45 \bEGG_TRAMPLE_OFF_LAND_1$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_1
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520014: 87 tick\(s\)$ && tick query completed 98520014
+await-cmd 45 \bEGG_TRAMPLE_OFF_LAND_2$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_2
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520015: 103 tick\(s\)$ && tick query completed 98520015
+await-cmd 45 \bEGG_TRAMPLE_OFF_LAND_3$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_3
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520016: 119 tick\(s\)$ && tick query completed 98520016
+await-cmd 45 \bEGG_TRAMPLE_OFF_LAND_4$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_4
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520017: 135 tick\(s\)$ && tick query completed 98520017
+await-cmd 45 \bEGG_TRAMPLE_OFF_LAND_5$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_5
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520018: 151 tick\(s\)$ && tick query completed 98520018
+await-cmd 45 \bEGG_TRAMPLE_OFF_LAND_6$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_6
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520019: 167 tick\(s\)$ && tick query completed 98520019
+await-cmd 45 \bEGG_TRAMPLE_OFF_LAND_7$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_7
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1032.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520020: 183 tick\(s\)$ && tick query completed 98520020
+await-cmd 45 \bEGG_TRAMPLE_OFF_LAND_8$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_OFF_LAND_8
+cmd tick sprint 180t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520021: 363 tick\(s\)$ && tick query completed 98520021
+await-cmd 45 \bEGG_TRAMPLE_MOB_GRIEFING_OFF_SAFE$ && execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {Health:10f,OnGround:1b} if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1032.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_MOB_GRIEFING_OFF_SAFE
+cmd gamerule minecraft:mob_griefing true
+# The same physical cow now lands on a separately paid ordinary clutch with mob griefing enabled. Capture actual per-landing count markers; no fixed RNG, no synthetic expected state.
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520022: 379 tick\(s\)$ && tick query completed 98520022
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_1$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_1
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_1_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_1_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_1_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_1_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_1_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520023: 395 tick\(s\)$ && tick query completed 98520023
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_2$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_2_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_2_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_2_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_2_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_2_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520024: 411 tick\(s\)$ && tick query completed 98520024
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_3$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_3_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_3_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_3_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_3_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_3_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520025: 427 tick\(s\)$ && tick query completed 98520025
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_4$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_4_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_4_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_4_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_4_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_4_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520026: 443 tick\(s\)$ && tick query completed 98520026
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_5$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_5
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_5_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_5_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_5_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_5_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_5_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520027: 459 tick\(s\)$ && tick query completed 98520027
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_6$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_6
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_6_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_6_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_6_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_6_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_6_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520028: 475 tick\(s\)$ && tick query completed 98520028
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_7$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_7
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_7_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_7_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_7_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_7_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_7_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520029: 491 tick\(s\)$ && tick query completed 98520029
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_8$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_8
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_8_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_8_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_8_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_8_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_8_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520030: 507 tick\(s\)$ && tick query completed 98520030
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_9$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_9
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_9_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_9_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_9_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_9_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_9_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520031: 523 tick\(s\)$ && tick query completed 98520031
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_10$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_10
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_10_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_10_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_10_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_10_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_10_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520032: 539 tick\(s\)$ && tick query completed 98520032
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_11$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_11
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_11_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_11_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_11_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_11_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_11_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520033: 555 tick\(s\)$ && tick query completed 98520033
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_12$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_12
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_12_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_12_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_12_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_12_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_12_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520034: 571 tick\(s\)$ && tick query completed 98520034
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_13$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_13
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_13_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_13_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_13_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_13_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_13_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520035: 587 tick\(s\)$ && tick query completed 98520035
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_14$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_14
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_14_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_14_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_14_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_14_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_14_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520036: 603 tick\(s\)$ && tick query completed 98520036
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_15$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_15
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_15_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_15_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_15_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_15_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_15_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520037: 619 tick\(s\)$ && tick query completed 98520037
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_16$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_16
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_16_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_16_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_16_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_16_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_16_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520038: 635 tick\(s\)$ && tick query completed 98520038
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_17$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_17
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_17_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_17_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_17_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_17_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_17_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520039: 651 tick\(s\)$ && tick query completed 98520039
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_18$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_18
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_18_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_18_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_18_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_18_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_18_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520040: 667 tick\(s\)$ && tick query completed 98520040
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_19$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_19
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_19_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_19_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_19_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_19_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_19_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520041: 683 tick\(s\)$ && tick query completed 98520041
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_20$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_20
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_20_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_20_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_20_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_20_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_20_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520042: 699 tick\(s\)$ && tick query completed 98520042
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_21$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_21
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_21_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_21_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_21_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_21_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_21_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520043: 715 tick\(s\)$ && tick query completed 98520043
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_22$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_22
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_22_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_22_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_22_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_22_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_22_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520044: 731 tick\(s\)$ && tick query completed 98520044
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_23$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_23
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_23_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_23_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_23_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_23_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_23_COUNT_0
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520045: 747 tick\(s\)$ && tick query completed 98520045
+await-cmd 45 \bEGG_TRAMPLE_ACTIVE_GROUNDED_24$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ACTIVE_GROUNDED_24
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_24_COUNT_4
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_24_COUNT_3
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_24_COUNT_2
+cmd execute if block 1040 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGG_TRAMPLE_ACTUAL_ACTIVE_24_COUNT_1
+cmd execute if block 1040 150 1032 minecraft:air run say EGG_TRAMPLE_ACTUAL_ACTIVE_24_COUNT_0
+cmd tick sprint 360t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520046: 1107 tick\(s\)$ && tick query completed 98520046
+await-cmd 45 \bEGG_TRAMPLE_ORDINARY_CLUTCH_PHYSICALLY_LOST$ && execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 minecraft:air if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {Health:10f,OnGround:1b} if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1040.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_ORDINARY_CLUTCH_PHYSICALLY_LOST
+# Exact logical Dinosaur tag excludes the paid animal while mob griefing remains enabled.
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520047: 1123 tick\(s\)$ && tick query completed 98520047
+await-cmd 45 \bEGG_TRAMPLE_DINO_LAND_1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_1
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520048: 1139 tick\(s\)$ && tick query completed 98520048
+await-cmd 45 \bEGG_TRAMPLE_DINO_LAND_2$ && execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_2
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520049: 1155 tick\(s\)$ && tick query completed 98520049
+await-cmd 45 \bEGG_TRAMPLE_DINO_LAND_3$ && execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_3
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520050: 1171 tick\(s\)$ && tick query completed 98520050
+await-cmd 45 \bEGG_TRAMPLE_DINO_LAND_4$ && execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_4
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520051: 1187 tick\(s\)$ && tick query completed 98520051
+await-cmd 45 \bEGG_TRAMPLE_DINO_LAND_5$ && execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_5
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520052: 1203 tick\(s\)$ && tick query completed 98520052
+await-cmd 45 \bEGG_TRAMPLE_DINO_LAND_6$ && execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_6
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520053: 1219 tick\(s\)$ && tick query completed 98520053
+await-cmd 45 \bEGG_TRAMPLE_DINO_LAND_7$ && execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_7
+cmd tp @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1040.5 151.7 1040.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520054: 1235 tick\(s\)$ && tick query completed 98520054
+await-cmd 45 \bEGG_TRAMPLE_DINO_LAND_8$ && execute if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_DINO_LAND_8
+cmd tick sprint 180t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520055: 1415 tick\(s\)$ && tick query completed 98520055
+await-cmd 45 \bEGG_TRAMPLE_LOGICAL_DINO_SAFE$ && execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 minecraft:air if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_LOGICAL_DINO_SAFE
+# Tremorzilla's ordinary egg is not trampled. Eight low landings then a separate higher actual fall preserve the block while ordinary damage is not vetoed.
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520056: 1431 tick\(s\)$ && tick query completed 98520056
+await-cmd 45 \bEGG_TRAMPLE_TREMOR_LAND_1$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_1
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520057: 1447 tick\(s\)$ && tick query completed 98520057
+await-cmd 45 \bEGG_TRAMPLE_TREMOR_LAND_2$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_2
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520058: 1463 tick\(s\)$ && tick query completed 98520058
+await-cmd 45 \bEGG_TRAMPLE_TREMOR_LAND_3$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_3
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520059: 1479 tick\(s\)$ && tick query completed 98520059
+await-cmd 45 \bEGG_TRAMPLE_TREMOR_LAND_4$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_4
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520060: 1495 tick\(s\)$ && tick query completed 98520060
+await-cmd 45 \bEGG_TRAMPLE_TREMOR_LAND_5$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_5
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520061: 1511 tick\(s\)$ && tick query completed 98520061
+await-cmd 45 \bEGG_TRAMPLE_TREMOR_LAND_6$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_6
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520062: 1527 tick\(s\)$ && tick query completed 98520062
+await-cmd 45 \bEGG_TRAMPLE_TREMOR_LAND_7$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_7
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 151.7 1032.5 0 0
+cmd tick sprint 16t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520063: 1543 tick\(s\)$ && tick query completed 98520063
+await-cmd 45 \bEGG_TRAMPLE_TREMOR_LAND_8$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b,Health:10f} unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_LAND_8
+cmd tp @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] 1048.5 155.5 1032.5 0 0
+cmd tick sprint 24t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520064: 1567 tick\(s\)$ && tick query completed 98520064
+await-cmd 45 \bEGG_TRAMPLE_TREMOR_NORMAL_FALL_DAMAGE$ && execute if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 minecraft:air if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] unless data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {Health:10f} if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] run say EGG_TRAMPLE_TREMOR_NORMAL_FALL_DAMAGE
+await-cmd 45 following entity data: (?:[1-9]\d?)(?:\.\d+)?f$ && data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+cmd tick sprint 120t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520065: 1687 tick\(s\)$ && tick query completed 98520065
+await-cmd 45 \bEGG_TRAMPLE_FINAL_WARM$ && execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 minecraft:air if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if data entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} if data entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] {OnGround:1b} if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] unless data entity egg_keeper Inventory[{Slot:0b}] unless data entity egg_keeper Inventory[{Slot:1b}] unless data entity egg_keeper Inventory[{Slot:2b}] unless data entity egg_keeper Inventory[{Slot:3b}] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_FINAL_WARM
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] UUID
+await-cmd 45 following entity data: (?:[1-9]\d?)(?:\.\d+)?f$ && data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Pos
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] UUID
+await-cmd 45 following entity data: (?:[1-9]\d?)(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Pos
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity egg_keeper UUID
+await-cmd 45 following entity data: \[.*\]$ && data get entity egg_keeper Inventory
+cmd save-all flush
+await 45 Saved the game
+bot quit
+stop
+start frozen
+botstart egg_keeper
+await 30 \[bot\] joined as egg_keeper
+bot physics manual
+await-cmd 45 ^Completed overworld game time 98520066: 1687 tick\(s\)$ && tick query completed 98520066
+cmd forceload add 1024 1024 1055 1055
+cmd tick sprint 20t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 98520067: 1707 tick\(s\)$ && tick query completed 98520067
+await-cmd 45 \bEGG_TRAMPLE_COLD_ARENA$ && execute if loaded 1024 149 1024 if loaded 1039 149 1055 if loaded 1055 149 1039 if loaded 1055 149 1055 run say EGG_TRAMPLE_COLD_ARENA
+await-cmd 45 \bEGG_TRAMPLE_FINAL_COLD_CUSTODY$ && execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if block 1040 150 1032 minecraft:air if block 1048 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1040 150 1040 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] if entity @a[name=egg_keeper,gamemode=survival,limit=1] if data entity egg_keeper {Health:20f,DeathTime:0s} if data entity egg_keeper Inventory[{Slot:8b,id:"minecraft:paper",count:17,components:{"minecraft:custom_data":{EggBank:662109}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=31,dy=18,dz=31] unless data entity egg_keeper Inventory[{Slot:0b}] unless data entity egg_keeper Inventory[{Slot:1b}] unless data entity egg_keeper Inventory[{Slot:2b}] unless data entity egg_keeper Inventory[{Slot:3b}] if entity @e[type=minecraft:cow,tag=egg_cow,x=1048.5,y=150.5,z=1032.5,distance=..1,limit=1] if entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1040.5,y=150.5,z=1040.5,distance=..1,limit=1] run say EGG_TRAMPLE_FINAL_COLD_CUSTODY
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] UUID
+await-cmd 45 following entity data: (?:[1-9]\d?)(?:\.\d+)?f$ && data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity @e[type=minecraft:cow,tag=egg_cow,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Pos
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] UUID
+await-cmd 45 following entity data: (?:[1-9]\d?)(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Health
+await-cmd 45 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=egg_dino,x=1024,y=149,z=1024,dx=31,dy=12,dz=31,limit=1] Pos
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity egg_keeper UUID
+await-cmd 45 following entity data: \[.*\]$ && data get entity egg_keeper Inventory
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

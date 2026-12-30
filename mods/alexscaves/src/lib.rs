@@ -315,6 +315,7 @@ impl Mod for AlexsCaves {
         physics.require_mining_experience()?;
         physics.require_landing_bounce()?;
         physics.require_landing_damage_multiplier()?;
+        cave_eggs::require_trampling(physics)?;
         let _ = PHYSICS.set(physics);
         let _ = LIGHT.set(block_light::require()?);
         let _ = ITEMS.set(items::require()?);
