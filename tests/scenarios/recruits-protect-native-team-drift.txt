@@ -1,0 +1,121 @@
+# Bob's saved faction stays blue while his live team changes. The server
+# tick counter advances even while entity ages are frozen. Start each pair
+# of 20-tick scans just after observing a 100-tick faction reconciliation.
+mods target\mods\recruits.mmc
+start
+await 30 moddedmc: loaded recruits
+steps recruits-protect-frozen
+cmd tick unfreeze
+cmd item replace entity alice hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on alice
+bot expect inventory-within 10 slot 36 minecraft:emerald 32
+bot cmd recruits-faction create red
+await 15 Faction created
+cmd item replace entity carol hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on carol
+botselect carol
+bot expect inventory-within 10 slot 36 minecraft:emerald 32
+bot cmd recruits-faction create green
+await 15 Faction created
+cmd item replace entity bob hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on bob
+botselect bob
+bot expect inventory-within 10 slot 36 minecraft:emerald 32
+bot cmd recruits-faction create blue
+await 15 Faction created
+bot cmd recruits-faction relation green ally
+await 15 Diplomatic relation updated
+botselect alice
+bot cmd recruits-faction relation blue ally
+await 15 Diplomatic relation updated
+# The guard belongs to red. Red considers saved blue an ally, but the
+# guard must evaluate Bob on escort_native for both of the next scans.
+await-cmd 20 ^Team red has 2 member\(s\): && team list red
+cmd team leave bob
+await 10 Removed bob from any team
+await-cmd 20 ^The game is frozen && execute if entity @a[name=bob,team=blue] run tick freeze
+cmd execute if entity @a[name=bob,team=blue]
+await 10 ^Test passed
+cmd summon minecraft:item 1022.5 101.2 1032.5 {Item:{id:"minecraft:flint",count:1},Age:0s,PickupDelay:2000s,Tags:["drift_clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=drift_clock,limit=1] Age
+cmd damage @e[tag=traveler,limit=1] 1 minecraft:player_attack by bob
+await 10 Applied 1 damage
+cmd team add escort_native
+cmd team join escort_native bob
+await 10 Added bob to team escort_native
+cmd team join escort_native @e[tag=traveler,limit=1]
+await 10 Added .* to team escort_native
+cmd team modify escort_native friendlyFire false
+await 10 Disabled friendly fire for team
+cmd tick step 20
+await-cmd 20 has the following entity data: 20s$ && data get entity @e[tag=drift_clock,limit=1] Age
+cmd execute if entity @a[name=bob,team=escort_native] if entity @e[tag=traveler]
+await 10 ^Test passed
+cmd team list escort_native
+await 10 ^Team escort_native has 2 member\(s\):
+cmd execute as @e[tag=traveler,limit=1] on attacker if entity @s[name=bob]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add ignored_native_veto
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=traveler] unless entity @e[tag=ignored_native_veto]
+await 10 ^Test passed$
+cmd team modify escort_native friendlyFire true
+await 10 Enabled friendly fire for team
+cmd tick step 20
+await-cmd 20 has the following entity data: 40s$ && data get entity @e[tag=drift_clock,limit=1] Age
+cmd execute if entity @a[name=bob,team=escort_native] if entity @e[tag=traveler]
+await 10 ^Test passed
+cmd team list escort_native
+await 10 ^Team escort_native has 2 member\(s\):
+cmd execute as @e[tag=traveler,limit=1] on attacker if entity @s[name=bob]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=bob]
+await 10 ^Test passed
+# Return Bob to blue. His alliance with green independently vetoes
+# protecting him from Carol even though the red guard can attack green.
+cmd team join blue bob
+await 10 Added bob to team blue
+bot cmd recruits group blue protect-entity bob
+await 15 Updated 1 owned recruits
+# Let the saved roster restore Carol before either hit. Both hits then use
+# the same green attacker, with only Bob's live membership changing.
+cmd team leave carol
+await 10 Removed carol from any team
+cmd tick unfreeze
+await-cmd 20 ^The game is frozen && execute if entity @a[name=carol,team=green] run tick freeze
+cmd summon minecraft:item 1022.5 101.2 1031.5 {Item:{id:"minecraft:brick",count:1},Age:0s,PickupDelay:2000s,Tags:["alliance_clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=alliance_clock,limit=1] Age
+cmd execute if entity @a[name=bob,team=blue] if entity @a[name=carol,team=green]
+await 10 ^Test passed
+cmd damage bob 1 minecraft:player_attack by carol
+await 10 Applied 1 damage to bob
+cmd tick step 20
+await-cmd 20 has the following entity data: 20s$ && data get entity @e[tag=alliance_clock,limit=1] Age
+cmd execute as bob on attacker if entity @s[name=carol]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add ignored_blue_ally
+cmd execute if entity @e[tag=neutral_guard] if entity @a[name=bob,team=blue] unless entity @e[tag=ignored_blue_ally]
+await 10 ^Test passed$
+# Bob now has no team. The saved blue roster cannot veto the new hit.
+cmd team leave bob
+await 10 Removed bob from any team
+cmd execute if entity @a[name=bob] unless entity @a[name=bob,team=blue] if entity @a[name=carol,team=green]
+await 10 ^Test passed
+cmd damage bob 1 minecraft:player_attack by carol
+await 10 Applied 1 damage to bob
+cmd tick step 20
+await-cmd 20 has the following entity data: 40s$ && data get entity @e[tag=alliance_clock,limit=1] Age
+cmd execute if entity @a[name=bob] unless entity @a[name=bob,team=blue] if entity @a[name=carol,team=green]
+await 10 ^Test passed
+cmd execute as bob on attacker if entity @s[name=carol]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=carol]
+await 10 ^Test passed
+cmd tick unfreeze
+botselect carol
+bot quit
+botselect bob
+bot quit
+botselect alice
+bot quit
+reject-log (?i)panicked at|duplicate.*uuid|\[bot\] error
+stop

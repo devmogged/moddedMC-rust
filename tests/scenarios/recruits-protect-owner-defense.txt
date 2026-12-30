@@ -1,0 +1,115 @@
+# A paid neutral escort still defends its Survival owner. The same player
+# can then provoke a second response by attacking the protected trader.
+mods target\mods\recruits.mmc
+start
+await 30 moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1028 recruits:recruit_block
+await 20 Changed the block
+# Join in the worksite chunk so unloading a distant spawn cannot contend
+# with the entity checkpoint taken by the paid conversion.
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn 1026 101 1025
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @a[name=alice,distance=..0.5]
+cmd summon minecraft:villager 1026.5 101 1026.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot expect slot 36 minecraft:emerald 4
+await 10 \[bot\] did: expect slot 36 minecraft:emerald 4
+bot use 1025 101 1028
+await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add neutral_guard
+await 15 Added tag 'neutral_guard'
+bot cmd recruits group blue assign
+await 15 Order assign: updated 1/1
+bot cmd recruits group blue hold-here
+await 15 Order hold-here: updated 1/1
+bot cmd recruits neutral
+await 15 Order neutral: updated 1/1
+cmd difficulty normal
+await 10 [Nn]ormal
+cmd gamerule minecraft:natural_health_regeneration false
+# Leave a line of sight across the trench, but no route for a melee hit.
+cmd fill 1030 96 1020 1033 100 1036 minecraft:air
+await 15 ^Successfully filled
+cmd tp @e[tag=neutral_guard,limit=1] 1027.5 101 1025.5
+cmd summon minecraft:wandering_trader 1034.5 101 1028.5 {NoAI:1b,DespawnDelay:50000,Tags:["traveler"]}
+await 15 Summoned new Wandering Trader
+bot cmd recruits group blue protect-entity @e[tag=traveler,limit=1]
+await 15 Updated 1 owned recruits
+# Bob tracks Alice at this spawn packet position when he joins.
+cmd tp alice 1034.5 101 1025.5
+await-cmd 15 ^Test passed && execute positioned 1034.5 101 1025.5 if entity @a[name=alice,distance=..0.01]
+botstart bob
+await 30 \[bot\] joined as bob
+botselect bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival bob
+cmd tp bob 1034.5 101 1027
+await-cmd 15 ^Test passed && execute positioned 1034.5 101 1027 if entity @a[name=bob,distance=..0.1]
+bot expect entity-within 15 minecraft:player near 1034.5 101 1025.5 within 0.1 count 1
+await 20 \[bot\] did: expect entity-within
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:item 1022.5 101.2 1033.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:2000s,Tags:["escort_clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd tick step 80
+await-cmd 20 has the following entity data: 80s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add targeted_before_hit
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=traveler] unless entity @e[tag=targeted_before_hit]
+await 10 ^Test passed$
+cmd tick unfreeze
+bot attack player 1034.5 101 1025.5
+await 10 \[bot\] did: attack player
+await-cmd 10 ^Test passed && execute as alice on attacker if entity @s[name=bob]
+cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add wrong_victim
+cmd execute as @e[tag=traveler,limit=1] on attacker run tag @s add wrong_victim
+cmd execute if entity @a[name=bob,tag=!wrong_victim] if entity @e[tag=traveler]
+await 10 ^Test passed
+await-cmd 10 ^Test passed && execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=bob]
+# Clear the guard's target while Alice still remembers the hit. The next
+# two idle scans must not replay that same attack or cancel the escort.
+cmd tick freeze
+await 15 The game is frozen
+botselect alice
+bot cmd recruits group blue clear-target
+await 15 Order clear-target: updated 1/1
+cmd summon minecraft:item 1022.5 101.2 1033.5 {Item:{id:"minecraft:flint",count:1},Age:0s,PickupDelay:2000s,Tags:["reset_clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=reset_clock,limit=1] Age
+cmd tick step 40
+await-cmd 20 has the following entity data: 40s$ && data get entity @e[tag=reset_clock,limit=1] Age
+cmd execute as alice on attacker if entity @s[name=bob]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add replayed_hit
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=traveler] unless entity @e[tag=replayed_hit]
+await 10 ^Test passed$
+cmd tick unfreeze
+botselect bob
+bot expect entity-within 15 minecraft:wandering_trader near 1034.5 101 1028.5 within 0.5 count 1
+await 20 \[bot\] did: expect entity-within
+bot attack wandering_trader 1034.5 101 1028.5
+await 10 \[bot\] did: attack wandering_trader
+await-cmd 10 ^Test passed && execute as @e[tag=traveler,limit=1] on attacker if entity @s[name=bob]
+await-cmd 10 ^Test passed && execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=bob]
+bot quit
+botselect alice
+bot quit
+reject-log (?i)panicked at|duplicate.*uuid|\[bot\] error
+stop

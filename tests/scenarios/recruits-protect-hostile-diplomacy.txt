@@ -1,0 +1,73 @@
+# A hostile mob on blue injures the unteamed trader. Red's permission
+# must govern both defense and ordinary scans, including after a treaty.
+mods target\mods\recruits.mmc
+start
+await 30 moddedmc: loaded recruits
+steps recruits-protect-frozen
+cmd tick unfreeze
+cmd item replace entity alice hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on alice
+cmd item replace entity bob hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on bob
+botselect bob
+bot expect inventory-within 10 slot 36 minecraft:emerald 32
+botselect alice
+bot expect inventory-within 10 slot 36 minecraft:emerald 32
+bot cmd recruits-faction create red
+await 15 Faction created
+botselect bob
+bot cmd recruits-faction create blue
+await 15 Faction created
+botselect alice
+bot cmd recruits-faction relation blue ally
+await 15 Diplomatic relation updated
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:item 1022.5 101.2 1032.5 {Item:{id:"minecraft:flint",count:1},Age:0s,PickupDelay:2000s,Tags:["diplomacy_clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=diplomacy_clock,limit=1] Age
+cmd summon minecraft:husk 1034.5 101 1027.0 {NoAI:1b,PersistenceRequired:1b,Tags:["blue_husk"]}
+await 10 Summoned new Husk
+cmd team join blue @e[tag=blue_husk,limit=1]
+await 10 Added .* to team blue
+cmd damage @e[tag=traveler,limit=1] 1 minecraft:mob_attack by @e[tag=blue_husk,limit=1]
+await 10 Applied 1 damage
+cmd tick step 20
+await-cmd 20 has the following entity data: 20s$ && data get entity @e[tag=diplomacy_clock,limit=1] Age
+cmd execute as @e[tag=traveler,limit=1] on attacker if entity @s[tag=blue_husk]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add ignored_guard_ally
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=traveler] unless entity @e[tag=ignored_guard_ally]
+await 10 ^Test passed$
+# Flip the direction. Blue's opinion does not bind the red guard.
+bot cmd recruits-faction relation blue neutral
+await 15 Diplomatic relation updated
+botselect bob
+bot cmd recruits-faction relation red ally
+await 15 Diplomatic relation updated
+cmd tick step 20
+await-cmd 20 has the following entity data: 40s$ && data get entity @e[tag=diplomacy_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[tag=blue_husk]
+await 10 ^Test passed
+bot cmd recruits-faction relation red neutral
+await 15 Diplomatic relation updated
+bot cmd recruits-faction treaty-offer red 1
+await 15 Treaty offered
+botselect alice
+bot cmd recruits-faction treaty-accept blue
+await 15 Treaty accepted
+cmd tick step 20
+await-cmd 20 has the following entity data: 60s$ && data get entity @e[tag=diplomacy_clock,limit=1] Age
+cmd execute as @e[tag=traveler,limit=1] on attacker if entity @s[tag=blue_husk]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add retained_treaty_target
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=traveler] unless entity @e[tag=retained_treaty_target]
+await 10 ^Test passed$
+cmd tick unfreeze
+botselect carol
+bot quit
+botselect bob
+bot quit
+botselect alice
+bot quit
+reject-log (?i)panicked at|duplicate.*uuid|\[bot\] error
+stop

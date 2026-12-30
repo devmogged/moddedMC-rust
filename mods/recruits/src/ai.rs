@@ -99,6 +99,7 @@ struct RecruitAiRuntime {
     fleeing: bool,
     last_float_check: i64,
     owner_hit: owner_hit::Cursor,
+    defense: DefenseMemory,
     next_attack: Option<u64>,
     melee_pathing: u64,
     bow_draw: Option<BowDraw>,
@@ -702,22 +703,47 @@ fn may_target_owner(
     let Some(owner) = state.owner else {
         return false;
     };
+    if state.aggression == Aggression::Passive || owner == target {
+        return false;
+    }
+    // Defense and retained targets use the guard's resolved teams in admit.
+    // A saved player faction can be stale until the next scoreboard sync.
+    if retaliating {
+        return true;
+    }
     let rules = crate::config::faction_rules();
-    if state.aggression == Aggression::Passive
-        || !factions.can_harm(
-            owner,
-            target,
-            now,
-            rules.global_team.then_some(rules.friendly_fire),
-        )
-    {
+    if !factions.can_harm(
+        owner,
+        target,
+        now,
+        rules.global_team.then_some(rules.friendly_fire),
+    ) {
         return false;
     }
     // Neutral targets enemy factions and retaliates against attackers. Aggressive
     // and Raid also target neutral players/recruits; allies and treaties remain safe.
-    retaliating
-        || state.aggression != Aggression::Neutral
+    state.aggression != Aggression::Neutral
         || factions.player_relation(owner, target) == Relation::Enemy
+}
+
+fn protects(state: &Recruit, uuid: [u8; 16]) -> bool {
+    state.owner == Some(uuid)
+        || state.target_order == Some(crate::orders::TargetOrder::Protect(uuid))
+}
+
+fn recruit_may_harm_recruit(state: &Recruit, other: &Recruit) -> bool {
+    !crate::special::delivering(other)
+        && !state.group.is_some_and(|group| other.group == Some(group))
+        && !(state.owner.is_some() && state.owner == other.owner)
+        // RecruitEvents.canAttackRecruit protects units escorting the same
+        // living subject, even when their owners or roster groups differ.
+        && !matches!(
+            (state.target_order, other.target_order),
+            (
+                Some(crate::orders::TargetOrder::Protect(a)),
+                Some(crate::orders::TargetOrder::Protect(b)),
+            ) if a == b
+        )
 }
 
 fn can_attack_recruit(
@@ -731,32 +757,20 @@ fn can_attack_recruit(
     let target_team = factions.recruit_team(other);
     let rules = crate::config::faction_rules();
     !crate::special::delivering(state)
-        && !crate::special::delivering(other)
+        && recruit_may_harm_recruit(state, other)
         && state.aggression != Aggression::Passive
         && (state.owner.is_some() || source_team.is_some())
         && (other.owner.is_some() || target_team.is_some())
-        && !(state.owner.is_some() && state.owner == other.owner)
-        // RecruitEvents.canAttackRecruit protects units escorting the same
-        // living subject, even when their owners or roster groups differ.
-        && !matches!(
-            (state.target_order, other.target_order),
-            (
-                Some(crate::orders::TargetOrder::Protect(a)),
-                Some(crate::orders::TargetOrder::Protect(b)),
-            ) if a == b
-        )
-        && factions.can_harm_factions(
-            source_team,
-            target_team,
-            now,
-            rules.global_team.then_some(rules.friendly_fire),
-        )
         && (retaliating
-            || state.aggression != Aggression::Neutral
-            || source_team
-                .zip(target_team)
-                .is_some_and(|(a, b)| factions.relation(a, b) == Relation::Enemy))
-        && !state.group.is_some_and(|group| other.group == Some(group))
+            || (factions.can_harm_factions(
+                source_team,
+                target_team,
+                now,
+                rules.global_team.then_some(rules.friendly_fire),
+            ) && (state.aggression != Aggression::Neutral
+                || source_team
+                    .zip(target_team)
+                    .is_some_and(|(a, b)| factions.relation(a, b) == Relation::Enemy))))
 }
 
 pub(crate) fn can_attack(state: &Recruit, world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
@@ -772,6 +786,34 @@ pub(crate) fn target_allowed(
     id: i32,
     retaliating: bool,
     snapshot: &std::cell::OnceCell<Option<Factions>>,
+) -> bool {
+    target_allowed_if(
+        state,
+        world,
+        mob,
+        id,
+        retaliating,
+        snapshot,
+        |_, _, _, _, _| true,
+    )
+}
+
+// Let defense inspect the same entity and decoded state that passed the
+// guard's attack policy. Ordinary scans need no secondary permission.
+fn target_allowed_if(
+    state: &Recruit,
+    world: World<'_>,
+    mob: Entity<'_>,
+    id: i32,
+    retaliating: bool,
+    snapshot: &std::cell::OnceCell<Option<Factions>>,
+    check: impl FnOnce(
+        Entity<'_>,
+        Option<[u8; 16]>,
+        Option<&Recruit>,
+        Option<&str>,
+        Option<&str>,
+    ) -> bool,
 ) -> bool {
     if state.aggression == Aggression::Passive
         || (state.owner.is_none()
@@ -789,12 +831,36 @@ pub(crate) fn target_allowed(
             if enemy.flags() & ENTITY_ALIVE == 0 {
                 return false;
             }
-            if mobs
-                .uuid(enemy)
-                .is_some_and(|uuid| state.owner == Some(uuid) || matches!(state.target_order, Some(crate::orders::TargetOrder::Protect(target)) if target == uuid))
-            {
+            let uuid = mobs.uuid(enemy);
+            if uuid.is_some_and(|uuid| protects(state, uuid)) {
                 return false;
             }
+            // Check the guard even for ordinary scans and retained targets.
+            // Otherwise a vetoed hostile can be picked again by the area scan.
+            let admit = |player, recruit: Option<&Recruit>| {
+                let teams = snapshot.get().and_then(Option::as_ref);
+                let target = DefenseParty::team(enemy, recruit, teams);
+                let Some(target) = target else {
+                    return check(enemy, player, recruit, None, None);
+                };
+                // Non-player monsters normally have no team. Only a named
+                // opponent needs the save-wide diplomacy lookup here.
+                let policy;
+                let teams = match teams {
+                    Some(teams) => teams,
+                    None => {
+                        let Some(current) = factions::target_policy(world) else {
+                            return false;
+                        };
+                        policy = current;
+                        policy.as_ref()
+                    }
+                };
+                let source = DefenseParty::team(mob, Some(state), Some(teams));
+                team_permits(source.as_deref(), Some(&target), teams, || {
+                    native_damage_allowed(world, mob.id(), id)
+                }) && check(enemy, player, recruit, source.as_deref(), Some(&target))
+            };
             let kind = mobs.kind(enemy);
             // AbstractRecruitEntity.java:1915–1919 rejects blacklisted types
             // before considering aggression or faction rules.
@@ -818,17 +884,21 @@ pub(crate) fn target_allowed(
                                 factions::now_seconds(),
                                 retaliating,
                             )
-                        });
+                        })
+                        && admit(None, Some(&other));
                 }
                 // Unowned and broken-state recruits are never considered enemy.
                 return false;
             }
             if matches!(enemy.type_id(), "minecraft:player" | "player") {
                 if state.village_guard && state.owner.is_none() {
-                    return enemy.view().is_some_and(|view| within_melee_post(state, view.position))
+                    return enemy
+                        .view()
+                        .is_some_and(|view| within_melee_post(state, view.position))
                         && mob.view().is_some_and(|view| {
                             crate::villages::hostile_player(world, view.position, enemy)
-                        });
+                        })
+                        && admit(uuid, None);
                 }
                 if !matches!(mobs.game_mode(enemy), Some(0 | 2))
                     || enemy.is_attackable() == Some(false)
@@ -843,7 +913,7 @@ pub(crate) fn target_allowed(
                 {
                     return false;
                 }
-                return mobs.uuid(enemy).is_some_and(|uuid| {
+                return uuid.is_some_and(|uuid| {
                     snapshot
                         .get_or_init(|| factions::load(world))
                         .as_ref()
@@ -856,9 +926,9 @@ pub(crate) fn target_allowed(
                                 retaliating,
                             )
                         })
-                });
+                }) && admit(uuid, None);
             }
-            hostile(enemy.type_id())
+            hostile(enemy.type_id()) && admit(None, None)
         })
         .unwrap_or(false)
 }
@@ -1157,6 +1227,233 @@ fn visible_target(world: World<'_>, mob: Entity<'_>, state: &Recruit, id: i32) -
         .unwrap_or(false)
 }
 
+// The escort, owner and self-defense goals each remember the hit
+// timestamp on start. An old hit cannot keep overriding a new order.
+#[derive(Clone, Copy)]
+struct DefenseHit {
+    subject: i32,
+    attacker: i32,
+    timestamp: i32,
+}
+
+impl DefenseHit {
+    fn read(ai: MobAi, subject: Entity<'_>) -> Option<Self> {
+        let (attacker, timestamp) = ai.last_hurt_by(subject)?;
+        Some(Self {
+            subject: subject.id(),
+            attacker,
+            timestamp,
+        })
+    }
+}
+
+// RecruitEvents.canAttack checks the victim's relationships independently.
+// A passive recruit may be defended, even though it won't seek a target itself.
+#[derive(Default)]
+struct DefenseParty {
+    id: i32,
+    player: Option<[u8; 16]>,
+    recruit: Option<Recruit>,
+    team: Option<String>,
+}
+
+impl DefenseParty {
+    fn read(entity: Entity<'_>, factions: &Factions) -> Option<Self> {
+        let mobs = MOBS.get()?;
+        if entity.flags() & ENTITY_ALIVE == 0 {
+            return None;
+        }
+        let mut player = None;
+        let mut recruit = None;
+        if entity.as_player().is_some() {
+            player = Some(mobs.uuid(entity)?);
+        } else if let Some(class) = mobs.kind(entity).and_then(Class::from_id) {
+            let other = Recruit::decode(&mobs.state(entity)?)?;
+            if other.class != class {
+                return None;
+            }
+            recruit = Some(other);
+        }
+        let team =
+            Self::team(entity, recruit.as_ref(), Some(factions)).map(std::borrow::Cow::into_owned);
+        Some(Self {
+            id: entity.id(),
+            player,
+            recruit,
+            team,
+        })
+    }
+
+    fn team<'a>(
+        entity: Entity<'_>,
+        recruit: Option<&'a Recruit>,
+        factions: Option<&'a Factions>,
+    ) -> Option<std::borrow::Cow<'a, str>> {
+        // A scoreboard move takes effect before the next faction sync.
+        // A newly hired guard may still be waiting for its first team sync.
+        if let Some(team) = MOBS.get()?.team(entity) {
+            return Some(std::borrow::Cow::Owned(team));
+        }
+        // A player without a live team has left it, even if still on the roster.
+        factions?
+            .recruit_team(recruit?)
+            .map(std::borrow::Cow::Borrowed)
+    }
+
+    fn may_harm(
+        &self,
+        attacker: &Self,
+        factions: &Factions,
+        native: impl FnOnce() -> bool,
+    ) -> bool {
+        if let Some(subject) = &self.recruit {
+            if attacker.player.is_some_and(|uuid| protects(subject, uuid)) {
+                return false;
+            }
+            if let Some(other) = &attacker.recruit
+                && !recruit_may_harm_recruit(subject, other)
+            {
+                return false;
+            }
+        }
+        team_permits(
+            self.team.as_deref(),
+            attacker.team.as_deref(),
+            factions,
+            native,
+        )
+    }
+}
+
+fn native_damage_allowed(world: World<'_>, source: i32, target: i32) -> bool {
+    EFFECTS
+        .get()
+        .is_some_and(|effects| effects.teams_allow_damage(world, source, target))
+}
+
+// RecruitEvents.canHarmTeam reads the actual scoreboard flag. Unmanaged
+// teams have no entry in the faction settings. Alliance is directional,
+// whereas the treaty manager sorts its two keys.
+fn team_permits(
+    source: Option<&str>,
+    target: Option<&str>,
+    factions: &Factions,
+    native: impl FnOnce() -> bool,
+) -> bool {
+    let (Some(a), Some(b)) = (source, target) else {
+        return true;
+    };
+    // A saved faction name cannot establish native damage permission.
+    native()
+        && factions.relation(a, b) != Relation::Ally
+        && (factions.treaties.is_empty() || !factions.treaty_active(a, b, factions::now_seconds()))
+}
+
+#[derive(Clone, Copy, Default)]
+struct DefenseGoal {
+    timestamp: i32,
+    running: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct DefenseMemory {
+    protected: DefenseGoal,
+    owner: DefenseGoal,
+    retaliation: DefenseGoal,
+    // Only RecruitHurtByTargetGoal.start sets TargetGoal.targetMob.
+    fallback: Option<i32>,
+    unseen_ticks: u16,
+}
+
+impl DefenseMemory {
+    fn running(&self) -> bool {
+        self.protected.running || self.owner.running || self.retaliation.running
+    }
+
+    fn shared_target_cleared(&mut self) -> Option<i32> {
+        self.protected.running = false;
+        self.owner.running = false;
+        self.fallback
+    }
+
+    fn stop(&mut self) {
+        let _ = self.shared_target_cleared();
+        self.retaliation.running = false;
+        self.fallback = None;
+        self.unseen_ticks = 0;
+    }
+
+    fn observe_fallback(&mut self, visible: bool) {
+        // Java reduces 300 ticks for its half-rate selector. GUARD_TARGET
+        // ticks every frame. Keep the memory private while cover blocks sight.
+        if visible {
+            self.unseen_ticks = 0;
+        } else {
+            self.unseen_ticks += 1;
+            if self.unseen_ticks > 300 {
+                self.stop();
+            }
+        }
+    }
+
+    fn select(
+        &mut self,
+        protected: Option<DefenseHit>,
+        owner: Option<DefenseHit>,
+        retaliation: Option<DefenseHit>,
+        mut resolve: impl FnMut(i32) -> Option<(DefenseParty, bool)>,
+        mut eligible: impl FnMut(i32, &DefenseParty) -> bool,
+    ) -> Option<i32> {
+        // The two flagless goals start first. RecruitHurtByTargetGoal
+        // claims TARGET afterwards and can overwrite both in the same pass.
+        let mut selected = None;
+        let mut checked: Option<(i32, Option<(DefenseParty, bool)>)> = None;
+        for (hit, goal, needs_subject_check) in [
+            (protected, &mut self.protected, true),
+            (owner, &mut self.owner, true),
+            (retaliation, &mut self.retaliation, false),
+        ] {
+            let Some(hit) = hit else { continue };
+            if goal.running || goal.timestamp == hit.timestamp || hit.subject == hit.attacker {
+                continue;
+            }
+            if checked.as_ref().is_none_or(|(id, _)| *id != hit.attacker) {
+                checked = Some((hit.attacker, resolve(hit.attacker)));
+            }
+            // Only RecruitHurtByTargetGoal ignores line of sight on start.
+            // A hidden hit rejected by both subject goals can still start it.
+            if let Some((_, Some((enemy, visible)))) = &checked
+                && (!needs_subject_check || (*visible && eligible(hit.subject, enemy)))
+            {
+                goal.timestamp = hit.timestamp;
+                goal.running = true;
+                if !needs_subject_check {
+                    self.fallback = Some(hit.attacker);
+                    self.unseen_ticks = 0;
+                }
+                selected = Some(hit.attacker);
+            }
+        }
+        selected
+    }
+}
+
+fn defense_continues(
+    center: [f64; 3],
+    target: [f64; 3],
+    range: f64,
+    team: Option<&str>,
+    other_team: Option<&str>,
+) -> bool {
+    near(center, target, range) && !(team.is_some() && team == other_team)
+}
+
+fn stop_defense(id: i32) {
+    if let Some(rt) = runtime().get_mut(&id) {
+        rt.defense.stop();
+    }
+}
+
 fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<i32> {
     let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
         return None;
@@ -1174,47 +1471,96 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         return None;
     }
     let factions = std::cell::OnceCell::new();
-    if let Some((attacker, _)) = ai.last_hurt_by(mob)
-        && target_allowed(state, world, mob, attacker, true, &factions)
-        && visible_target(world, mob, state, attacker)
-    {
-        return Some(attacker);
-    }
-    let protected = match state.target_order {
-        Some(crate::orders::TargetOrder::Protect(target)) => Some(target),
-        _ => state.owner,
-    };
     if let Some(mobs) = MOBS.get() {
-        // Usually the protectee is the owner: read both relations under the
-        // same entity lookup. Protecting a different living subject must not
-        // give that subject the owner's authority to designate an opponent.
-        let relations = protected.and_then(|uuid| {
-            entities.with_entity(world, mobs.by_uuid(world, &uuid)?, |entity| {
-                (
-                    ai.last_hurt_by(entity).map(|(id, _)| id),
-                    (state.owner == Some(uuid))
-                        .then(|| owner_hit::read(*mobs, entity, uuid))
-                        .flatten(),
-                )
-            })
-        });
-        if let Some(attacker) = relations.and_then(|(incoming, _)| incoming)
-            && target_allowed(state, world, mob, attacker, true, &factions)
-            && visible_target(world, mob, state, attacker)
-        {
-            return Some(attacker);
-        }
-        let outgoing = if protected == state.owner {
-            relations.and_then(|(_, outgoing)| outgoing)
-        } else {
-            state.owner.and_then(|uuid| {
-                entities
-                    .with_entity(world, mobs.by_uuid(world, &uuid)?, |player| {
-                        owner_hit::read(*mobs, player, uuid)
-                    })
-                    .flatten()
-            })
+        // Only the owner's outgoing hit can designate an opponent. Read both
+        // owner relations once, even when the owner is also the protectee.
+        // getProtectingMob searches 64 blocks, even though movement uses 32.
+        let escort_hit = |subject: Entity<'_>, hit: Option<DefenseHit>| {
+            let hit = hit?;
+            (subject.flags() & ENTITY_ALIVE != 0
+                && overlaps_search(mob.body()?, subject.body()?, 64.0))
+            .then_some(hit)
         };
+        let protect = match state.target_order {
+            Some(crate::orders::TargetOrder::Protect(uuid)) => Some(uuid),
+            _ => None,
+        };
+        let (incoming, outgoing, mut protected) = state
+            .owner
+            .and_then(|uuid| {
+                entities.with_entity(world, mobs.by_uuid(world, &uuid)?, |player| {
+                    let hit = DefenseHit::read(*ai, player);
+                    let escort = if protect == Some(uuid) {
+                        escort_hit(player, hit)
+                    } else {
+                        None
+                    };
+                    (hit, owner_hit::read(*mobs, player, uuid), escort)
+                })
+            })
+            .unwrap_or_default();
+        if let Some(uuid) = protect.filter(|uuid| Some(*uuid) != state.owner) {
+            protected = mobs.by_uuid(world, &uuid).and_then(|id| {
+                entities.with_entity(world, id, |subject| {
+                    escort_hit(subject, DefenseHit::read(*ai, subject))
+                })?
+            });
+        }
+        let retaliation = DefenseHit::read(*ai, mob);
+        if protected.is_some() || incoming.is_some() || retaliation.is_some() {
+            // Do not hold the runtime lock across host or diplomacy queries.
+            let mut defense = runtime().entry(mob.id()).or_default().defense;
+            let resolve = |id| {
+                let mut party = None;
+                target_allowed_if(
+                    state,
+                    world,
+                    mob,
+                    id,
+                    true,
+                    &factions,
+                    |enemy, player, recruit, _, team| {
+                        if !enemy
+                            .view()
+                            .is_some_and(|view| within_melee_post(state, view.position))
+                        {
+                            return false;
+                        }
+                        party = Some((
+                            DefenseParty {
+                                id: enemy.id(),
+                                player,
+                                recruit: recruit.cloned(),
+                                team: team.map(str::to_owned),
+                            },
+                            ai.can_see(mob, enemy),
+                        ));
+                        true
+                    },
+                );
+                party
+            };
+            let eligible = |id, enemy: &DefenseParty| {
+                let Some(teams) = factions.get_or_init(|| factions::load(world)) else {
+                    return false;
+                };
+                entities
+                    .with_entity(world, id, |subject| {
+                        DefenseParty::read(subject, teams).is_some_and(|subject| {
+                            subject.may_harm(enemy, teams, || {
+                                native_damage_allowed(world, id, enemy.id)
+                            })
+                        })
+                    })
+                    .unwrap_or(false)
+            };
+            if let Some(attacker) =
+                defense.select(protected, incoming, retaliation, resolve, eligible)
+            {
+                runtime().entry(mob.id()).or_default().defense = defense;
+                return Some(attacker);
+            }
+        }
         if let Some(target) = owner_hit::candidate(world, mob, state, outgoing)
             && target_allowed(state, world, mob, target, true, &factions)
             && visible_target(world, mob, state, target)
@@ -1370,6 +1716,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             false
         }
         goal_phase::STOP => {
+            stop_defense(mob.id());
             let _ = ai.set_target(world, mob, None);
             false
         }
@@ -1434,6 +1781,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 && state.retained_faction.is_none()
                 && !state.village_guard
             {
+                stop_defense(mob.id());
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }
@@ -1449,24 +1797,82 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 )
             {
                 owner_hit::pause(mob);
+                stop_defense(mob.id());
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }
                 return false;
             }
-            let existing = validate_retained_target(
-                ai.target(mob),
-                |id| can_attack(state, world, mob, id),
+            // TargetGoal.canContinueToUse follows the mob's shared current
+            // target, even when a different goal selected it. The two flagless
+            // goals never set a fallback target or require continued sight.
+            let current = ai.target(mob);
+            let (defending, fallback) = runtime()
+                .get_mut(&mob.id())
+                .filter(|rt| rt.defense.running())
+                .map_or((false, None), |rt| {
+                    let fallback = if current.is_none() {
+                        rt.defense.shared_target_cleared()
+                    } else {
+                        None
+                    };
+                    (rt.defense.running(), fallback)
+                });
+            let mut position = None;
+            let snapshot: std::cell::OnceCell<Option<Factions>> = std::cell::OnceCell::new();
+            let inspect = |enemy: Entity<'_>,
+                           _: Option<[u8; 16]>,
+                           _: Option<&Recruit>,
+                           source: Option<&str>,
+                           other: Option<&str>| {
+                position = enemy.view().map(|v| v.position);
+                if !defending {
+                    return true;
+                }
+                let Some((center, target)) = mob.view().zip(position) else {
+                    return false;
+                };
+                let range = mob
+                    .attribute_value("minecraft:follow_range")
+                    .unwrap_or(state.class.profile().follow_range);
+                defense_continues(center.position, target, range, source, other)
+                    && within_melee_post(state, target)
+            };
+            let mut existing = validate_retained_target(
+                current.or(fallback),
+                |id| target_allowed_if(state, world, mob, id, true, &snapshot, inspect),
                 || {
                     let _ = ai.set_target(world, mob, None);
                 },
             );
+            if defending && existing.is_none() {
+                stop_defense(mob.id());
+            }
             let helm = if state.class == Class::Captain && mob.vehicle().is_some() {
                 mob.vehicle()
                     .filter(|_| crate::captain::mounted(world, mob, state))
             } else {
                 None
             };
+            if let Some(target) = fallback.and(existing) {
+                // A clear order removes entity memories immediately. Recheck
+                // the running goal independently, including sight on this tick.
+                if helm.is_some() {
+                    stop_defense(mob.id());
+                } else {
+                    let visible = visible_target(world, mob, state, target);
+                    if let Some(rt) = runtime().get_mut(&mob.id()) {
+                        rt.defense.observe_fallback(visible);
+                    }
+                    if visible {
+                        if ai.set_target(world, mob, Some(target)) {
+                            return false;
+                        }
+                        stop_defense(mob.id());
+                    }
+                }
+                existing = None;
+            }
             let choose_target = || {
                 helm.map_or_else(
                     || target_candidate(world, mob, state),
@@ -1475,16 +1881,12 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             };
             if let Some(target) = existing {
                 let center = mob.view().map(|v| v.position);
-                let enemy = ENTITIES.get().and_then(|entities| {
-                    entities
-                        .with_entity(world, target, |e| e.view().map(|v| v.position))
-                        .flatten()
-                });
-                if center.zip(enemy).is_some_and(|(a, b)| {
+                if center.zip(position).is_some_and(|(a, b)| {
                     if helm.is_some() {
                         near(a, b, crate::captain::CONTACT_RANGE)
                     } else {
-                        near(a, b, target_retention(state)) && within_melee_post(state, b)
+                        (defending || near(a, b, target_retention(state)))
+                            && within_melee_post(state, b)
                     }
                 }) {
                     if !retained_target_visible(tick_count(), mob.id(), || {
@@ -1495,6 +1897,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                             },
                         )
                     }) {
+                        // TargetGoal checks its own fallback on the next tick.
                         let _ = ai.set_target(world, mob, None);
                     } else if engaged_target_scan_due(tick_count(), mob.id())
                         && let Some(next) = choose_target()
@@ -1949,9 +2352,17 @@ fn overlaps_recruit_search(
     recruit: moddedmc_api::abi::EntityBody,
     candidate: moddedmc_api::abi::EntityBody,
 ) -> bool {
+    overlaps_search(recruit, candidate, 32.0)
+}
+
+fn overlaps_search(
+    recruit: moddedmc_api::abi::EntityBody,
+    candidate: moddedmc_api::abi::EntityBody,
+    inflation: f64,
+) -> bool {
     (0..3).all(|axis| {
-        candidate.max[axis] > recruit.min[axis] - 32.0
-            && candidate.min[axis] < recruit.max[axis] + 32.0
+        candidate.max[axis] > recruit.min[axis] - inflation
+            && candidate.min[axis] < recruit.max[axis] + inflation
     })
 }
 
@@ -3403,6 +3814,435 @@ mod mount_search_tests {
             recruit,
             body([-0.5, 34.0, -0.5], [0.5, 35.6, 0.5])
         ));
+    }
+}
+
+#[cfg(test)]
+mod defense_tests {
+    use super::{Aggression, Class, DefenseHit, DefenseMemory, DefenseParty, Factions, Recruit};
+
+    #[test]
+    fn escort_defense_uses_the_larger_living_subject_search_box() {
+        use moddedmc_api::abi::EntityBody;
+
+        let recruit = EntityBody {
+            min: [0.; 3],
+            max: [1.; 3],
+            ..EntityBody::default()
+        };
+        let subject = |x| EntityBody {
+            min: [x, 0., 0.],
+            max: [x + 1., 1., 1.],
+            ..EntityBody::default()
+        };
+        assert!(!super::overlaps_recruit_search(recruit, subject(64.9)));
+        assert!(super::overlaps_search(recruit, subject(64.9), 64.0));
+        assert!(!super::overlaps_search(recruit, subject(65.), 64.0));
+    }
+
+    #[test]
+    fn defense_continuation_includes_the_range_boundary_and_excludes_teammates() {
+        use super::defense_continues;
+
+        let center = [0.; 3];
+        let edge = [0., 32., 0.];
+        assert!(defense_continues(center, edge, 32., None, None));
+        assert!(defense_continues(
+            center,
+            edge,
+            32.,
+            Some("red"),
+            Some("blue")
+        ));
+        assert!(!defense_continues(
+            center,
+            edge,
+            32.,
+            Some("red"),
+            Some("red")
+        ));
+        assert!(!defense_continues(center, [0., 32., 0.1], 32., None, None));
+    }
+
+    fn permitted(_: i32) -> Option<(DefenseParty, bool)> {
+        Some((DefenseParty::default(), true))
+    }
+
+    #[test]
+    fn hidden_first_hit_starts_only_self_defense_and_survives_native_timeout() {
+        let mut memory = DefenseMemory::default();
+        let hit = |subject| {
+            Some(DefenseHit {
+                subject,
+                attacker: 4,
+                timestamp: 10,
+            })
+        };
+        let mut reads = 0;
+        let selected = memory.select(
+            hit(1),
+            hit(2),
+            hit(3),
+            |_| {
+                reads += 1;
+                Some((DefenseParty::default(), false))
+            },
+            |_, _| panic!("subject acquisition needs sight"),
+        );
+        assert_eq!(reads, 1);
+        assert_eq!(selected, Some(4));
+        assert!(!memory.protected.running && !memory.owner.running);
+        assert!(memory.retaliation.running);
+        assert_eq!(memory.shared_target_cleared(), Some(4));
+        for _ in 0..140 {
+            memory.observe_fallback(false);
+        }
+        assert_eq!(memory.shared_target_cleared(), Some(4));
+        memory.observe_fallback(true);
+        assert_eq!(memory.unseen_ticks, 0);
+        assert_eq!(
+            memory.select(hit(1), hit(2), None, permitted, |_, _| true),
+            Some(4)
+        );
+        assert!(memory.protected.running && memory.owner.running);
+    }
+
+    #[test]
+    fn simultaneous_defenses_start_in_order_and_neither_replays_after_clear() {
+        let mut memory = DefenseMemory::default();
+        let owner = DefenseHit {
+            subject: 1,
+            attacker: 3,
+            timestamp: 10,
+        };
+        let traveler = DefenseHit {
+            subject: 2,
+            attacker: 4,
+            timestamp: 10,
+        };
+        let mut checked = Vec::new();
+        let target = memory.select(Some(traveler), Some(owner), None, permitted, |id, _| {
+            checked.push(id);
+            true
+        });
+        assert_eq!(checked, [2, 1]);
+        assert_eq!(target, Some(3));
+        assert!(memory.protected.running && memory.owner.running);
+        memory.stop();
+        assert!(!memory.running());
+        assert_eq!(
+            memory.select(
+                Some(traveler),
+                Some(owner),
+                None,
+                |_| panic!("replayed hit"),
+                |_, _| true
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn self_retaliation_writes_last_and_all_three_timestamps_are_consumed() {
+        let mut memory = DefenseMemory::default();
+        let hit = |subject, attacker| {
+            Some(DefenseHit {
+                subject,
+                attacker,
+                timestamp: 7,
+            })
+        };
+        let mut subjects = Vec::new();
+        assert_eq!(
+            memory.select(hit(1, 4), hit(2, 5), hit(3, 6), permitted, |id, _| {
+                subjects.push(id);
+                true
+            }),
+            Some(6)
+        );
+        assert_eq!(subjects, [1, 2]);
+        assert!(memory.protected.running && memory.owner.running && memory.retaliation.running);
+        assert_eq!(memory.shared_target_cleared(), Some(6));
+        assert!(!memory.protected.running && !memory.owner.running && memory.retaliation.running);
+        memory.stop();
+        assert_eq!(memory.shared_target_cleared(), None);
+        assert_eq!(
+            memory.select(
+                hit(1, 4),
+                hit(2, 5),
+                hit(3, 6),
+                |_| panic!("replayed"),
+                |_, _| true
+            ),
+            None
+        );
+        let fresh = DefenseHit {
+            subject: 2,
+            attacker: 7,
+            timestamp: 8,
+        };
+        assert_eq!(
+            memory.select(None, Some(fresh), hit(3, 6), permitted, |_, _| true),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn self_defense_remembers_only_the_running_attacker_until_sight_expires() {
+        let mut memory = DefenseMemory::default();
+        let hit = DefenseHit {
+            subject: 1,
+            attacker: 2,
+            timestamp: 9,
+        };
+        assert_eq!(
+            memory.select(None, None, Some(hit), permitted, |_, _| true),
+            Some(2)
+        );
+        for _ in 0..300 {
+            memory.observe_fallback(false);
+        }
+        assert_eq!(memory.shared_target_cleared(), Some(2));
+        memory.observe_fallback(true);
+        memory.observe_fallback(false);
+        assert_eq!(memory.shared_target_cleared(), Some(2));
+        for _ in 0..300 {
+            memory.observe_fallback(false);
+        }
+        assert_eq!(memory.shared_target_cleared(), None);
+        assert!(!memory.running());
+        assert_eq!(
+            memory.select(None, None, Some(hit), permitted, |_, _| true),
+            None
+        );
+    }
+
+    #[test]
+    fn native_team_flag_is_live_and_alliance_and_treaty_vetoes_are_independent() {
+        use super::team_permits;
+        let mut factions = Factions::default();
+        let native = Some("native");
+        assert!(team_permits(native, native, &factions, || true));
+        assert!(!team_permits(native, native, &factions, || false));
+        let guard = Some("guard");
+        let victim = Some("victim");
+        let enemy = Some("enemy");
+        let different = || true;
+        assert!(!team_permits(victim, enemy, &factions, || false));
+        factions
+            .relations
+            .entry("guard".into())
+            .or_default()
+            .insert("enemy".into(), super::Relation::Ally);
+        assert!(!team_permits(guard, enemy, &factions, different));
+        assert!(team_permits(enemy, guard, &factions, different));
+        assert!(team_permits(victim, enemy, &factions, different));
+        factions.treaties.insert("enemy|victim".into(), u64::MAX);
+        assert!(!team_permits(victim, enemy, &factions, different));
+        assert!(!team_permits(enemy, victim, &factions, different));
+        factions.treaties.insert("enemy|victim".into(), 0);
+        assert!(team_permits(victim, enemy, &factions, different));
+    }
+
+    #[test]
+    fn running_defense_defers_a_new_attacker_until_the_shared_target_clears() {
+        let mut memory = DefenseMemory::default();
+        let first = DefenseHit {
+            subject: 1,
+            attacker: 3,
+            timestamp: 10,
+        };
+        let next = DefenseHit {
+            attacker: 5,
+            timestamp: 11,
+            ..first
+        };
+        let traveler = DefenseHit {
+            subject: 2,
+            attacker: 4,
+            timestamp: 11,
+        };
+        let allow = |_: i32, _: &DefenseParty| true;
+        assert_eq!(
+            memory.select(None, Some(first), None, permitted, allow),
+            Some(3)
+        );
+        assert_eq!(
+            memory.select(None, Some(next), None, permitted, allow),
+            None
+        );
+        // The independent protect goal can start. Both goals continue using
+        // that replacement target until the selector stops them.
+        assert_eq!(
+            memory.select(Some(traveler), Some(next), None, permitted, allow),
+            Some(4)
+        );
+        assert_eq!(
+            memory.select(Some(traveler), Some(next), None, permitted, allow),
+            None
+        );
+        memory.stop();
+        assert_eq!(
+            memory.select(Some(traveler), Some(next), None, permitted, allow),
+            Some(5)
+        );
+        memory.stop();
+        assert_eq!(
+            memory.select(
+                None,
+                Some(DefenseHit {
+                    attacker: 6,
+                    ..next
+                }),
+                None,
+                permitted,
+                allow
+            ),
+            None
+        );
+        assert_eq!(
+            memory.select(
+                None,
+                Some(DefenseHit {
+                    timestamp: 12,
+                    ..next
+                }),
+                None,
+                permitted,
+                allow
+            ),
+            Some(5)
+        );
+    }
+
+    #[test]
+    fn simultaneous_hits_share_one_attacker_snapshot_but_check_both_subjects() {
+        let mut memory = DefenseMemory::default();
+        let owner = DefenseHit {
+            subject: 1,
+            attacker: 3,
+            timestamp: 10,
+        };
+        let traveler = DefenseHit {
+            subject: 2,
+            ..owner
+        };
+        let mut reads = 0;
+        let mut checks = Vec::new();
+        let selected = memory.select(
+            Some(traveler),
+            Some(owner),
+            None,
+            |id| {
+                reads += 1;
+                assert_eq!(id, 3);
+                Some((
+                    DefenseParty {
+                        player: Some([3; 16]),
+                        ..DefenseParty::default()
+                    },
+                    true,
+                ))
+            },
+            |id, enemy| {
+                checks.push((id, enemy.player));
+                id == traveler.subject
+            },
+        );
+        assert_eq!(reads, 1);
+        assert_eq!(checks, [(2, Some([3; 16])), (1, Some([3; 16]))]);
+        assert_eq!(selected, Some(3));
+        assert!(memory.protected.running && !memory.owner.running);
+        assert_eq!(
+            memory.select(Some(traveler), Some(owner), None, permitted, |_, _| true),
+            Some(3)
+        );
+    }
+
+    #[test]
+    fn protected_recruit_veto_does_not_mask_or_consume_owner_defense() {
+        let mut memory = DefenseMemory::default();
+        let owner = DefenseHit {
+            subject: 1,
+            attacker: 4,
+            timestamp: 10,
+        };
+        let escort = DefenseHit {
+            subject: 2,
+            ..owner
+        };
+        let factions = Factions::default();
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.owner = Some([4; 16]);
+        recruit.aggression = Aggression::Passive;
+        let mut protected = DefenseParty {
+            recruit: Some(recruit),
+            ..DefenseParty::default()
+        };
+        let alice = DefenseParty {
+            player: Some([1; 16]),
+            ..DefenseParty::default()
+        };
+        let bob = DefenseParty {
+            player: Some([4; 16]),
+            ..DefenseParty::default()
+        };
+        // Bob hit both subjects in the same tick. Only Alice can retaliate.
+        let eligible = |id, enemy: &DefenseParty| {
+            let subject = if id == owner.subject {
+                &alice
+            } else {
+                &protected
+            };
+            subject.may_harm(enemy, &factions, || panic!("not teammates"))
+        };
+        let resolve = |_| {
+            Some((
+                DefenseParty {
+                    player: bob.player,
+                    ..DefenseParty::default()
+                },
+                true,
+            ))
+        };
+        assert_eq!(
+            memory.select(Some(escort), Some(owner), None, resolve, eligible),
+            Some(4)
+        );
+        assert_eq!(
+            memory.select(Some(escort), Some(owner), None, resolve, eligible),
+            None
+        );
+        // A transfer removes the veto. The rejected hit was never consumed.
+        protected.recruit.as_mut().unwrap().owner = Some([5; 16]);
+        let allowed = |_, enemy: &DefenseParty| {
+            protected.may_harm(enemy, &factions, || panic!("not teammates"))
+        };
+        assert_eq!(
+            memory.select(Some(escort), None, None, resolve, allowed),
+            Some(4)
+        );
+    }
+
+    #[test]
+    fn defense_checks_alliance_from_the_injured_subjects_side() {
+        let mut factions = Factions::default();
+        factions
+            .relations
+            .entry("blue".into())
+            .or_default()
+            .insert("red".into(), super::Relation::Ally);
+        let blue = DefenseParty {
+            team: Some("blue".into()),
+            ..DefenseParty::default()
+        };
+        let red = DefenseParty {
+            team: Some("red".into()),
+            ..DefenseParty::default()
+        };
+        assert!(!blue.may_harm(&red, &factions, || true));
+        assert!(red.may_harm(&blue, &factions, || true));
+        assert!(!red.may_harm(&blue, &factions, || false));
     }
 }
 

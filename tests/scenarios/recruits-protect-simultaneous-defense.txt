@@ -1,0 +1,62 @@
+# Recruits 1.15.2 registers two flagless TargetGoals. Freeze before
+# damage so that the guard observes both distinct attackers in one pass.
+mods target\mods\recruits.mmc
+start
+await 30 moddedmc: loaded recruits
+steps recruits-protect-frozen
+cmd damage @e[tag=traveler,limit=1] 1 minecraft:player_attack by carol
+await 10 Applied 1 damage
+cmd damage alice 1 minecraft:player_attack by bob
+await 10 Applied 1 damage to alice
+cmd execute as @e[tag=traveler,limit=1] on attacker if entity @s[name=carol]
+await 10 ^Test passed
+cmd execute as alice on attacker if entity @s[name=bob]
+await 10 ^Test passed
+cmd tick step 20
+await-cmd 20 has the following entity data: 100s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=bob]
+await 10 ^Test passed
+bot cmd recruits group blue clear-target
+await 15 Order clear-target: updated 1/1
+cmd tick step 20
+await-cmd 20 has the following entity data: 120s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=traveler,limit=1] on attacker if entity @s[name=carol]
+await 10 ^Test passed
+cmd execute as alice on attacker if entity @s[name=bob]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add replayed_hit
+cmd execute if entity @e[tag=neutral_guard] unless entity @e[tag=replayed_hit]
+await 10 ^Test passed$
+# A new hit can now start owner defense. The next attack on Alice must
+# wait through an engaged scan while Bob remains a valid target.
+cmd damage alice 1 minecraft:player_attack by bob
+await 10 Applied 1 damage to alice
+cmd tick step 20
+await-cmd 20 has the following entity data: 140s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=bob]
+await 10 ^Test passed
+cmd damage alice 1 minecraft:player_attack by carol
+await 10 Applied 1 damage to alice
+cmd execute as alice on attacker if entity @s[name=carol]
+await 10 ^Test passed
+cmd tick step 60
+await-cmd 20 has the following entity data: 200s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=bob]
+await 10 ^Test passed
+bot cmd recruits group blue clear-target
+await 15 Order clear-target: updated 1/1
+cmd tick step 20
+await-cmd 20 has the following entity data: 220s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as alice on attacker if entity @s[name=carol]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=carol]
+await 10 ^Test passed
+cmd tick unfreeze
+botselect carol
+bot quit
+botselect bob
+bot quit
+botselect alice
+bot quit
+reject-log (?i)panicked at|duplicate.*uuid|\[bot\] error
+stop

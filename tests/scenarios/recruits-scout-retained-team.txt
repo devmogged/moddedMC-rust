@@ -72,5 +72,5 @@ await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
 await-cmd 15 ^Villager has the following entity data: \[I; && data get entity @e[tag=north_guard,limit=1] UUID
 await-cmd 15 ^Villager has the following entity data: \[I; && data get entity @e[tag=south_guard,limit=1] UUID
 bot quit
-reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+reject-log (?i)panic(?!les?\b)|duplicate.*uuid|\[bot\] error
 stop

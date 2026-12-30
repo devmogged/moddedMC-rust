@@ -1,0 +1,100 @@
+# The owner's defense starts, but fresh self-retaliation writes last.
+mods target\mods\recruits.mmc
+start
+await 30 moddedmc: loaded recruits
+steps recruits-protect-frozen
+cmd damage @e[tag=neutral_guard,limit=1] 1 minecraft:player_attack by carol
+await 10 Applied 1 damage
+cmd damage alice 1 minecraft:player_attack by bob
+await 10 Applied 1 damage to alice
+cmd execute as @e[tag=neutral_guard,limit=1] on attacker if entity @s[name=carol]
+await 10 ^Test passed
+cmd execute as alice on attacker if entity @s[name=bob]
+await 10 ^Test passed
+cmd tick step 20
+await-cmd 20 has the following entity data: 100s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=carol]
+await 10 ^Test passed
+# CommandEvents clears both entity relations before the next selector tick.
+bot cmd recruits group blue clear-target
+await 15 Order clear-target: updated 1/1
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add uncleared_target
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=traveler] unless entity @e[tag=uncleared_target]
+await 10 ^Test passed$
+cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add uncleared_attacker
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=traveler] unless entity @e[tag=uncleared_attacker]
+await 10 ^Test passed$
+cmd tick step 20
+await-cmd 20 has the following entity data: 120s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as alice on attacker if entity @s[name=bob]
+await 10 ^Test passed
+# Only the running self-defense goal can restore Carol. Bob must not replay.
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=carol]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add recreated_attacker
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=traveler] unless entity @e[tag=recreated_attacker]
+await 10 ^Test passed$
+# Cover drops the shared target. Sight returning without a new hit restores it.
+cmd fill 1031 101 1020 1031 105 1036 minecraft:stone
+await 15 ^Successfully filled
+cmd tick step 20
+await-cmd 20 has the following entity data: 140s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add saw_through_cover
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=traveler] unless entity @e[tag=saw_through_cover]
+await 10 ^Test passed$
+cmd fill 1031 101 1020 1031 105 1036 minecraft:air
+await 15 ^Successfully filled
+cmd tick step 20
+await-cmd 20 has the following entity data: 160s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=carol]
+await 10 ^Test passed
+# A permission change ends the running goal. Restoring permission alone
+# cannot start a second self-defense goal from a consumed hit.
+bot cmd recruits group blue clear-target
+await 15 Order clear-target: updated 1/1
+cmd gamemode creative carol
+await-cmd 10 ^Test passed && execute if entity @a[name=carol,gamemode=creative]
+cmd tick step 20
+await-cmd 20 has the following entity data: 180s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add attacked_creative
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=traveler] unless entity @e[tag=attacked_creative]
+await 10 ^Test passed$
+cmd gamemode survival carol
+await-cmd 10 ^Test passed && execute if entity @a[name=carol,gamemode=survival]
+cmd tick step 20
+await-cmd 20 has the following entity data: 200s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add replayed_self
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=traveler] unless entity @e[tag=replayed_self]
+await 10 ^Test passed$
+# First hit behind cover. Wait beyond the native 100-tick attacker
+# timeout but inside the running goal's 300-tick unseen memory.
+cmd fill 1031 101 1020 1031 105 1036 minecraft:stone
+await 15 ^Successfully filled
+cmd damage @e[tag=neutral_guard,limit=1] 1 minecraft:player_attack by carol
+await 10 Applied 1 damage
+cmd execute as @e[tag=neutral_guard,limit=1] on attacker if entity @s[name=carol]
+await 10 ^Test passed
+cmd tick step 140
+await-cmd 30 has the following entity data: 340s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add stale_wall_attacker
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add saw_first_hit
+cmd execute if entity @e[tag=neutral_guard] if entity @a[name=carol] unless entity @e[tag=stale_wall_attacker] unless entity @e[tag=saw_first_hit]
+await 10 ^Test passed$
+cmd fill 1031 101 1020 1031 105 1036 minecraft:air
+await 15 ^Successfully filled
+cmd tick step 20
+await-cmd 20 has the following entity data: 360s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=carol]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add recreated_wall_attacker
+cmd execute if entity @e[tag=neutral_guard] unless entity @e[tag=recreated_wall_attacker]
+await 10 ^Test passed$
+cmd tick unfreeze
+botselect carol
+bot quit
+botselect bob
+bot quit
+botselect alice
+bot quit
+reject-log (?i)panicked at|duplicate.*uuid|\[bot\] error
+stop

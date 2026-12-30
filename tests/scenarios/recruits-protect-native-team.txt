@@ -1,0 +1,39 @@
+# A vanilla scoreboard team has no Recruits faction record. Change its
+# flag while the protected trader still remembers the very same hit.
+mods target\mods\recruits.mmc
+start
+await 30 moddedmc: loaded recruits
+steps recruits-protect-frozen
+cmd damage @e[tag=traveler,limit=1] 1 minecraft:player_attack by bob
+await 10 Applied 1 damage
+cmd team add escort_native
+cmd team join escort_native bob
+await 10 Added bob to team escort_native
+cmd team join escort_native @e[tag=traveler,limit=1]
+await 10 Added .* to team escort_native
+cmd team modify escort_native friendlyFire false
+await 10 Disabled friendly fire for team
+cmd tick step 20
+await-cmd 20 has the following entity data: 100s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=traveler,limit=1] on attacker if entity @s[name=bob]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add ignored_native_veto
+cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=traveler] unless entity @e[tag=ignored_native_veto]
+await 10 ^Test passed$
+cmd team modify escort_native friendlyFire true
+await 10 Enabled friendly fire for team
+cmd tick step 20
+await-cmd 20 has the following entity data: 120s$ && data get entity @e[tag=escort_clock,limit=1] Age
+cmd execute as @e[tag=traveler,limit=1] on attacker if entity @s[name=bob]
+await 10 ^Test passed
+cmd execute as @e[tag=neutral_guard,limit=1] on target if entity @s[name=bob]
+await 10 ^Test passed
+cmd tick unfreeze
+botselect carol
+bot quit
+botselect bob
+bot quit
+botselect alice
+bot quit
+reject-log (?i)panicked at|duplicate.*uuid|\[bot\] error
+stop
