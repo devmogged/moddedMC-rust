@@ -193,8 +193,10 @@ pub(super) fn register(
                 .enumerate()
                 .map(move |(wet, properties)| State {
                     properties,
+                    // Match the dry board's one-pixel height without blocking
+                    // light to the food. The oak physics are set separately.
                     physical: if wet == 0 {
-                        "minecraft:oak_planks"
+                        "minecraft:white_carpet"
                     } else {
                         "minecraft:oak_slab[type=bottom,waterlogged=true]"
                     },
@@ -220,6 +222,16 @@ pub(super) fn register(
             states: &states,
         },
         Some(crate::place_block),
+    )?;
+    // Use oak for both map color and the note block instrument.
+    content.set_block_material(
+        registry,
+        ID,
+        &moddedmc_api::content::BlockMaterial {
+            template: "minecraft:oak_planks",
+            hardness: None,
+            map_color: None,
+        },
     )?;
     // The release overrides the oak copy with strength(2), including wet boards.
     block_physics::require()

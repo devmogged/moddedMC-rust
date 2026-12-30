@@ -18,9 +18,14 @@ cmd tp tester 1025.5 105 1025.5
 await 15 \[bot\] teleported to .*1025\.5.*1025\.5
 cmd setblock 1025 105 1027 farmersdelight:cutting_board[facing=north,waterlogged=false]
 await-cmd 5 Test passed && execute if block 1025 105 1027 farmersdelight:cutting_board
+# The teleport confirms position before the bot necessarily has the board's chunk.
+bot expect block-within 25 1025 104 1027 minecraft:stone
+await 27 \[bot\] expect block ok 1025 104 1027 stone
 cmd item replace entity tester hotbar.0 with minecraft:beef[minecraft:custom_data={FD:91}] 2
 cmd item replace entity tester hotbar.1 with minecraft:wooden_axe[minecraft:damage=7,minecraft:custom_data={FD:92}]
 cmd item replace entity tester hotbar.2 with farmersdelight:flint_knife[minecraft:damage=130,minecraft:custom_data={FD:93}]
+# Finish all three slot replacements before the first hand and board transaction.
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"farmersdelight:flint_knife"}]
 bot expect inventory-within 8 slot 36 minecraft:beef 2
 await 10 expect inventory ok slot 36 beef 2
 bot use 1025 105 1027 up
