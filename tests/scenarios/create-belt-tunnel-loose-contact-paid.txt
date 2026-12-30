@@ -1,0 +1,454 @@
+mods target/mods/create.mmc
+# Real paid belts and ordinary Andesite/Brass tunnels: resident transfers through covers; loose paid stacks refuse contact under a cover.
+# Deterministic contact calibration moves the SAME paid world item to a physically valid open end mouth, not a newly summoned stack or direct bank insertion.
+# -Seed 20270173
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 13 13
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await 8 ^\[bot\] did: physics manual$
+await-cmd 45 ^Completed overworld game time 8487001: 0 tick\(s\)$ && tick query completed 8487001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 1 150 1 if loaded 12 150 12
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd fill 0 150 0 13 157 13 minecraft:air
+cmd fill 0 149 0 13 149 13 minecraft:smooth_stone
+cmd item replace entity TestClient hotbar.0 with create:belt_connector[minecraft:custom_data={BeltCoverMark:9610}] 3
+cmd item replace entity TestClient hotbar.2 with create:andesite_tunnel[minecraft:custom_data={BeltCoverMark:9612}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:copper_ingot[minecraft:custom_data={BeltCoverMark:9621}] 2
+cmd item replace entity TestClient hotbar.6 with minecraft:amethyst_shard[minecraft:custom_data={BeltCoverMark:9631}] 4
+cmd setblock 2 150 2 create:creative_motor[facing=east]
+cmd setblock 3 150 2 create:shaft[axis=x,waterlogged=false]
+cmd setblock 3 150 8 create:shaft[axis=x,waterlogged=false]
+cmd kinetics 2 150 2 16
+cmd item replace entity TestClient hotbar.3 with create:brass_tunnel[minecraft:custom_data={BeltCoverMark:9613}] 2
+cmd item replace entity TestClient hotbar.5 with minecraft:iron_ingot[minecraft:custom_data={BeltCoverMark:9622}] 3
+cmd item replace entity TestClient hotbar.7 with minecraft:quartz[minecraft:custom_data={BeltCoverMark:9632}] 5
+cmd setblock 7 150 2 create:creative_motor[facing=east]
+cmd setblock 8 150 2 create:shaft[axis=x,waterlogged=false]
+cmd setblock 8 150 8 create:shaft[axis=x,waterlogged=false]
+cmd kinetics 7 150 2 16
+await-cmd 30 \bBeltCoverFunds$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:3,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:2,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:2,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{BeltCoverMark:9621}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{BeltCoverMark:9631}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{BeltCoverMark:9622}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:quartz",count:5,components:{"minecraft:custom_data":{BeltCoverMark:9632}}}] run say BeltCoverFunds
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd tp TestClient 4.5 150 3.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:0}
+bot look-at 3.5 150.62 2.5
+await 8 \[bot\] did: look-at
+bot use 3 150 2 up main 0.5 0.62 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487002: 1 tick\(s\)$ && tick query completed 8487002
+await-cmd 30 ^The game time is 1 tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[B; && data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 8t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487003: 9 tick\(s\)$ && tick query completed 8487003
+await-cmd 30 ^The game time is 9 tick\(s\)$ && time query gametime
+cmd tp TestClient 4.5 150 6.75 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 6.75 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:0}
+bot look-at 3.5 150.62 8.5
+await 8 \[bot\] did: look-at
+bot use 3 150 8 up main 0.5 0.62 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487004: 10 tick\(s\)$ && tick query completed 8487004
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487005: 14 tick\(s\)$ && tick query completed 8487005
+await-cmd 30 ^The game time is 14 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverAndesitePaidBelt$ && execute if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:2,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] run say BeltCoverAndesitePaidBelt
+cmd kinetics 2 150 2 0
+cmd tp TestClient 4.5 150 6.75 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 6.75 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:2}
+bot look-at 3.5 150.811 8.5
+await 8 \[bot\] did: look-at
+bot use 3 150 8 up main 0.5 0.811 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487006: 15 tick\(s\)$ && tick query completed 8487006
+await-cmd 30 ^The game time is 15 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487007: 19 tick\(s\)$ && tick query completed 8487007
+await-cmd 30 ^The game time is 19 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverAndesitePaidTunnel$ && execute if block 3 151 8 create:andesite_tunnel[axis=z,shape=straight] if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] run say BeltCoverAndesitePaidTunnel
+cmd setblock 3 150 9 create:depot[waterlogged=false]
+cmd tp TestClient 9.5 150 3.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 9.5 150 3.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:0}
+bot look-at 8.5 150.62 2.5
+await 8 \[bot\] did: look-at
+bot use 8 150 2 up main 0.5 0.62 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487008: 20 tick\(s\)$ && tick query completed 8487008
+await-cmd 30 ^The game time is 20 tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[B; && data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 8t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487009: 28 tick\(s\)$ && tick query completed 8487009
+await-cmd 30 ^The game time is 28 tick\(s\)$ && time query gametime
+cmd tp TestClient 9.5 150 6.75 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 9.5 150 6.75 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:0}
+bot look-at 8.5 150.62 8.5
+await 8 \[bot\] did: look-at
+bot use 8 150 8 up main 0.5 0.62 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487010: 29 tick\(s\)$ && tick query completed 8487010
+await-cmd 30 ^The game time is 29 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487011: 33 tick\(s\)$ && tick query completed 8487011
+await-cmd 30 ^The game time is 33 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverBrassPaidBelt$ && execute if block 8 150 2 create:belt[part=start,slope=horizontal] if block 8 150 5 create:belt[part=middle,slope=horizontal] if block 8 150 8 create:belt[part=end,slope=horizontal] if data block 8 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] run say BeltCoverBrassPaidBelt
+cmd kinetics 7 150 2 0
+cmd tp TestClient 9.5 150 6.75 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 9.5 150 6.75 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:3}
+bot look-at 8.5 150.811 8.5
+await 8 \[bot\] did: look-at
+bot use 8 150 8 up main 0.5 0.811 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487012: 34 tick\(s\)$ && tick query completed 8487012
+await-cmd 30 ^The game time is 34 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487013: 38 tick\(s\)$ && tick query completed 8487013
+await-cmd 30 ^The game time is 38 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverBrassPaidTunnel$ && execute if block 8 151 8 create:brass_tunnel[axis=z,shape=straight] if block 8 150 2 create:belt[part=start,slope=horizontal] if block 8 150 5 create:belt[part=middle,slope=horizontal] if block 8 150 8 create:belt[part=end,slope=horizontal] if data block 8 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverBrassPaidTunnel
+cmd setblock 8 150 9 create:depot[waterlogged=false]
+await-cmd 30 \bBeltCoverBothPaidCovers$ && execute if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if block 3 151 8 create:andesite_tunnel[axis=z,shape=straight] if block 8 150 2 create:belt[part=start,slope=horizontal] if block 8 150 5 create:belt[part=middle,slope=horizontal] if block 8 150 8 create:belt[part=end,slope=horizontal] if data block 8 150 2 {IsController:1b,Length:7} if block 8 151 8 create:brass_tunnel[axis=z,shape=straight] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{BeltCoverMark:9621}}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BeltCoverMark:9622}}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}] run say BeltCoverBothPaidCovers
+cmd tp TestClient 3.5 151 4.5 0 90
+await 15 \[bot\] teleported to .*
+bot expect pos 3.5 151 4.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:1}
+await-cmd 30 \bBeltCoverAndesiteResidentFund$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{BeltCoverMark:9621}}}] run say BeltCoverAndesiteResidentFund
+bot inventory-click 37 drop-stack
+await 20 ^\[bot\] did: inventory-click 37 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487014: 41 tick\(s\)$ && tick query completed 8487014
+await-cmd 30 ^The game time is 41 tick\(s\)$ && time query gametime
+cmd tp TestClient 5.5 150 0.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 0.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487015: 71 tick\(s\)$ && tick query completed 8487015
+await-cmd 30 ^The game time is 71 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverAndesiteResidentAdmitted$ && execute if data block 3 150 2 Inventory.Items[{Item:{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{BeltCoverMark:9621}}}}] unless data block 3 150 2 Inventory.Items[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9621}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{BeltCoverMark:9621}}}}] if block 3 151 8 create:andesite_tunnel[axis=z,shape=straight] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverAndesiteResidentAdmitted
+await-cmd 30 ^3, 150, 2 has the following block data: \{.*\}$ && data get block 3 150 2 Inventory
+cmd tp TestClient 8.5 151 4.5 0 90
+await 15 \[bot\] teleported to .*
+bot expect pos 8.5 151 4.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 5
+await 8 ^\[bot\] did: hotbar 5$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:5}
+await-cmd 30 \bBeltCoverBrassResidentFund$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{BeltCoverMark:9622}}}] run say BeltCoverBrassResidentFund
+bot inventory-click 41 drop-stack
+await 20 ^\[bot\] did: inventory-click 41 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487016: 74 tick\(s\)$ && tick query completed 8487016
+await-cmd 30 ^The game time is 74 tick\(s\)$ && time query gametime
+cmd tp TestClient 5.5 150 0.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 0.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487017: 104 tick\(s\)$ && tick query completed 8487017
+await-cmd 30 ^The game time is 104 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverBrassResidentAdmitted$ && execute if data block 8 150 2 Inventory.Items[{Item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{BeltCoverMark:9622}}}}] unless data block 8 150 2 Inventory.Items[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9622}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BeltCoverMark:9622}}}}] if block 8 151 8 create:brass_tunnel[axis=z,shape=straight] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverBrassResidentAdmitted
+await-cmd 30 ^8, 150, 2 has the following block data: \{.*\}$ && data get block 8 150 2 Inventory
+cmd kinetics 2 150 2 64
+cmd kinetics 7 150 2 64
+cmd tick sprint 65t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487018: 169 tick\(s\)$ && tick query completed 8487018
+await-cmd 30 ^The game time is 169 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverBothResidentThrough$ && execute if block 3 151 8 create:andesite_tunnel[axis=z,shape=straight] unless data block 3 150 2 Inventory.Items[0] if data block 3 150 9 {HeldItem:{Item:{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{BeltCoverMark:9621}}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9621}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{BeltCoverMark:9621}}}}] if block 8 151 8 create:brass_tunnel[axis=z,shape=straight] unless data block 8 150 2 Inventory.Items[0] if data block 8 150 9 {HeldItem:{Item:{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{BeltCoverMark:9622}}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9622}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BeltCoverMark:9622}}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverBothResidentThrough
+await-cmd 30 ^3, 150, 9 has the following block data: \{.*\}$ && data get block 3 150 9 HeldItem.Item
+cmd kinetics 2 150 2 0
+cmd tp TestClient 4.5 150 7.75 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 7.75 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:8}
+bot look-at 3.5 150.811 9.5
+await 8 \[bot\] did: look-at
+bot use 3 150 9 up main 0.5 0.811 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487019: 170 tick\(s\)$ && tick query completed 8487019
+await-cmd 30 ^The game time is 170 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487020: 174 tick\(s\)$ && tick query completed 8487020
+await-cmd 30 ^The game time is 174 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverAndesiteResidentRecovered$ && execute if data entity TestClient Inventory[{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{BeltCoverMark:9621}}}] unless data block 3 150 9 HeldItem.Item unless data block 3 150 2 Inventory.Items[0] if block 3 151 8 create:andesite_tunnel[axis=z,shape=straight] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{BeltCoverMark:9621}}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverAndesiteResidentRecovered
+cmd setblock 3 150 9 minecraft:air
+await-cmd 30 ^8, 150, 9 has the following block data: \{.*\}$ && data get block 8 150 9 HeldItem.Item
+cmd kinetics 7 150 2 0
+cmd tp TestClient 9.5 150 7.75 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 9.5 150 7.75 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:8}
+bot look-at 8.5 150.811 9.5
+await 8 \[bot\] did: look-at
+bot use 8 150 9 up main 0.5 0.811 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487021: 175 tick\(s\)$ && tick query completed 8487021
+await-cmd 30 ^The game time is 175 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487022: 179 tick\(s\)$ && tick query completed 8487022
+await-cmd 30 ^The game time is 179 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverBrassResidentRecovered$ && execute if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{BeltCoverMark:9622}}}] unless data block 8 150 9 HeldItem.Item unless data block 8 150 2 Inventory.Items[0] if block 8 151 8 create:brass_tunnel[axis=z,shape=straight] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BeltCoverMark:9622}}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverBrassResidentRecovered
+cmd setblock 8 150 9 minecraft:air
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+cmd tp TestClient 5.5 150 11.5 0 90
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 11.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:6}
+await-cmd 30 \bBeltCoverAndesiteLooseFund$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{BeltCoverMark:9631}}}] run say BeltCoverAndesiteLooseFund
+bot inventory-click 42 drop-stack
+await 20 ^\[bot\] did: inventory-click 42 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487023: 182 tick\(s\)$ && tick query completed 8487023
+await-cmd 30 ^The game time is 182 tick\(s\)$ && time query gametime
+cmd tp TestClient 5.5 150 0.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 0.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487024: 212 tick\(s\)$ && tick query completed 8487024
+await-cmd 30 ^The game time is 212 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}]
+cmd tag @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{BeltCoverMark:9631}}}},limit=1] add belt_cover_andesite
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_andesite,limit=1] UUID
+await-cmd 30 ^[^\r\n]+ has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_andesite,limit=1] Item
+cmd tp @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_andesite,limit=1] 3.5 150.8125 9.0
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[3\.5d,\s*150\.8125d,\s*9(?:\.0+)?d\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_andesite,limit=1] Pos
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_andesite,limit=1] Motion
+await-cmd 30 \bBeltCoverAndesitePaidMouth$ && execute if entity @e[type=minecraft:item,tag=belt_cover_andesite,x=3.5,y=150.8125,z=9.0,distance=..0.05,limit=1,nbt={Item:{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9631}}}] unless data block 3 150 2 Inventory.Items[0] if block 3 151 8 create:andesite_tunnel[axis=z,shape=straight] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverAndesitePaidMouth
+cmd tick sprint 8t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487025: 220 tick\(s\)$ && tick query completed 8487025
+await-cmd 30 ^The game time is 220 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverAndesiteCoveredRefusal$ && execute if entity @e[type=minecraft:item,tag=belt_cover_andesite,x=3.5,y=150.8125,z=9.0,distance=..0.05,limit=1,nbt={Item:{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9631}}}] unless data block 3 150 2 Inventory.Items[0] if block 3 151 8 create:andesite_tunnel[axis=z,shape=straight] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverAndesiteCoveredRefusal
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}]
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_andesite,limit=1] UUID
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_andesite,limit=1] Pos
+await-cmd 30 ^[^\r\n]+ has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_andesite,limit=1] Item
+cmd tp TestClient 5.5 150 11.5 0 90
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 11.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 7
+await 8 ^\[bot\] did: hotbar 7$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:7}
+await-cmd 30 \bBeltCoverBrassLooseFund$ && execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:quartz",count:5,components:{"minecraft:custom_data":{BeltCoverMark:9632}}}] run say BeltCoverBrassLooseFund
+bot inventory-click 43 drop-stack
+await 20 ^\[bot\] did: inventory-click 43 drop-stack$
+cmd tick sprint 3t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487026: 223 tick\(s\)$ && tick query completed 8487026
+await-cmd 30 ^The game time is 223 tick\(s\)$ && time query gametime
+cmd tp TestClient 5.5 150 0.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 0.5 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487027: 253 tick\(s\)$ && tick query completed 8487027
+await-cmd 30 ^The game time is 253 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}]
+cmd tag @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:quartz",count:5,components:{"minecraft:custom_data":{BeltCoverMark:9632}}}},limit=1] add belt_cover_brass
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_brass,limit=1] UUID
+await-cmd 30 ^[^\r\n]+ has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_brass,limit=1] Item
+cmd tp @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_brass,limit=1] 8.5 150.8125 9.0
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[8\.5d,\s*150\.8125d,\s*9(?:\.0+)?d\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_brass,limit=1] Pos
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_brass,limit=1] Motion
+await-cmd 30 \bBeltCoverBrassPaidMouth$ && execute if entity @e[type=minecraft:item,tag=belt_cover_brass,x=8.5,y=150.8125,z=9.0,distance=..0.05,limit=1,nbt={Item:{id:"minecraft:quartz",count:5,components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9632}}}] unless data block 8 150 2 Inventory.Items[0] if block 8 151 8 create:brass_tunnel[axis=z,shape=straight] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverBrassPaidMouth
+cmd tick sprint 8t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487028: 261 tick\(s\)$ && tick query completed 8487028
+await-cmd 30 ^The game time is 261 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverBrassCoveredRefusal$ && execute if entity @e[type=minecraft:item,tag=belt_cover_brass,x=8.5,y=150.8125,z=9.0,distance=..0.05,limit=1,nbt={Item:{id:"minecraft:quartz",count:5,components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9632}}}] unless data block 8 150 2 Inventory.Items[0] if block 8 151 8 create:brass_tunnel[axis=z,shape=straight] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverBrassCoveredRefusal
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}]
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_brass,limit=1] UUID
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_brass,limit=1] Pos
+await-cmd 30 ^[^\r\n]+ has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_brass,limit=1] Item
+await-cmd 30 \bBeltCoverBothRefusedBeforeCold$ && execute if entity @e[type=minecraft:item,tag=belt_cover_andesite,x=3.5,y=150.8125,z=9.0,distance=..0.05,limit=1,nbt={Item:{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9631}}}] unless data block 3 150 2 Inventory.Items[0] if block 3 151 8 create:andesite_tunnel[axis=z,shape=straight] if data entity TestClient Inventory[{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{BeltCoverMark:9621}}}] if entity @e[type=minecraft:item,tag=belt_cover_brass,x=8.5,y=150.8125,z=9.0,distance=..0.05,limit=1,nbt={Item:{id:"minecraft:quartz",count:5,components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9632}}}] unless data block 8 150 2 Inventory.Items[0] if block 8 151 8 create:brass_tunnel[axis=z,shape=straight] if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{BeltCoverMark:9622}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverBothRefusedBeforeCold
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+cmd save-all flush
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await 8 ^\[bot\] did: physics manual$
+await-cmd 45 ^Completed overworld game time 8487029: 261 tick\(s\)$ && tick query completed 8487029
+await-cmd 30 ^The game time is 261 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 8 if loaded 8 150 8
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487030: 263 tick\(s\)$ && tick query completed 8487030
+await-cmd 30 ^The game time is 263 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverBothColdRefused$ && execute if entity @e[type=minecraft:item,tag=belt_cover_andesite,x=3.5,y=150.8125,z=9.0,distance=..0.05,limit=1,nbt={Item:{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9631}}}] unless data block 3 150 2 Inventory.Items[0] if block 3 151 8 create:andesite_tunnel[axis=z,shape=straight] if data entity TestClient Inventory[{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{BeltCoverMark:9621}}}] if entity @e[type=minecraft:item,tag=belt_cover_brass,x=8.5,y=150.8125,z=9.0,distance=..0.05,limit=1,nbt={Item:{id:"minecraft:quartz",count:5,components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9632}}}] unless data block 8 150 2 Inventory.Items[0] if block 8 151 8 create:brass_tunnel[axis=z,shape=straight] if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{BeltCoverMark:9622}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverBothColdRefused
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}]
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_andesite,limit=1] UUID
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_andesite,limit=1] Pos
+await-cmd 30 ^[^\r\n]+ has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_andesite,limit=1] Item
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_brass,limit=1] UUID
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_brass,limit=1] Pos
+await-cmd 30 ^[^\r\n]+ has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_brass,limit=1] Item
+# Harness changes only the cover cell on the already paid and still identical contact item; no item or belt bank is injected.
+cmd setblock 3 151 8 minecraft:air
+cmd tick sprint 8t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487031: 271 tick\(s\)$ && tick query completed 8487031
+await-cmd 30 ^The game time is 271 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverAndesiteSameItemAcceptedUncovered$ && execute if block 3 151 8 minecraft:air if data block 3 150 2 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}] unless data block 3 150 2 Inventory.Items[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9631}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_andesite,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] if entity @e[type=minecraft:item,tag=belt_cover_brass,x=8.5,y=150.8125,z=9.0,distance=..0.05,limit=1,nbt={Item:{id:"minecraft:quartz",count:5,components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}] if block 8 151 8 create:brass_tunnel[axis=z,shape=straight] unless data block 8 150 2 Inventory.Items[0] run say BeltCoverAndesiteSameItemAcceptedUncovered
+await-cmd 30 ^3, 150, 2 has the following block data: \{.*\}$ && data get block 3 150 2 Inventory
+cmd setblock 8 151 8 minecraft:air
+cmd tick sprint 8t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487032: 279 tick\(s\)$ && tick query completed 8487032
+await-cmd 30 ^The game time is 279 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverBrassSameItemAcceptedUncovered$ && execute if block 8 151 8 minecraft:air if data block 8 150 2 Inventory.Items[{Item:{id:"minecraft:quartz",count:5,components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}] unless data block 8 150 2 Inventory.Items[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BeltCoverMark:9632}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,tag=belt_cover_brass,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverBrassSameItemAcceptedUncovered
+await-cmd 30 ^8, 150, 2 has the following block data: \{.*\}$ && data get block 8 150 2 Inventory
+cmd tp TestClient 4.5 150 6.75 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 6.75 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:8}
+bot look-at 3.5 150.811 8.5
+await 8 \[bot\] did: look-at
+bot use 3 150 8 up main 0.5 0.811 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487033: 280 tick\(s\)$ && tick query completed 8487033
+await-cmd 30 ^The game time is 280 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487034: 284 tick\(s\)$ && tick query completed 8487034
+await-cmd 30 ^The game time is 284 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverAndesiteSameLooseRecovered$ && execute if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{BeltCoverMark:9631}}}] unless data block 3 150 2 Inventory.Items[0] if block 3 151 8 minecraft:air unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverAndesiteSameLooseRecovered
+cmd tp TestClient 9.5 150 6.75 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 9.5 150 6.75 within 0.03
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity TestClient {SelectedItemSlot:8}
+bot look-at 8.5 150.811 8.5
+await 8 \[bot\] did: look-at
+bot use 8 150 8 up main 0.5 0.811 0.5
+await 8 \[bot\] did: use
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487035: 285 tick\(s\)$ && tick query completed 8487035
+await-cmd 30 ^The game time is 285 tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487036: 289 tick\(s\)$ && tick query completed 8487036
+await-cmd 30 ^The game time is 289 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverBrassSameLooseRecovered$ && execute if data entity TestClient Inventory[{id:"minecraft:quartz",count:5,components:{"minecraft:custom_data":{BeltCoverMark:9632}}}] unless data block 8 150 2 Inventory.Items[0] if block 8 151 8 minecraft:air unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] run say BeltCoverBrassSameLooseRecovered
+await-cmd 30 \bBeltCoverAllFourRecovered$ && execute if data entity TestClient Inventory[{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{BeltCoverMark:9621}}}] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{BeltCoverMark:9631}}}] unless data block 3 150 2 Inventory.Items[0] if block 3 151 8 minecraft:air if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{BeltCoverMark:9622}}}] if data entity TestClient Inventory[{id:"minecraft:quartz",count:5,components:{"minecraft:custom_data":{BeltCoverMark:9632}}}] unless data block 8 150 2 Inventory.Items[0] if block 8 151 8 minecraft:air if block 8 150 2 create:belt[part=start,slope=horizontal] if block 8 150 5 create:belt[part=middle,slope=horizontal] if block 8 150 8 create:belt[part=end,slope=horizontal] if data block 8 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{BeltCoverMark:9621}}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BeltCoverMark:9622}}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}] run say BeltCoverAllFourRecovered
+await-cmd 30 ^Found 5 matching item\b && clear TestClient minecraft:quartz 0
+await-cmd 30 ^Found 4 matching item\b && clear TestClient minecraft:amethyst_shard 0
+await-cmd 30 ^Found 3 matching item\b && clear TestClient minecraft:iron_ingot 0
+await-cmd 30 ^Found 2 matching item\b && clear TestClient minecraft:copper_ingot 0
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd save-all flush
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+await-cmd 45 ^Completed overworld game time 8487037: 289 tick\(s\)$ && tick query completed 8487037
+await-cmd 30 ^The game time is 289 tick\(s\)$ && time query gametime
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8487038: 291 tick\(s\)$ && tick query completed 8487038
+await-cmd 30 ^The game time is 291 tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltCoverAllFourColdNoCopy$ && execute if data entity TestClient Inventory[{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{BeltCoverMark:9621}}}] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:4,components:{"minecraft:custom_data":{BeltCoverMark:9631}}}] unless data block 3 150 2 Inventory.Items[0] if block 3 151 8 minecraft:air if block 3 150 2 create:belt[part=start,slope=horizontal] if block 3 150 5 create:belt[part=middle,slope=horizontal] if block 3 150 8 create:belt[part=end,slope=horizontal] if data block 3 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{BeltCoverMark:9622}}}] if data entity TestClient Inventory[{id:"minecraft:quartz",count:5,components:{"minecraft:custom_data":{BeltCoverMark:9632}}}] unless data block 8 150 2 Inventory.Items[0] if block 8 151 8 minecraft:air if block 8 150 2 create:belt[part=start,slope=horizontal] if block 8 150 5 create:belt[part=middle,slope=horizontal] if block 8 150 8 create:belt[part=end,slope=horizontal] if data block 8 150 2 {IsController:1b,Length:7} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9610}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:brass_tunnel",count:1,components:{"minecraft:custom_data":{BeltCoverMark:9613}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{BeltCoverMark:9621}}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{BeltCoverMark:9631}}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{BeltCoverMark:9622}}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=13,dy=9,dz=13,nbt={Item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{BeltCoverMark:9632}}}}] run say BeltCoverAllFourColdNoCopy
+await-cmd 30 ^Found 5 matching item\b && clear TestClient minecraft:quartz 0
+await-cmd 30 ^Found 4 matching item\b && clear TestClient minecraft:amethyst_shard 0
+await-cmd 30 ^Found 3 matching item\b && clear TestClient minecraft:iron_ingot 0
+await-cmd 30 ^Found 2 matching item\b && clear TestClient minecraft:copper_ingot 0
+await-cmd 30 ^TestClient has the following entity data: \[.*\]$ && data get entity TestClient Inventory
+await-cmd 30 ^[^\r\n]+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
