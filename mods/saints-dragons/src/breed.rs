@@ -40,7 +40,7 @@ struct Breeder {
     distance_sqr: f64,
 }
 
-const BREEDERS: [Breeder; 9] = [
+const BREEDERS: [Breeder; 10] = [
     Breeder {
         name: "atroxiia",
         range: 20.0,
@@ -72,6 +72,11 @@ const BREEDERS: [Breeder; 9] = [
         distance_sqr: 2500.0,
     },
     Breeder {
+        name: "sylvestria",
+        range: 20.0,
+        distance_sqr: 16.0,
+    },
+    Breeder {
         name: "varasuchus",
         range: 30.0,
         distance_sqr: 16.0,
@@ -99,6 +104,9 @@ impl Breeder {
             "atroxiia" => 40,
             "hakuguma" => crate::baby::HAKUGUMA_EAT_TICKS,
             "stegonaut" => 0,
+            // Sylvestria.playEatingFeedback sets eatingUntil even though the
+            // breeding helper receives zero extra feeding cooldown ticks.
+            "sylvestria" => taming::sylvestria::ADULT_EAT_TICKS,
             _ => FEED_COOLDOWN,
         }
     }
@@ -331,7 +339,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let (player, mob) = (click.player?, click.mob?);
     let breeder = breeder(mob)?;
     let foods = format!("saintsdragons:foods/{}", breeder.name);
-    let crouching = if breeder.name == "nulljaw" {
+    let crouching = if matches!(breeder.name, "nulljaw" | "sylvestria") {
         player.is_crouching() == Some(true)
     } else {
         click.sneaking
@@ -392,7 +400,11 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if !click.creative {
         click.stack.shrink(1);
     }
-    crate::audio::eat(click.world, mob, item);
+    if breeder.name == "sylvestria" {
+        taming::sylvestria::play_eating_feedback(click.world, mob);
+    } else {
+        crate::audio::eat(click.world, mob, item);
+    }
     if breeder.name == "ignivorus" {
         crate::multipart::trigger(click.world, mob, "eat");
     }
@@ -891,6 +903,16 @@ mod tests {
                 assert_eq!(allows_site(name, || cold), cold == Some(true));
             }
         }
+    }
+
+    #[test]
+    fn sylvestria_courts_on_land_and_uses_the_adult_eating_window() {
+        let syl = BREEDERS.iter().find(|b| b.name == "sylvestria").unwrap();
+        assert_eq!((syl.range, syl.distance_sqr), (20.0, 16.0));
+        assert_eq!(syl.feed_ticks(), 28);
+        assert!(!syl.breeds_off_ground());
+        assert!(!breeding_medium(syl.name, true, false, false, false));
+        assert!(breeding_medium(syl.name, false, false, false, false));
     }
 
     #[test]

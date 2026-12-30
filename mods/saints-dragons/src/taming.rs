@@ -956,11 +956,21 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
             if owner(mob) != Some(uuid) {
                 return UseResult::Pass;
             }
-            let juvenile = crate::eggs::is_juvenile(mob);
-            if !juvenile && click.sneaking {
-                return UseResult::Pass;
+            if crate::roost::sleep_clip(mob.id()).is_some()
+                || crate::combat_sylvestria::clip(mob).is_some()
+            {
+                return UseResult::Consume;
             }
-            if !crate::baby::start_eating(mob, if juvenile { 13 } else { 28 }) {
+            let juvenile = crate::eggs::is_juvenile(mob);
+            if !juvenile && player.is_crouching() == Some(true) {
+                return crate::breed::feed(click, item).unwrap_or(UseResult::Pass);
+            }
+            let ticks = if juvenile {
+                13
+            } else {
+                sylvestria::ADULT_EAT_TICKS
+            };
+            if !crate::baby::start_eating(mob, ticks) {
                 return UseResult::Consume;
             }
             let hearty = item == HEARTY_MEAL;

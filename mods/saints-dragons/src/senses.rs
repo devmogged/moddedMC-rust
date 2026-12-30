@@ -3,7 +3,9 @@ use crate::{ENTITIES, MOB_AI, MOBS, abilities, ai, flight, hunger, hunt, roost, 
 use moddedmc_api::{
     abi::{GAME_EVENT_SOURCE_SILENT, GAME_EVENT_SOURCE_SNEAKING, GAME_EVENT_SOURCE_SPECTATOR},
     content::World,
-    entities::{ENTITY_ALIVE, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION, SET_ON_GROUND},
+    entities::{
+        ENTITY_ALIVE, ENTITY_PLAYER, Entity, EntityBody, EntityChange, SET_MOTION, SET_ON_GROUND,
+    },
     mob_ai::goal_phase,
     tick_count,
 };
@@ -309,7 +311,7 @@ struct Memory {
     projectile_observation: Option<(Option<[u8; 16]>, [f64; 3], u64)>,
     projectile_debug: Option<ProjectileDebug>,
     stego_projectile: Option<([u8; 16], u64, [f64; 3], f64)>,
-    volitans_projectile_hit: Option<(i32, i32)>,
+    volitans_hit: Option<VolitansHit>,
     contacts: HashMap<[u8; 16], Contact>,
     scan_offset: usize,
     projectiles: HashMap<[u8; 16], u64>,
@@ -1734,12 +1736,40 @@ pub(crate) fn defend_on_sight(
     choose_ground_target(world, mob, id, threat.priority, true, busy)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VolitansHit {
+    Melee((i32, i32)),
+    Projectile((i32, i32)),
+}
+
 /// DragonEntity.hurt records the encounter only after damage succeeds. A
 /// rejected projectile may change the bearing, never the accepted hurt.
 pub(crate) fn volitans_accepted_hit(id: i32, hurt: (i32, i32), projectile: bool) {
     memory(id, |m| {
-        m.volitans_projectile_hit = projectile.then_some(hurt);
+        m.volitans_hit = Some(if projectile {
+            VolitansHit::Projectile(hurt)
+        } else {
+            VolitansHit::Melee(hurt)
+        });
     });
+}
+
+// DragonPerception.feelsAttacker uses the dragon's own age and inflated body.
+// Volitans implements MultipartDragon but not DragonPartProvider.
+pub(crate) fn volitans_melee_contact(
+    id: i32,
+    target: i32,
+    hurt: (i32, i32),
+    tick: i32,
+    bounds: impl FnOnce() -> Option<(EntityBody, EntityBody)>,
+) -> bool {
+    hurt.0 == target
+        && hurt.1 >= 0
+        && (0..=30).contains(&tick.saturating_sub(hurt.1))
+        && memory(id, |m| m.volitans_hit == Some(VolitansHit::Melee(hurt)))
+        && bounds().is_some_and(|(body, other)| {
+            catch_intersects(body.min, body.max, other.min, other.max, [3.0; 3])
+        })
 }
 
 // pollRetaliation checks the original attacker before a binding can grant
@@ -1751,7 +1781,7 @@ fn volitans_retaliation_choice(
     sees: impl FnOnce(i32) -> bool,
 ) -> Option<i32> {
     let tracing = memory(id, |m| {
-        m.volitans_projectile_hit == Some(hurt)
+        m.volitans_hit == Some(VolitansHit::Projectile(hurt))
             && m.stego_projectile
                 .is_some_and(|(_, tick, _, _)| now.saturating_sub(tick) <= 80)
     });
@@ -2445,7 +2475,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                         })
                 })
             });
-            if !keep && !crate::combat::holding(mob, id) {
+            let committed_burrow = name == "volitans"
+                && observation.is_some_and(|(_, _, _, valid)| valid)
+                && crate::combat_volitans::committed_burrow(mob);
+            if !keep && !committed_burrow && !crate::combat::holding(mob, id) {
                 // The host target is the live combat binding. The UUID and
                 // evidence remain in target_track for non-omniscient pursuit.
                 crate::senses::set_combat_target(ai_api, world, mob, None);
@@ -3275,6 +3308,43 @@ mod defense_tests {
         m.lose_target(118);
         assert_eq!(m.last_sight, Some((source, 117)));
         assert!(m.track.is_none());
+    }
+
+    #[test]
+    fn volitans_burrow_needs_a_matching_recent_melee_hit_in_contact_reach() {
+        const MOB: i32 = i32::MIN + 3783;
+        let hurt = (7, 20);
+        let contact = |target, event, tick, min| {
+            volitans_melee_contact(MOB, target, event, tick, || {
+                let body = EntityBody {
+                    min: [-1.0; 3],
+                    max: [1.0; 3],
+                    ..Default::default()
+                };
+                let other = EntityBody {
+                    min,
+                    max: min.map(|x| x + 1.0),
+                    ..Default::default()
+                };
+                Some((body, other))
+            })
+        };
+        let near = [0.0, 0.0, -4.99];
+        assert!(!contact(7, hurt, 20, near));
+        volitans_accepted_hit(MOB, hurt, true);
+        assert!(!contact(7, hurt, 20, near));
+        volitans_accepted_hit(MOB, hurt, false);
+        assert!(contact(7, hurt, 20, near));
+        assert!(contact(7, hurt, 50, near));
+        assert!(!contact(7, hurt, 51, near));
+        assert!(!contact(7, hurt, 19, near));
+        assert!(!contact(8, hurt, 20, near));
+        assert!(!contact(7, (7, 21), 21, near));
+        assert!(!contact(7, hurt, 20, [0.0, 0.0, -5.0]));
+        assert!(!contact(7, hurt, 20, [0.0, 4.0, 0.0]));
+        volitans_accepted_hit(MOB, hurt, true);
+        assert!(!contact(7, hurt, 20, near));
+        forget(MOB);
     }
 
     #[test]

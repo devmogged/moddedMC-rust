@@ -284,7 +284,7 @@ struct Action {
     burrow_progress: u64,
     burrow_particle_pos: Option<[f64; 3]>,
     burrow_chunk_pos: Option<[f64; 3]>,
-    burrow_destination: Option<[f64; 3]>,
+    burrow: BurrowPursuit,
     rider: bool,
     left_claw: bool,
     released: bool,
@@ -996,6 +996,60 @@ pub(crate) fn sleep_blocked(mob: Entity<'_>) -> bool {
     lock.as_ref()
         .and_then(|all| all.get(&mob.id()))
         .is_some_and(|rt| rt.action.is_some() || rt.rider.action.is_some())
+}
+
+impl Runtime {
+    // DragonBrainProfile keeps FIGHT active through entry and exit recovery.
+    // Only the AI action counts. The rider has a separate action slot.
+    fn committed_burrow(&self) -> bool {
+        self.action
+            .as_ref()
+            .is_some_and(|a| a.kind == Attack::Burrow)
+    }
+}
+
+pub(crate) fn committed_burrow(mob: Entity<'_>) -> bool {
+    with_runtime(mob, |rt| rt.committed_burrow())
+}
+
+#[test]
+fn volitans_burrow_commitment_lasts_through_quiet_and_burst_recovery() {
+    let mut rt = Runtime::default();
+    assert!(!rt.committed_burrow());
+    rt.action = Some(Action {
+        kind: Attack::Burrow,
+        target: 7,
+        start: 0,
+        duration: BURROW_STARTUP + BURROW_ACTIVE_MAX,
+        medium: Medium::Ground,
+        poison: false,
+        hit: HashSet::new(),
+        exit: None,
+        burrow_origin: [0.0; 3],
+        burrow_progress: 0,
+        burrow_particle_pos: None,
+        burrow_chunk_pos: None,
+        burrow: BurrowPursuit::default(),
+        rider: false,
+        left_claw: false,
+        released: false,
+        learning_firing: 0,
+        shot_grace: breath::ShotGrace::default(),
+        learning_outcome: learning::Outcome::Cancelled,
+        breath_extended: false,
+    });
+    assert!(rt.committed_burrow());
+    for burst in [false, true] {
+        rt.action.as_mut().unwrap().exit = Some((100, burst));
+        assert!(rt.committed_burrow());
+        let action = rt.action.as_ref().unwrap();
+        assert_eq!(
+            action.animation_clip(100 + BURROW_RECOVERY - 1, false),
+            "burrow_exit"
+        );
+    }
+    rt.rider.action = rt.action.take();
+    assert!(!rt.committed_burrow());
 }
 
 pub(crate) fn is_burrowing(mob: Entity<'_>) -> bool {
@@ -1777,28 +1831,121 @@ fn burrow_retreat_ticks(previous: u64, away_speed: f64) -> u64 {
     }
 }
 
-// Return (burst exit, quiet exit). A hidden target can be pursued only
-// toward its last visible ground anchor.
-fn burrow_pursuit_exit(
-    visible: bool,
-    wet: bool,
-    height_delta: f64,
-    gap: f64,
-    destination_distance_sq: Option<f64>,
-    stalled_ticks: u64,
-) -> (bool, bool) {
-    let reachable = visible && !wet && height_delta.abs() < 6.0;
-    if reachable && gap <= 4.75 {
-        (true, false)
-    } else {
-        (
-            false,
-            destination_distance_sq.is_none()
-                || stalled_ticks >= 50
-                || (!visible && destination_distance_sq.is_some_and(|d| d < 9.0))
-                || (visible && !reachable),
+fn burrow_has_sight(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
+        return false;
+    };
+    entities.with_entity(world, id, |target| {
+        burrow_contact(
+            crate::senses::visible(world, mob, target),
+            || {
+                let (Some(hurt), Some(tick)) = (ai.last_hurt_by(mob), mob.age()) else {
+                    return false;
+                };
+                crate::senses::volitans_melee_contact(mob.id(), id, hurt, tick, || {
+                    mob.body().zip(target.body())
+                })
+            },
+            || ai.can_see(mob, target),
         )
+    }) == Some(true)
+}
+
+// Ground combat checks sensing LOS even on the tick the attacker was felt.
+fn burrow_contact(
+    visual: bool,
+    felt: impl FnOnce() -> bool,
+    can_see: impl FnOnce() -> bool,
+) -> bool {
+    (visual || felt()) && can_see()
+}
+
+#[test]
+fn volitans_burrow_felt_attacker_bypasses_the_cone_but_never_a_wall() {
+    let contact = |visual, felt, clear| burrow_contact(visual, || felt, || clear);
+    assert!(contact(false, true, true));
+    assert!(contact(true, false, true));
+    assert!(!contact(false, false, true));
+    assert!(!contact(false, true, false));
+    assert!(!contact(true, false, false));
+}
+
+#[derive(Default)]
+struct BurrowPursuit {
+    last_anchor: Option<([f64; 3], bool)>,
+    lost_sight_at: Option<i64>,
+}
+
+impl BurrowPursuit {
+    // VolitansGroundCombatBehaviour remembers the root vehicle during entry,
+    // but starts the 80-tick sight timeout only once underground.
+    fn observe(&mut self, anchor: Option<([f64; 3], bool)>, active: bool, time: i64) {
+        if let Some(anchor) = anchor {
+            self.last_anchor = Some(anchor);
+            self.lost_sight_at = None;
+        } else if active {
+            self.lost_sight_at.get_or_insert(time);
+        }
     }
+
+    // Return (burst exit, quiet exit). Hidden targets cannot trigger a burst.
+    fn exit(
+        &self,
+        position: [f64; 3],
+        arrival: f64,
+        gap: f64,
+        stalled_ticks: u64,
+        time: i64,
+    ) -> (bool, bool) {
+        let Some((destination, wet)) = self.last_anchor else {
+            return (false, true);
+        };
+        if let Some(lost) = self.lost_sight_at {
+            let arrived = length_squared(offset(destination, position)) <= arrival * arrival;
+            return (
+                false,
+                arrived || stalled_ticks >= 50 || time.saturating_sub(lost) >= 80,
+            );
+        }
+        let reachable = !wet && (destination[1] - position[1]).abs() < 6.0;
+        if reachable && gap <= 4.75 {
+            (true, false)
+        } else {
+            (false, !reachable || stalled_ticks >= 50)
+        }
+    }
+}
+
+#[test]
+fn volitans_burrow_holds_the_last_anchor_for_eighty_active_ticks_without_sight() {
+    let mut pursuit = BurrowPursuit::default();
+    let seen = ([30.0, 0.0, 0.0], false);
+    pursuit.observe(Some(seen), false, 100);
+    pursuit.observe(None, false, 101);
+    // Sight was lost during entry. Even a close hidden target cannot trigger the burst.
+    for time in [114, 122, 193] {
+        pursuit.observe(None, true, time);
+        assert_eq!(pursuit.last_anchor, Some(seen));
+        assert_eq!(pursuit.exit([0.0; 3], 1.5, 1.0, 0, time), (false, false));
+    }
+    pursuit.observe(None, true, 194);
+    let (burst, quiet) = pursuit.exit([0.0; 3], 1.5, 1.0, 0, 194);
+    assert_eq!(burrow_exit_burst(burst, quiet, false), Some(false));
+}
+
+#[test]
+fn volitans_burrow_reacquisition_resets_loss_and_only_visible_reach_can_burst() {
+    let mut pursuit = BurrowPursuit::default();
+    pursuit.observe(Some(([20.0, 0.0, 0.0], false)), true, 10);
+    pursuit.observe(None, true, 11);
+    pursuit.observe(Some(([4.0, 0.0, 0.0], false)), true, 90);
+    assert_eq!(pursuit.exit([0.0; 3], 1.5, 4.75, 50, 90), (true, false));
+    pursuit.observe(None, true, 91);
+    let arrival = burrow_arrival_radius(2.0);
+    let exit = |x, stalled| pursuit.exit([x, 0.0, 0.0], arrival, 0.0, stalled, 92);
+    assert_eq!(exit(2.49, 49), (false, false));
+    assert_eq!(exit(2.5, 49), (false, true));
+    assert_eq!(exit(2.49, 50), (false, true));
 }
 
 fn burrow_exit_burst(reached: bool, aborted: bool, timed_out: bool) -> Option<bool> {
@@ -1860,7 +2007,7 @@ fn choose(
     retreat: bool,
     time: i64,
     poison_allowed: bool,
-    burrow_target_grounded: bool,
+    can_burrow: impl FnOnce() -> bool,
     burrow_pressured: bool,
     burrow_route_stalled: bool,
 ) -> Option<Attack> {
@@ -1875,11 +2022,11 @@ fn choose(
         return None;
     }
     if m == Medium::Ground
-        && burrow_target_grounded
         && (8.0..=40.0).contains(&gap)
         && tick_count() >= rt.next_burrow
         && ready(Attack::Burrow)
         && time >= s.rider_ready[Attack::Burrow as usize]
+        && can_burrow()
     {
         rt.next_burrow = tick_count() + 20;
         if crate::ai::random(100)
@@ -2016,9 +2163,14 @@ fn start(
         burrow_progress: tick_count(),
         burrow_particle_pos: None,
         burrow_chunk_pos: None,
-        burrow_destination: (kind == Attack::Burrow)
-            .then(|| water::anchor(world, id).map(|a| a.position))
-            .flatten(),
+        burrow: if kind == Attack::Burrow {
+            BurrowPursuit {
+                last_anchor: water::anchor(world, id).map(|a| (a.position, a.wet)),
+                lost_sight_at: None,
+            }
+        } else {
+            BurrowPursuit::default()
+        },
         rider: false,
         left_claw: kind == Attack::Claw && crate::ai::random(2) == 0,
         released: false,
@@ -2311,7 +2463,7 @@ fn tick_combat(
     if !exiting && m != Medium::Water {
         rt.water = water::Course::default();
     }
-    let burrowing = rt.action.as_ref().is_some_and(|a| a.kind == Attack::Burrow);
+    let burrowing = rt.committed_burrow();
     if !bursting
         && !burrowing
         && !exiting
@@ -2332,7 +2484,20 @@ fn tick_combat(
             m = Medium::Air;
         }
     }
-    let observation = target
+    // Keep the binding for validity and follow range only. Neither turning
+    // nor learning should follow a hidden opponent during Earthbreach.
+    let observed_target = target.filter(|(id, _)| !burrowing || burrow_has_sight(world, mob, *id));
+    if let Some(action) = rt.action.as_mut()
+        && action.kind == Attack::Burrow
+        && action.exit.is_none()
+    {
+        let anchor = observed_target
+            .and_then(|(id, _)| water::anchor(world, id))
+            .map(|a| (a.position, a.wet));
+        let active = tick_count().saturating_sub(action.start) >= BURROW_STARTUP;
+        action.burrow.observe(anchor, active, now(world));
+    }
+    let observation = observed_target
         .and_then(|(id, _)| {
             ENTITIES
                 .get()?
@@ -2341,11 +2506,11 @@ fn tick_combat(
         })
         .filter(|o| clear_line(world, aim(mob, view), o.center));
     let expectation = learning::observe(mob, observation, m == Medium::Air);
-    let gap = target.map_or(f64::INFINITY, |(_, (v, w, _, _))| {
+    let gap = observed_target.map_or(f64::INFINITY, |(_, (v, w, _, _))| {
         let own = mob.body().map_or(2.0, |b| b.max[0] - b.min[0]);
         (distance(view.position, v.position) - (own + w) * 0.5).max(0.0)
     });
-    if let Some((id, (v, _, center, _))) = target {
+    if let Some((id, (v, _, center, _))) = observed_target {
         if rt.last_target != Some(id) {
             rt.last_target = Some(id);
             rt.engagement = tick_count();
@@ -2457,15 +2622,18 @@ fn tick_combat(
         .get()
         .and_then(|m| m.last_hurt_by_mob(mob))
         .is_some_and(|(_, stamp)| (0..40).contains(&time.saturating_sub(stamp)));
-    let burrow_target_grounded = view.on_ground
-        && !mob
-            .water_contact()
-            .is_some_and(|(wet, eyes, _)| wet || eyes)
-        && burrow_approach_grounded(
-            anchor.on_ground,
-            water::anchor(world, id).map_or_else(|| wet(world, anchor.position), |a| a.wet),
-            v.position[1] - view.position[1],
-        );
+    let can_burrow = || {
+        view.on_ground
+            && !mob
+                .water_contact()
+                .is_some_and(|(wet, eyes, _)| wet || eyes)
+            && burrow_approach_grounded(
+                anchor.on_ground,
+                water::anchor(world, id).map_or_else(|| wet(world, anchor.position), |a| a.wet),
+                v.position[1] - view.position[1],
+            )
+            && burrow_has_sight(world, mob, id)
+    };
     let swim_target = (m == Medium::Water).then(|| {
         rt.water.destination(
             world,
@@ -2495,7 +2663,7 @@ fn tick_combat(
                 retreat,
                 now(world),
                 poison_allowed,
-                burrow_target_grounded,
+                can_burrow,
                 pressured,
                 route_stalled,
             )
@@ -2577,7 +2745,7 @@ fn run_action(
 ) -> bool {
     let age = tick_count().saturating_sub(a.start);
     if !a.rider
-        && (a.kind != Attack::Burrow || age < 14 || a.exit.is_some())
+        && (a.kind != Attack::Burrow || age < BURROW_STARTUP || a.exit.is_some())
         && let Some(ai) = MOB_AI.get()
     {
         ai.stop(mob);
@@ -2830,32 +2998,22 @@ fn run_action(
             }
         }
         Attack::Burrow => {
-            // Ground combat remembers visible anchors even during the entry animation.
-            if !a.rider
-                && a.exit.is_none()
-                && let Some((id, (tv, _, center, _))) = target
-                && clear_line(world, aim(mob, v), center)
-            {
-                a.burrow_destination =
-                    Some(crate::combat::air::movement_view(world, id, tv).position);
-            }
             if age == 13
                 && let Some((center, state)) = burrow_ground(world, mob, v.position)
             {
                 burrow_visuals::mound(world, state, center, v.body_yaw);
             }
-            if age >= 14 && a.exit.is_none() {
+            if age >= BURROW_STARTUP && a.exit.is_none() {
                 if a.burrow_particle_pos.is_none() || distance(v.position, a.burrow_origin) > 1.5 {
                     a.burrow_origin = v.position;
                     a.burrow_progress = tick_count();
                 }
+                let arrival = mob
+                    .body()
+                    .map_or(1.5, |b| burrow_arrival_radius(b.max[0] - b.min[0]));
                 let (reached, target_aborted) = if a.rider {
                     (a.released, false)
-                } else if let Some((id, (tv, _, center, _))) = target {
-                    let visible = clear_line(world, aim(mob, v), center);
-                    let anchor = crate::combat::air::movement_view(world, id, tv);
-                    let target_wet = water::anchor(world, id)
-                        .map_or_else(|| wet(world, anchor.position), |a| a.wet);
+                } else if let Some((_, (tv, _, _, _))) = target {
                     let follow_range = mob
                         .attribute_value("minecraft:follow_range")
                         .filter(|range| *range > 0.0)
@@ -2863,14 +3021,12 @@ fn run_action(
                     if distance(v.position, tv.position) > follow_range {
                         (false, true)
                     } else {
-                        burrow_pursuit_exit(
-                            visible,
-                            target_wet,
-                            anchor.position[1] - v.position[1],
+                        a.burrow.exit(
+                            v.position,
+                            arrival,
                             gap,
-                            a.burrow_destination
-                                .map(|p| length_squared(offset(p, v.position))),
                             tick_count().saturating_sub(a.burrow_progress),
+                            now(world),
                         )
                     }
                 } else {
@@ -2915,11 +3071,8 @@ fn run_action(
                         .max(tick_count() + BURROW_RECOVERY + BURROW_TAKEOFF_BUFFER);
                     sound(world, mob, "burrow_exit", 2.0);
                 } else if !a.rider
-                    && let Some(destination) = a.burrow_destination
+                    && let Some((destination, _)) = a.burrow.last_anchor
                 {
-                    let arrival = mob
-                        .body()
-                        .map_or(1.5, |b| burrow_arrival_radius(b.max[0] - b.min[0]));
                     chase(
                         world,
                         mob,
@@ -3338,7 +3491,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         burrow_progress: tick_count(),
         burrow_particle_pos: None,
         burrow_chunk_pos: None,
-        burrow_destination: None,
+        burrow: BurrowPursuit::default(),
         rider: true,
         left_claw: kind == Attack::Claw && crate::ai::random(2) == 0,
         released: false,

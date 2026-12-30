@@ -20,6 +20,7 @@ use super::{HEARTY_MEAL, Order, grooming};
 use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, STACKS, TAGS, flight};
 
 pub(crate) const KIND: &str = "saintsdragons:sylvestria";
+pub(crate) const ADULT_EAT_TICKS: u64 = 28;
 const FOOD: &str = "saintsdragons:foods/sylvestria";
 const PARTS: &str = "saintsdragons:sylvestria_parts";
 const TRUST: &str = "saintsdragons:sylvestria_trust";
@@ -496,10 +497,7 @@ fn harvest(click: &mut UseMob<'_>, mob: Entity<'_>, player: Entity<'_>, part: Pa
     UseResult::Consume
 }
 
-fn feedback(world: World<'_>, mob: Entity<'_>) {
-    if !crate::baby::start_eating(mob, 28) {
-        return;
-    }
+pub(crate) fn play_eating_feedback(world: World<'_>, mob: Entity<'_>) {
     crate::visuals::interaction_eat(world, mob, "sylvestria");
     if cfg!(feature = "original-assets") {
         if let Some(effects) = EFFECTS.get() {
@@ -576,7 +574,9 @@ fn accept(
     session.deadline = now + WINDOW;
     crate::spawners::keep_from_despawning(mob);
     crate::hunger::feed(mob, hearty);
-    feedback(world, mob);
+    if crate::baby::start_eating(mob, ADULT_EAT_TICKS) {
+        play_eating_feedback(world, mob);
+    }
     let won = accepts_roll(roll, chance)
         && super::with_attachment_lock(|| {
             !super::is_tamed(mob)
