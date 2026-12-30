@@ -87,7 +87,8 @@ def precheck(plan, width):
         elif kind == "stock":
             require(("scenario" in row) ^ ("scenarios" in row), "stock task requires exactly one of scenario or scenarios")
             scene_field = "scenarios" if "scenarios" in row else "scenario"
-            nb.exact_keys(row, COMMON + " " + scene_field + " port kit harness rigs rig")
+            extra = " keep" if "keep" in row else ""
+            nb.exact_keys(row, COMMON + " " + scene_field + " port kit harness rigs rig" + extra)
         else:
             nb.exact_keys(row, COMMON + " " + FIELDS[kind])
         require(type(row.get("keep", False)) is bool, "keep must be boolean")
@@ -1406,6 +1407,8 @@ def prepare_stock(argv):
     parser.add_argument("--build-companion", action="store_true",
                         help="verify or build Companion offline before pinning the draft (automatic with --run)")
     parser.add_argument("--rigs", action="store_true", help="enable MODDEDMC_TESTKIT_RIGS=1")
+    parser.add_argument("--keep", action="store_true",
+                        help="retain trial runtime payloads after Stock receipt verification for evidence readback")
     parser.add_argument("--linux-natives", type=Path, default=None, help="optional approved Linux native mirror directory")
     parser.add_argument("--pf-emi-mirror", type=Path, default=None, help="optional exact approved PF-EMI compile mirror directory")
     parser.add_argument("--original-minecraft-metadata", action="store_true",
@@ -1491,6 +1494,8 @@ def prepare_stock(argv):
             tasks.append(dict(id=tid, kind="stock", after=[], **scene_kv,
                               port=base_port + 2 * consumed, kit=kit, harness=harness,
                               rigs=bool(args.rigs), rig=rig))
+            if args.keep:
+                tasks[-1]["keep"] = True
             consumed += len(batch)
         plan = dict(version=1, revision=revision, tasks=tasks)
         precheck(plan, 1)
@@ -1515,7 +1520,8 @@ def prepare_stock(argv):
             sha256=plan_sha,
             revision=revision,
             tasks=[
-                dict(id=t["id"], port=t["port"], **({"scenarios": t["scenarios"]} if "scenarios" in t else {"scenario": t["scenario"]}))
+                dict(id=t["id"], port=t["port"], **({"scenarios": t["scenarios"]} if "scenarios" in t else {"scenario": t["scenario"]}),
+                     **({"keep": t["keep"]} if "keep" in t else {}))
                 for t in tasks
             ],
             packages=sorted(kit["packages"]),

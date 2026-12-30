@@ -121,13 +121,27 @@ fn configured_number(root: Option<&toml::Value>, key: &str, default: f64, max: f
         .unwrap_or(default)
 }
 
+// Startup item modifiers follow the released bounded double fields.
+// Do not reuse this policy for the separate worn-damage route.
+fn registered_number(root: Option<&toml::Value>, key: &str, default: f64, max: f64) -> f64 {
+    root.and_then(|value| value.get(key))
+        .and_then(|value| {
+            value
+                .as_float()
+                .or_else(|| value.as_integer().map(|n| n as f64))
+        })
+        .filter(|value| value.is_finite())
+        .map(|value| if value <= 0.0 { 0.0 } else { value.min(max) })
+        .unwrap_or(default)
+}
+
 fn configured_set(mut set: Set, root: Option<&toml::Value>) -> Set {
     let prefix = match set.repair {
         "dragonheart_chunk" => "bloodTempest",
         "dragonheart_alloy" => "dragonlord",
         _ => return set,
     };
-    set.toughness = configured_number(
+    set.toughness = registered_number(
         root,
         &format!("{prefix}ArmorToughness"),
         set.toughness,
@@ -137,7 +151,7 @@ fn configured_set(mut set: Set, root: Option<&toml::Value>) -> Set {
         .into_iter()
         .enumerate()
     {
-        set.defense[index] = configured_number(
+        set.defense[index] = registered_number(
             root,
             &format!("{prefix}{piece}Armor"),
             set.defense[index],
@@ -149,9 +163,9 @@ fn configured_set(mut set: Set, root: Option<&toml::Value>) -> Set {
             format!("{prefix}KnockbackResistance")
         };
         set.resistance[index] =
-            configured_number(root, &resistance_key, set.resistance[index], 1.0);
+            registered_number(root, &resistance_key, set.resistance[index], 1.0);
         if prefix == "dragonlord" {
-            set.health[index] = configured_number(
+            set.health[index] = registered_number(
                 root,
                 &format!("{prefix}{piece}MaxHealthBonusPercent"),
                 set.health[index] * 100.0,
@@ -234,6 +248,30 @@ fn attributes(set: &Set, index: usize, slot: &str) -> Value {
     )
 }
 
+// The exact native item-default envelope produced at registration.
+fn armor_registration_nbt(
+    set: &Set,
+    index: usize,
+    slot: &str,
+    wear: i32,
+    carrier: &str,
+) -> Result<Vec<u8>, RegistrationError> {
+    let components = armor_components(set, index, slot, wear);
+    fastnbt::to_bytes(&HashMap::from([
+        ("id", Value::String(carrier.to_owned())),
+        (
+            "components",
+            Value::Compound(
+                components
+                    .into_iter()
+                    .map(|(id, value)| (id.to_owned(), value))
+                    .collect(),
+            ),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)
+}
+
 pub fn register(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
@@ -257,20 +295,7 @@ pub fn register(
             } else {
                 format!("minecraft:item/{}_{kind}", set.carrier)
             };
-            let components = armor_components(&set, index, slot, wear);
-            let nbt = fastnbt::to_bytes(&HashMap::from([
-                ("id", Value::String(carrier.clone())),
-                (
-                    "components",
-                    Value::Compound(
-                        components
-                            .into_iter()
-                            .map(|(id, value)| (id.to_owned(), value))
-                            .collect(),
-                    ),
-                ),
-            ]))
-            .map_err(|_| RegistrationError::InvalidDefinition)?;
+            let nbt = armor_registration_nbt(&set, index, slot, wear, &carrier)?;
             defaults.add_item(
                 registry,
                 &Item {
@@ -412,5 +437,174 @@ mod resistance_tests {
             Some(BlockedDamage::Explosion)
         );
         assert_eq!(blocked(&["minecraft:is_fire"], 20.0, 99.0, 100.0), None);
+    }
+}
+
+#[cfg(test)]
+mod registration_settings_tests {
+    use super::*;
+
+    fn decoded_amounts(set: Set, root: Option<&toml::Value>, index: usize) -> [Option<f64>; 4] {
+        let set = configured_set(set, root);
+        let (kind, slot, wear) = SLOTS[index];
+        let material = if set.epic { "iron" } else { set.carrier };
+        let carrier = format!("minecraft:{material}_{kind}");
+        let bytes = armor_registration_nbt(&set, index, slot, wear, &carrier)
+            .expect("armor registration envelope");
+        let stack: HashMap<String, Value> =
+            fastnbt::from_bytes(&bytes).expect("decode actual registered stack");
+        assert_eq!(stack["id"], Value::String(carrier));
+        let Value::Compound(components) = &stack["components"] else {
+            panic!("expected registered components");
+        };
+        let Value::List(modifiers) = &components["minecraft:attribute_modifiers"] else {
+            panic!("expected registered attribute list");
+        };
+        let names = [
+            "armor",
+            "armor_toughness",
+            "knockback_resistance",
+            "max_health",
+        ];
+        let amounts = std::array::from_fn(|i| {
+            let name = names[i];
+            let mut matching = modifiers.iter().filter_map(|modifier| {
+                let Value::Compound(modifier) = modifier else {
+                    panic!("expected attribute modifier");
+                };
+                (modifier.get("type") == Some(&Value::String(format!("minecraft:{name}"))))
+                    .then_some(modifier)
+            });
+            let modifier = matching.next()?;
+            assert!(matching.next().is_none());
+            assert_eq!(
+                modifier["id"],
+                Value::String(format!("saintsdragons:armor/{slot}/{name}"))
+            );
+            assert_eq!(modifier["slot"], Value::String(slot.into()));
+            assert_eq!(
+                modifier["operation"],
+                Value::String(
+                    if i == 3 {
+                        "add_multiplied_base"
+                    } else {
+                        "add_value"
+                    }
+                    .into()
+                )
+            );
+            match modifier.get("amount") {
+                Some(Value::Double(amount)) => Some(*amount),
+                _ => panic!("expected double attribute amount"),
+            }
+        });
+        assert_eq!(modifiers.len(), amounts.iter().flatten().count());
+        amounts
+    }
+
+    #[test]
+    fn registration_projects_released_bounded_armor_modifiers() {
+        let blood = toml::from_str::<toml::Value>(
+            "bloodTempestHelmetArmor = -1
+bloodTempestChestplateArmor = 100001
+bloodTempestLeggingsArmor = 3.5
+bloodTempestBootsArmor = -0.0
+bloodTempestArmorToughness = 100001.0
+bloodTempestKnockbackResistance = 1.1",
+        )
+        .expect("blood tempest config");
+        for (index, armor) in [None, Some(100000.0), Some(3.5), None]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(
+                decoded_amounts(SETS[1], Some(&blood), index),
+                [armor, Some(100000.0), Some(1.0), None]
+            );
+        }
+
+        let lord = toml::from_str::<toml::Value>(
+            "dragonlordHelmetArmor = 0
+dragonlordChestplateArmor = 100000
+dragonlordLeggingsArmor = inf
+dragonlordBootsArmor = 'invalid'
+dragonlordArmorToughness = -1
+dragonlordHelmetKnockbackResistance = -0.1
+dragonlordChestplateKnockbackResistance = 1.1
+dragonlordLeggingsKnockbackResistance = 0.4
+dragonlordBootsKnockbackResistance = 0.0
+dragonlordHelmetMaxHealthBonusPercent = -10
+dragonlordChestplateMaxHealthBonusPercent = 10001
+dragonlordLeggingsMaxHealthBonusPercent = 17.5
+dragonlordBootsMaxHealthBonusPercent = nan",
+        )
+        .expect("dragonlord config");
+        for (index, expected) in [
+            [None, None, None, None],
+            [Some(100000.0), None, Some(1.0), Some(100.0)],
+            [Some(8.0), None, Some(0.4), Some(0.175)],
+            [Some(5.0), None, None, Some(0.1)],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(decoded_amounts(SETS[2], Some(&lord), index), expected);
+        }
+    }
+
+    #[test]
+    fn registration_preserves_default_and_invalid_attribute_projection() {
+        let unrelated = toml::from_str::<toml::Value>(
+            "dragonlordHelmetArmor = false
+dragonlordArmorToughness = 'invalid'
+dragonlordHelmetKnockbackResistance = nan
+bloodTempestKnockbackResistance = -inf",
+        )
+        .expect("wrong-type or nonfinite config");
+        for set in SETS {
+            for index in 0..SLOTS.len() {
+                let expected = [
+                    set.defense[index],
+                    set.toughness,
+                    set.resistance[index],
+                    set.health[index],
+                ]
+                .map(|amount| (amount != 0.0).then_some(amount));
+                assert_eq!(decoded_amounts(*set, None, index), expected);
+                assert_eq!(decoded_amounts(*set, Some(&unrelated), index), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn registration_canonicalizes_signed_zero_without_changing_damage_setting_policy() {
+        let root = toml::from_str::<toml::Value>(
+            "bloodTempestBootsArmor = -0.0
+dragonlordFireResistancePerPiece = -1
+dragonlordBlastResistancePerPiece = 100001",
+        )
+        .expect("boundary config");
+        assert_eq!(
+            configured_set(SETS[1], Some(&root)).defense[3].to_bits(),
+            0.0_f64.to_bits()
+        );
+        assert_eq!(
+            configured_number(
+                Some(&root),
+                "dragonlordFireResistancePerPiece",
+                25.0,
+                100000.0
+            ),
+            25.0
+        );
+        assert_eq!(
+            configured_number(
+                Some(&root),
+                "dragonlordBlastResistancePerPiece",
+                25.0,
+                100000.0
+            ),
+            25.0
+        );
     }
 }

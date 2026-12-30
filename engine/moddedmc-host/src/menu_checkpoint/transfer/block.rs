@@ -2128,6 +2128,8 @@ pub(super) fn valid_paired_flower_sources(edits: &[Edit]) -> bool {
                                 | "minecraft:lilac"
                                 | "minecraft:peony"
                                 | "minecraft:rose_bush"
+                                | "minecraft:tall_grass"
+                                | "minecraft:large_fern"
                         )
                     )
                 });
@@ -2317,14 +2319,30 @@ mod paired_flower_receipt_tests {
 
     #[test]
     fn paired_flower_receipt_keeps_one_exact_other_cell_and_funds() -> Result<(), &'static str> {
-        let mut properties =
-            TallSeagrassLikeProperties::from_state_id(Block::SUNFLOWER.default_state.id);
+        check_paired_receipt(&Block::SUNFLOWER, false)
+    }
+
+    #[test]
+    fn paired_grass_and_fern_receipts_require_both_exact_cells_and_funds()
+    -> Result<(), &'static str> {
+        for block in [&Block::TALL_GRASS, &Block::LARGE_FERN] {
+            check_paired_receipt(block, false)?;
+            check_paired_receipt(block, true)?;
+        }
+        Ok(())
+    }
+
+    fn check_paired_receipt(block: &'static Block, upper_source: bool) -> Result<(), &'static str> {
+        let mut properties = TallSeagrassLikeProperties::from_state_id(block.default_state.id);
         properties.half = DoubleBlockHalf::Lower;
-        let lower = properties.to_state_id(&Block::SUNFLOWER);
+        let lower = properties.to_state_id(block);
         properties.half = DoubleBlockHalf::Upper;
-        let upper = properties.to_state_id(&Block::SUNFLOWER);
-        let other_pos = [9, 73, 4];
-        let source_pos = [9, 72, 4];
+        let upper = properties.to_state_id(block);
+        let (source_pos, other_pos, source_before, other_before) = if upper_source {
+            ([9, 73, 4], [9, 72, 4], upper, lower)
+        } else {
+            ([9, 72, 4], [9, 73, 4], lower, upper)
+        };
         let plain = |pos: [i32; 3], state: BlockStateId| {
             CellImage {
                 state,
@@ -2337,7 +2355,7 @@ mod paired_flower_receipt_tests {
                 dimension: String::new(),
                 pos: source_pos,
             },
-            before: plain(source_pos, lower),
+            before: plain(source_pos, source_before),
             after: plain(source_pos, Block::WATER.default_state.id),
         };
         let other = Edit {
@@ -2345,7 +2363,7 @@ mod paired_flower_receipt_tests {
                 dimension: String::new(),
                 pos: other_pos,
             },
-            before: plain(other_pos, upper),
+            before: plain(other_pos, other_before),
             after: plain(other_pos, Block::AIR.default_state.id),
         };
         let funds = paired_flower_funds([7, 72, 4]);
@@ -2379,7 +2397,7 @@ mod paired_flower_receipt_tests {
                 .is_none()
         );
         let wrong_half = Edit {
-            before: plain(other_pos, lower),
+            before: plain(other_pos, source_before),
             ..other.clone()
         };
         assert!(

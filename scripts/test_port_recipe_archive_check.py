@@ -60,6 +60,69 @@ class RecipeArchiveCheck(unittest.TestCase):
             compare({"x": self.source}, {"x": {"type": "demo:other"}})["unverified"],
         )
 
+    def test_shapeless_reordering_preserves_every_declared_ingredient(self):
+        # The registered Farmer's Delight fruit salad uses two melon slices
+        # and two live berry ingredients. Sorting slots must keep both counts.
+        source = {
+            "type": "minecraft:crafting_shapeless",
+            "category": "misc",
+            "ingredients": [
+                {"item": "minecraft:apple"},
+                {"item": "minecraft:melon_slice"},
+                {"item": "minecraft:melon_slice"},
+                {"tag": "c:foods/berry"},
+                {"tag": "c:foods/berry"},
+                {"item": "farmersdelight:pumpkin_slice"},
+                {"item": "minecraft:bowl"},
+            ],
+            "result": {"item": "farmersdelight:fruit_salad", "count": 1},
+        }
+        target = source | {
+            "ingredients": [
+                "#c:foods/berry", "minecraft:bowl", "minecraft:melon_slice",
+                "farmersdelight:pumpkin_slice", "minecraft:apple",
+                "#c:foods/berry", "minecraft:melon_slice",
+            ],
+            "result": {"id": "farmersdelight:fruit_salad"},
+        }
+        kind = source["type"]
+        self.assertEqual(compare({"salad": source}, {"salad": source})["matched"], {kind: 1})
+        self.assertEqual(compare({"salad": source}, {"salad": target})["matched"], {kind: 1})
+        # Removing one identical ingredient, changing its multiplicity, or
+        # replacing a live tag with a literal must not count as coverage.
+        for changes in (
+            {"ingredients": target["ingredients"][:-1]},
+            {"ingredients": target["ingredients"][:-1] + ["minecraft:bowl"]},
+            {"ingredients": target["ingredients"][:-2] + ["c:foods/berry", "minecraft:melon_slice"]},
+            {"result": {"id": "farmersdelight:fruit_salad", "count": 2}},
+            {"category": "food"},
+        ):
+            with self.subTest(changes=changes):
+                self.assertEqual(compare({"salad": source}, {"salad": target | changes})["different"], ["salad"])
+        self.assertEqual(compare({"salad": source | {"show_notification": True}},
+                                 {"salad": target | {"show_notification": 1}})["different"], ["salad"])
+
+    def test_shapeless_choices_keep_groups_and_refuse_unsupported_layouts(self):
+        source = {
+            "type": "minecraft:crafting_shapeless",
+            "ingredients": [[{"item": "minecraft:apple"}, {"tag": "c:foods/berry"}],
+                            {"item": "minecraft:bowl"}],
+            "result": {"id": "farmersdelight:fruit_salad"},
+        }
+        target = source | {"ingredients": ["minecraft:bowl", ["minecraft:apple", "#c:foods/berry"]]}
+        self.assertEqual(compare({"x": source}, {"x": target})["matched"], {source["type"]: 1})
+        flattened = target | {"ingredients": ["minecraft:bowl", "minecraft:apple", "#c:foods/berry"]}
+        self.assertEqual(compare({"x": source}, {"x": flattened})["different"], ["x"])
+        for inputs in (
+            [], ["minecraft:apple"] * 10,
+            [[{"item": "minecraft:apple"}, {"type": "demo:custom"}], "minecraft:bowl"],
+            [{"item": "minecraft:apple", "components": {"demo:marked": True}}, "minecraft:bowl"],
+        ):
+            with self.subTest(inputs=inputs):
+                self.assertIn("x", compare({"x": source}, {"x": target | {"ingredients": inputs}})["unverified"])
+        # Explicit opaque comparisons retain their existing exact JSON path.
+        self.assertEqual(compare({"x": source}, {"x": target}, [source["type"]])["different"], ["x"])
+
     def test_cooking_time_xp_and_exact_custom_fields(self):
         cook = {
             "type": "minecraft:campfire_cooking",

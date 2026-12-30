@@ -1390,6 +1390,48 @@ class StockLinuxCapabilityTests(unittest.TestCase):
     def digest(rows):
         return hashlib.sha256(json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
 
+    def test_flite_exact_package_fingerprint_keeps_debian_and_limits_ubuntu_noble(self):
+        with patch.object(stock, "_runtime_flite_is_ubuntu_noble", return_value=False) as distro:
+            debian = stock._runtime_flite_fingerprint(b"2.2-5\tinstalled\n", b"")
+            self.assertEqual(debian, ("2.2-5", stock._RUNTIME_FLITE_SIGNED_FILES,
+                ("/usr/share/doc/libflite1/changelog.Debian.gz", "/usr/share/lintian/overrides/libflite1"),
+                "6117693559750ebf7400625b937b24063daed6dd57977d053bb26d011ba100a6",
+                "9e35b2e03a939048a8dd9362c2297d5b65b462892e61af6d7dea5e522e1444a4"))
+            distro.assert_not_called()
+            self.assertIsNone(stock._runtime_flite_fingerprint(b"2.2-6build3\tinstalled\n", b""))
+            distro.assert_called_once_with()
+        with patch.object(stock, "_runtime_flite_is_ubuntu_noble", return_value=True) as distro:
+            ubuntu = stock._runtime_flite_fingerprint(b"2.2-6build3\tinstalled\n", b"")
+            self.assertEqual(ubuntu, ("2.2-6build3", stock._RUNTIME_FLITE_UBUNTU_NOBLE_SIGNED_FILES, (),
+                "f127f9ef13383c48b56193a3e698dbc3f805bf5d1c21ad8f1adaf824e3a7024f",
+                "9e35b2e03a939048a8dd9362c2297d5b65b462892e61af6d7dea5e522e1444a4"))
+            distro.assert_called_once_with()
+            self.assertEqual(set(ubuntu[1]), set(debian[1]))
+            self.assertEqual(len(ubuntu[1]), 13)
+            self.assertNotEqual(ubuntu[1], debian[1])
+            self.assertEqual(self.digest([(name, *pin) for name, pin in sorted(ubuntu[1].items())]),
+                             "0de7a57610caabfa1e03d5f562045c43baf3c40b73d28143f2fc58027801d2c3")
+            for out, err in ((b"2.2-6build4\tinstalled\n", b""),
+                             (b"2.2-6build3\tconfig-files\n", b""),
+                             (b"2.2-7\tinstalled\n", b""),
+                             (b"2.2-6build3\tinstalled\n", b"unexpected diagnostic")):
+                with self.subTest(out=out, err=err):
+                    self.assertIsNone(stock._runtime_flite_fingerprint(out, err))
+
+    def test_flite_ubuntu_noble_identity_is_exact_not_id_like_or_duplicate(self):
+        valid = b'ID=ubuntu\nVERSION_ID="24.04"\nVERSION_CODENAME=noble\n'
+        self.assertTrue(stock._runtime_flite_ubuntu_noble_release(valid))
+        for raw in (valid.replace(b"ID=ubuntu", b"ID=debian"),
+                    valid.replace(b"VERSION_ID=\"24.04\"", b"VERSION_ID=\"22.04\""),
+                    valid.replace(b"VERSION_CODENAME=noble", b"VERSION_CODENAME=jammy"),
+                    valid + b"ID=ubuntu\n",
+                    valid.replace(b"ID=ubuntu", b"ID_LIKE=ubuntu"),
+                    valid.replace(b"ID=ubuntu", b'ID="ubuntu'),
+                    valid + b"\0",
+                    b"\xff"):
+            with self.subTest(raw=raw):
+                self.assertFalse(stock._runtime_flite_ubuntu_noble_release(raw))
+
     def test_exact_narrator_order_is_derived_from_unique_pinned_code_rows(self):
         self.assertEqual(len(stock._RUNTIME_NARRATOR_JAR_NAMES), 83)
         self.assertEqual(len(set(stock._RUNTIME_NARRATOR_JAR_NAMES)), 83)
