@@ -1,5 +1,5 @@
 //! Presentation for the existing linked serpent entities.
-use super::{ANACONDA, BONE, Part, VOID};
+use super::{BONE, Part, VOID};
 use crate::{anaconda_digestion, pack5};
 use moddedmc_api::{
     content::World,
@@ -235,38 +235,22 @@ pub(crate) fn anaconda_head(world: World<'_>, mob: Entity<'_>) {
     motion.save(mob, before);
 }
 
-fn snake_part(world: World<'_>, mob: Entity<'_>, part: &Part) {
-    let (Ok(m), Ok(es), Some(view)) = (mobs::require(), entities::require(), mob.view()) else {
-        return;
-    };
-    let Some((coat, baby, swell)) = m.by_uuid(world, &part.head).and_then(|id| {
-        es.with_entity(world, id, |head| {
-            if m.kind(head) != Some(pack5::ANACONDA) {
-                return None;
-            }
-            let (shedding, swell) = anaconda_digestion::appearance(head, part.index);
-            Some((
-                coat_key(yellow(head), shedding),
-                m.age(head).is_some_and(|a| a < 0),
-                swell,
-            ))
-        })
-        .flatten()
-    }) else {
-        return;
-    };
-    let (role, anchor_name, part_name) = anaconda_role(part.index);
+pub(super) fn snake_part(
+    world: World<'_>,
+    mob: Entity<'_>,
+    head: Entity<'_>,
+    index: usize,
+    scale: f32,
+    pitch: f32,
+) {
+    let (shedding, swell) = anaconda_digestion::appearance(head, index);
+    let coat = coat_key(yellow(head), shedding);
+    let (role, anchor_name, part_name) = anaconda_role(index);
     let mut anchor = MobPart::new(anchor_name);
-    anchor.rotation[0] = view.pitch.to_radians();
-    if baby {
-        anchor.scale = [0.5; 3];
-    }
+    anchor.rotation[0] = pitch.to_radians();
+    anchor.scale = [scale; 3];
     let mut section = MobPart::new(part_name);
-    let thickness = if part.index.is_multiple_of(2) {
-        1.01
-    } else {
-        1.
-    };
+    let thickness = if index.is_multiple_of(2) { 1.01 } else { 1. };
     section.scale = [
         thickness + swell * 0.15,
         thickness + swell * 0.15,
@@ -346,7 +330,6 @@ pub(super) fn publish_part(world: World<'_>, mob: Entity<'_>, kind: &str, part: 
     match kind {
         BONE => bone_part(world, mob, part),
         VOID => void_part(world, mob, part),
-        ANACONDA => snake_part(world, mob, part),
         _ => {}
     }
 }

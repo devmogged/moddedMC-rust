@@ -645,8 +645,18 @@ pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     let riding = mobs::require().is_ok_and(|mobs| !mobs.passengers(mob).is_empty());
     (!riding && (s.rest > 0 || !s.stack.is_empty() || command(mob) == 2)).then_some([0.; 3])
 }
+
+fn spawned(_: World<'_>, mob: Entity<'_>, _: u8, _: u64, claimed: bool) -> bool {
+    // EntityGrizzlyBear.finalizeSpawn supplies AgeableMobGroupData(1.0F).
+    // The first bear claims the group as an adult. Every later bear is a cub.
+    !claimed || mobs::require().is_ok_and(|m| m.set_age(mob, -24_000))
+}
+
 pub(super) fn register(
     reg: &mut moddedmc_api::Registry<'_>,
 ) -> Result<(), moddedmc_api::RegistrationError> {
+    mobs::require()
+        .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?
+        .on_spawned(reg, BEAR, spawned)?;
     items::register_lifecycle(reg, BEAR)
 }

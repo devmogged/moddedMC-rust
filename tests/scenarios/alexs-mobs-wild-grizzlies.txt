@@ -1,0 +1,43 @@
+# Put the first forest entry (@0) in the flat plains pool, keeping the release group size (2-3).
+# No summons, breeding, eggs or Age writes. Only a successful wild group can produce a cub.
+mods target/mods/alexs-mobs.mmc
+datapack tests/fixtures/survival-raid-flat-world flat-world
+config-file ../fixtures/alexs-mobs-settings/wild-grizzlies.json alexs-mobs/spawns.json
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty peaceful
+cmd time set noon
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1032 -60 1032 if block 1032 -61 1032 minecraft:grass_block
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1032.5 -60 1032.5
+await-cmd 15 ^Test passed && execute positioned 1032.5 -60 1032.5 if entity @a[name=tester,gamemode=survival,distance=..1]
+# Passive spawning runs every 400 ticks. Check the signed age, not just a nonzero cooldown.
+cmd tick rate 100
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 45 following entity data: 0$ && data get entity @e[type=alexsmobs:grizzly_bear,nbt={Age:0},limit=1] Age
+await-cmd 45 following entity data: -(?:24000|2[0-3][0-9]{3})$ && data get entity @e[type=alexsmobs:grizzly_bear,nbt=!{Age:0},limit=1] Age
+cmd gamerule minecraft:spawn_mobs false
+cmd tick rate 20
+cmd tag @e[type=alexsmobs:grizzly_bear,nbt=!{Age:0},limit=1] add wild_cub
+await-cmd 5 following entity data: -(?:24000|2[0-3][0-9]{3})$ && data get entity @e[type=alexsmobs:grizzly_bear,tag=wild_cub,limit=1] Age
+await-cmd 5 ^Test passed && execute at @e[tag=wild_cub,limit=1] if entity @e[type=alexsmobs:grizzly_bear,nbt={Age:0},distance=..16]
+# Bring the same cub into the forced chunk before disconnecting.
+cmd tp @e[tag=wild_cub] 1036.5 -60 1032.5
+await-cmd 5 ^Test passed && execute positioned 1036.5 -60 1032.5 if entity @e[type=alexsmobs:grizzly_bear,tag=wild_cub,distance=..2]
+# A reset to newborn on reload must not look like a successful round trip.
+cmd tick sprint 240t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 5 following entity data: -2(?:[0-2][0-9]{3}|3[0-7][0-9]{2})$ && data get entity @e[type=alexsmobs:grizzly_bear,tag=wild_cub,limit=1] Age
+bot quit
+stop
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:grizzly_bear,tag=wild_cub]
+await-cmd 5 following entity data: -2(?:[0-2][0-9]{3}|3[0-7][0-9]{2})$ && data get entity @e[type=alexsmobs:grizzly_bear,tag=wild_cub,limit=1] Age
+reject-log (?i)panicked|failed to register|invalid .*spawns\.json|\[bot\] error
+stop

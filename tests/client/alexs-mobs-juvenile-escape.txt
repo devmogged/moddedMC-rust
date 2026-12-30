@@ -45,6 +45,11 @@ cmd summon minecraft:cat 2.5 150 3.5 {Age:-24000,Tags:["juvenile","tiger"],Persi
 cmd summon minecraft:cow 6.5 150 3.5 {Age:-24000,Tags:["juvenile","rhinoceros"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:rhinoceros"}}}
 client-step 4 wait_ticks {"ticks":4}
 client screenshot {"name":"juveniles-2","hide_hud":true}
+# The straight juvenile reaches 0.175 + 5 * 0.425 + 0.4 = 2.7 blocks. Turns can only shorten it.
+cmd execute at @e[tag=anaconda,limit=1] if entity @e[distance=0.17..0.18,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[tag=anaconda,limit=1] if entity @e[distance=..2.71,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+expect ^Test passed\. Count: 7$
 cmd damage @e[tag=anaconda,limit=1] 1 minecraft:in_fire
 expect Applied 1 damage
 cmd damage @e[tag=snow_leopard,limit=1] 1 minecraft:in_fire
@@ -55,6 +60,8 @@ cmd damage @e[tag=rhinoceros,limit=1] 1 minecraft:in_fire
 expect Applied 1 damage
 client-step 32 wait_ticks {"ticks":20}
 client screenshot {"name":"escape-2","hide_hud":true}
+cmd execute at @e[tag=anaconda,limit=1] if entity @e[distance=..2.71,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+expect ^Test passed\. Count: 7$
 cmd execute positioned -5.5 150 3.5 if entity @e[tag=anaconda,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}}]
 expect ^Test passed
 cmd execute positioned -1.5 150 3.5 if entity @e[tag=snow_leopard,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:snow_leopard"}}}]

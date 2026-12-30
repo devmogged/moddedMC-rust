@@ -26,6 +26,10 @@ fn clock(mob: Entity<'_>, wet: bool) -> (i32, Option<[u8; 5]>) {
 
 pub(super) fn tick(mob: Entity<'_>) {
     let wet = immersed(mob);
+    // EntityAnaconda and its linked parts both override canBreatheUnderwater.
+    if wet {
+        mob.set_air_supply(300);
+    }
     super::semi_aquatic::switch_sink(mob, wet);
     if let Some(update) = clock(mob, wet).1 {
         mob.set_opaque_data(CLOCK, &update);

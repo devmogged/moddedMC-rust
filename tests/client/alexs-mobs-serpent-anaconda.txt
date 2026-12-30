@@ -28,6 +28,11 @@ client entity_presentation {"entity":"00000000-0000-0000-0000-00000000953a","exp
 client entity_presentation {"entity":"00000000-0000-0000-0000-00000000953f","expected":{"custom":true,"renderer":"alexsmobs:anaconda_part","visible":true,"model":"dev.moddedmc.companion.MobModels$NativeModel","texture":"alexsmobs:textures/entity/anaconda_yellow.png","pose":"tail","model_pass.base.parts":["tail_part"]}}
 client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":9}
 client screenshot {"name":"anaconda-linked","hide_hud":true}
+# The persisted adult's neck is 0.45 blocks behind its head. All seven centres fit within 6.1.
+cmd execute positioned 3.5 150 3.5 if entity @e[distance=0.44..0.46,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 3.5 150 3.5 if entity @e[distance=..6.11,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+expect ^Test passed\. Count: 7$
 cmd data merge entity 00000000-0000-0000-0000-000000009538 {data:{"alexsmobs:anaconda_digestion":[B;123b,34b,115b,119b,101b,108b,108b,34b,58b,91b,48b,44b,49b,54b,44b,48b,44b,48b,44b,48b,44b,48b,93b,44b,34b,109b,101b,97b,108b,115b,34b,58b,51b,44b,34b,115b,104b,101b,100b,100b,105b,110b,103b,34b,58b,52b,53b,48b,44b,34b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,48b,125b]}}
 client-step 5 wait_ticks {"ticks":5}
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000009538","expected":{"custom":true,"renderer":"alexsmobs:anaconda","visible":true,"model":"dev.moddedmc.companion.MobModels$NativeModel","texture":"alexsmobs:textures/entity/anaconda_yellow_shedding.png","pose":"head"}}
@@ -37,6 +42,19 @@ client screenshot {"name":"anaconda-shedding","hide_hud":true}
 cmd data merge entity 00000000-0000-0000-0000-000000009538 {NoAI:0b}
 client-step 4 wait_ticks {"ticks":4}
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000009538","expected":{"custom":true,"renderer":"alexsmobs:anaconda","visible":true,"model":"dev.moddedmc.companion.MobModels$NativeModel","texture":"alexsmobs:textures/entity/anaconda_yellow_shedding.png"}}
+# Change the head's age on the same persisted chain. Inspect a side view away from the escape crowd.
+cmd data merge entity 00000000-0000-0000-0000-000000009538 {Age:-24000,NoAI:1b,Motion:[0d,0d,0d]}
+expect Modified entity data
+cmd tp 00000000-0000-0000-0000-000000009538 2.0 150 3.5 -90 0
+client camera {"pos":[0.8,150,-0.5],"yaw":0,"pitch":20}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute positioned 2.0 150 3.5 if entity @e[distance=..2.71,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+expect ^Test passed\. Count: 7$
+cmd execute positioned 2.0 150 3.5 if entity @e[distance=2.69..2.71,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+expect ^Test passed\. Count: 1$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000953a","expected":{"custom":true,"renderer":"alexsmobs:anaconda_part","visible":true,"pose":"body","model_pass.base.parts":["body_part"],"part_pose.body_anchor":[0,24,0,0,0,0,0.5,0.5,0.5]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000953f","expected":{"custom":true,"renderer":"alexsmobs:anaconda_part","visible":true,"pose":"tail","model_pass.base.parts":["tail_part"],"part_pose.tail_anchor":[0,24,0,0,0,0,0.5,0.5,0.5]}}
+client screenshot {"name":"anaconda-juvenile-linked","hide_hud":true}
 client assert_no_render_errors
 client disconnect
 stop
