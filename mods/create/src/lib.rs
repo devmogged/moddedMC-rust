@@ -4146,7 +4146,7 @@ fn entity_inside(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
         }
         Some(Kind::Saw(block)) => saw_processing::entity_inside(world, pos, block, entity),
         Some(Kind::Belt(belt)) => with_world(world, |kinetics| {
-            belt_movement::entity_inside(kinetics, pos, state, belt, entity);
+            belt_movement::entity_inside(world, kinetics, states, pos, state, belt, entity);
         }),
         _ => {}
     }

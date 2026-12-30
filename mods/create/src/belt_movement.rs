@@ -84,7 +84,9 @@ fn stealth_retains(flags: u32, crouching: Option<bool>, armor: Option<&[String; 
 
 /// `BeltBlock.entityInside`: admission follows the live worn boots, not a held item.
 pub fn entity_inside(
+    world: World<'_>,
     kinetics: &mut Kinetics,
+    states: &StateIds,
     pos: Pos,
     state: u32,
     belt: Belt,
@@ -109,6 +111,13 @@ pub fn entity_inside(
         return;
     };
     if view.kind & ENTITY_ITEM != 0 {
+        // BeltBlock.entityInside only admits loose stacks on an uncovered
+        // segment. Native tunnels are represented by their registered loaded
+        // states; they have no independent ordinary Andesite block entity.
+        let cover = crate::belt_tunnel::read(world, Pos { y: pos.y + 1, ..pos });
+        if cover == content::UNLOADED_STATE || states.tunnels.contains_key(&cover) {
+            return;
+        }
         belt_inventory::entity_inside(kinetics, pos, entity, view.motion[1]);
         return;
     }
@@ -247,7 +256,7 @@ fn players_on_belts(
             for (pos, state) in [(standing, state[0]), (below, state[1])] {
                 if let Some(Kind::Belt(belt)) = states.kind(state) {
                     if moving_chain(kinetics, pos) {
-                        entity_inside(kinetics, pos, state, belt, entity);
+                        entity_inside(world, kinetics, states, pos, state, belt, entity);
                     }
                     return;
                 }
