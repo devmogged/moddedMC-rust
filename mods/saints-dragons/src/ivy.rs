@@ -2011,7 +2011,7 @@ pub fn can_dance(world: World<'_>, ivy: Entity<'_>) -> bool {
         && ivy.flags()
             & (moddedmc_api::abi::ENTITY_IN_WATER | moddedmc_api::abi::ENTITY_ON_CLIMBABLE)
             == 0
-        && combat_clip(ivy.id(), false).is_none()
+        && combat_clip(ivy, false).is_none()
         && ivy
             .view()
             .is_some_and(|view| !crate::eggs::water_at(world, flight::cell(view.position)))
@@ -2248,6 +2248,12 @@ fn forward_impulse(
         motion[1] + lift,
         toward[2] / length * strength,
     ]
+}
+
+// Entity.tickCount advances once per Ivy tick, including in other dimensions.
+// The server clock advances during freeze and the overworld can tick in parallel.
+fn combat_tick(ivy: Entity<'_>) -> u64 {
+    ivy.age().unwrap_or_default() as u64
 }
 
 #[derive(Default)]
@@ -3279,8 +3285,8 @@ fn retreat_recovery_tick(
             || (now >= state.retreat_ready && now >= state.entering_until && state.move_.is_none()))
         && let Some(kind) = recovery_kind(world, ivy, || urgent_food)
     {
-        // Urgent food overrides an ongoing attack and the retreat cooldown.
-        state.move_ = None;
+        // IvyCombatBrain.clearAttackTimers cancels pending hits and throws,
+        // but leaves the boxing action and its animation running.
         state.impact_target = None;
         state.retreat = Some(Retreat {
             kind,
@@ -3296,9 +3302,17 @@ fn retreat_recovery_tick(
         return false;
     };
     ai.stop(ivy);
-    // Each dodge occupies nine ticks; do not start eating in mid-dodge.
-    if retreat.dodging(now) {
+    // IvyCombatBrain.tickRetreatRecovery waits for the current boxing action.
+    if now < state.entering_until || retreat.dodging(now) {
         return true;
+    }
+    if let Some(action) = state.move_ {
+        if now.saturating_sub(state.start) < action.duration {
+            return true;
+        }
+        state.move_ = None;
+        state.impact_target = None;
+        state.dodging = false;
     }
     if retreat.waiting_for_landing || retreat_has_space(distance, retreat.ticks) {
         retreat.waiting_for_landing = !view.on_ground;
@@ -3545,7 +3559,7 @@ fn reactive_hurt(world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
             if attacker.as_player().is_some() || friendly(world, ivy, attacker) {
                 return false;
             }
-            let now = moddedmc_api::tick_count();
+            let now = combat_tick(ivy);
             let blocked = blocks_hostile(attacker.type_id());
             let (recovering, ready) = {
                 let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -3743,7 +3757,7 @@ pub fn damage_accepted(world: World<'_>, ivy: Entity<'_>) {
             return;
         }
         if let Some(target) = reactive_target(world, ivy, attacker) {
-            let now = moddedmc_api::tick_count();
+            let now = combat_tick(ivy);
             begin_reactive_stance(world, ivy, target, now);
             let self_hurt = MOBS.get().and_then(|mobs| mobs.last_hurt_by_mob(ivy));
             let non_player = entities
@@ -3887,13 +3901,13 @@ pub fn target_tick(world: World<'_>, ivy: Entity<'_>) {
                     .unwrap_or_else(PoisonError::into_inner)
                     .entry(ivy.id())
                     .or_default()
-                    .projectile_punish_until = moddedmc_api::tick_count() + 35;
+                    .projectile_punish_until = combat_tick(ivy) + 35;
             }
             break;
         }
     }
     if ai.target(ivy).is_none()
-        && (moddedmc_api::tick_count() + ivy.id() as u64).is_multiple_of(10)
+        && (combat_tick(ivy) + ivy.id() as u64).is_multiple_of(10)
         && let Some(id) = nearest_hostile(world, ivy)
     {
         ai.set_target(world, ivy, Some(id));
@@ -4309,7 +4323,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         goal_phase::TICK => {}
         _ => return false,
     }
-    let now = moddedmc_api::tick_count();
+    let now = combat_tick(ivy);
     let (Some((id, at)), Some(view)) = (located, ivy.view()) else {
         let recovery = {
             let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -4498,9 +4512,9 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
     false
 }
 
-pub fn combat_clip(id: i32, moving: bool) -> Option<&'static str> {
+pub fn combat_clip(ivy: Entity<'_>, moving: bool) -> Option<&'static str> {
     let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
-    let state = states.get(&id)?;
+    let state = states.get(&ivy.id())?;
     if moddedmc_api::tick_count() < state.clutch_clip_until {
         return Some("main_hand_interact");
     }
@@ -4514,8 +4528,16 @@ pub fn combat_clip(id: i32, moving: bool) -> Option<&'static str> {
     if !state.stance {
         return None;
     }
+    let now = combat_tick(ivy);
+    if now < state.entering_until {
+        return Some(if state.sword_damage.is_some() {
+            "sword_unsheathe"
+        } else {
+            "to_orthodox"
+        });
+    }
     if let Some(retreat) = &state.retreat
-        && (retreat.start.is_some() || retreat.dodging(moddedmc_api::tick_count()))
+        && (retreat.start.is_some() || retreat.dodging(now))
     {
         return Some(
             match (

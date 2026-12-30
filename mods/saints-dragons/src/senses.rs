@@ -725,6 +725,21 @@ pub(crate) fn set_combat_target(
     changed && (target.is_none() || actual.is_some())
 }
 
+// DragonPerception.refreshTargetVisibility always notes the visible target.
+// The player behind that binding needs separate recognition. Resolve it before
+// taking the memory lock since vision reads the same memory.
+fn combat_contacts(
+    target: i32,
+    uuid: [u8; 16],
+    mounted: Option<([u8; 16], i32)>,
+    recognizes: impl FnOnce([u8; 16]) -> bool,
+) -> impl Iterator<Item = [u8; 16]> {
+    let rider = mounted.and_then(|(source, binding)| {
+        (binding == target && source != uuid && recognizes(source)).then_some(source)
+    });
+    std::iter::once(uuid).chain(rider)
+}
+
 fn refresh_mounted_target(world: World<'_>, mob: Entity<'_>) {
     let Some(ai) = MOB_AI.get() else { return };
     let current = ai.target(mob);
@@ -2351,7 +2366,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         return;
     };
     let now = tick_count();
-    let cursor = memory(mob.id(), |m| {
+    let (cursor, mounted) = memory(mob.id(), |m| {
         m.seen = now;
         // DragonVision expires projectile identities even on ticks without new evidence.
         m.projectiles
@@ -2372,7 +2387,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         {
             m.forget_target(t.evidence.source);
         }
-        m.cursor
+        (m.cursor, m.mounted_target)
     });
     if now.is_multiple_of(200)
         && let Some(all) = MEMORIES
@@ -2698,10 +2713,22 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             })
             .flatten();
         if let Some((uuid, at, true, true)) = observation {
-            let contact = (name == "cindervane").then(|| world.game_time()).flatten();
+            let contacts = (name == "cindervane")
+                .then(|| world.game_time())
+                .flatten()
+                .map(|tick| {
+                    let opponents = combat_contacts(id, uuid, mounted, |source| {
+                        mobs.by_uuid(world, &source).and_then(|rider| {
+                            entities.with_entity(world, rider, |e| recognizes(mob, e))
+                        }) == Some(true)
+                    });
+                    (tick, opponents)
+                });
             memory(mob.id(), |m| {
-                if let Some(tick) = contact {
-                    m.cindervane.contact(uuid, tick);
+                if let Some((tick, opponents)) = contacts {
+                    for opponent in opponents {
+                        m.cindervane.contact(opponent, tick);
+                    }
                 }
                 m.observe_target(
                     Track {
@@ -3612,6 +3639,58 @@ mod defense_tests {
         // Switching owners resets both channels, including the unselected one.
         assert_eq!(poll(8, 20.0, Some(8.0)).unwrap().target, 1);
         assert_eq!(poll(7, 20.0, None).unwrap().target, 2);
+    }
+
+    #[test]
+    fn cindervane_refreshes_the_mount_and_only_its_recognized_rider() {
+        let mount = [1; 16];
+        let rider = [2; 16];
+        for (binding, recognized, keep_rider) in [
+            (Some((rider, 9)), true, true),
+            (Some((rider, 9)), false, false),
+            (Some((rider, 8)), true, false),
+            (Some((mount, 9)), true, false),
+            (None, true, false),
+        ] {
+            let mut hits = crate::combat::encounters::Encounters::default();
+            hits.record(mount, 10, 1.0, 0.25);
+            hits.record(rider, 10, 4.0, 0.25);
+            for opponent in combat_contacts(9, mount, binding, |source| {
+                assert_eq!(binding, Some((rider, 9)));
+                assert_eq!(source, rider);
+                recognized
+            }) {
+                hits.contact(opponent, 110);
+            }
+            let scores = hits.scan(1_810, true, false).unwrap();
+            assert_eq!(scores.strongest(None, |id, _| Some(id)), None);
+            let retained = |uuid| scores.remembered(|id| (id == uuid).then_some((id, 5.0)));
+            assert_eq!(retained(mount), Some(mount));
+            assert_eq!(retained(rider), keep_rider.then_some(rider));
+            assert!(hits.scan(1_910, true, false).is_none());
+        }
+    }
+
+    #[test]
+    fn cindervane_rider_contact_changes_recency_without_granting_the_mount_a_hit() {
+        let mount = [1; 16];
+        let rider = [2; 16];
+        let rival = [3; 16];
+        for recognized in [false, true] {
+            let mut hits = crate::combat::encounters::Encounters::default();
+            hits.record(rider, 0, 4.0, 0.25);
+            hits.record(rival, 24, 1.0, 0.25);
+            for opponent in combat_contacts(9, mount, Some((rider, 9)), |_| recognized) {
+                hits.contact(opponent, 166);
+            }
+            let scores = hits.scan(180, true, false).unwrap();
+            assert_eq!(scores.strongest(None, |id, _| Some(id)), None);
+            let winner = scores.remembered(|id| {
+                assert_ne!(id, mount);
+                Some((id, 11.0))
+            });
+            assert_eq!(winner, Some(if recognized { rider } else { rival }));
+        }
     }
 
     #[test]

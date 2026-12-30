@@ -1,4 +1,4 @@
-# Saint's Dragons 0.9.88, IvyCombatBrain.clear and cancelPassiveUse.
+# Saint's Dragons 1.0.0c, IvyCombatBrain.tickRetreatRecovery, clear and cancelPassiveUse.
 # Run a paid food control, then interrupt the same
 # committed action before debit. Seed ownership and reproducible starting health only.
 mods target/mods/saints-dragons.mmc
@@ -69,7 +69,11 @@ cmd data merge entity @e[tag=ivy_food_control,limit=1] {Health:12f}
 await 10 Modified entity data of Villager
 cmd damage @e[tag=ivy_food_control,limit=1] 1 minecraft:mob_attack by @e[tag=ivy_food_control_cow,limit=1]
 await 10 Applied 1 damage to Villager
-cmd tick sprint 12t
+# Urgent food must not replace the ten-tick stance transition.
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: "ivy_oleander\.animation\.to_orthodox" && execute at @e[tag=ivy_food_control,limit=1] as @e[type=minecraft:item_display,distance=..4,limit=1,nbt={item:{id:"saintsdragons:ivy_oleander_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+cmd tick sprint 7t
 await 90 commands\.tick\.sprint\.report
 await-cmd 10 following entity data: 11(?:\.0)?f$ && data get entity @e[tag=ivy_food_control,limit=1] Health
 await-cmd 10 following entity data: "ivy_oleander\.animation\.orthodox_retreat_to_eat" && execute at @e[tag=ivy_food_control,limit=1] as @e[type=minecraft:item_display,distance=..4,limit=1,nbt={item:{id:"saintsdragons:ivy_oleander_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
@@ -101,8 +105,8 @@ cmd data merge entity @e[tag=ivy_food_control,limit=1] {NoAI:1b}
 await 10 Modified entity data of Villager
 
 # Interrupted: a real lethal hit arrives after the retreat started but before the debit.
-# A recruited Ivy below 12 HP can start urgent food recovery without the
-# stance wind-up, but native activation and clip publication can take longer.
+# A recruited Ivy below 12 HP queues urgent food during the ten-tick
+# stance transition. Allow two more ticks for activation and clip publication.
 # Require the active clip at T12. Its former debit is due no later than T54.
 # Down for three ticks and heal on T16 (29 or 30 rise ticks remain); inspect
 # T55. The earliest fresh passive debit is T59 (T45 rise end + 14).
