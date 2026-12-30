@@ -39,6 +39,9 @@ bot use 3005 300 3005 south
 bot expect inventory-within 10 menu 90
 bot inventory-click 49 left
 bot expect inventory-within 10 slot 10 minecraft:red_bed 1
+bot expect inventory-within 12 slot 30 minecraft:gray_dye 1
+bot inventory-click 30 left
+bot expect inventory-within 12 slot 30 minecraft:lime_dye 1
 await 12 expect inventory ok slot 10 red_bed 1
 bot inventory-click 10 left
 await 8 No space to deploy the sleeping bag

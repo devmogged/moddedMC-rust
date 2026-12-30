@@ -28,6 +28,11 @@ client-step 10 slot_click {"slot":49,"button":0}
 client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
+client-step 10 slot_click {"slot":30,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
 client-step 8 close_screen
 cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}]
 expect ^Test passed$
@@ -54,6 +59,11 @@ client-step 10 slot_click {"slot":49,"button":0}
 client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
+client-step 10 slot_click {"slot":30,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
 client-step 8 close_screen
 cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}]
 expect ^Test passed$
