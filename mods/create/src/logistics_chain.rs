@@ -35,7 +35,6 @@ use crate::{
 
 pub(crate) const ID: &str = "create:chain_conveyor";
 const CHAIN: &str = "minecraft:iron_chain";
-const CAPACITY: usize = 20;
 const MAX_CONNECTIONS: usize = 4;
 
 pub(crate) fn register(
@@ -270,7 +269,23 @@ impl Conveyor {
     }
 
     fn can_accept(&self) -> bool {
-        self.data.looping_packages.len() + self.data.travelling_packages.len() < CAPACITY
+        self.can_accept_at_capacity(crate::server_settings::chain_conveyor_capacity())
+    }
+
+    fn can_accept_at_capacity(&self, capacity: usize) -> bool {
+        // The released total is the number of loop packages plus the number
+        // of travelling connection entries, not the sum of their packages.
+        self.data.looping_packages.len() + self.data.travelling_packages.len() < capacity
+    }
+
+    fn can_accept_from_other(&self) -> bool {
+        self.can_accept_from_other_at_capacity(crate::server_settings::chain_conveyor_capacity())
+    }
+
+    fn can_accept_from_other_at_capacity(&self, capacity: usize) -> bool {
+        // The released automatic loop-to-connection admission is distinct:
+        // count the destination's loop packages only.
+        self.data.looping_packages.len() < capacity
     }
 
     fn add_loop(&mut self, package: ChainPackage) {
@@ -1155,7 +1170,7 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                     && kinetics
                         .get(offset(pos, step))
                         .and_then(|be| be.conveyor.as_ref())
-                        .is_some_and(|target| target.data.looping_packages.len() < CAPACITY)
+                        .is_some_and(Conveyor::can_accept_from_other)
                 {
                     item.position = 0.;
                     conveyor.add_travel(step, item);

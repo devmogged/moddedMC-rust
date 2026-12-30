@@ -632,9 +632,10 @@ mod stopped_paid_loop_tests {
 
     #[test]
     fn default_capacity_refuses_after_twenty_and_accepts_after_removal() {
+        let capacity = crate::release_settings::StartupSettings::DEFAULT.chain_conveyor_capacity;
         let mut conveyor = Conveyor::default();
-        for mark in 0..CAPACITY {
-            assert!(conveyor.can_accept());
+        for mark in 0..capacity {
+            assert!(conveyor.can_accept_at_capacity(capacity));
             conveyor.add_loop(ChainPackage {
                 position: 0.0,
                 item: package(mark as i32),
@@ -642,10 +643,58 @@ mod stopped_paid_loop_tests {
                 visual_id: 0,
             });
         }
-        assert_eq!(CAPACITY, 20);
-        assert!(!conveyor.can_accept());
+        assert_eq!(capacity, 20);
+        assert!(!conveyor.can_accept_at_capacity(capacity));
         conveyor.data.looping_packages.remove(0);
-        assert!(conveyor.can_accept());
+        assert!(conveyor.can_accept_at_capacity(capacity));
+    }
+
+    #[test]
+    fn released_configured_capacity_distinguishes_loop_and_travel_entries() {
+        use crate::release_settings::StartupSettings;
+        let settings = StartupSettings::read(
+            &"[logistics]\nchainConveyorCapacity = 2".parse().unwrap(),
+        );
+        let capacity = settings.chain_conveyor_capacity;
+        assert_eq!(capacity, 2);
+        for invalid in ["0", "-1", "2147483648", "2.0", "true"] {
+            let raw = format!("[logistics]\nchainConveyorCapacity = {invalid}");
+            assert_eq!(
+                StartupSettings::read(&raw.parse().unwrap()).chain_conveyor_capacity,
+                20
+            );
+        }
+        let raw = "[logistics]\nchainConveyorCapacity = 2147483647";
+        assert_eq!(
+            StartupSettings::read(&raw.parse().unwrap()).chain_conveyor_capacity,
+            2147483647
+        );
+        let chain_package = |mark| ChainPackage {
+            position: 0.0,
+            item: package(mark),
+            just_flipped: false,
+            visual_id: 0,
+        };
+        let mut conveyor = Conveyor::default();
+        let step = [6, 0, 0];
+        conveyor.connect(step);
+        conveyor.add_travel(step, chain_package(9901));
+        conveyor.add_travel(step, chain_package(9902));
+        assert!(conveyor.can_accept_at_capacity(capacity));
+        conveyor.add_loop(chain_package(9903));
+        assert!(!conveyor.can_accept_at_capacity(capacity));
+        assert!(conveyor.can_accept_from_other_at_capacity(capacity));
+        // A saved travelling entry remains counted even after its last item
+        // was removed, matching the released map until the link is removed.
+        conveyor.data.travelling_packages[0].packages.clear();
+        assert!(!conveyor.can_accept_at_capacity(capacity));
+        conveyor.add_loop(chain_package(9904));
+        assert!(!conveyor.can_accept_from_other_at_capacity(capacity));
+        conveyor.data.looping_packages.remove(0);
+        assert!(conveyor.can_accept_from_other_at_capacity(capacity));
+        assert!(!conveyor.can_accept_at_capacity(capacity));
+        assert!(conveyor.disconnect(step).is_empty());
+        assert!(conveyor.can_accept_at_capacity(capacity));
     }
 
     #[test]
