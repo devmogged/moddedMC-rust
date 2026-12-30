@@ -380,6 +380,7 @@ pub struct Recruit {
     pub(crate) mission: Option<crate::special::Mission>,
     pub(crate) noble: Option<crate::noble::Trader>,
     pub(crate) route: Option<crate::routes::ActiveRoute>,
+    pub(crate) paused_route: Option<crate::routes::PausedRoute>,
     /// Horizontal offset in the owner's local formation frame.
     pub(crate) formation: Option<[f64; 2]>,
     pub(crate) hold_formation: bool,
@@ -510,6 +511,7 @@ impl Recruit {
             mission: None,
             noble: None,
             route: None,
+            paused_route: None,
             formation: None,
             hold_formation: false,
             listening: true,
@@ -642,6 +644,7 @@ impl Recruit {
         self.mission = None;
         self.noble = None;
         self.route = None;
+        self.paused_route = None;
         self.clear_formation();
         self.target_order = None;
         self.order = Order::Hold;
@@ -673,6 +676,7 @@ impl Recruit {
         self.mission = None;
         self.group = None;
         self.route = None;
+        self.paused_route = None;
         self.clear_formation();
         self.target_order = None;
         self.color = 0;
@@ -714,6 +718,7 @@ impl Recruit {
         self.mission = None;
         self.group = None;
         self.route = None;
+        self.paused_route = None;
         self.clear_formation();
         self.target_order = None;
         self.move_target = None;
@@ -726,11 +731,23 @@ impl Recruit {
         self.hold_formation = false;
     }
 
+    // CommandEvents.checkPatrolLeaderState runs after a movement order.
+    // Further orders while paused must not discard the selected route.
+    pub(crate) fn interrupt_patrol(&mut self) {
+        if let Some(route) = self.route.take() {
+            self.paused_route = route.pause();
+        }
+    }
+
+    pub(crate) fn needs_patrol_tick(&self) -> bool {
+        self.route.is_some() || self.paused_route.is_some_and(|p| p.resupply_seconds != 0)
+    }
+
     pub fn cycle_order(&mut self, at: [f64; 3]) {
         if let Some(upkeep) = &mut self.upkeep {
             upkeep.finish_visit();
         }
-        self.route = None;
+        self.interrupt_patrol();
         self.clear_formation();
         self.target_order = None;
         self.move_target = None;
@@ -764,7 +781,7 @@ impl Recruit {
         if let Some(upkeep) = &mut self.upkeep {
             upkeep.finish_visit();
         }
-        self.route = None;
+        self.interrupt_patrol();
         self.clear_formation();
         self.target_order = None;
         self.order = Order::Wander;
@@ -1338,15 +1355,37 @@ impl Recruit {
             bytes.push(bytes[2]);
             bytes[2] = 30;
         }
+        if let Some(paused) = self.paused_route {
+            bytes.push(bytes[2]);
+            paused.encode(&mut bytes);
+            bytes[2] = 31;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=30) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=31) {
             return None;
         }
+        let (raw, version, paused_route) = if raw[2] == 31 {
+            let (base, trailer) = raw.split_at(
+                raw.len()
+                    .checked_sub(1 + crate::routes::PausedRoute::SIZE)?,
+            );
+            let (&version, data) = trailer.split_first()?;
+            if base.len() < 85 || !matches!(version, 6..=30) {
+                return None;
+            }
+            (
+                base,
+                version,
+                Some(crate::routes::PausedRoute::decode(data)?),
+            )
+        } else {
+            (raw, raw[2], None)
+        };
         // Old records and automatic nighttime rest need no extra bytes.
-        let rest_requested = raw[2] == 30;
+        let rest_requested = version == 30;
         let (raw, version) = if rest_requested {
             let (&version, base) = raw.split_last()?;
             if base.len() < 85 || !matches!(version, 2..=29) {
@@ -1354,7 +1393,7 @@ impl Recruit {
             }
             (base, version)
         } else {
-            (raw, raw[2])
+            (raw, version)
         };
         let listening = version != 29;
         let (raw, version) = if listening {
@@ -1633,6 +1672,13 @@ impl Recruit {
             1 => Some(raw[5..21].try_into().ok()?),
             _ => return None,
         };
+        if paused_route.is_some()
+            && (owner.is_none()
+                || !matches!(class, Class::PatrolLeader | Class::Captain)
+                || !matches!(version, 6 | 7))
+        {
+            return None;
+        }
         if owner.is_some() && retained_faction.is_some() {
             return None;
         }
@@ -1853,6 +1899,7 @@ impl Recruit {
             mission,
             noble,
             route,
+            paused_route,
             formation,
             hold_formation,
             listening,

@@ -138,7 +138,7 @@ pub(crate) fn tick(world: World<'_>) {
 }
 
 fn periodic(world: World<'_>, mob: Entity<'_>, state: Recruit) -> bool {
-    let resupply = state.route.is_some();
+    let resupply = state.needs_patrol_tick();
     let mission = state.mission.is_some();
     let noble = state.class == Class::Noble && state.owner.is_none();
     if state.owner.is_some()

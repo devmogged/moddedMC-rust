@@ -1981,7 +1981,7 @@ pub(crate) fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3]
     if let Some(upkeep) = &mut recruit.upkeep {
         upkeep.finish_visit();
     }
-    recruit.route = None;
+    recruit.interrupt_patrol();
     recruit.clear_formation();
     recruit.target_order = None;
     if order == recruit.order && order != Order::HoldHere {
@@ -2003,7 +2003,7 @@ pub(crate) fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
     if let Some(upkeep) = &mut recruit.upkeep {
         upkeep.finish_visit();
     }
-    recruit.route = None;
+    recruit.interrupt_patrol();
     recruit.clear_formation();
     recruit.target_order = None;
     // The explicit destination uses Java follow state 3, not state 2
@@ -2428,7 +2428,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 );
                 return UseResult::Success;
             }
-            state.route = None;
+            state.interrupt_patrol();
             state.clear_formation();
             state.target_order = None;
             state.order = Order::Return;
@@ -2449,7 +2449,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 );
                 return UseResult::Success;
             }
-            state.route = None;
+            state.interrupt_patrol();
             state.clear_formation();
             state.target_order = None;
             state.anchor = at;
@@ -2858,7 +2858,7 @@ pub(crate) fn set_formation_post(
 ) {
     if follow {
         state.clear_formation();
-        state.route = None;
+        state.interrupt_patrol();
         state.move_target = None;
         state.order = Order::Follow;
         state.formation = Some([anchor[0], anchor[2]]);

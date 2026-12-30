@@ -1078,10 +1078,6 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
     else {
         return false;
     };
-    if phase == goal_phase::STOP {
-        ai.stop(mob);
-        return false;
-    }
     let target = if patrol.leader {
         patrol.route.get(patrol.index).copied().map(center)
     } else {

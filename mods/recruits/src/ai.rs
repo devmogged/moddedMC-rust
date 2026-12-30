@@ -3288,7 +3288,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     || (state.owner.is_some() && crate::config::payment().enabled)
                     || state.upkeep.is_some()
                     || state.mission.is_some()
-                    || state.route.is_some())
+                    || state.needs_patrol_tick())
             {
                 crate::maintenance::enqueue(world, mob, &state, true);
             }
@@ -3309,6 +3309,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         FOLLOW => follow(phase, world, mob, &state),
         WANDER => wander(phase, world, mob, &state),
         MOVE_TO => move_to(phase, world, mob, &state),
+        // The order that interrupted a patrol can clear its route before STOP.
+        PATROL if phase == goal_phase::STOP => {
+            if let Some(ai) = MOB_AI.get() {
+                ai.stop(mob);
+            }
+            false
+        }
         PATROL if state.route.is_some() => crate::routes::goal(phase, world, mob, &state),
         PATROL => crate::patrols::goal(phase, world, mob, &state),
         _ => false,

@@ -166,7 +166,7 @@ pub(crate) fn apply(state: &mut Recruit, target: TargetOrder, at: [f64; 3]) {
     }
     state.order = target.order();
     state.anchor = at;
-    state.route = None;
+    state.interrupt_patrol();
     state.clear_formation();
     state.move_target = None;
     state.target_order = Some(target);

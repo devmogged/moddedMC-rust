@@ -51,7 +51,54 @@ pub(crate) struct ActiveRoute {
     resupplying: bool,
 }
 
+// PatrolLeaderScreen sends fresh waypoints on Resume. Only the route ID,
+// leader settings and supply cooldown need to survive the pause.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PausedRoute {
+    id: u64,
+    patrol: Patrol,
+    pub(crate) resupply_seconds: u16,
+}
+
+impl PausedRoute {
+    pub(crate) const SIZE: usize = 12;
+
+    pub(crate) fn encode(self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&self.id.to_le_bytes());
+        out.extend_from_slice(&self.patrol.flags().to_le_bytes());
+        out.extend_from_slice(&self.resupply_seconds.to_le_bytes());
+    }
+
+    pub(crate) fn decode(raw: &[u8]) -> Option<Self> {
+        let id = u64::from_le_bytes(raw.get(..8)?.try_into().ok()?);
+        let flags = u16::from_le_bytes(raw.get(8..10)?.try_into().ok()?);
+        let (_, patrol) = Patrol::decode(flags)?;
+        let resupply_seconds = u16::from_le_bytes(raw.get(10..)?.try_into().ok()?);
+        if id == 0 || flags != patrol.flags() || resupply_seconds > 600 {
+            return None;
+        }
+        Some(Self {
+            id,
+            patrol,
+            resupply_seconds,
+        })
+    }
+}
+
 impl ActiveRoute {
+    pub(crate) fn pause(&self) -> Option<PausedRoute> {
+        // Retreat and resupply switch to idle on interruption. Legacy
+        // snapshots without a route ID cannot identify a library entry.
+        if self.retreating || self.resupplying {
+            return None;
+        }
+        Some(PausedRoute {
+            id: self.id?,
+            patrol: self.patrol,
+            resupply_seconds: self.resupply_seconds,
+        })
+    }
+
     pub(crate) fn resupplying(&self) -> bool {
         self.resupplying
     }
@@ -675,6 +722,14 @@ pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
     else {
         return;
     };
+    // AbstractLeaderEntity.tick decrements this before the PAUSED branch.
+    if let Some(paused) = &mut state.paused_route {
+        if paused.resupply_seconds != 0 {
+            paused.resupply_seconds -= 1;
+            let _ = mobs.set_state(mob, &state.encode());
+        }
+        return;
+    }
     let Some(route) = &state.route else { return };
     let pending = |recruit: &Recruit| recruit.upkeep.as_ref().is_some_and(|target| target.forced);
     if route.resupply_seconds == 0 && !route.resupplying {
@@ -924,10 +979,6 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
     let (Some(route), Some(ai)) = (&state.route, MOB_AI.get()) else {
         return false;
     };
-    if phase == goal_phase::STOP {
-        ai.stop(mob);
-        return false;
-    }
     if crate::captain::mounted(world, mob, state) || crate::upkeep::needs_visit(world, mob, state) {
         return false;
     }
@@ -1401,7 +1452,9 @@ pub(crate) fn register(
                 parent: Some(parent),
                 name,
                 argument,
-                tag: (i + 1 == args.len()).then_some(tag),
+                // A single patrol argument is pause/resume. Existing
+                // pattern + pace orders continue through the same branch.
+                tag: (name == "pattern" || i + 1 == args.len()).then_some(tag),
             });
             parent = next;
         }
@@ -1467,14 +1520,26 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
             }
             if tag == FIRST + 19 {
                 let pattern = commands.string(&command, "pattern")?;
-                let pace = commands.string(&command, "pace")?;
-                return Some(edit_leader(
-                    world,
-                    sender,
-                    owner,
-                    selected?,
-                    LeaderEdit::Patrol(&pattern, &pace),
-                ));
+                let pace = commands.string(&command, "pace");
+                let (edit, feedback) = match (pattern.as_str(), pace.as_deref()) {
+                    ("pause", None) => (LeaderEdit::Pause, "Patrol paused"),
+                    ("resume", None) => {
+                        let Some(routes) = load(world) else {
+                            return Some(Err("Saved routes are unreadable"));
+                        };
+                        (LeaderEdit::Resume(routes), "Patrol resumed")
+                    }
+                    (_, Some(pace)) => (
+                        LeaderEdit::Patrol(&pattern, pace),
+                        "Patrol direction and pace updated",
+                    ),
+                    _ => return Some(Err("Choose pause, resume, or a patrol pattern and pace")),
+                };
+                let result = edit_leader(world, sender, owner, selected?, edit);
+                if result.is_ok() {
+                    command.reply(feedback);
+                }
+                return Some(result);
             }
             let Some(mut routes) = load(world) else {
                 return Some(Err("Saved routes are unreadable"));
@@ -1651,13 +1716,12 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     match result {
         Some(Ok(())) => {
             match tag - FIRST {
-                0 | 4 | 11 | 15..=18 => {}
+                0 | 4 | 11 | 15..=19 => {}
                 8 => command.reply("Patrol route assigned and started"),
                 9 => command.reply("Patrol route cleared"),
                 10 => command.reply("Route copied to recipient"),
                 13 => command.reply("Army roster assigned"),
                 14 => command.reply("Army roster cleared"),
-                19 => command.reply("Patrol direction and pace updated"),
                 _ => command.reply("Route saved"),
             }
             1
@@ -2325,7 +2389,85 @@ fn nearby_members(
 enum LeaderEdit<'a> {
     Assign(&'a Route),
     Clear,
+    Pause,
+    Resume(Routes),
     Patrol(&'a str, &'a str),
+}
+
+// AbstractLeaderEntity.loadRouteWaypointsFromData picks the nearest X/Z
+// anew and resets the return leg and wait, even on Resume.
+fn start_patrol(state: &mut Recruit, at: [f64; 3], route: &Route) -> Result<Order, &'static str> {
+    let mut active =
+        ActiveRoute::new(route.points.clone(), at).ok_or("Route must have valid waypoints")?;
+    active.id = Some(route.id);
+    if let Some(previous) = &state.route {
+        active.patrol = previous.patrol;
+    } else if let Some(paused) = state.paused_route {
+        active.patrol = paused.patrol;
+        active.resupply_seconds = paused.resupply_seconds;
+    }
+    active.patrol.reset_direction();
+    state.route = Some(active);
+    state.paused_route = None;
+    Ok(Order::Wander)
+}
+
+fn change_patrol(
+    state: &mut Recruit,
+    at: [f64; 3],
+    edit: LeaderEdit<'_>,
+) -> Result<(), &'static str> {
+    let reset_anchor = matches!(edit, LeaderEdit::Assign(_) | LeaderEdit::Clear);
+    let order = match edit {
+        LeaderEdit::Patrol(pattern, pace) => {
+            let patrol = state
+                .route
+                .as_mut()
+                .map(|r| &mut r.patrol)
+                .or_else(|| state.paused_route.as_mut().map(|r| &mut r.patrol))
+                .ok_or("Assign a patrol route first")?;
+            if !patrol.configure(pattern, pace) {
+                return Err("Choose loop or return and slow, normal or fast");
+            }
+            return Ok(());
+        }
+        LeaderEdit::Pause => {
+            let paused = state
+                .route
+                .as_ref()
+                .filter(|r| r.remaining == 0)
+                .and_then(ActiveRoute::pause)
+                .ok_or("Select a patrolling leader")?;
+            state.paused_route = Some(paused);
+            state.route = None;
+            Order::Follow
+        }
+        LeaderEdit::Clear => {
+            state.route = None;
+            state.paused_route = None;
+            Order::Hold
+        }
+        LeaderEdit::Assign(route) => start_patrol(state, at, route)?,
+        LeaderEdit::Resume(routes) => {
+            let paused = state.paused_route.ok_or("No paused patrol to resume")?;
+            let route = routes
+                .routes
+                .iter()
+                .find(|r| Some(r.owner) == state.owner && r.id == paused.id)
+                .ok_or("The paused route is no longer in your library")?;
+            start_patrol(state, at, route)?
+        }
+    };
+    state.move_target = None;
+    state.clear_formation();
+    state.target_order = None;
+    state.order = order;
+    // MessagePatrolLeaderSetPatrolState uses Follow and Wander, which
+    // leave the leader's saved return post intact.
+    if reset_anchor {
+        state.anchor = at;
+    }
+    Ok(())
 }
 
 fn edit_leader(
@@ -2370,53 +2512,25 @@ fn edit_leader(
                 return Err("Select your own living patrol leader");
             }
             let at = mob.view().ok_or("Leader position unavailable")?.position;
-            state.route = match edit {
-                LeaderEdit::Patrol(pattern, pace) => {
-                    let route = state.route.as_mut().ok_or("Assign a patrol route first")?;
-                    if !route.patrol.configure(pattern, pace) {
-                        return Err("Choose loop or return and slow, normal or fast");
-                    }
-                    // Retain the active waypoint, wait, roster and combat
-                    // target. The next navigation tick applies the new pace.
-                    return if mobs.set_state(mob, &state.encode()) {
-                        Ok(())
-                    } else {
-                        Err("Could not update leader")
-                    };
-                }
-                LeaderEdit::Assign(route) => {
-                    let mut active = ActiveRoute::new(route.points.clone(), at)
-                        .ok_or("Route must have valid waypoints")?;
-                    active.id = Some(route.id);
-                    if let Some(previous) = &state.route {
-                        active.patrol = previous.patrol;
-                        active.patrol.reset_direction();
-                    }
-                    Some(active)
-                }
-                LeaderEdit::Clear => None,
-            };
-            state.move_target = None;
-            state.clear_formation();
-            state.target_order = None;
-            state.order = if state.route.is_some() {
-                Order::Wander
-            } else {
-                Order::Hold
-            };
-            state.anchor = at;
+            let settings_only = matches!(edit, LeaderEdit::Patrol(..));
+            change_patrol(&mut state, at, edit)?;
             // Keep the original villager for dismissal. Bound the combined
             // image before changing navigation, including the same headroom
             // for later state updates that the reserve inventory requires.
             let image = state.encode();
-            if state.route.is_some() && image.len() > moddedmc_api::mobs::MAX_STATE - 512 {
+            if !settings_only
+                && state.route.is_some()
+                && image.len() > moddedmc_api::mobs::MAX_STATE - 512
+            {
                 return Err("Route too long for this leader; use fewer waypoints");
             }
             if !mobs.set_state(mob, &image) {
                 return Err("Could not update leader");
             }
-            let _ = ai.set_target(world, mob, None);
-            ai.stop(mob);
+            if !settings_only {
+                let _ = ai.set_target(world, mob, None);
+                ai.stop(mob);
+            }
             Ok(())
         })
         .unwrap_or(Err("Patrol leader is unavailable"))
@@ -2499,6 +2613,123 @@ mod tests {
             [0.0, 64.0, 0.0],
         )
         .unwrap()
+    }
+
+    fn patrol_library(owner: Id) -> Routes {
+        let mut routes = Routes::default();
+        assert!(routes.create(owner, "trail"));
+        routes.get_mut(owner, "trail").unwrap().points = waiting_route().points;
+        routes
+    }
+
+    #[test]
+    fn movement_pauses_a_waiting_patrol_and_resume_reloads_the_selected_route() {
+        let owner = [3; 16];
+        let at = [0., 64., 0.];
+        for class in [Class::PatrolLeader, Class::Captain] {
+            let mut routes = patrol_library(owner);
+            let mut leader = Recruit::new(class, at);
+            assert!(leader.hire(owner, at));
+            leader.original_villager = Some(vec![10, 0, 0, 0]);
+            let trail = routes.get(owner, "trail").unwrap();
+            change_patrol(&mut leader, at, LeaderEdit::Assign(trail)).unwrap();
+            let active = leader.route.as_mut().unwrap();
+            assert!(active.patrol.configure("return", "slow"));
+            active.resupply_seconds = 120;
+            active.arrive();
+            assert_eq!(active.remaining, 3);
+
+            crate::units::apply_movement(&mut leader, Order::Hold, at, at);
+            assert!(leader.route.is_none());
+            assert_eq!(leader.paused_route.unwrap().id, trail.id);
+            assert!(leader.needs_patrol_tick());
+            leader.cycle_order(at);
+            assert_eq!(leader.order, Order::Follow);
+            leader.move_to([9, 64, 0]);
+            let saved = leader.encode();
+            let mut loaded = Recruit::decode(&saved).unwrap();
+            assert_eq!(loaded, leader);
+            assert!(routes.rename(owner, "trail", "renamed"));
+            routes.get_mut(owner, "renamed").unwrap().points[1].position[0] = 10;
+            change_patrol(&mut loaded, [9., 64., 0.], LeaderEdit::Resume(routes)).unwrap();
+            assert_eq!(loaded.order, Order::Wander);
+            assert_eq!(loaded.anchor, at);
+            assert!(loaded.paused_route.is_none() && loaded.move_target.is_none());
+            let active = loaded.route.as_ref().unwrap();
+            assert_eq!((active.index, active.remaining), (1, 0));
+            assert_eq!(active.points[1].position, [10, 64, 0]);
+            assert_eq!(active.patrol.speed(), 0.4);
+            assert_eq!(active.resupply_seconds, 120);
+            assert_eq!(Recruit::decode(&loaded.encode()), Some(loaded));
+        }
+    }
+
+    #[test]
+    fn paused_patrol_is_scoped_to_the_owner_and_stable_route_id() {
+        let owner = [1; 16];
+        let at = [0., 64., 0.];
+        let mut routes = patrol_library(owner);
+        let mut leader = Recruit::new(Class::PatrolLeader, at);
+        assert!(leader.hire(owner, at));
+        change_patrol(
+            &mut leader,
+            at,
+            LeaderEdit::Assign(routes.get(owner, "trail").unwrap()),
+        )
+        .unwrap();
+        change_patrol(&mut leader, at, LeaderEdit::Pause).unwrap();
+        assert_eq!(leader.order, Order::Follow);
+        assert!(!leader.needs_patrol_tick());
+        change_patrol(&mut leader, at, LeaderEdit::Patrol("loop", "fast")).unwrap();
+        let paused = leader.clone();
+        let other = patrol_library([2; 16]);
+        assert!(change_patrol(&mut leader, at, LeaderEdit::Resume(other)).is_err());
+        assert!(routes.delete(owner, "trail"));
+        assert!(routes.create(owner, "trail"));
+        routes.get_mut(owner, "trail").unwrap().points = waiting_route().points;
+        assert!(change_patrol(&mut leader, at, LeaderEdit::Resume(routes)).is_err());
+        assert_eq!(leader, paused);
+        change_patrol(&mut leader, at, LeaderEdit::Clear).unwrap();
+        assert!(leader.paused_route.is_none());
+        assert_eq!(leader.order, Order::Hold);
+        let mut transferred = paused.clone();
+        assert!(transferred.transfer(owner, [2; 16]));
+        assert!(transferred.paused_route.is_none());
+        let mut released = paused;
+        assert!(released.dismiss());
+        assert!(released.paused_route.is_none());
+    }
+
+    #[test]
+    fn paused_patrol_rejects_invalid_images_and_non_patrol_interruptions() {
+        let mut route = waiting_route();
+        assert!(route.pause().is_none());
+        route.id = Some(1);
+        route.retreating = true;
+        assert!(route.pause().is_none());
+        route.retreating = false;
+        route.resupplying = true;
+        assert!(route.pause().is_none());
+        route.resupplying = false;
+        let mut leader = Recruit::new(Class::Captain, [0.; 3]);
+        assert!(leader.hire([1; 16], [0.; 3]));
+        leader.paused_route = route.pause();
+        leader.rest_requested = true;
+        leader.listening = false;
+        let saved = leader.encode();
+        assert_eq!(Recruit::decode(&saved), Some(leader.clone()));
+        let start = saved.len() - PausedRoute::SIZE;
+        for (offset, value) in [(0, 0), (8, 1), (11, 3)] {
+            let mut invalid = saved.clone();
+            invalid[start + offset] = value;
+            assert!(Recruit::decode(&invalid).is_none());
+        }
+        leader.order = Order::Wander;
+        leader.route = Some(route);
+        assert!(Recruit::decode(&leader.encode()).is_none());
+        leader.route = None;
+        leader.class = Class::Recruit;
+        assert!(Recruit::decode(&leader.encode()).is_none());
     }
 
     #[test]
