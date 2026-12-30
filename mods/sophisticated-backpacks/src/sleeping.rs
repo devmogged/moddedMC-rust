@@ -635,7 +635,14 @@ pub(super) fn toggle_key_menu(world: World<'_>, actor: Entity<'_>, ctx: Context)
         let bag = store.bags.get_mut(&ctx.bag)?;
         bag.upgrades[slot] = Some(after);
         let snapshot = bag.clone();
-        (store, saved_before, old_projection, projection, snapshot, enabled)
+        (
+            store,
+            saved_before,
+            old_projection,
+            projection,
+            snapshot,
+            enabled,
+        )
     };
     let mut access = vec![
         Access {
@@ -1397,7 +1404,10 @@ mod dye_component_tests {
         assert_eq!(key_interaction(&enabled), Some(true));
         let disabled = tank::set_field(&enabled, KEY_ENABLED, Value::Byte(0)).unwrap();
         assert_eq!(key_interaction(&disabled), Some(false));
-        assert_eq!(single_item_id(&disabled).as_deref(), Some(SLEEPING_UPGRADE.0));
+        assert_eq!(
+            single_item_id(&disabled).as_deref(),
+            Some(SLEEPING_UPGRADE.0)
+        );
         assert_eq!(
             custom_data(&disabled).unwrap().get("kept_marker"),
             Some(&Value::Int(17))
