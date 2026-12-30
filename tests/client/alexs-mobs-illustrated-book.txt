@@ -92,5 +92,11 @@ client close_screen
 client assert_no_render_errors
 # An oversized worker fills the top of its tile with 98 brown pixels. Forge has none.
 client assert_screenshot_pixels {"names":["illustrated-index-second"],"x":546,"y":378,"width":38,"height":6,"rgb":"4d2916","min":0,"max":0}
+# At 1280x720 Forge draws five lines, including the last word over the binding.
+# Count the full text and the final word independently in each 26.4.1 capture.
+client assert_screenshot_pixels {"names":["illustrated-eagle-recipes"],"x":270,"y":188,"width":380,"height":134,"rgb":"303030","min":5904,"max":5904}
+client assert_screenshot_pixels {"names":["illustrated-eagle-recipes"],"x":592,"y":308,"width":54,"height":14,"rgb":"303030","min":244,"max":244}
+client assert_screenshot_pixels {"names":["illustrated-eagle-reloaded"],"x":270,"y":188,"width":380,"height":134,"rgb":"303030","min":5904,"max":5904}
+client assert_screenshot_pixels {"names":["illustrated-eagle-reloaded"],"x":592,"y":308,"width":54,"height":14,"rgb":"303030","min":244,"max":244}
 client disconnect
 stop

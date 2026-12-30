@@ -150,8 +150,24 @@ class LocalReleaseTests(unittest.TestCase):
         self.assertEqual(len(page("cave_centipede")["entities"]), 5)
         self.assertEqual(len(page("void_worm")["entities"]), 7)
         self.assertEqual(len(page("sea_bear")["entities"]), 1)
-        self.assertEqual(len(page("bald_eagle")["recipes"]), 2)
-        self.assertGreaterEqual(page("bald_eagle")["last"], 2)
+        eagle = page("bald_eagle")
+        self.assertEqual(eagle["last"], 2)
+        self.assertEqual(
+            [(r["id"], r["page"], r["x"], r["y"], r["scale"]) for r in eagle["recipes"]],
+            [
+                ("alexsmobs:falconry_glove", 2, 210, 20, 1.3),
+                ("alexsmobs:falconry_hood", 2, 210, 110, 1.3),
+            ],
+        )
+        # Citadel keeps the final word on the overflowing line opposite the recipes.
+        with ZipFile(os.environ["ALEX_BOOK_JAR"]) as jar:
+            source = jar.read(book.BOOK + "en_us/bald_eagle.txt").decode("utf-8-sig")
+        paragraph = source.rsplit("<NEWLINE>", 1)[-1].strip()
+        rows = [row for row in eagle["lines"] if row[0] == 2]
+        self.assertEqual([(x, y) for _, x, y, _ in rows],
+                         [(10, 10), (10, 34), (10, 46), (10, 58), (10, 70)])
+        self.assertEqual(" ".join(row[3] for row in rows[1:]).strip(), paragraph)
+        self.assertEqual(rows[-1][3], " ".join(paragraph.split()[-7:]))
         self.assertEqual(
             page("hammerhead_shark")["recipes"][0]["result"]["count"], 6,
         )
