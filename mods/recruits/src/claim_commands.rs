@@ -11,7 +11,7 @@ use moddedmc_api::{
     commands::{Argument, Commands, Node},
     content::World,
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER},
-    player_transactions::{self, ArchiveEdit, ArchiveTransfers, SlotEdit},
+    player_transactions::{self, ArchiveEdit, ArchiveTransfers, InventorySnapshot, SlotEdit},
     saved_data::{self, Key, SavedData},
 };
 
@@ -249,6 +249,19 @@ fn decode(before: Option<&[u8]>) -> Result<Claims, &'static str> {
         None => Ok(Claims::default()),
         Some(bytes) => serde_json::from_slice(bytes).map_err(|_| "Claim data is unreadable"),
     }
+}
+
+fn payment_snapshot(
+    mut read: impl FnMut() -> Option<InventorySnapshot>,
+) -> Result<InventorySnapshot, &'static str> {
+    // The host takes nonblocking inventory and save locks. Give a concurrent
+    // writer one chance to finish before planning any debit. Never replay compare.
+    read()
+        .or_else(|| {
+            std::thread::yield_now();
+            read()
+        })
+        .ok_or("Inventory unavailable")
 }
 
 // Plan against full saved stacks; preserve all components in partial stacks.
@@ -489,7 +502,7 @@ fn run(tag: u64, command: &Command<'_>) -> Result<String, String> {
             if before.as_deref() == Some(replacement.as_slice()) {
                 return Ok("Claim already has those settings".into());
             }
-            let snapshot = transfers.snapshot(entity).ok_or("Inventory unavailable")?;
+            let snapshot = payment_snapshot(|| transfers.snapshot(entity))?;
             let currency = crate::units::hire_currency();
             let cost = if creative { 0 } else { cost };
             let debit = debit(&snapshot.slots, currency, cost)
@@ -742,4 +755,53 @@ fn siege_ratio(attackers: u32, defenders: u32) -> f64 {
 pub(crate) fn load_claims(world: moddedmc_api::content::World<'_>) -> Option<Claims> {
     let before = TRANSFERS.get()?.read(world, *KEY.get()?)?;
     decode(before.as_deref()).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{InventorySnapshot, debit, payment_snapshot};
+    use fastnbt::Value;
+    use std::collections::HashMap;
+
+    #[test]
+    fn busy_claim_read_can_recover_a_complete_split_payment() {
+        let currency = "minecraft:gold_ingot";
+        let stack = fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String(currency.into())),
+            ("count", Value::Int(2)),
+        ]))
+        .unwrap();
+        let mut slots = vec![Vec::new(); 41];
+        slots[0] = stack.clone();
+        slots[1] = stack;
+        let mut reads = [
+            None,
+            Some(InventorySnapshot {
+                slots,
+                selected: 0,
+                cursor: Vec::new(),
+            }),
+        ]
+        .into_iter();
+        let image = payment_snapshot(|| reads.next().unwrap()).unwrap();
+        assert!(debit(&image.slots, currency, 5).is_none());
+        let changes = debit(&image.slots, currency, 3).unwrap();
+        assert_eq!(changes.len(), 2);
+        assert_eq!(changes[0], (0, Vec::new()));
+        assert_eq!(changes[1].0, 1);
+        let left: HashMap<String, Value> = fastnbt::from_bytes(&changes[1].1).unwrap();
+        assert_eq!(left["id"], Value::String(currency.into()));
+        assert_eq!(left["count"], Value::Int(1));
+    }
+
+    #[test]
+    fn persistent_claim_read_failure_stays_closed() {
+        let mut reads = 0;
+        let result = payment_snapshot(|| {
+            reads += 1;
+            None
+        });
+        assert_eq!(result.err(), Some("Inventory unavailable"));
+        assert_eq!(reads, 2);
+    }
 }

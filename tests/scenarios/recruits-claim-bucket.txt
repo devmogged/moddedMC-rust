@@ -48,6 +48,11 @@ cmd save-all flush
 await 60 Saved the game
 bot cmd recruitsclaim create home
 await 15 Created claim #1 home; paid 3 minecraft:gold_ingot
+# Both halves of the split payment must agree with the server's total.
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:air 0
+bot expect inventory-within 10 slot 37 minecraft:gold_ingot 1
+await 15 \[bot\] did: expect inventory-within 10 slot 37 minecraft:gold_ingot 1
 cmd clear alice minecraft:gold_ingot 0
 await 15 Found 1 matching item
 cmd tick unfreeze
@@ -114,6 +119,10 @@ botstart alice
 await 30 \[bot\] joined as alice
 bot physics manual
 await 10 \[bot\] did: physics manual
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:air 0
+bot expect inventory-within 10 slot 37 minecraft:gold_ingot 1
+await 15 \[bot\] did: expect inventory-within 10 slot 37 minecraft:gold_ingot 1
 cmd clear alice minecraft:gold_ingot 0
 await 15 Found 1 matching item
 cmd tp alice 1026.5 101 1025.5 90 25

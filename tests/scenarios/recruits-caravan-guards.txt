@@ -23,15 +23,26 @@ await-cmd 25 ^Test passed && execute if block 1025 200 1025 minecraft:stone
 # Hire an actual Survival recruit before creating the patrol. A matching name
 # must not make an owned guard target the player who opens a caravan chest.
 cmd setblock 1025 201 1028 recruits:recruit_block
+await 15 Changed the block at 1025, 201, 1028
 cmd summon minecraft:villager 1026.5 201 1026.5 {NoAI:1b,Age:0}
 cmd gamemode survival alice
 cmd tp alice 1026.5 201 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 201 1025.5 if entity @a[name=alice,gamemode=survival,distance=..0.5]
+# Wait for Alice to see both the source villager and her payment before the one click.
+bot expect entity-within 15 minecraft:villager near 1026.5 201 1026.5 within 0.5 count 1
+await 20 \[bot\] did: expect entity-within 15 minecraft:villager
 cmd item replace entity alice hotbar.0 with minecraft:emerald 4
 await 15 Replaced a slot on alice
+bot expect inventory-within 10 slot 36 minecraft:emerald 4
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 4
 bot hotbar 0
 bot use 1025 201 1028
 await 25 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
-await-cmd 25 ^Test passed && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:air 0
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+bot cmd recruits status
+await 15 Your 1 loaded recruits
 cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add owned_guard
 cmd data merge entity @e[tag=owned_guard,limit=1] {CustomName:{text:"Caravan Guard"}}
 await-cmd 15 ^Test passed && execute if entity @e[tag=owned_guard,name="Caravan Guard"]
@@ -86,6 +97,8 @@ await-cmd 20 ^Test passed && execute as @e[tag=observer,limit=1] on target if en
 await-cmd 20 ^Test passed && execute as @e[tag=diagonal_guard,limit=1] on target if entity @s[name=alice]
 cmd execute as @e[tag=distant_guard,limit=1] on target run tag @s add wrongly_targeted
 cmd execute as @e[tag=renamed_guard,limit=1] on target run tag @s add wrongly_targeted
+cmd execute at alice if entity @e[tag=owned_guard,name="Caravan Guard",distance=..64]
+await 15 ^Test passed
 cmd execute as @e[tag=owned_guard,limit=1] on target run tag @s add wrongly_targeted
 cmd execute if entity @a[name=alice] unless entity @a[tag=wrongly_targeted]
 await 15 ^Test passed
