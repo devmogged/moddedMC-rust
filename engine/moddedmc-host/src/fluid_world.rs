@@ -150,14 +150,19 @@ fn replaceable_machine_flow(before: BlockStateId, source: BlockStateId) -> bool 
         && bucket_can_replace(before)
 }
 
-/// Only the ordinary native two-half flowers with the known counterpart rule.
+/// Only the ordinary native two-half plants with the known counterpart rule.
 /// The half is read from the actual state, never from a caller's replacement.
 pub fn paired_flower_half(state: BlockStateId) -> Option<DoubleBlockHalf> {
     use pumpkin_data::BlockId;
     (state.is_vanilla()
         && matches!(
             state.to_block().id,
-            BlockId::SUNFLOWER | BlockId::LILAC | BlockId::PEONY | BlockId::ROSE_BUSH
+            BlockId::SUNFLOWER
+                | BlockId::LILAC
+                | BlockId::PEONY
+                | BlockId::ROSE_BUSH
+                | BlockId::TALL_GRASS
+                | BlockId::LARGE_FERN
         ))
     .then(|| TallSeagrassLikeProperties::from_state_id(state).half)
 }
@@ -192,7 +197,7 @@ fn machine_displacement(before: BlockStateId, source: BlockStateId) -> bool {
     let state = before.to_state();
     let id = before.to_block().id;
     // A tag override must not turn an arbitrary attached structure into a
-    // paid one-cell harvest. Only the known paired flowers also have an
+    // paid one-cell harvest. Only the known paired plants also have an
     // exact counterpart plan below.
     let single_plant = pumpkin_data::tag::Block::MINECRAFT_SMALL_FLOWERS
         .1
@@ -1645,5 +1650,51 @@ mod paired_flower_tests {
         ));
         assert!(paired_flower_half(Block::DANDELION.default_state.id).is_none());
         assert!(paired_flower_position(BlockPos::new(8, i32::MAX, 9), lower).is_none());
+    }
+
+    #[test]
+    fn tall_grass_and_large_fern_need_their_own_adjacent_opposite_half() {
+        let position = BlockPos::new(8, 72, 9);
+        let other = BlockPos::new(8, 73, 9);
+        let states = [&Block::TALL_GRASS, &Block::LARGE_FERN].map(|block| {
+            let mut properties = TallSeagrassLikeProperties::from_state_id(block.default_state.id);
+            properties.half = DoubleBlockHalf::Lower;
+            let lower = properties.to_state_id(block);
+            properties.half = DoubleBlockHalf::Upper;
+            (lower, properties.to_state_id(block))
+        });
+        for (lower, upper) in states {
+            assert!(matches!(
+                paired_flower_half(lower),
+                Some(DoubleBlockHalf::Lower)
+            ));
+            assert!(matches!(
+                paired_flower_half(upper),
+                Some(DoubleBlockHalf::Upper)
+            ));
+            for source in [Block::WATER.default_state.id, Block::LAVA.default_state.id] {
+                assert!(paired_flower_matches(position, lower, source, other, upper));
+                assert!(paired_flower_matches(other, upper, source, position, lower));
+                assert!(!paired_flower_matches(
+                    position, lower, source, other, lower
+                ));
+                assert!(!paired_flower_matches(
+                    position,
+                    lower,
+                    source,
+                    BlockPos::new(8, 74, 9),
+                    upper
+                ));
+            }
+        }
+        assert!(!paired_flower_matches(
+            position,
+            states[0].0,
+            Block::WATER.default_state.id,
+            other,
+            states[1].1
+        ));
+        assert!(paired_flower_half(Block::SHORT_GRASS.default_state.id).is_none());
+        assert!(paired_flower_half(Block::FERN.default_state.id).is_none());
     }
 }

@@ -29,10 +29,24 @@ def selector(value):
             and all(isinstance(x, str) and literal_id(x.removeprefix("#")) for x in items))
 
 
+def feature_ids(value):
+    features = value["features"]
+    if literal_id(features):
+        return [features]
+    # NeoForge's ordinary AddFeatures biome modifier uses a placed-feature
+    # holder set; this source-only reader resolves direct IDs, not tags or
+    # a custom modifier's possibly different codec.
+    if (value["type"] == PLAIN and isinstance(features, list)
+            and 1 <= len(features) <= 64 and all(literal_id(x) for x in features)
+            and len(set(features)) == len(features)):
+        return features
+    return []
+
+
 def modifier_model(value):
     common = {"type", "features", "step"}
     if (not isinstance(value, dict) or not common <= value.keys()
-            or value["step"] != STEP or not literal_id(value["features"])):
+            or value["step"] != STEP or not feature_ids(value)):
         return None
     if value["type"] == PLAIN and value.keys() == common | {"biomes"} and selector(value["biomes"]):
         return {"biomes": value["biomes"]}
@@ -61,6 +75,23 @@ def node(release, path):
     return value, dict(path=path, sha256=hashlib.sha256(raw).hexdigest())
 
 
+def feature_chain(release, ns, placed_id):
+    placed_value, placed = node(release, path_for(ns, "placed_feature", placed_id))
+    if (not isinstance(placed_value, dict) or placed_value.keys() != {"feature", "placement"}
+            or not literal_id(placed_value["feature"])
+            or not isinstance(steps := placed_value["placement"], list) or not 1 <= len(steps) <= 64
+            or not all(isinstance(step, dict) and literal_id(step.get("type")) for step in steps)):
+        raise ValueError("unrecognized placed feature source")
+    configured, _ = configured_path(release, ns, placed_value["feature"])
+    config_value, config = node(release, configured)
+    if (not isinstance(config_value, dict) or config_value.keys() != {"type", "config"}
+            or not literal_id(config_value["type"]) or not isinstance(config_value["config"], dict)):
+        raise ValueError("unrecognized configured feature source")
+    return dict(placed_id=placed_id, placed=placed, placement_types=[step["type"] for step in steps],
+                configured_id=placed_value["feature"], configured=config,
+                configured_type=config_value["type"])
+
+
 def select(release):
     for path in sorted(release.data):
         ns, sep, tail = path.partition(ROOT)
@@ -70,26 +101,22 @@ def select(release):
             value, modifier = node(release, path)
             if (filter_fields := modifier_model(value)) is None:
                 continue
-            placed_value, placed = node(release, path_for(ns, "placed_feature", value["features"]))
-            if (not isinstance(placed_value, dict) or placed_value.keys() != {"feature", "placement"}
-                    or not literal_id(placed_value["feature"])
-                    or not isinstance(steps := placed_value["placement"], list) or not 1 <= len(steps) <= 64
-                    or not all(isinstance(step, dict) and literal_id(step.get("type")) for step in steps)):
-                continue
-            configured, _ = configured_path(release, ns, placed_value["feature"])
-            config_value, config = node(release, configured)
-            if (not isinstance(config_value, dict) or config_value.keys() != {"type", "config"}
-                    or not literal_id(config_value["type"]) or not isinstance(config_value["config"], dict)):
-                continue
+            # Check every member first so a missing or foreign later member
+            # cannot produce a partial receipt for the modifier.
+            chains = [feature_chain(release, ns, key) for key in feature_ids(value)]
         except ValueError:
             continue
-        yield dict(
-            status="source_only", modifier=modifier, modifier_type=value["type"], step=value["step"],
-            declarations=filter_fields, placed_id=value["features"], placed=placed,
-            placement_types=[step["type"] for step in steps], configured_id=placed_value["feature"],
-            configured=config, configured_type=config_value["type"],
-            biome_membership="not_evaluated", generation_behavior="not_evaluated",
-        )
+        for index, chain in enumerate(chains):
+            row = dict(
+                status="source_only", modifier=modifier, modifier_type=value["type"], step=value["step"],
+                declarations=filter_fields, **chain,
+                biome_membership="not_evaluated", generation_behavior="not_evaluated",
+            )
+            if isinstance(value["features"], list):
+                # Preserve declaration order and the full original literal
+                # list, with a zero-based index for each inspected chain.
+                row.update(declared_features=list(value["features"]), feature_index=index)
+            yield row
 
 
 def main(argv=None):
