@@ -299,6 +299,300 @@ jobs:
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           bash scripts/qualify-alex-enderiophage.sh "$before" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
+      - name: Check paid Backpack Tool Swapper key cycle across cold restart
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.base_ref == 'main' && github.head_ref == 'dot/pack-bp-advanced-tool-swapper-native-public-trial-dec30' && github.event.pull_request.head.repo.full_name == github.repository
+        id: bp_tool_native
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          product=d5acab6368469a61f48f2086cc068bbaa37d8b21
+          test "$(git ls-remote --exit-code --refs origin refs/heads/dot/pack-bp-advanced-tool-swapper-marked-key-cycle-source-only-dec30)" = "$(printf '%s\t%s' "$product" 'refs/heads/dot/pack-bp-advanced-tool-swapper-marked-key-cycle-source-only-dec30')"
+          git fetch --no-tags --depth=1 origin "$PR_HEAD" "$product"
+          test "$(git rev-parse "$product^{tree}")" = 653f403f5c0c20c108b34b1d0192081fe7ce3a12
+          merged=$(git rev-parse HEAD)
+          trap 'rc=$?; if ! git checkout --quiet --detach "$merged" || ! python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack; then if (( rc == 0 )); then rc=1; fi; fi; exit "$rc"' EXIT
+          git checkout --quiet --detach "$PR_HEAD"
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git cat-file -p HEAD | awk 'BEGIN {headers=1} /^$/ {headers=0} headers && /^parent / {print $2}')" = "$product"
+          [[ "$(git diff --name-status --no-renames "$product" "$PR_HEAD")" = $'M\t.github/scripts/test-ci-cache-helper.py\nM\t.github/workflows/ci.yml' ]]
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
+          test "$(git rev-parse HEAD:mods/sophisticated-backpacks/src/tool_swapper.rs)" = 393056be0356808cc1744619f92e37b89d6ea470
+          test "$(git rev-parse HEAD:tests/scenarios/sophisticated-backpacks-advanced-tool-swapper-key-cycle.txt)" = 40d8e9da1bc5048abf58e24727bf33784304e24d
+          test "$(git rev-parse HEAD:tests/client/sophisticated-backpacks-advanced-tool-swapper-key-cycle.txt)" = 2bb3c791422f86d0e2d0612fdbb3e694701ad441
+          test "$(git rev-parse HEAD:engine/moddedmc-bot/src/main.rs)" = af7d9b78304df56d8c9e482ceb980dc52f43584b
+          test "$(git rev-parse HEAD:engine/moddedmc-bot/src/actions.rs)" = df2c1ac96fc002db3c637635d15e398cca941d81
+          test "$(git rev-parse HEAD:Cargo.lock)" = 2006b6a67cebb3898b7edb895abbc6b7894feb44
+          test "$(git rev-parse HEAD:engine/Cargo.lock)" = 789bbd9b3a56ae95ba2516dbf5eccc983bdaf903
+          python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
+          root=$(pwd -P)
+          test "$(realpath -e -- "$GITHUB_WORKSPACE")" = "$root"
+          run_root="$root/run"
+          if [[ -e "$run_root" || -L "$run_root" ]]; then
+            [[ -d "$run_root" && ! -L "$run_root" && "$(realpath -e -- "$run_root")" = "$run_root" ]]
+          else
+            mkdir -- "$run_root"
+          fi
+          work="$run_root/ci-bp-tool-cycle"
+          evidence="$run_root/ci-bp-tool-cycle-evidence"
+          [[ ! -e "$work" && ! -L "$work" && ! -e "$evidence" && ! -L "$evidence" ]]
+          mkdir -- "$evidence"
+          [[ "$(realpath -e -- "$evidence")" = "$evidence" && ! -L "$evidence" ]]
+          temp_root=$(realpath -e -- "$RUNNER_TEMP")
+          source_inputs=(Cargo.lock engine/Cargo.lock mods/sophisticated-backpacks/src/tool_swapper.rs tests/scenarios/sophisticated-backpacks-advanced-tool-swapper-key-cycle.txt tests/client/sophisticated-backpacks-advanced-tool-swapper-key-cycle.txt engine/moddedmc-bot/src/main.rs engine/moddedmc-bot/src/actions.rs)
+          sha256sum --check --status <<'BP_TOOL_FROZEN_INPUTS'
+          dd6dbf80bcb8aa45097a581d059d91d1f105fdb3c615a598d648d990c51f5a5d  Cargo.lock
+          682f52b049c46d30f6c95689242856218b99744e2b6cf491abac126c98536ae3  engine/Cargo.lock
+          fad25437a3eb0f64b3b180cfda96a6b9791742c315447c9c8ea30531d83b3c2f  mods/sophisticated-backpacks/src/tool_swapper.rs
+          8b1f63f58732fe0cfba421ec14dc40cff76088933308ea5e5b36360892feea17  tests/scenarios/sophisticated-backpacks-advanced-tool-swapper-key-cycle.txt
+          151806ca31f777a5d3fbdd37e2714401a6728e3b176a0057879fe54640bd2324  tests/client/sophisticated-backpacks-advanced-tool-swapper-key-cycle.txt
+          b0665a7b82d450316427721206bfeaf5946c3cd5007c53691271bd7462b0154a  engine/moddedmc-bot/src/main.rs
+          eac19e0fa0e61e8de62f8e6293e771c7360599599a3f61111e15df6727f310ce  engine/moddedmc-bot/src/actions.rs
+          BP_TOOL_FROZEN_INPUTS
+          source_hashes=$(sha256sum -- "${source_inputs[@]}")
+          {
+            git rev-parse HEAD
+            git -C engine/pumpkin rev-parse HEAD
+            rustc --version
+            cargo --version
+            pwsh --version
+            printf '%s\n' "$source_hashes"
+          } | tee "$evidence/inputs.txt"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          printf 'free_disk_kib=%s available_memory_kib=%s\n' "$(df -Pk "$PWD" | awk 'NR==2 {print $4}')" "$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
+          # The original CI step already admitted the public Mojang 26.4.1 jar.
+          # Revalidate its current cached bytes against the official metadata as that step does for downloads.
+          jar="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          test "$MC_VERSION" = 26.4.1
+          [[ "$jar" = "$root/cache/mc-26.4.1/server.jar" && -f "$jar" && ! -L "$jar" && "$(realpath -e -- "$jar")" = "$jar" ]]
+          test "$(stat -c '%s' -- "$jar")" = 64187408
+          printf '%s  %s\n' ca9ff6a1b27e603d4abb3660eb00884019675471f8cfe99a4f4659d2c79ffa96 "$jar" | sha256sum --check --status
+          manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
+          version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
+          metadata=$(curl -fsSL --retry 3 "$version_url")
+          server_sha1=$(jq -er '.downloads.server.sha1' <<< "$metadata")
+          printf '%s  %s\n' "$server_sha1" "$jar" | sha1sum --check --status
+          export MODDEDMC_ASSET_JARS="$jar"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/bp-tool-cycle-target"
+          mods="$RUNNER_TEMP/bp-tool-cycle-mods"
+          test ! -e "$mods"
+          # Single locked Backpack build; the ordinary pack-mod call reuses this exact target.
+          cargo build --locked --profile pack -p sophisticated-backpacks
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate sophisticated-backpacks -OutDir "$mods"
+          git diff --exit-code -- Cargo.lock engine/Cargo.lock
+          test "$(find "$mods" -maxdepth 1 -type f -name '*.mmc' | wc -l)" = 1
+          runtime_inputs=("$jar" "$root/engine/target/debug/pack-dev" "$root/engine/target/debug/moddedmc-bot" "$mods/sophisticated-backpacks.mmc")
+          runtime_hashes=$(sha256sum -- "${runtime_inputs[@]}")
+          labels=(server.jar pack-dev moddedmc-bot sophisticated-backpacks.mmc)
+          {
+            for i in "${!runtime_inputs[@]}"; do
+              digest=$(sha256sum -- "${runtime_inputs[i]}")
+              printf '%s bytes=%s sha256=%s\n' "${labels[i]}" "$(stat -c '%s' -- "${runtime_inputs[i]}")" "${digest%% *}"
+            done
+          } | tee -a "$evidence/inputs.txt"
+          # Immediately before dispatch, refuse an unexpected world/output created during build.
+          [[ -d "$run_root" && ! -L "$run_root" && "$(realpath -e -- "$run_root")" = "$run_root" ]]
+          [[ ! -e "$work" && ! -L "$work" && -d "$evidence" && ! -L "$evidence" && "$(realpath -e -- "$evidence")" = "$evidence" ]]
+          max_bytes=67108864
+          bounded_text() {
+            local path="$1" bytes
+            [[ -f "$path" && ! -L "$path" && "$(realpath -e -- "$path")" = "$path" ]] || return 1
+            bytes=$(stat -c '%s' -- "$path") || return 1
+            (( bytes > 0 && bytes <= max_bytes ))
+          }
+          bounded_total() {
+            local total=0 path bytes
+            for path in "$@"; do
+              bounded_text "$path" || return 1
+              bytes=$(stat -c '%s' -- "$path") || return 1
+              total=$((total + bytes))
+              (( total <= max_bytes )) || return 1
+            done
+          }
+          bounded_text "$evidence/inputs.txt"
+          [[ "$(find "$evidence" -mindepth 1 -maxdepth 1 -printf '%f\n')" = inputs.txt ]]
+          [[ "$(sha256sum -- "${source_inputs[@]}")" = "$source_hashes" ]]
+          inputs_hash=$(sha256sum -- "$evidence/inputs.txt")
+          stdout=$(mktemp --tmpdir="$temp_root" bp-tool-native-trial.XXXXXXXX.stdout)
+          # The fresh runner binds loopback and uses the sole synthetic fixture identity.
+          # Do not propagate CI tokens, credentials, private cache settings or user HOME
+          # to the gameplay child. The only asset jar is already verified and public.
+          isolated_home=$(mktemp -d --tmpdir="$temp_root" bp-tool-native-trial-home.XXXXXXXX)
+          pwsh_exe=$(realpath -e -- "$(command -v pwsh)")
+          test -x "$pwsh_exe"
+          scenario_rc=0
+          env -i PATH="$PATH" HOME="$isolated_home" TMPDIR="$isolated_home" LANG=C.UTF-8 RUST_LOG=info POWERSHELL_TELEMETRY_OPTOUT=1 MODDEDMC_ASSET_JARS="$jar" "$pwsh_exe" -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/sophisticated-backpacks-advanced-tool-swapper-key-cycle.txt -RunDir run/ci-bp-tool-cycle -Port 31132 -Seed 6207 -ViewDistance 3 -SimulationDistance 3 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Keep -Exe "$PWD/engine/target/debug/pack-dev" -BotExe "$PWD/engine/target/debug/moddedmc-bot" -ModsDirectory "$mods" > "$stdout" 2>&1 || scenario_rc=$?
+          # Preserve only the existing exact bounded combined raw scenario log and
+          # the direct runner's stdout; never publish the kept world or staged mods.
+          copy_exact_bounded() {
+            local src="$1" dst="$2" stage="$2.partial"
+            bounded_text "$src" || return 1
+            [[ ! -e "$dst" && ! -L "$dst" && ! -e "$stage" && ! -L "$stage" ]] || return 1
+            cp --no-clobber -- "$src" "$stage" || return 1
+            bounded_text "$stage" && cmp -s -- "$src" "$stage" || return 1
+            mv --no-clobber -- "$stage" "$dst" || return 1
+            [[ ! -e "$stage" && ! -L "$stage" ]] && bounded_text "$dst" && cmp -s -- "$src" "$dst"
+          }
+          evidence_intact=0
+          if [[ -d "$evidence" && ! -L "$evidence" && "$(realpath -e -- "$evidence")" = "$evidence" ]] &&
+             bounded_text "$evidence/inputs.txt" &&
+             [[ "$(sha256sum -- "$evidence/inputs.txt")" = "$inputs_hash" ]] &&
+             [[ "$(find "$evidence" -mindepth 1 -maxdepth 1 -printf '%f\n')" = inputs.txt ]]; then
+            evidence_intact=1
+          fi
+          retained=0
+          if (( evidence_intact )) &&
+             [[ -d "$work" && ! -L "$work" && "$(realpath -e -- "$work")" = "$work" ]] &&
+             copy_exact_bounded "$work/scenario.log" "$evidence/scenario.log" &&
+             copy_exact_bounded "$stdout" "$evidence/scenario.stdout"; then
+            retained=1
+          fi
+          source_inputs_unchanged=0
+          if [[ "$(sha256sum -- "${source_inputs[@]}")" = "$source_hashes" ]]; then
+            source_inputs_unchanged=1
+          fi
+          runtime_inputs_unchanged=0
+          if [[ "$(sha256sum -- "${runtime_inputs[@]}")" = "$runtime_hashes" ]]; then
+            runtime_inputs_unchanged=1
+          fi
+          public_text_ok=0
+          screen_hashes=''
+          screen_projection=$(mktemp --tmpdir="$temp_root" bp-tool-native-trial-screen.XXXXXXXX.txt)
+          if (( retained && source_inputs_unchanged && runtime_inputs_unchanged )) &&
+             bounded_total "$evidence/inputs.txt" "$evidence/scenario.log" "$evidence/scenario.stdout" &&
+             screen_hashes=$(cd "$evidence" && sha256sum -- inputs.txt scenario.log scenario.stdout) &&
+             python3 -B -S - "$evidence" "$jar" > "$screen_projection" <<'BP_TOOL_PUBLIC_EVIDENCE'
+          import os, re, stat, sys
+          from pathlib import Path
+          root, public_jar = Path(sys.argv[1]), sys.argv[2]
+          maximum = 67108864
+          def refuse(category):
+              print("Backpack Tool Swapper public evidence refused: " + category)
+              raise SystemExit(1)
+          def read_exact(name):
+              path = root / name
+              try:
+                  if path.resolve(strict=True) != path:
+                      refuse("redirected evidence")
+                  with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+                      st = os.fstat(stream.fileno())
+                      if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= maximum:
+                          refuse("evidence size/type")
+                      data = stream.read(maximum + 1)
+                      if len(data) != st.st_size or stream.read(1):
+                          refuse("evidence changed")
+                  text = data.decode("utf-8-sig", errors="strict")
+              except (OSError, UnicodeError):
+                  refuse("evidence read/encoding")
+              # Normalize color escapes only for refusal/typed projection. Stored
+              # artifact bytes are unmodified; nothing is redacted.
+              clean = re.sub(r"\x1b\[[0-9;]*m", "", text)
+              if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", clean):
+                  refuse("unexpected control data")
+              if re.search(r"(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----|authorization\s*:\s*(?:bearer|basic)\s+\S+|\b(?:access_token|api[_-]?key|client_secret|private_key|password|cookie)\s*[:=]\s*\S+", clean):
+                  refuse("credential-like content")
+              if re.search(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16})\b", clean):
+                  refuse("credential-like token")
+              if re.search(r"(?m)(?:^|\s)(?:[A-Z_][A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|CREDENTIALS|COOKIE)|PATH|HOME|USER|GITHUB_[A-Z0-9_]+|ACTIONS_[A-Z0-9_]+)\s*=\s*\S+", clean):
+                  refuse("environment assignment")
+              if re.search(r"(?i)(?:^|[/\\])(?:\.ssh|\.aws|\.kube|\.codex|\.git-credentials|\.config[/\\](?:gh|gcloud)|cross-workspace-inputs)(?:[/\\]|\b)", clean):
+                  refuse("private path")
+              for line in clean.splitlines():
+                  if "moddedmc: cannot read local asset JAR" in line:
+                      refuse("unverified asset admission")
+                  if "moddedmc: using local " in line and not line.endswith("moddedmc: using local " + public_jar + " resource assets"):
+                      refuse("unexpected asset admission")
+                  for match in re.finditer(r"\b(?:joined as|UUID of player)\s+([A-Za-z0-9_]{1,16})\b|\b([A-Za-z0-9_]{1,16})\s+(?:joined the game|left the game|logged in)\b", line):
+                      if (match.group(1) or match.group(2)) != "ToolCycle":
+                          refuse("unexpected player identity")
+              return clean
+          raw = read_exact("scenario.log")
+          stdout = read_exact("scenario.stdout")
+          read_exact("inputs.txt")
+          # Emit only exact typed synthetic observations to the ordinary job log.
+          # Full unmodified raw and runner stdout are separately allowlisted files.
+          for line in stdout.splitlines():
+              if not line.lstrip().startswith("ok: "):
+                  continue
+              cue = re.search(r"\bBP_TOOL_CYCLE_(?:ARENA_LOADED|REAL_FUNDS|INSTALLED_AND_PAID_CARGO|FIRST_EXACT_A1|SECOND_DIAMOND_A2_BANK|STALE_MARKED_SUBSTITUTE_REFUSED|NEXT_PAID_A2|A2_ACTUAL_HOE_DURABILITY|WARM_CUSTODY|COLD_CUSTODY|FINAL_PHYSICAL_RETURNS)\s*$", line)
+              age = re.search(r"Completed overworld game time [0-9]+: [0-9]+ tick\(s\)$", line)
+              seed = re.search(r"Seed: \[6207\]$", line)
+              uuid = re.search(r"following entity data:\s*(\[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\])$", line)
+              for item in (cue, age, seed, uuid):
+                  if item:
+                      print("synthetic fixture observation: " + (item.group(1) if item is uuid else item.group(0).strip()))
+          for value in re.findall(r"(?m)^\[scenario\] normal-stop exit-code=(-?\d+)$", raw):
+              print("synthetic normal-stop exit-code=" + value)
+          print("Backpack Tool Swapper public synthetic evidence screen passed")
+          BP_TOOL_PUBLIC_EVIDENCE
+          then
+            if [[ "$(cd "$evidence" && sha256sum -- inputs.txt scenario.log scenario.stdout)" = "$screen_hashes" ]]; then
+              public_text_ok=1
+            fi
+          fi
+          # The only destructive target is the isolated, originally absent,
+          # hard-coded RunDir which this exact invocation just finished.
+          cleanup_status=refused
+          if [[ -d "$work" && ! -L "$work" && "$(realpath -e -- "$work")" = "$work" ]] &&
+             [[ "$(dirname -- "$work")" = "$run_root" && "$(basename -- "$work")" = ci-bp-tool-cycle ]]; then
+            if rm -rf --one-file-system -- "$work" && [[ ! -e "$work" && ! -L "$work" ]]; then
+              cleanup_status=disposed
+            fi
+          elif [[ ! -e "$work" && ! -L "$work" ]]; then
+            cleanup_status=not_created
+          fi
+          terminal_written=0
+          if (( evidence_intact )) &&
+             [[ -d "$evidence" && ! -L "$evidence" && "$(realpath -e -- "$evidence")" = "$evidence" &&
+                ! -e "$evidence/terminal.txt" && ! -L "$evidence/terminal.txt" ]]; then
+            if (
+              set -o noclobber
+              {
+                printf 'scenario_rc=%s\nretained_exact_raw=%s\npublic_text_ok=%s\nsource_inputs_unchanged=%s\nruntime_inputs_unchanged=%s\ncleanup_status=%s\n' "$scenario_rc" "$retained" "$public_text_ok" "$source_inputs_unchanged" "$runtime_inputs_unchanged" "$cleanup_status" || exit 1
+                if (( retained && public_text_ok && source_inputs_unchanged && runtime_inputs_unchanged )); then
+                  (cd "$evidence" && sha256sum -- inputs.txt scenario.log scenario.stdout &&
+                   stat -c '%s %n' -- inputs.txt scenario.log scenario.stdout) || exit 1
+                fi
+              } > "$evidence/terminal.txt"
+            ); then
+              terminal_written=1
+              cat -- "$evidence/terminal.txt"
+            fi
+          fi
+          printf 'Backpack Tool Swapper runner rc=%s; exact evidence retained=%s; synthetic public screen=%s; owned run cleanup=%s\n' "$scenario_rc" "$retained" "$public_text_ok" "$cleanup_status"
+          # Never expose unverified partials; permit only the exact four files.
+          evidence_ready=0
+          if (( evidence_intact && terminal_written && retained && public_text_ok && source_inputs_unchanged && runtime_inputs_unchanged )) &&
+             [[ "$cleanup_status" = disposed ]] &&
+             bounded_text "$evidence/inputs.txt" && [[ "$(sha256sum -- "$evidence/inputs.txt")" = "$inputs_hash" ]] && bounded_text "$evidence/terminal.txt" &&
+             bounded_text "$evidence/scenario.log" && bounded_text "$evidence/scenario.stdout" && bounded_text "$screen_projection" &&
+             bounded_total "$evidence/inputs.txt" "$evidence/scenario.log" "$evidence/scenario.stdout" "$evidence/terminal.txt" &&
+             [[ "$(cd "$evidence" && sha256sum -- inputs.txt scenario.log scenario.stdout)" = "$screen_hashes" ]] &&
+             [[ "$(find "$evidence" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)" = $'inputs.txt\nscenario.log\nscenario.stdout\nterminal.txt' ]]; then
+            cat -- "$screen_projection"
+            printf 'evidence_ready=true\n' >> "$GITHUB_OUTPUT"
+            evidence_ready=1
+          fi
+          # Exact retained failure evidence may upload, but never converts a failure to success.
+          if (( scenario_rc != 0 )); then exit "$scenario_rc"; fi
+          (( evidence_ready == 1 ))
+      - name: Retain exact Backpack Tool Swapper Native evidence
+        if: always() && steps.bp_tool_native.outputs.evidence_ready == 'true' && github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.base_ref == 'main' && github.head_ref == 'dot/pack-bp-advanced-tool-swapper-native-public-trial-dec30' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bp-tool-cycle-native-public-trial
+          path: |
+            run/ci-bp-tool-cycle-evidence/scenario.log
+            run/ci-bp-tool-cycle-evidence/inputs.txt
+            run/ci-bp-tool-cycle-evidence/scenario.stdout
+            run/ci-bp-tool-cycle-evidence/terminal.txt
+          retention-days: 14
+          if-no-files-found: error
       - name: Run engine tests if present
         working-directory: engine
         shell: bash

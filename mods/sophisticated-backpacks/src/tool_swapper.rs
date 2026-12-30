@@ -263,11 +263,28 @@ fn best_weapon(main: f64, candidates: impl IntoIterator<Item = (usize, bool, f64
     )
 }
 
+fn ordinary_native_custody(slots: &[Vec<u8>], cursor: &[u8]) -> bool {
+    cursor.is_empty()
+        && slots
+            .iter()
+            .filter(|stack| item_id(stack).is_some_and(|id| tier(&id).is_some()))
+            .count()
+            == 1
+}
+
+#[derive(Clone, Copy)]
+struct KeyPhysical<'a> {
+    ordinary: bool,
+    selected: usize,
+    slots: &'a [Vec<u8>],
+}
+
 fn run(
     world: World<'_>,
     entity: Entity<'_>,
     nested_inventory: bool,
-    choose: impl Fn(&Host, u64, &Bag, &filters::Filter, &[u8], &[Stack]) -> Decision,
+    key_scope: bool,
+    choose: impl Fn(&Host, u64, &Bag, &filters::Filter, &[u8], &[Stack], KeyPhysical<'_>) -> Decision,
 ) -> Option<bool> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
@@ -330,7 +347,24 @@ fn run(
             } else {
                 bag.items.as_slice()
             };
-            let slot = match choose(host, upgrade_id, bag, &filter, held, candidates) {
+            // Only the ordinary finite native carrier participates in the
+            // exact stale-key refusal. No linked, nested or accessory expansion.
+            let physical = KeyPhysical {
+                ordinary: key_scope
+                    && id == canonical
+                    && upgrade_id == id
+                    && sources.len() == 1
+                    && !store.groups.contains_key(&canonical)
+                    && !bag.has_inception()
+                    && !bag.has_children()
+                    && bag.infinity() == 0
+                    && worn.is_empty()
+                    && ordinary_native_custody(&snapshot.slots, &snapshot.cursor)
+                    && snapshot.slots.iter().any(|stack| stack == raw),
+                selected: usize::from(snapshot.selected),
+                slots: &snapshot.slots,
+            };
+            let slot = match choose(host, upgrade_id, bag, &filter, held, candidates, physical) {
                 Decision::Pass => continue,
                 Decision::Keep => return Some(true),
                 Decision::Swap(slot) => slot,
@@ -386,29 +420,60 @@ fn run(
 }
 
 type MiningTargetKey = (usize, u64);
-#[derive(Clone, Default)]
+// Keep existing item-type cycling for all other routes. The narrowly retained
+// paid resource is only used when its exact original still exists in a
+// separate physical player slot, not for guessing mutable Java stack identity.
+const MAX_KEY_RESOURCE_BYTES: usize = 1024;
+const MAX_KEY_PAID_RESOURCES: usize = 8;
+
+#[derive(Clone, PartialEq, Eq)]
+struct PaidKeyResource {
+    raw: Vec<u8>,
+    hand_slot: usize,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct CachedTool {
+    id: String,
+    paid: Option<PaidKeyResource>,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
 struct KeyCycle {
     target: String,
-    given: std::collections::VecDeque<String>,
+    given: std::collections::VecDeque<CachedTool>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KeyChoice {
+    Swap(usize),
+    StalePaid,
+    Pass,
 }
 
 impl KeyCycle {
+    fn has_id(&self, id: &str) -> bool {
+        self.given.iter().any(|tool| tool.id == id)
+    }
+
     fn select(
         &mut self,
         target: &str,
         held: &[u8],
         inventory: &[Stack],
         valid: impl Fn(&[u8]) -> bool,
-    ) -> Option<usize> {
+        cache_paid: impl Fn(&[u8]) -> Option<PaidKeyResource>,
+        known_stale: impl Fn(&PaidKeyResource) -> bool,
+    ) -> KeyChoice {
         if self.target != target {
             self.target = target.to_owned();
             self.given.clear();
         }
         if let Some(id) = item_id(held)
             && valid(held)
-            && !self.given.contains(&id)
+            && !self.has_id(&id)
         {
-            self.given.push_back(id);
+            self.given.push_back(CachedTool { id, paid: None });
         }
         let candidates: Vec<_> = inventory
             .iter()
@@ -420,25 +485,127 @@ impl KeyCycle {
                     .flatten()
             })
             .collect();
-        let next = candidates
-            .iter()
-            .find(|(_, id)| !self.given.contains(id))
-            .cloned()
-            .or_else(|| {
-                while let Some(old) = self.given.pop_front() {
-                    if let Some(candidate) = candidates.iter().find(|(_, id)| *id == old) {
-                        return Some(candidate.clone());
+        let next = if let Some(candidate) = candidates.iter().find(|(_, id)| !self.has_id(id)) {
+            candidate.clone()
+        } else {
+            let mut found = None;
+            while let Some(old) = self.given.pop_front() {
+                if let Some(candidate) = candidates.iter().find(|(_, id)| *id == old.id) {
+                    // The released wrapper removes this cached entry before
+                    // extracting its exact ItemResource. If the known paid
+                    // original is still outside the bag, a different marked
+                    // same-item resource is not an acceptable substitution.
+                    if old.paid.as_ref().is_some_and(&known_stale) {
+                        return KeyChoice::StalePaid;
                     }
+                    found = Some(candidate.clone());
+                    break;
                 }
-                None
-            })?;
-        self.given.push_back(next.1);
-        Some(next.0)
+            }
+            let Some(candidate) = found else {
+                return KeyChoice::Pass;
+            };
+            candidate
+        };
+        let paid = if self.given.iter().filter(|tool| tool.paid.is_some()).count()
+            < MAX_KEY_PAID_RESOURCES
+        {
+            inventory[next.0].as_deref().and_then(cache_paid)
+        } else {
+            None
+        };
+        self.given.push_back(CachedTool { id: next.1, paid });
+        KeyChoice::Swap(next.0)
     }
+}
+
+fn paid_cache_snapshot(
+    raw: &[u8],
+    inventory: &[Stack],
+    physical: KeyPhysical<'_>,
+    native: &impl filters::Native,
+) -> Option<PaidKeyResource> {
+    if !physical.ordinary
+        || raw.len() > MAX_KEY_RESOURCE_BYTES
+        || transfers::amount(raw) != Some(1)
+        || inventory
+            .iter()
+            .flatten()
+            .filter(|other| transfers::equal_resource(raw, other, native))
+            .count()
+            != 1
+        || physical
+            .slots
+            .iter()
+            .any(|other| transfers::equal_resource(raw, other, native))
+    {
+        return None;
+    }
+    let raw = transfers::counted(raw, 1)?;
+    (raw.len() <= MAX_KEY_RESOURCE_BYTES).then_some(PaidKeyResource {
+        raw,
+        hand_slot: physical.selected,
+    })
+}
+
+fn known_stale_paid(
+    paid: &PaidKeyResource,
+    inventory: &[Stack],
+    physical: KeyPhysical<'_>,
+    native: &impl filters::Native,
+) -> bool {
+    if !physical.ordinary || paid.hand_slot == physical.selected {
+        return false;
+    }
+    let cached = &paid.raw;
+    let Some(original) = physical.slots.get(paid.hand_slot) else {
+        return false;
+    };
+    // The uniquely paid original remains exactly in the hand slot which
+    // received it. Moving it or changing its actual components leaves the
+    // old item-type behavior unchanged; native raw does not establish UID.
+    if transfers::amount(original) != Some(1)
+        || !transfers::equal_resource(cached, original, native)
+        || physical
+            .slots
+            .iter()
+            .filter(|raw| transfers::equal_resource(cached, raw, native))
+            .count()
+            != 1
+    {
+        return false;
+    }
+    let Some(id) = item_id(cached) else {
+        return false;
+    };
+    // A merely worn tool may be the same mutable Java ItemStack. Only a
+    // different non-damage resource, with the exact old paid resource still
+    // separately present, justifies refusing this narrow wrapped selection.
+    let mut found = false;
+    for raw in inventory
+        .iter()
+        .flatten()
+        .filter(|raw| item_id(raw).as_deref() == Some(id.as_str()))
+    {
+        found = true;
+        if transfers::equal_resource(raw, cached, native)
+            || native.components(raw, cached, true, false) != Some(false)
+        {
+            return false;
+        }
+    }
+    found
 }
 
 static KEY_CYCLES: LazyLock<Mutex<HashMap<MiningTargetKey, KeyCycle>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+struct CycleUpdate {
+    key: MiningTargetKey,
+    before: Option<KeyCycle>,
+    next: KeyCycle,
+    requires_commit: bool,
+}
 
 fn swap_for_target(
     world: World<'_>,
@@ -446,37 +613,71 @@ fn swap_for_target(
     target: &str,
     valid: impl Fn(&Host, &[u8]) -> bool,
 ) -> bool {
-    let pending = std::cell::RefCell::new(None);
-    let swapped = run(world, player, true, |host, id, bag, _, held, inventory| {
-        if !bag.upgrades.iter().flatten().any(|raw| {
-            single_item_id(raw).as_deref() == Some(ADVANCED)
-                && filters::Filter::read(raw).is_some_and(|f| f.enabled)
-        }) {
-            return Decision::Pass;
-        }
-        let key = (world.id(), id);
-        let Some(mut cycle) = KEY_CYCLES
-            .lock()
-            .ok()
-            .map(|cycles| cycles.get(&key).cloned().unwrap_or_default())
-        else {
-            return Decision::Pass;
-        };
-        let Some(slot) = cycle.select(target, held, inventory, |raw| valid(host, raw)) else {
-            return Decision::Pass;
-        };
-        *pending.borrow_mut() = Some((key, cycle));
-        Decision::Swap(slot)
-    })
+    let pending = std::cell::RefCell::new(Vec::<CycleUpdate>::new());
+    let swapped = run(
+        world,
+        player,
+        true,
+        true,
+        |host, id, bag, _, held, inventory, physical| {
+            if !bag.upgrades.iter().flatten().any(|raw| {
+                single_item_id(raw).as_deref() == Some(ADVANCED)
+                    && filters::Filter::read(raw).is_some_and(|f| f.enabled)
+            }) {
+                return Decision::Pass;
+            }
+            let key = (world.id(), id);
+            let Some(before) = KEY_CYCLES
+                .lock()
+                .ok()
+                .map(|cycles| cycles.get(&key).cloned())
+            else {
+                return Decision::Pass;
+            };
+            let mut cycle = before.clone().unwrap_or_default();
+            let choice = cycle.select(
+                target,
+                held,
+                inventory,
+                |raw| valid(host, raw),
+                |raw| paid_cache_snapshot(raw, inventory, physical, &host.stacks),
+                |raw| known_stale_paid(raw, inventory, physical, &host.stacks),
+            );
+            let decision = match choice {
+                KeyChoice::Swap(slot) => Decision::Swap(slot),
+                KeyChoice::StalePaid => Decision::Pass,
+                KeyChoice::Pass => return Decision::Pass,
+            };
+            pending.borrow_mut().push(CycleUpdate {
+                key,
+                before,
+                next: cycle,
+                requires_commit: matches!(choice, KeyChoice::Swap(_)),
+            });
+            decision
+        },
+    )
     .unwrap_or(false);
-    if swapped
-        && let Some((key, cycle)) = pending.into_inner()
+    let pending = pending.into_inner();
+    if !pending.is_empty()
         && let Ok(mut cycles) = KEY_CYCLES.lock()
     {
-        if cycles.len() >= 4096 && !cycles.contains_key(&key) {
-            cycles.clear();
+        let committed = if swapped {
+            pending.iter().rposition(|update| update.requires_commit)
+        } else {
+            None
+        };
+        for (index, update) in pending.into_iter().enumerate() {
+            if (update.requires_commit && committed != Some(index))
+                || cycles.get(&update.key) != update.before.as_ref()
+            {
+                continue;
+            }
+            if cycles.len() >= 4096 && !cycles.contains_key(&update.key) {
+                cycles.clear();
+            }
+            cycles.insert(update.key, update.next);
         }
-        cycles.insert(key, cycle);
     }
     swapped
 }
@@ -678,36 +879,42 @@ pub fn on_block_click(
     {
         return false;
     }
-    run(world, entity, false, |host, id, bag, filter, held, _| {
-        if !filter
-            .tool_swapper
-            .mode
-            .permits_block_click(sword(host, held))
-            || (!tool(host, held) && host.stacks.component(held, "minecraft:weapon").is_none())
-            || !matches_filter(filter, bag, held, &host.stacks)
-        {
-            return Decision::Pass;
-        }
-        let Some(main) = inspection.tool(held, state) else {
-            return Decision::Pass;
-        };
-        let good = (!main.requires_correct_tool || main.correct_for_drops)
-            && (main.speed > 1.5 || progress(held, false) >= 1.0);
-        if keep_mining_tool((world.id(), id), block, good, hardness) {
-            return Decision::Keep;
-        }
-        let candidates = bag.items.iter().enumerate().filter_map(|(slot, raw)| {
-            let raw = raw.as_deref()?;
-            Some(ToolCandidate {
-                slot,
-                tool: inspection.tool(raw, state)?,
-                progress: progress(raw, true),
-                filter_matches: matches_filter(filter, bag, raw, &host.stacks),
-            })
-        });
-        best_tool(if good { main.speed } else { 0.0 }, candidates)
-            .map_or(Decision::Pass, Decision::Swap)
-    })
+    run(
+        world,
+        entity,
+        false,
+        false,
+        |host, id, bag, filter, held, _, _| {
+            if !filter
+                .tool_swapper
+                .mode
+                .permits_block_click(sword(host, held))
+                || (!tool(host, held) && host.stacks.component(held, "minecraft:weapon").is_none())
+                || !matches_filter(filter, bag, held, &host.stacks)
+            {
+                return Decision::Pass;
+            }
+            let Some(main) = inspection.tool(held, state) else {
+                return Decision::Pass;
+            };
+            let good = (!main.requires_correct_tool || main.correct_for_drops)
+                && (main.speed > 1.5 || progress(held, false) >= 1.0);
+            if keep_mining_tool((world.id(), id), block, good, hardness) {
+                return Decision::Keep;
+            }
+            let candidates = bag.items.iter().enumerate().filter_map(|(slot, raw)| {
+                let raw = raw.as_deref()?;
+                Some(ToolCandidate {
+                    slot,
+                    tool: inspection.tool(raw, state)?,
+                    progress: progress(raw, true),
+                    filter_matches: matches_filter(filter, bag, raw, &host.stacks),
+                })
+            });
+            best_tool(if good { main.speed } else { 0.0 }, candidates)
+                .map_or(Decision::Pass, Decision::Swap)
+        },
+    )
     .unwrap_or(false)
 }
 
@@ -717,7 +924,8 @@ pub fn on_attack(world: World<'_>, entity: Entity<'_>) -> bool {
         world,
         entity,
         true,
-        |host, _, bag, filter, held, inventory| {
+        false,
+        |host, _, bag, filter, held, inventory, _| {
             if !filter.tool_swapper.swap_weapon {
                 return Decision::Pass;
             }
@@ -742,6 +950,197 @@ pub fn on_attack(world: World<'_>, entity: Entity<'_>) -> bool {
 #[cfg(test)]
 mod toggle_tests {
     use super::*;
+
+    struct ResourceComponents;
+
+    impl filters::Native for ResourceComponents {
+        fn components(&self, a: &[u8], b: &[u8], components: bool, damage: bool) -> Option<bool> {
+            let mark = |raw: &[u8]| tank::field(raw, "ToolMark");
+            let wear = |raw: &[u8]| {
+                let fields = stack_fields(raw)?;
+                let Value::Compound(parts) = fields.get("components")? else {
+                    return None;
+                };
+                Some(parts.get("minecraft:damage").cloned())
+            };
+            Some((!components || mark(a)? == mark(b)?) && (!damage || wear(a)? == wear(b)?))
+        }
+
+        fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
+            None
+        }
+    }
+
+    fn marked_tool(id: &str, mark: i32, damage: i32) -> Vec<u8> {
+        let raw = tank::set_field(&marker(id).unwrap(), "ToolMark", Value::Int(mark)).unwrap();
+        let mut fields = stack_fields(&raw).unwrap();
+        let Value::Compound(components) = fields.get_mut("components").unwrap() else {
+            panic!("test tool components");
+        };
+        components.insert("minecraft:damage".into(), Value::Int(damage));
+        fastnbt::to_bytes(&fields).unwrap()
+    }
+
+    #[test]
+    fn ordinary_key_custody_counts_uninitialized_backpack_types_and_cursor() {
+        let bag = marker("sophisticatedbackpacks:netherite_backpack").unwrap();
+        let other = marker("sophisticatedbackpacks:iron_backpack").unwrap();
+        let tool = marked_tool("minecraft:iron_hoe", 61, 7);
+        assert!(ordinary_native_custody(&[bag.clone(), tool.clone()], &[]));
+        assert!(!ordinary_native_custody(&[bag.clone(), other], &[]));
+        assert!(!ordinary_native_custody(&[bag], &tool));
+        assert!(!ordinary_native_custody(&[tool], &[]));
+    }
+
+    #[test]
+    fn cache_snapshots_only_unique_ordinary_paid_resources() {
+        let tool = marked_tool("minecraft:iron_hoe", 61, 7);
+        let different = marked_tool("minecraft:iron_hoe", 62, 7);
+        let slots = [different.clone()];
+        let physical = KeyPhysical {
+            ordinary: true,
+            selected: 0,
+            slots: &slots,
+        };
+        let one = [Some(tool.clone())];
+        let cache = paid_cache_snapshot(&tool, &one, physical, &ResourceComponents).unwrap();
+        assert_eq!(cache.hand_slot, 0);
+        assert!(transfers::equal_resource(
+            &tool,
+            &cache.raw,
+            &ResourceComponents
+        ));
+        assert!(
+            paid_cache_snapshot(
+                &tool,
+                &[Some(tool.clone()), Some(tool.clone())],
+                physical,
+                &ResourceComponents
+            )
+            .is_none()
+        );
+        let duplicate = [tool.clone()];
+        assert!(
+            paid_cache_snapshot(
+                &tool,
+                &one,
+                KeyPhysical {
+                    slots: &duplicate,
+                    ..physical
+                },
+                &ResourceComponents
+            )
+            .is_none()
+        );
+        assert!(
+            paid_cache_snapshot(
+                &tool,
+                &one,
+                KeyPhysical {
+                    ordinary: false,
+                    ..physical
+                },
+                &ResourceComponents
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn stale_paid_different_iron_hoe_refuses_once_then_allows_current_resource() {
+        let first = marked_tool("minecraft:iron_hoe", 61, 7);
+        let different = marked_tool("minecraft:iron_hoe", 62, 7);
+        let diamond = marked_tool("minecraft:diamond_hoe", 63, 11);
+        let stick = marker("minecraft:stick").unwrap();
+        let initial = vec![Some(first.clone()), Some(diamond.clone())];
+        let mut cycle = KeyCycle::default();
+        let valid = |raw: &[u8]| item_id(raw).is_some_and(|id| id.ends_with("_hoe"));
+        let paid = |raw: &[u8]| {
+            Some(PaidKeyResource {
+                raw: raw.to_vec(),
+                hand_slot: 1,
+            })
+        };
+        assert_eq!(
+            cycle.select("grass", &stick, &initial, valid, paid, |_| false),
+            KeyChoice::Swap(0)
+        );
+        let second = vec![Some(stick.clone()), Some(diamond.clone())];
+        assert_eq!(
+            cycle.select("grass", &different, &second, valid, paid, |_| false),
+            KeyChoice::Swap(1)
+        );
+        let current = vec![Some(stick), Some(different)];
+        let slots = vec![diamond.clone(), first.clone()];
+        let physical = KeyPhysical {
+            ordinary: true,
+            selected: 0,
+            slots: &slots,
+        };
+        let stale =
+            |raw: &PaidKeyResource| known_stale_paid(raw, &current, physical, &ResourceComponents);
+        assert!(stale(&PaidKeyResource {
+            raw: first,
+            hand_slot: 1
+        }));
+        assert_eq!(
+            cycle.select("grass", &diamond, &current, valid, paid, stale),
+            KeyChoice::StalePaid
+        );
+        assert_eq!(
+            cycle.select("grass", &diamond, &current, valid, paid, stale),
+            KeyChoice::Swap(1)
+        );
+    }
+
+    #[test]
+    fn stale_guard_preserves_same_mark_wear_and_unproved_physical_origin() {
+        let first = marked_tool("minecraft:iron_hoe", 61, 7);
+        let worn = marked_tool("minecraft:iron_hoe", 61, 8);
+        let different = marked_tool("minecraft:iron_hoe", 62, 7);
+        let diamond = marked_tool("minecraft:diamond_hoe", 63, 11);
+        let paid = PaidKeyResource {
+            raw: first.clone(),
+            hand_slot: 1,
+        };
+        let slots = vec![diamond.clone(), first.clone()];
+        let physical = KeyPhysical {
+            ordinary: true,
+            selected: 0,
+            slots: &slots,
+        };
+        assert!(!known_stale_paid(
+            &paid,
+            &[Some(worn)],
+            physical,
+            &ResourceComponents
+        ));
+        assert!(!known_stale_paid(
+            &paid,
+            &[Some(different.clone()), Some(first.clone())],
+            physical,
+            &ResourceComponents
+        ));
+        let no_original = [diamond];
+        assert!(!known_stale_paid(
+            &paid,
+            &[Some(different.clone())],
+            KeyPhysical {
+                slots: &no_original,
+                ..physical
+            },
+            &ResourceComponents
+        ));
+        assert!(!known_stale_paid(
+            &paid,
+            &[Some(different)],
+            KeyPhysical {
+                ordinary: false,
+                ..physical
+            },
+            &ResourceComponents
+        ));
+    }
 
     #[test]
     fn a_paused_basic_upgrade_stays_paused_when_promoted_and_can_resume() {
