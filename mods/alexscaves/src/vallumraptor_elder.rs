@@ -2,7 +2,8 @@
 //! Natural pack group-data admission is a separate path.
 
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry, abi::vanilla_spawn_reason,
+    InterfaceUnavailable, RegistrationError, Registry,
+    abi::vanilla_spawn_reason,
     content::World,
     entities::{self, Entity},
     equipment::SpawnRandom,
@@ -81,7 +82,10 @@ mod tests {
             vanilla_spawn_reason::LOAD,
             vanilla_spawn_reason::COMMAND,
         ] {
-            assert_eq!(elder_roll(reason, || panic!("unqualified spawn draw")), None);
+            assert_eq!(
+                elder_roll(reason, || panic!("unqualified spawn draw")),
+                None
+            );
         }
     }
 }
