@@ -329,6 +329,39 @@ fn random(seed: &mut u64, bound: u32) -> u32 {
     ((n ^ (n >> 31)) % u64::from(bound)) as u32
 }
 
+// The released spawners draw 0..99, then include the configured threshold.
+// The separate Should*PatrolsSpawn switches disable attempts entirely.
+fn chance_admits_roll(roll: u32, chance: f64) -> bool {
+    f64::from(roll) <= chance
+}
+
+#[test]
+fn released_patrol_chance_includes_the_exact_roll_boundary() {
+    // Cover every possible roll at each integral threshold and an interior
+    // fractional threshold. Zero admits only roll zero; 100 admits all.
+    for threshold in 0_u32..=100 {
+        let admitted = (threshold + 1).min(100);
+        let fractional = (f64::from(threshold) + 0.5).min(100.0);
+        for chance in [f64::from(threshold), fractional] {
+            for roll in 0..100 {
+                assert_eq!(
+                    chance_admits_roll(roll, chance),
+                    roll < admitted,
+                    "roll {roll}, chance {chance}"
+                );
+            }
+        }
+    }
+    let defaults = PatrolConfig::default();
+    let admitted = |chance| {
+        (0..100)
+            .filter(|&roll| chance_admits_roll(roll, chance))
+            .count()
+    };
+    assert_eq!(admitted(defaults.recruit_chance), 16);
+    assert_eq!(admitted(defaults.pillager_chance), 26);
+}
+
 type Member = (Class, bool);
 
 const SPAWN_TAG: u64 = 1260;
@@ -944,7 +977,7 @@ pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
         (false, recruits_due, config.recruit_chance),
         (true, pillagers_due, config.pillager_chance),
     ] {
-        if !due || f64::from(random(&mut seed, 100)) >= chance {
+        if !due || !chance_admits_roll(random(&mut seed, 100), chance) {
             continue;
         }
         let player = players[random(&mut seed, players.len() as u32) as usize];

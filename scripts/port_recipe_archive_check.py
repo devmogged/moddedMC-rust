@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check source-recipe coverage against a pinned local native package.
 
-Only existing reviewed shaped/cooking conversions and explicitly identical
+Only existing reviewed shaped/shapeless/cooking conversions and explicitly identical
 serializer JSON are compared. Extra package recipes are reported separately;
 this is source coverage, not an exact whole-set claim or station execution.
 No archive is fetched, extracted or executed.
@@ -92,6 +92,21 @@ def meaning(value, direct_types):
                 k: v
                 for k, v in value.items()
                 if k not in {"type", "pattern", "key", "result"}
+            }),
+        )
+    if kind == "minecraft:crafting_shapeless":
+        # The recipe has no cell order, but repeated ingredient entries each
+        # require a separate stack. Keep a multiset of complete item/tag
+        # alternatives, not a set or a flattened union across entries.
+        cells = tuple(sorted(alternatives(v) for v in crafting_grid(value).values()))
+        return (
+            kind,
+            cells,
+            simple_result(value),
+            typed({
+                k: v
+                for k, v in value.items()
+                if k not in {"type", "ingredients", "result"}
             }),
         )
     if kind in {

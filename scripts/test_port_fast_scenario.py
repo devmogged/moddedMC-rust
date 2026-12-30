@@ -138,6 +138,46 @@ class TestFastScenario(unittest.TestCase):
         # a previous exploratory result or fast disposable exit.
         self.enterContext(patch.dict(os.environ, {"MMC_SCENARIO_CACHE": "off", "MMC_FAST_SHUTDOWN": "0"}))
 
+    def test_named_screen_upload_source_requires_exact_reviewed_fixture(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        fixture = root / "tests/fixtures/create-cannon/paid.nbt.hex"
+        fixture.parent.mkdir(parents=True)
+        data = bytes.fromhex("1f8b010203")
+        digest = hashlib.sha256(data).hexdigest()
+        fixture.write_text(data.hex() + "\n", encoding="ascii")
+        name = fixture.relative_to(root).as_posix()
+        scenario = root / "paid.txt"
+        command = f"screen-upload {name} {digest}"
+        scenario.write_text(f"start frozen\nbotstart owner\nbot {command}\nstop\n", encoding="utf-8")
+        with patch.object(fast_scenario, "ROOT", root):
+            self.assertEqual(fast_scenario.strict_screen_upload_command(command),
+                             "screen-upload paid.nbt 1f8b010203")
+            self.assertIn("bot " + command, fast_scenario.read_strict_scenario(scenario)[0])
+            with (patch.object(fast_scenario, "strict_screen_upload_command") as upload,
+                  patch.object(fast_scenario.subprocess, "Popen") as launch):
+                result = fast_scenario.run_scenario(
+                    scenario, server_exe=Path(sys.executable), bot_exe=Path(sys.executable),
+                    strict_proof=False, no_cache=True, quiet=True,
+                    run_dir_override=root / "not-strict")
+                self.assertFalse(result.passed)
+                self.assertTrue(any("screen-upload requires live strict fast v3" in f for f in result.failures))
+                upload.assert_not_called()
+                launch.assert_not_called()
+            for bad in (f"screen-upload ../paid.nbt.hex {digest}",
+                        f"screen-upload {name} {'0' * 64}",
+                        f"screen-upload {name} {digest} extra"):
+                with self.assertRaises(ValueError):
+                    fast_scenario.strict_screen_upload_command(bad)
+            fixture.write_bytes(b"\xef\xbb\xbf" + data.hex().encode("ascii") + b"\n")
+            with self.assertRaises(UnicodeDecodeError):
+                fast_scenario.strict_screen_upload_command(command)
+            fixture.write_text("1f8b0102\n", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                fast_scenario.strict_screen_upload_command(command)
+            fixture.write_text("1f8b\n010203\n", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "one-line lowercase hex"):
+                fast_scenario.strict_screen_upload_command(command)
+
     def test_preflight_reports_all_bad_fixtures_and_shared_step_locations(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         helpers = root / "tests/fixtures/scenario-steps"

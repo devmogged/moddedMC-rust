@@ -2189,18 +2189,106 @@ _RUNTIME_FLITE_SIGNED_FILES = {
     "libflite_usenglish.so.2.2": (174152, "045dbfd35918b4a597d85823832dbfbfdf5fda13414ae8a4c73d6d4170bad20f", "0c210d304136ecdb818cffe076e9e071", "libflite_usenglish.so.1"),
 }
 
+# Ubuntu 24.04 (noble/universe) amd64 libflite1 2.2-6build3, independently
+# verified against the signed Ubuntu archive index and exact .deb
+# SHA256 367f1d0da5cd38759a0515eafc27aa133b2d7bf99308cac34831df0212e96b75.
+# All thirteen versioned installed code libraries and their aliases matched
+# the archive; dpkg -V was empty. No speech playback or JNA gate relaxation.
+_RUNTIME_FLITE_UBUNTU_NOBLE_SIGNED_FILES = {
+    "libflite.so.2.2": (231592, "d456d49a5e39689cf2012df85fb8e5c37c7c85f2de9df061fee0450231c348da", "ad0100a7a754bc878557f7c84daee1fa", "libflite.so.1"),
+    "libflite_cmu_grapheme_lang.so.2.2": (30952, "ecf6d36106cffff3a503ad4c97688070d9cd438bb9d8751f5d5aa8717e327e49", "ada48d8a7354f175f8701b24cf3bec00", "libflite_cmu_grapheme_lang.so.1"),
+    "libflite_cmu_grapheme_lex.so.2.2": (2234600, "50b0f5bf2d09823e1285105a3015d45de322e42e73f00feb2387e0c9d6a45699", "e143bfedede845b9210ec76287741919", "libflite_cmu_grapheme_lex.so.1"),
+    "libflite_cmu_indic_lang.so.2.2": (157928, "1957c3a65fbe2a8adfa8715703c0bd965d1f3c2c6c51a014b33b1bfb746018e6", "18a06b988ca9068f4f80b3388379ce59", "libflite_cmu_indic_lang.so.1"),
+    "libflite_cmu_indic_lex.so.2.2": (51432, "da4c7b6f8529983ac32b4d71675904871dd1997af441abc3fe0ca9e3d56224f8", "ac04e79028c211c1068750c017746738", "libflite_cmu_indic_lex.so.1"),
+    "libflite_cmu_time_awb.so.2.2": (4917720, "41576da986d4ff0ef5e9d35e1f45ffe162b8c9ee376efbc71db40c3fb565d8b8", "56cbb7426667c52627246393acd6a079", "libflite_cmu_time_awb.so.1"),
+    "libflite_cmu_us_awb.so.2.2": (4147336, "507a9d48ef3fc3162e682932e0dd85e415c0a65ee879f1bb7a126101cc3a6155", "721c36c48709cdc632e837679bb2bb7f", "libflite_cmu_us_awb.so.1"),
+    "libflite_cmu_us_kal.so.2.2": (1460400, "38bfa0eadb0a2e5af6f6947b16b9bf7ed8118d9c6eee308c23e92cba05956761", "758e457a0b068028d7285523b872db85", "libflite_cmu_us_kal.so.1"),
+    "libflite_cmu_us_kal16.so.2.2": (4032688, "275478a93c9b3b739a3457c4b75ae2ab643ac4fcd3915e56865ca2168369ec88", "7f53e3efd1ecb288634e8f12b4889a97", "libflite_cmu_us_kal16.so.1"),
+    "libflite_cmu_us_rms.so.2.2": (4819080, "f78b65b0955caf40131f2228133268b53b0bdc6a5aeada22b29599561c69bbaa", "5f3452f99c5140240a003339917a9af9", "libflite_cmu_us_rms.so.1"),
+    "libflite_cmu_us_slt.so.2.2": (4155528, "03ccfdbdd4df4135e0a825f9810fce1fe051cc739c36ccc75a9947a114cdd55f", "9a99f94cafe4e357e5461c3d8fd23bbf", "libflite_cmu_us_slt.so.1"),
+    "libflite_cmulex.so.2.2": (612584, "1be5a03bdad437aa7d4cc35aa2861c34df75a3a10ad855334829a42ce9c93015", "fad08b6bbc0f17623acf0880cbd0ca13", "libflite_cmulex.so.1"),
+    "libflite_usenglish.so.2.2": (170216, "eb6047508420953bb913dc289f4da0eab8c19ef2ea20c4a59b01ab263dcf3737", "3344b132f2aa3b760459dbce64828d35", "libflite_usenglish.so.1"),
+}
+
+
+def _runtime_flite_ubuntu_noble_release(raw: bytes) -> bool:
+    """Accept only the three exact Ubuntu Noble identity fields."""
+    import shlex
+
+    if not 0 < len(raw) <= 65536 or b"\0" in raw:
+        return False
+    selected = {}
+    try:
+        for line in raw.decode("utf-8").splitlines():
+            key, sep, value = line.partition("=")
+            if key not in {"ID", "VERSION_ID", "VERSION_CODENAME"}:
+                continue
+            if not sep or key in selected:
+                return False
+            parts = shlex.split(value)
+            if len(parts) != 1:
+                return False
+            selected[key] = parts[0]
+    except (ValueError, UnicodeError):
+        return False
+    return selected == {"ID": "ubuntu", "VERSION_ID": "24.04", "VERSION_CODENAME": "noble"}
+
+
+def _runtime_flite_is_ubuntu_noble() -> bool:
+    path = Path("/etc/os-release")
+    try:
+        entry = path.lstat()
+        if (entry.st_uid != 0
+                or not (stat.S_ISLNK(entry.st_mode) or stat.S_ISREG(entry.st_mode))):
+            return False
+        real = path.resolve(strict=True)
+        if real not in (path, Path("/usr/lib/os-release")):
+            return False
+        before = real.lstat()
+        if (not stat.S_ISREG(before.st_mode) or before.st_uid != 0 or before.st_mode & 0o022
+                or not 0 < before.st_size <= 65536):
+            return False
+        with real.open("rb") as stream:
+            raw = stream.read(65537)
+        after = real.lstat()
+        keys = ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_mode", "st_uid")
+        if (len(raw) != before.st_size or any(getattr(before, k) != getattr(after, k) for k in keys)
+                or path.resolve(strict=True) != real):
+            return False
+        return _runtime_flite_ubuntu_noble_release(raw)
+    except (OSError, RuntimeError):
+        return False
+
+
+def _runtime_flite_fingerprint(out: bytes, err: bytes):
+    """Use only independently verified complete package-specific fingerprints."""
+    if err:
+        return None
+    if out == b"2.2-5\tinstalled\n":
+        return ("2.2-5", _RUNTIME_FLITE_SIGNED_FILES,
+                ("/usr/share/doc/libflite1/changelog.Debian.gz", "/usr/share/lintian/overrides/libflite1"),
+                "6117693559750ebf7400625b937b24063daed6dd57977d053bb26d011ba100a6",
+                "9e35b2e03a939048a8dd9362c2297d5b65b462892e61af6d7dea5e522e1444a4")
+    if out == b"2.2-6build3\tinstalled\n" and _runtime_flite_is_ubuntu_noble():
+        return ("2.2-6build3", _RUNTIME_FLITE_UBUNTU_NOBLE_SIGNED_FILES, (),
+                "f127f9ef13383c48b56193a3e698dbc3f805bf5d1c21ad8f1adaf824e3a7024f",
+                "9e35b2e03a939048a8dd9362c2297d5b65b462892e61af6d7dea5e522e1444a4")
+    return None
+
+
 def _runtime_verify_exact_flite(run,require,sha_bytes,record,phase):
     """Independently retain actual system filter and signed runtime custody facts."""
     import fnmatch
-    actual_names = list(_RUNTIME_FLITE_SIGNED_FILES)
-    missing_paths=("/usr/share/doc/libflite1/changelog.Debian.gz","/usr/share/lintian/overrides/libflite1")
+    phase("flite-dpkg-version")
+    out,err=run("flite-dpkg-version",["dpkg-query","-W","-f=${Version}\\t${db:Status-Status}\\n","libflite1:amd64"])
+    fingerprint=_runtime_flite_fingerprint(out,err)
+    require(fingerprint is not None,"exact signed Flite installed version")
+    version,signed_files,missing_paths,md5_control_pin,filelist_pin=fingerprint
+    actual_names = list(signed_files)
     expected_missing=b"".join(b"missing     "+p.encode("ascii")+b"\n" for p in missing_paths)
     runtime_base="/usr/lib/x86_64-linux-gnu/"
     runtime_files={runtime_base+n for n in actual_names}
     sonames={runtime_base+n.removesuffix(".2.2")+".1" for n in actual_names}
-    phase("flite-dpkg-version")
-    out,err=run("flite-dpkg-version",["dpkg-query","-W","-f=${Version}\\t${db:Status-Status}\\n","libflite1:amd64"])
-    require(out==b"2.2-5\tinstalled\n" and not err,"exact signed Flite installed version")
     phase("flite-dpkg-verify")
     out,err=run("flite-dpkg-verify",["dpkg","-V","libflite1:amd64"])
     verification_exact=not err and out in (b"",expected_missing)
@@ -2296,7 +2384,7 @@ def _runtime_verify_exact_flite(run,require,sha_bytes,record,phase):
             a=alias.lstat()
             item["alias_exact"]=stat.S_ISLNK(a.st_mode) and a.st_uid==0 and alias.resolve(strict=True)==p
         except OSError:item["alias_unavailable"]=True
-        expected=_RUNTIME_FLITE_SIGNED_FILES[name]
+        expected=signed_files[name]
         item["known_signed_bytes_exact"]=(item.get("bytes"),item.get("sha256"),item.get("signed_md5"),item["alias"])==expected
         observations.append(item)
         if all(item[k] for k in ("file_custody","checksum_exact","alias_exact","known_signed_bytes_exact")):
@@ -2304,13 +2392,12 @@ def _runtime_verify_exact_flite(run,require,sha_bytes,record,phase):
     record("flite-runtime-facts",{"expected_files":13,"verified_files":len(evidence),"observations":observations,
         "installed_md5sums_sha256":md5_control_sha,"installed_filelist_sha256":filelist_sha})
     require(len(evidence)==13,"all thirteen actual signed runtime files and aliases exact")
-    require(md5_control_sha=="6117693559750ebf7400625b937b24063daed6dd57977d053bb26d011ba100a6"
-            and filelist_sha=="9e35b2e03a939048a8dd9362c2297d5b65b462892e61af6d7dea5e522e1444a4",
+    require(md5_control_sha==md5_control_pin and filelist_sha==filelist_pin,
             "exact observed signed Flite package control evidence")
     require(verification_exact,"no unknown signed Flite file mismatch")
     require(not runtime_exclusions,"no actual dpkg runtime path exclusion")
     main=next(x for x in evidence if x["name"]=="libflite.so.2.2")
-    return {"version":"2.2-5","real_name":main["name"],"bytes":main["bytes"],"sha256":main["sha256"],
+    return {"version":version,"real_name":main["name"],"bytes":main["bytes"],"sha256":main["sha256"],
             "verified_runtime_files":evidence,"nonruntime_omissions":matched,"system_configs":configs,
             "installed_md5sums_sha256":md5_control_sha,"installed_filelist_sha256":filelist_sha,
             "config_inspection_issues":config_facts["inspection_issues"],
