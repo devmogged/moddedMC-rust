@@ -244,6 +244,7 @@ impl Mod for LegendaryMonsters {
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::DeathTicks)?;
         let _ = MOBS.set(mobs);
         let ai = moddedmc_api::mob_ai::require()?;
+        moddedmc_api::mob_ai::require_target_veto()?;
         ai.require_extension(moddedmc_api::mob_ai::MobAiExtension::Combat)?;
         ai.require_extension(moddedmc_api::mob_ai::MobAiExtension::NavigationGoals)?;
         let _ = MOB_AI.set(ai);
@@ -285,6 +286,7 @@ impl Mod for LegendaryMonsters {
         companions::require()?;
         skeletosaurus_egg::start()?;
         mini_boss::require()?;
+        resurrected_knight::require()?;
         arena::require()?;
         ancient_guardian::require()?;
         endersent::require()?;

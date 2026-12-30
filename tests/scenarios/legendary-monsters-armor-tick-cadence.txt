@@ -22,12 +22,16 @@ await 10 The game is frozen
 cmd tick sprint 30t
 await 20 \[bot\].*commands.tick.sprint.report
 cmd tick freeze
+# Independent vanilla pig effect clock: frozen commands do not consume it.
+cmd summon minecraft:pig 1029.5 160 1029.5 {NoAI:1b,NoGravity:1b,Invulnerable:1b,Tags:["armor_tick_clock"]}
+cmd effect give @e[tag=armor_tick_clock,limit=1] minecraft:glowing 20 0 true
+await-cmd 8 following entity data: 400$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
 # Carrying Mossy Chestplate alone must not clear the effect.
 cmd item replace entity smith hotbar.0 with legendary_monsters:mossy_chestplate
 cmd effect give smith minecraft:poison 121
 await-cmd 8 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}]
-cmd tick sprint 1t
-await 15 \[bot\].*commands.tick.sprint.report
+cmd tick step 1t
+await-cmd 8 following entity data: 399$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
 await-cmd 8 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}]
 cmd effect clear smith minecraft:poison
 cmd item replace entity smith armor.chest with legendary_monsters:mossy_chestplate
@@ -35,8 +39,7 @@ await-cmd 8 ^Test passed$ && execute if data entity smith Inventory[{Slot:102b,i
 cmd scoreboard objectives add armor_cures dummy
 cmd scoreboard players set #armor_trials armor_cures 0
 cmd scoreboard players set #armor_misses armor_cures 0
-# Independent vanilla pig effect clock: frozen commands do not consume it.
-cmd summon minecraft:pig 1029.5 160 1029.5 {NoAI:1b,NoGravity:1b,Invulnerable:1b,Tags:["armor_tick_clock"]}
+# Refresh the clock for the equipped trials.
 cmd effect give @e[tag=armor_tick_clock,limit=1] minecraft:glowing 20 0 true
 await-cmd 8 following entity data: 400$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
 # Both products must still cure a longer equipped pulse. Without this control,
@@ -44,34 +47,45 @@ await-cmd 8 following entity data: 400$ && data get entity @e[tag=armor_tick_clo
 cmd effect clear smith minecraft:poison
 cmd effect give smith minecraft:poison 121
 await-cmd 8 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}]
-cmd tick sprint 6t
-await 15 \[bot\].*commands.tick.sprint.report
+cmd tick step 6t
 await-cmd 8 following entity data: 394$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
 await-cmd 8 ^Test passed && execute if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:poison"}]}]
 steps legendary-armor-mossy-pulse
 await-cmd 8 following entity data: 393$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-observe
 steps legendary-armor-mossy-pulse
 await-cmd 8 following entity data: 392$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-observe
 steps legendary-armor-mossy-pulse
 await-cmd 8 following entity data: 391$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-observe
 steps legendary-armor-mossy-pulse
 await-cmd 8 following entity data: 390$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-observe
 steps legendary-armor-mossy-pulse
 await-cmd 8 following entity data: 389$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-observe
 steps legendary-armor-mossy-pulse
 await-cmd 8 following entity data: 388$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-observe
 steps legendary-armor-mossy-pulse
 await-cmd 8 following entity data: 387$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-observe
 steps legendary-armor-mossy-pulse
 await-cmd 8 following entity data: 386$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-observe
 steps legendary-armor-mossy-pulse
 await-cmd 8 following entity data: 385$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-observe
 steps legendary-armor-mossy-pulse
 await-cmd 8 following entity data: 384$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-observe
 steps legendary-armor-mossy-pulse
 await-cmd 8 following entity data: 383$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-observe
 steps legendary-armor-mossy-pulse
 await-cmd 8 following entity data: 382$ && data get entity @e[tag=armor_tick_clock,limit=1] active_effects[0].duration
+steps legendary-armor-mossy-observe
 # All twelve real observations happened on the connected Survival player.
 await-cmd 8 ^Test passed$ && execute if data entity smith Inventory[{Slot:102b,id:"legendary_monsters:mossy_chestplate"}]
 await-cmd 8 #armor_trials has 12 (?:\[armor_cures\]|armor_cures)$ && scoreboard players get #armor_trials armor_cures

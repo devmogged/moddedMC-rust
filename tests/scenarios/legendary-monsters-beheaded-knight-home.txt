@@ -20,15 +20,21 @@ cmd fill -10 164 -9 20 170 5 minecraft:air
 cmd tp watcher 4.5 164 -3.5
 cmd tick freeze
 await 8 The game is frozen
+# Keep the Survival target at eight blocks through engagement. An uppercut
+# would kill the watcher before the target-dependent height check.
+cmd attribute @e[tag=guarded_home,limit=1] minecraft:movement_speed base set 0
+await 8 The base value for attribute .* set to 0
 cmd gamemode survival watcher
 cmd tick sprint 160t
 await 30 \[bot\].*commands.tick.sprint.report
 await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=guarded_home,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,0B,1B,0B,0B,0B]}}}]
+await-cmd 8 following entity data: 20f$ && data get entity watcher Health
 # The boundary refusal while awake proves an active Survival target, not idle time.
 cmd tp watcher 4.5 168 -3.5
 cmd damage @e[tag=guarded_home,limit=1] 10 minecraft:generic
 await 8 Target is invulnerable to the given damage type
 cmd gamemode creative watcher
+cmd attribute @e[tag=guarded_home,limit=1] minecraft:movement_speed base set 0.10000000149011612
 cmd tp @e[tag=guarded_home,limit=1] 10.5 164 -3.5
 cmd effect give @e[tag=guarded_home,limit=1] minecraft:glowing 45 0 true
 await-cmd 8 following entity data: 900$ && data get entity @e[tag=guarded_home,limit=1] active_effects[0].duration

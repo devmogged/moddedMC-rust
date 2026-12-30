@@ -1,0 +1,67 @@
+# BeheadedKnightEntity$1, 2.2.4. Use the structure knight and let it choose its own attack.
+mods target\mods\legendary-monsters.mmc
+datapack tests/fixtures/legendary-resurrected-knight/beheaded-datapack beheaded-probe
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-beheaded-knight-duel
+# Raise a shield facing the Knight. The uppercut disables it even on a full block.
+cmd execute at @e[tag=duelist,limit=1] run tp watcher ~3 ~ ~ 90 0
+cmd item replace entity watcher weapon.offhand with minecraft:shield
+await 8 Replaced a slot on watcher with \[Shield\]
+bot look 90 0
+bot use-item off
+await 8 \[bot\] did: use-item off
+cmd tick unfreeze
+await 20 \[bot\] sound: legendary_monsters:heavy_swing
+await-all 8 \[bot\] sound: item[.]shield[.]block && \[bot\] sound: item[.]shield[.]break
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 8 following entity data: 20f$ && data get entity watcher Health
+# A second use attempt during cooldown must leave a frontal hit unblocked.
+bot use-item off
+await 8 \[bot\] did: use-item off
+cmd tick sprint 10t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd damage watcher 1 minecraft:mob_attack by @e[tag=duelist,limit=1]
+await-cmd 8 following entity data: 19f$ && data get entity watcher Health
+cmd item replace entity watcher weapon.offhand with minecraft:air
+cmd execute at @e[tag=duelist,limit=1] run tp watcher ~8 ~ ~
+cmd tick sprint 110t
+await 30 \[bot\].*commands.tick.sprint.report
+# The next strike catches a Survival player eating with Resistance III.
+cmd item replace entity watcher hotbar.0 with minecraft:golden_apple[minecraft:consumable={consume_seconds:7.0f,animation:"eat",sound:"minecraft:entity.generic.eat",has_consume_particles:0b,on_consume_effects:[]}] 2
+bot hotbar 0
+bot expect inventory-within 8 slot 36 minecraft:golden_apple 2
+await 12 \[bot\] expect inventory ok slot 36 golden_apple 2
+cmd effect give watcher minecraft:resistance 120 2 true
+await-cmd 8 following entity data: 2b$ && data get entity watcher active_effects[0].amplifier
+cmd execute at @e[tag=duelist,limit=1] run tp watcher ~3 ~ ~
+cmd execute at @e[tag=duelist,limit=1] run summon minecraft:cow ~1.5 ~ ~2 {NoAI:1b,Tags:["swept"]}
+cmd execute at @e[tag=duelist,limit=1] run summon minecraft:cow ~1.5 ~ ~-2 {NoAI:1b,Tags:["safe"]}
+bot use-item main
+await 8 \[bot\] did: use-item main
+cmd tick unfreeze
+await 10 \[bot\] sound: legendary_monsters:heavy_swing
+await 8 \[bot\] sound: entity[.]zombie[.]attack_iron_door
+cmd tick freeze
+await 10 The game is frozen
+# Amplifier zero is omitted from native NBT. Only the remaining duration survives.
+await-cmd 8 \bUPPERCUT_RESISTANCE_I$ && execute if data entity watcher active_effects[{id:"minecraft:resistance",show_icon:1b}] unless data entity watcher active_effects[{id:"minecraft:resistance"}].amplifier run say UPPERCUT_RESISTANCE_I
+await-cmd 8 following entity data: 2[23][0-9]{2}$ && data get entity watcher active_effects[0].duration
+await-cmd 8 following entity data: 12[.]2f$ && data get entity watcher Health
+await-cmd 8 following entity data: 0f$ && data get entity @e[tag=swept,limit=1] Health
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=safe,limit=1] Health
+cmd execute at @e[tag=duelist,limit=1] run tp watcher ~8 ~ ~
+# MODDEDMC_BOT_CAPTURE=1 records the two native cooldown packets at this fence.
+cmd tellraw watcher {"text":"moddedmc_harness_packet_fence_1"}
+await 8 \[bot\].*moddedmc_harness_packet_fence_1
+# Outlast the entire seven-second food use and then eat that same stack undisturbed.
+cmd tick unfreeze
+wait 8
+await-cmd 8 following entity data: 2$ && data get entity watcher Inventory[{Slot:0b}].count
+bot use-item main
+await 8 \[bot\] did: use-item main
+await-cmd 15 following entity data: 1$ && data get entity watcher Inventory[{Slot:0b}].count
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item

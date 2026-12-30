@@ -27,11 +27,16 @@ cmd tick sprint 90t
 await 30 \[bot\].*commands.tick.sprint.report
 await-cmd 8 following entity data: 150f$ && data get entity @e[tag=idle_knight,limit=1] Health
 await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=idle_knight,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,1B,1B,0B,0B,0B]}}}]
+# Keep the Survival target at eight blocks through engagement. An uppercut
+# would kill the watcher before the target-dependent height check.
+cmd attribute @e[tag=idle_knight,limit=1] minecraft:movement_speed base set 0
+await 8 The base value for attribute .* set to 0
 cmd gamemode survival watcher
 # Allow randomized target selection before the independently tested 45-tick wake.
 cmd tick sprint 160t
 await 30 \[bot\].*commands.tick.sprint.report
 await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=idle_knight,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,0B,1B,0B,0B,0B]}}}]
+await-cmd 8 following entity data: 20f$ && data get entity watcher Health
 # Moving a selected Survival target to the exact upper damage denial boundary
 # distinguishes being engaged from merely having a player in the vicinity.
 cmd execute at @e[tag=idle_knight,limit=1] run tp watcher ~8 ~4 ~
@@ -42,6 +47,7 @@ cmd tick sprint 85t
 await 30 \[bot\].*commands.tick.sprint.report
 await-cmd 8 following entity data: 150f$ && data get entity @e[tag=idle_knight,limit=1] Health
 cmd gamemode creative watcher
+cmd attribute @e[tag=idle_knight,limit=1] minecraft:movement_speed base set 0.10000000149011612
 cmd tick sprint 55t
 await 30 \[bot\].*commands.tick.sprint.report
 await-cmd 8 following entity data: 150f$ && data get entity @e[tag=idle_knight,limit=1] Health

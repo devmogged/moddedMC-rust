@@ -1,5 +1,8 @@
-//! Collapsed Kingdom knight wake, pursuit, damage gates and idle lifecycle in 2.2.4.
+//! Collapsed Kingdom knight wake, pursuit, Beheaded uppercut, damage gates and idle lifecycle in 2.2.4.
 //! The two knights have separate save identities. Their eggs remain disabled.
+mod uppercut;
+pub(crate) use uppercut::require;
+
 use std::collections::HashMap;
 
 use fastnbt::Value;
@@ -68,6 +71,7 @@ struct Runtime {
     targeting: arena::TargetState,
     partner: Option<[u8; 16]>,
     wake_started: Option<i32>,
+    uppercut: Option<u8>,
     repath_at: u64,
     healing: mini_boss::IdleHealing,
     home: Option<[f64; 3]>,
@@ -274,7 +278,7 @@ fn update_lifecycle(knight: Knight, world: World<'_>, mob: Entity<'_>) {
     };
     // The release samples its current target before choosing a new one.
     let engaged = MOB_AI.get().and_then(|ai| ai.target(mob)).is_some();
-    let idle = !asleep(mob, knight);
+    let awake = !asleep(mob, knight);
     let Some((cached, mut partner, waking)) =
         STATES.with(mob, |s| (s.home, s.partner, s.wake_started.is_some()))
     else {
@@ -288,6 +292,7 @@ fn update_lifecycle(knight: Knight, world: World<'_>, mob: Entity<'_>) {
     let Some((heal, return_to_home)) = STATES.with(mob, |s| {
         s.home = home;
         s.partner = partner;
+        let idle = awake && s.uppercut.is_none();
         let heal = knight_settings::tick(&mut s.healing, age, engaged, idle);
         let away = home
             .zip(view.as_ref())
@@ -361,10 +366,13 @@ fn apply_admitted_damage(
 }
 
 pub fn owns_goal(key: u64) -> bool {
-    goal_owner(key).is_some()
+    key == uppercut::KEY || goal_owner(key).is_some()
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == uppercut::KEY {
+        return uppercut::goal(phase, world, mob);
+    }
     let Some((knight, index)) = goal_owner(key) else {
         return false;
     };
@@ -458,6 +466,15 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             .ok_or(missing)?
             .on_death(registry, knight.id, death)?;
     }
+    ai.add_goal(
+        registry,
+        &Goal {
+            kind: BEHEADED_ID,
+            key: uppercut::KEY,
+            priority: 1,
+            controls: body,
+        },
+    )?;
     EFFECTS.get().ok_or(missing)?.on_effect(
         registry,
         BEHEADED_ID,

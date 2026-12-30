@@ -34,6 +34,8 @@ await-cmd 5 following entity data: (?:[1-7][0-9])(?:[.][0-9]+)?f$ && data get en
 await-cmd 5 Added tag 'caught_tornado' && execute as hunter on vehicle run tag @s add caught_tornado
 cmd gamemode creative hunter
 await-cmd 45 ^Test passed$ && execute unless entity @e[tag=caught_tornado]
+# A Hurricane can move while casting. Keep it outside its 20-block follow range during the duel.
+cmd tp @e[tag=temple_hurricane,limit=1] 1021.5 300 1021.5
 cmd tp hunter 1047.5 300 1031.5
 cmd item replace entity hunter hotbar.0 with legendary_monsters:stratling_spawn_egg
 bot hotbar 0
@@ -45,9 +47,16 @@ cmd attribute @e[tag=temple_stratling,limit=1] minecraft:movement_speed base set
 cmd effect give hunter minecraft:instant_health 1 4
 cmd gamemode survival hunter
 wait 1.5
-await-cmd 5 following entity data: 80(?:[.]0)?f$ && data get entity hunter Health
+# A neutral Stratling must not acquire the player even if the first swing has yet to land.
+cmd execute as @e[tag=temple_stratling,limit=1] on target if entity @s[name=hunter] run say stratling-targeted-unprovoked
+await-cmd 5 ^hunter has the following entity data: 80(?:[.]0)?f$ && data get entity hunter Health
+reject-log stratling-targeted-unprovoked
 cmd damage @e[tag=temple_stratling,limit=1] 1 minecraft:player_attack by hunter
-await-cmd 10 following entity data: (?:[1-7][0-9])(?:[.][0-9]+)?f$ && data get entity hunter Health
+await 5 ^Applied 1 damage to Breeze$
+# ModSounds.GENERIC_ARM_SWING is shared by the Stratling's slap and uppercut.
+await 10 \[bot\] sound: legendary_monsters:posessed_paladin_swing
+await-cmd 10 ^hunter has the following entity data: (?:[1-7][0-9])(?:[.][0-9]+)?f$ && data get entity hunter Health
+await-cmd 5 ^Test passed[.] Count: 1$ && execute as hunter on attacker if entity @s[tag=temple_stratling]
 cmd gamemode creative hunter
 bot quit
 stop

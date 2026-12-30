@@ -1,0 +1,30 @@
+# BeheadedKnightEntity$1 checks isReadyForSynergyAttack even if the partner is idle.
+mods target\mods\legendary-monsters.mmc
+datapack tests/fixtures/legendary-resurrected-knight/beheaded-datapack beheaded-probe
+datapack tests/fixtures/legendary-resurrected-knight/datapack resurrected-probe
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-beheaded-knight-duel
+await-cmd 10 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:wither_skeleton,nbt={data:{moddedmc:{mob:"legendary_monsters:resurrected_knight"}}}]
+cmd tag @e[type=minecraft:wither_skeleton,nbt={data:{moddedmc:{mob:"legendary_monsters:resurrected_knight"}}}] add partner
+cmd attribute @e[tag=partner,limit=1] minecraft:movement_speed base set 0
+await 8 The base value for attribute .* set to 0
+cmd execute at @e[tag=duelist,limit=1] run fill ~-14 ~-1 ~-4 ~-5 ~-1 ~4 minecraft:stone
+cmd execute at @e[tag=duelist,limit=1] run fill ~-14 ~ ~-4 ~-5 ~5 ~4 minecraft:air
+cmd execute at @e[tag=duelist,limit=1] run tp @e[tag=partner,limit=1] ~-10 ~ ~
+# Both release constructors set a transient 300-tick synergy cooldown.
+cmd tick sprint 320t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd execute at @e[tag=duelist,limit=1] run tp watcher ~3 ~ ~
+cmd tick sprint 240t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed[.] Count: 1$ && execute at @e[tag=duelist,limit=1] if entity @e[tag=partner,distance=10]
+reject-log \[bot\] sound: legendary_monsters:heavy_swing
+# The inflated query box still includes this partner. Distance now exceeds ten.
+cmd execute at @e[tag=duelist,limit=1] run tp @e[tag=partner,limit=1] ~-10.5 ~ ~
+cmd tick unfreeze
+await 15 \[bot\] sound: legendary_monsters:heavy_swing
+await 8 \[bot\] sound: entity[.]zombie[.]attack_iron_door
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item

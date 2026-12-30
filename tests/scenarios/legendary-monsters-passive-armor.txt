@@ -160,6 +160,8 @@ await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:
 cmd effect clear smith minecraft:poison
 cmd effect give smith minecraft:night_vision 120
 cmd item replace entity smith armor.head with legendary_monsters:shulker_helmet
+# Confirm the last console commands reached smith before the bot disconnects.
+await-cmd 5 ^Test passed$ && execute if data entity smith Inventory[{Slot:103b,id:"legendary_monsters:shulker_helmet"}] if data entity smith active_effects[{id:"minecraft:night_vision"}] unless data entity smith active_effects[{id:"minecraft:poison"}]
 bot quit
 stop
 start

@@ -53,7 +53,7 @@ The [Beheaded Knight scenario](../../../tests/scenarios/legendary-monsters-behea
 uses seed 42, first proves the registered entity and platform, then observes
 sleep, wake, effect/damage gates and data across a clean restart. The old
 Resurrected fixture remains unchanged. Neither knight's egg is bound; their
-solo attacks, linked duo, natural structure generation, full death/drop
+other solo attacks, linked duo, natural structure generation, full death/drop
 lifecycle, settings beyond the tested defaults and graphics remain open.
 
 ## Shared natural healing
@@ -90,9 +90,32 @@ Tests: [Beheaded](../../../tests/scenarios/legendary-monsters-beheaded-knight-id
 and [Resurrected](../../../tests/scenarios/legendary-monsters-resurrected-knight-idle-heal.txt)
 use the original synthetic structures at seed 42. Their state and Health
 checks isolate sleeping, engagement, a target-free heal, and a clean
-restart. Attack state 2 on Beheaded still has unported player active-food
-interruption, hurt-timer reset and shield cooldown semantics; it and the
-spawn egg are not enabled by this patch.
+restart. The Beheaded scenario keeps the watcher outside uppercut range during the
+engagement so the player survives to test the transition to idle.
+
+## Beheaded uppercut
+
+The first priority-1 attack in `BeheadedKnightEntity.registerGoals` uses
+`IAttackGoal` state 2. An awake Knight needs a live target strictly inside
+5.5 blocks and a roll below 16%. The uppercut cooldown is zero. A live
+Resurrected partner within ten blocks suppresses this attack once its
+300-tick synergy cooldown expires. The partner's state-3 stab and the
+synergy attack that resets the cooldown remain open.
+
+The Knight tracks for 15 ticks, swings and dashes at frame 15, then checks
+the offset 220-degree arc at frame 18. The default hit deals 17 damage
+before mitigation. The [restart scenario](../../../tests/scenarios/legendary-monsters-beheaded-knight-uppercut.txt)
+saves between the swing and hit and checks that the next hit requires a
+fresh windup. Only the sleep flag and texture variant enter the Knight's
+nine-byte record. The [partner scenario](../../../tests/scenarios/legendary-monsters-beheaded-knight-partner.txt)
+compares ten blocks with 10.5 after the initial cooldown.
+
+The [counterplay scenario](../../../tests/scenarios/legendary-monsters-beheaded-knight-counterplay.txt)
+checks a shield block, interrupted food, reduced Resistance, and victims
+on opposite sides. With `MODDEDMC_BOT_CAPTURE=1`, its packet fence also
+records the shield and golden apple cooldowns (100 and 20 ticks).
+The sweep particle, client presentation and nondefault damage and buff
+settings remain outside these server checks.
 
 ## Shared home return
 
