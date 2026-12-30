@@ -1,8 +1,8 @@
 use super::{
-    Bag, COMPACTING_SHAPES, CompactingShapes, PAGE, PAGE_SIZE, Plan, Stack, World, amount,
-    Value, crafting, filters, grid_stack, item_id, ordinary_recipe, ordinary_serializer,
-    safe_stack, same_item, same_stack, shape_grid, stack_effects, stack_fields, stacks,
-    station_recipe_stack, with_amount,
+    Bag, COMPACTING_SHAPES, CompactingShapes, PAGE, PAGE_SIZE, Plan, Stack, Value, World, amount,
+    crafting, filters, grid_stack, item_id, ordinary_recipe, ordinary_serializer, safe_stack,
+    same_item, same_stack, shape_grid, stack_effects, stack_fields, stacks, station_recipe_stack,
+    with_amount,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -20,10 +20,12 @@ fn plain_registered(raw: &[u8]) -> bool {
     };
     matches!(fields.get("id"), Some(Value::String(id)) if !id.starts_with("minecraft:"))
         && matches!(fields.get("count"), Some(Value::Int(count)) if *count > 0)
-        && fields.keys().all(|key| matches!(key.as_str(), "id" | "count" | "components"))
-        && fields.get("components").is_none_or(|patch| {
-            matches!(patch, Value::Compound(parts) if parts.is_empty())
-        })
+        && fields
+            .keys()
+            .all(|key| matches!(key.as_str(), "id" | "count" | "components"))
+        && fields
+            .get("components")
+            .is_none_or(|patch| matches!(patch, Value::Compound(parts) if parts.is_empty()))
         && station_recipe_stack(raw)
         && grid_stack(raw)
 }
@@ -182,7 +184,12 @@ fn compacting_definition_with_shapes(
         if same_item(&recipe.result, input)
             || (!reversible(&recipe) && (!allow_non_reversible || custom))
             || (!custom
-                && compacting_loop(input, with_amount(&recipe.result, 1)?, matches, MaterialDomain::Vanilla))
+                && compacting_loop(
+                    input,
+                    with_amount(&recipe.result, 1)?,
+                    matches,
+                    MaterialDomain::Vanilla,
+                ))
         {
             continue;
         }
@@ -466,7 +473,8 @@ pub(crate) fn schedule_extraction_compaction(world: World<'_>, bag: &mut Bag, be
     let (Ok(craft), Ok(native)) = (crafting::require(), stacks::require()) else {
         return;
     };
-    let lookup = |domain, side, grid: &[Vec<u8>]| compacting_recipes(craft, world, domain, side, grid);
+    let lookup =
+        |domain, side, grid: &[Vec<u8>]| compacting_recipes(craft, world, domain, side, grid);
     let base = stack_effects::base_limit(&bag.upgrades);
     let max = |raw: &[u8]| {
         Some(stack_effects::limit(
@@ -492,29 +500,32 @@ pub(crate) fn schedule_extraction_compaction(world: World<'_>, bag: &mut Bag, be
             if filter.matches(raw, &bag.items, &bag.settings, &native) != Some(true) {
                 return false;
             }
-            compacting_definition(raw, *advanced, filter.compact_non_reversible, &|side, grid| {
-                lookup(domain, side, grid)
-            })
-                .is_some_and(|(count, recipe)| {
-                    extracted_compacting_output(before, &bag.items, &recipe.result)
-                        && compact_plan(
+            compacting_definition(
+                raw,
+                *advanced,
+                filter.compact_non_reversible,
+                &|side, grid| lookup(domain, side, grid),
+            )
+            .is_some_and(|(count, recipe)| {
+                extracted_compacting_output(before, &bag.items, &recipe.result)
+                    && compact_plan(
+                        before,
+                        slot,
+                        count,
+                        recipe,
+                        |raw| craft.remainder(raw),
+                        |a, b| domain.matches(&native, a, b),
+                    )
+                    .is_some_and(|plan| {
+                        plan.apply_matching_admitted(
                             before,
-                            slot,
-                            count,
-                            recipe,
-                            |raw| craft.remainder(raw),
                             |a, b| domain.matches(&native, a, b),
+                            max,
+                            |raw| domain.admits(raw),
                         )
-                        .is_some_and(|plan| {
-                            plan.apply_matching_admitted(
-                                before,
-                                |a, b| domain.matches(&native, a, b),
-                                max,
-                                |raw| domain.admits(raw),
-                            )
-                            .is_none()
-                        })
-                })
+                        .is_none()
+                    })
+            })
         });
         if retry {
             queue_compact(bag, slot, false);
@@ -531,7 +542,8 @@ pub fn automatic_compaction(world: World<'_>, bag: &mut Bag) -> bool {
     let (Ok(craft), Ok(stacks)) = (crafting::require(), stacks::require()) else {
         return false;
     };
-    let lookup = |domain, side, grid: &[Vec<u8>]| compacting_recipes(craft, world, domain, side, grid);
+    let lookup =
+        |domain, side, grid: &[Vec<u8>]| compacting_recipes(craft, world, domain, side, grid);
     let remainder = |raw: &[u8]| craft.remainder(raw);
     let base = stack_effects::base_limit(&bag.upgrades);
     let max = |raw: &[u8]| {
@@ -604,16 +616,38 @@ mod registered_tests {
     fn native_choices(side: u8, grid: &[Vec<u8>]) -> Recipes {
         let all = |id: &str| {
             grid.len() == usize::from(side * side)
-                && grid.iter().all(|stack| item_id(stack).as_deref() == Some(id))
+                && grid
+                    .iter()
+                    .all(|stack| item_id(stack).as_deref() == Some(id))
         };
         Some(if side == 3 && all("create:zinc_ingot") {
-            vec![recipe("create:zinc_block_from_compacting", "create:zinc_block", 1, true)]
+            vec![recipe(
+                "create:zinc_block_from_compacting",
+                "create:zinc_block",
+                1,
+                true,
+            )]
         } else if side == 2 && all("create:cardboard") {
-            vec![recipe("create:cardboard_block", "create:cardboard_block", 1, true)]
+            vec![recipe(
+                "create:cardboard_block",
+                "create:cardboard_block",
+                1,
+                true,
+            )]
         } else if side == 1 && all("create:zinc_block") {
-            vec![recipe("create:zinc_ingot_from_decompacting", "create:zinc_ingot", 9, false)]
+            vec![recipe(
+                "create:zinc_ingot_from_decompacting",
+                "create:zinc_ingot",
+                9,
+                false,
+            )]
         } else if side == 1 && all("create:cardboard_block") {
-            vec![recipe("create:cardboard_from_block", "create:cardboard", 4, false)]
+            vec![recipe(
+                "create:cardboard_from_block",
+                "create:cardboard",
+                4,
+                false,
+            )]
         } else {
             Vec::new()
         })
@@ -651,7 +685,10 @@ mod registered_tests {
         assert!(definition(&zinc, false, &native_choices).is_none());
         let (count, zinc_block) = definition(&zinc, true, &native_choices).unwrap();
         assert_eq!(count, 9);
-        assert_eq!(item_id(&zinc_block.result).as_deref(), Some("create:zinc_block"));
+        assert_eq!(
+            item_id(&zinc_block.result).as_deref(),
+            Some("create:zinc_block")
+        );
         let (count, cardboard_block) = definition(&cardboard, false, &native_choices).unwrap();
         assert_eq!(count, 4);
         assert_eq!(
@@ -682,7 +719,12 @@ mod registered_tests {
         };
         let wrong_inverse = |side, grid: &[Vec<u8>]| {
             if side == 1 && item_id(&grid[0]).as_deref() == Some("create:zinc_block") {
-                Some(vec![recipe("test:wrong_inverse", "create:zinc_ingot", 8, false)])
+                Some(vec![recipe(
+                    "test:wrong_inverse",
+                    "create:zinc_ingot",
+                    8,
+                    false,
+                )])
             } else {
                 native_choices(side, grid)
             }
@@ -690,8 +732,14 @@ mod registered_tests {
         assert!(definition(&zinc, true, &ambiguous).is_none());
         assert!(definition(&zinc, true, &unavailable).is_none());
         assert!(definition(&zinc, true, &wrong_inverse).is_none());
-        assert!(!plain_registered(&raw("sophisticatedbackpacks:backpack", 1)));
-        assert!(!plain_registered(&raw("sophisticatedbackpacks:compacting_upgrade", 1)));
+        assert!(!plain_registered(&raw(
+            "sophisticatedbackpacks:backpack",
+            1
+        )));
+        assert!(!plain_registered(&raw(
+            "sophisticatedbackpacks:compacting_upgrade",
+            1
+        )));
     }
 
     #[test]
@@ -702,23 +750,40 @@ mod registered_tests {
             &raw("create:zinc_ingot", 9),
             "CompactionMark",
             Value::Int(91),
-        ).unwrap();
-        let items = vec![Some(input.clone()), Some(marked.clone()), Some(five.clone())];
+        )
+        .unwrap();
+        let items = vec![
+            Some(input.clone()),
+            Some(marked.clone()),
+            Some(five.clone()),
+        ];
         let (count, result) = definition(&input, true, &native_choices).unwrap();
         let plan = compact_plan(&items, 0, count, result, |_| None, same_item).unwrap();
         assert_eq!(plan.debits, vec![(0, 4), (2, 5)]);
         assert_eq!(plan.outputs.len(), 1);
-        assert_eq!(item_id(&plan.outputs[0]).as_deref(), Some("create:zinc_block"));
-        assert_eq!(items, vec![Some(input.clone()), Some(marked.clone()), Some(five)]);
+        assert_eq!(
+            item_id(&plan.outputs[0]).as_deref(),
+            Some("create:zinc_block")
+        );
+        assert_eq!(
+            items,
+            vec![Some(input.clone()), Some(marked.clone()), Some(five)]
+        );
 
         let (count, result) = definition(&input, true, &native_choices).unwrap();
         assert!(compact_plan(&items[..2], 0, count, result, |_| None, same_item).is_none());
         let (count, result) = definition(&input, true, &native_choices).unwrap();
-        assert!(compact_plan(
-            &items, 0, count, result,
-            |ingredient| (item_id(ingredient).as_deref() == Some("create:zinc_ingot"))
-                .then(|| raw("minecraft:bucket", 1)),
-            same_item
-        ).is_none());
+        assert!(
+            compact_plan(
+                &items,
+                0,
+                count,
+                result,
+                |ingredient| (item_id(ingredient).as_deref() == Some("create:zinc_ingot"))
+                    .then(|| raw("minecraft:bucket", 1)),
+                same_item
+            )
+            .is_none()
+        );
     }
 }
