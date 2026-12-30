@@ -75,13 +75,13 @@ impl Config {
                     {
                         return None;
                     }
-                    // The chain settles only real 2x2/3x3 recipes in this
-                    // implementation. Never mint stock for an unmatched ratio.
+                    // A configured shape can use any 2..=9 occupied cells.
+                    // Admission still requires its exact current forward recipe.
                     let count: u32 = count.parse().ok()?;
                     if coarse != fine
                         && coarse != "minecraft:air"
                         && fine != "minecraft:air"
-                        && matches!(count, 4 | 9)
+                        && (2..=9).contains(&count)
                     {
                         rules.insert(
                             coarse.into(),
@@ -1741,8 +1741,17 @@ fn reverse_definition(
     world: World<'_>,
     coarse: &Compound,
 ) -> Option<(Compound, u32, bool)> {
-    if let Some((fine, ratio)) = craft_exact(craft, world, 1, coarse)
-        .filter(|(fine, ratio)| fine != coarse && matches!(ratio, 4 | 9))
+    standard_reverse(craft, world, coarse, craft_exact(craft, world, 1, coarse))
+}
+
+fn standard_reverse(
+    craft: Crafting,
+    world: World<'_>,
+    coarse: &Compound,
+    live: Option<(Compound, u32)>,
+) -> Option<(Compound, u32, bool)> {
+    if let Some((fine, ratio)) =
+        live.filter(|(fine, ratio)| fine != coarse && matches!(ratio, 4 | 9))
     {
         let size = if ratio == 9 { 3 } else { 2 };
         if craft_exact(craft, world, size, &fine) == Some((coarse.clone(), 1)) {
@@ -1751,14 +1760,88 @@ fn reverse_definition(
     }
     let id = crate::filters::item_id(coarse)?;
     let (fine, ratio) = config().reverse(id)?;
+    if !matches!(ratio, 4 | 9) {
+        return None;
+    }
     let size = if ratio == 9 { 3 } else { 2 };
     // A configured reverse is admitted only if its live forward recipe
     // takes exactly that many identical inputs and yields this one item.
     (craft_exact(craft, world, size, &fine)? == (coarse.clone(), 1)).then_some((fine, ratio, false))
 }
 
+/// New configured shapes are admitted only with a single live recipe and
+/// its positioned, no-remainder match. The old standard square path keeps
+/// its existing priority and recipe selection.
+fn unique_exact(
+    craft: Crafting,
+    world: World<'_>,
+    width: u8,
+    height: u8,
+    grid: &[Vec<u8>],
+) -> Option<(Compound, u32)> {
+    let choices = craft.enumerate_recipes(world, width, height, grid, 2)?;
+    let [selected] = choices.matches.as_slice() else {
+        return None;
+    };
+    if choices.truncated || selected.id.is_none() {
+        return None;
+    }
+    let recipe = craft.match_selected_placement(world, width, height, grid, selected)?;
+    if recipe.cells.len() != grid.len() || recipe.cells.iter().any(|cell| cell.remainder.is_some())
+    {
+        return None;
+    }
+    plain(&recipe.recipe.result)
+}
+
+fn configured_exact(
+    craft: Crafting,
+    world: World<'_>,
+    shape: crate::compacting::Shape,
+    raw: &[u8],
+) -> Option<(Compound, u32)> {
+    let (width, height) = shape.dimensions();
+    unique_exact(craft, world, width, height, &shape.grid(raw))
+}
+
+fn additional_reverse(
+    craft: Crafting,
+    world: World<'_>,
+    coarse: &Compound,
+    live: Option<(Compound, u32)>,
+) -> Option<(Compound, u32)> {
+    let id = crate::filters::item_id(coarse)?;
+    // The released explicit definition takes precedence over its additional
+    // live shape fallback. Neither is an admission without a forward witness.
+    if let Some((fine, ratio)) = config().reverse(id) {
+        return (fine != *coarse && (2..=9).contains(&ratio)).then_some((fine, ratio));
+    }
+    // The ordinary one-cell result was already read for the standard
+    // resolver. Only a candidate measure warrants the bounded identity check.
+    let (fine, ratio) = live?;
+    if fine == *coarse || !(2..=9).contains(&ratio) {
+        return None;
+    }
+    (unique_exact(craft, world, 1, 1, &[fastnbt::to_bytes(coarse).ok()?])?
+        == (fine.clone(), ratio))
+        .then_some((fine, ratio))
+}
+
 fn downward(craft: Crafting, world: World<'_>, coarse: &Compound) -> Option<(Compound, u32)> {
-    reverse_definition(craft, world, coarse).map(|(fine, ratio, _)| (fine, ratio))
+    let live = craft_exact(craft, world, 1, coarse);
+    if let Some((fine, ratio, _)) = standard_reverse(craft, world, coarse, live.clone()) {
+        return Some((fine, ratio));
+    }
+    let (fine, ratio) = additional_reverse(craft, world, coarse, live)?;
+    let raw = fastnbt::to_bytes(&fine).ok()?;
+    let id = crate::filters::item_id(&fine)?;
+    crate::compacting::compression_shapes(id)
+        .filter(|shape| shape.ingredient_count() == ratio)
+        .any(|shape| {
+            configured_exact(craft, world, shape, &raw)
+                .is_some_and(|(result, count)| result == *coarse && count == 1)
+        })
+        .then_some((fine, ratio))
 }
 
 fn upward(craft: Crafting, world: World<'_>, fine: &Compound) -> Option<Compound> {
@@ -1781,7 +1864,29 @@ fn upward(craft: Crafting, world: World<'_>, fine: &Compound) -> Option<Compound
         }
         fallback.get_or_insert(coarse);
     }
-    fallback
+    if fallback.is_some() {
+        return fallback;
+    }
+    let raw = fastnbt::to_bytes(fine).ok()?;
+    let id = crate::filters::item_id(fine)?;
+    for shape in crate::compacting::compression_shapes(id) {
+        let Some((coarse, 1)) = configured_exact(craft, world, shape, &raw) else {
+            continue;
+        };
+        if &coarse == fine {
+            continue;
+        }
+        let live = craft_exact(craft, world, 1, &coarse);
+        let reverse = standard_reverse(craft, world, &coarse, live.clone())
+            .map(|(result, count, _)| (result, count))
+            .or_else(|| additional_reverse(craft, world, &coarse, live));
+        if reverse.is_some_and(|(result, count)| {
+            &result == fine && count == shape.ingredient_count()
+        }) {
+            return Some(coarse);
+        }
+    }
+    None
 }
 
 fn resolve(craft: Crafting, world: World<'_>, anchor: Compound) -> Option<Chain> {
@@ -1809,7 +1914,7 @@ fn resolve_with(
     let mut items = vec![coarse];
     let mut ratios = vec![1];
     while let Some((next, ratio)) = down(items.last()?) {
-        if items.len() == MAX_BANK || items.contains(&next) || !matches!(ratio, 4 | 9) {
+        if items.len() == MAX_BANK || items.contains(&next) || !(2..=9).contains(&ratio) {
             return None;
         }
         items.push(next);
@@ -3237,7 +3342,10 @@ mod tests {
             Some((fine.clone(), 4))
         );
         assert_eq!(plain(&fastnbt::to_bytes(&fine).unwrap()), Some((fine, 1)));
-        assert!(custom.reverse("minecraft:glass").is_none());
+        assert_eq!(
+            custom.reverse("minecraft:glass"),
+            Some((template("glass_pane", 1), 6))
+        );
         assert!(custom.reverse("minecraft:air").is_none());
         assert!(
             Config::parse(
@@ -3251,6 +3359,56 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn configured_two_and_eight_rungs_conserve_exact_physical_mass() {
+        for (coarse_id, fine_id, ratio, qty) in [
+            ("furnace", "cobblestone", 8, 17),
+            ("oak_pressure_plate", "oak_planks", 2, 5),
+        ] {
+            let coarse = template(coarse_id, 1);
+            let fine = template(fine_id, 1);
+            let chain = resolve_with(
+                fine.clone(),
+                |at| (at == &fine).then(|| coarse.clone()),
+                |at| (at == &coarse).then(|| (fine.clone(), ratio)),
+            )
+            .unwrap();
+            assert_eq!(chain.items, [coarse.clone(), fine]);
+            assert_eq!(chain.ratios, [1, ratio]);
+            let mut rungs: Vec<_> = chain
+                .ratios
+                .iter()
+                .map(|&ratio| compression_ledger::Rung {
+                    count: 0,
+                    capacity: 64,
+                    ratio,
+                })
+                .collect();
+            let paid = compression_ledger::insert(&rungs, 1, qty).unwrap();
+            assert_eq!(paid.moved, qty);
+            assert_eq!(paid.counts, [qty / ratio, qty % ratio]);
+            for (rung, count) in rungs.iter_mut().zip(paid.counts) {
+                rung.count = count;
+            }
+            assert_eq!(
+                compression_ledger::projected(&rungs),
+                Some(vec![qty / ratio, qty])
+            );
+            let one = compression_ledger::extract(&rungs, 0, 1).unwrap();
+            assert_eq!(one.moved, 1);
+            for (rung, count) in rungs.iter_mut().zip(one.counts) {
+                rung.count = count;
+            }
+            assert_eq!(
+                compression_ledger::projected(&rungs),
+                Some(vec![qty / ratio - 1, qty - ratio])
+            );
+            let rest = compression_ledger::extract(&rungs, 1, qty - ratio).unwrap();
+            assert_eq!(rest.moved, qty - ratio);
+            assert_eq!(rest.counts, [0, 0]);
+        }
     }
 
     #[test]

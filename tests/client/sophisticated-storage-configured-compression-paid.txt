@@ -1,0 +1,557 @@
+# Same actual paid standalone Copper Barrel configured Compression ratios and no ambiguous quote.
+# packages: sophisticated-storage.mmc
+properties save-player-data=true
+seed 6683
+area 0 148 0 15 159 15
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-configured-compression-paid/compacting.json sophisticated-storage/compacting.json
+config-file ../fixtures/sophisticated-storage-configured-compression-paid/compression.json sophisticated-storage/compression.json
+world-file ../fixtures/sophisticated-storage-configured-compression-paid/datapack/pack.mcmeta datapacks/storage-compression-shapes/pack.mcmeta
+world-file ../fixtures/sophisticated-storage-configured-compression-paid/datapack/data/storage_compression_shapes/recipe/plate_reverse.json datapacks/storage-compression-shapes/data/storage_compression_shapes/recipe/plate_reverse.json
+world-file ../fixtures/sophisticated-storage-configured-compression-paid/datapack/data/storage_compression_shapes/recipe/flint_pair_a.json datapacks/storage-compression-shapes/data/storage_compression_shapes/recipe/flint_pair_a.json
+world-file ../fixtures/sophisticated-storage-configured-compression-paid/datapack/data/storage_compression_shapes/recipe/flint_pair_b.json datapacks/storage-compression-shapes/data/storage_compression_shapes/recipe/flint_pair_b.json
+start
+completed-clock
+cmd forceload add 0 0 15 15
+tick 5
+completed-clock
+cmd execute if loaded 4 150 5 if loaded 8 150 5 if loaded 12 150 5 run say SC_LOADED
+expect \bSC_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 2
+client join
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+cmd recipe give TestClient storage_compression_shapes:plate_reverse
+expect Unlocked 1 recipe|already knows
+cmd recipe give TestClient storage_compression_shapes:flint_pair_a
+expect Unlocked 1 recipe|already knows
+cmd recipe give TestClient storage_compression_shapes:flint_pair_b
+expect Unlocked 1 recipe|already knows
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_barrel 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:copper_barrel 1
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:copper_barrel 1
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={SCMark:668301}] 1
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={SCMark:668302}] 1
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={SCMark:668303}] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:cobblestone 17
+cmd item replace entity TestClient hotbar.7 with minecraft:oak_planks 5
+cmd item replace entity TestClient inventory.0 with minecraft:flint 2
+cmd item replace entity TestClient inventory.1 with minecraft:stone_button 1
+cmd item replace entity TestClient inventory.2 with minecraft:diamond[minecraft:custom_data={SCMark:668304}] 3
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 5 minecraft:air if block 8 150 5 minecraft:air if block 12 150 5 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:17}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:oak_planks",count:5}] unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:flint",count:2}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone_button",count:1}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SCMark:668304}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_INITIAL_FUNDS
+expect \bSC_INITIAL_FUNDS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+tick 5
+completed-clock
+client look_at {"pos":[4.5,149.99,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,5]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if block 4 150 5 sophisticatedstorage:copper_barrel unless data entity TestClient Inventory[{Slot:0b}] unless data block 4 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_BARREL_0
+expect \bSC_PAID_BARREL_0$
+client hotbar_select {"slot":3}
+tick 5
+completed-clock
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data entity TestClient Inventory[{Slot:3b}] unless data block 4 150 5 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_WRAPPER_0
+expect \bSC_PAID_WRAPPER_0$
+cmd tp TestClient 8.5 150 2.5 0 25
+client wait_position {"pos":[8.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":1}
+tick 5
+completed-clock
+client look_at {"pos":[8.5,149.99,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,149,5]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if block 8 150 5 sophisticatedstorage:copper_barrel unless data entity TestClient Inventory[{Slot:1b}] unless data block 8 150 5 Items[0] unless data block 8 150 5 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_BARREL_1
+expect \bSC_PAID_BARREL_1$
+client hotbar_select {"slot":4}
+tick 5
+completed-clock
+client look_at {"pos":[8.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if data block 8 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data block 8 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data entity TestClient Inventory[{Slot:4b}] unless data block 8 150 5 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_WRAPPER_1
+expect \bSC_PAID_WRAPPER_1$
+cmd tp TestClient 12.5 150 2.5 0 25
+client wait_position {"pos":[12.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":2}
+tick 5
+completed-clock
+client look_at {"pos":[12.5,149.99,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,149,5]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if block 12 150 5 sophisticatedstorage:copper_barrel unless data entity TestClient Inventory[{Slot:2b}] unless data block 12 150 5 Items[0] unless data block 12 150 5 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_BARREL_2
+expect \bSC_PAID_BARREL_2$
+client hotbar_select {"slot":5}
+tick 5
+completed-clock
+client look_at {"pos":[12.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if data block 12 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data block 12 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data entity TestClient Inventory[{Slot:5b}] unless data block 12 150 5 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_WRAPPER_2
+expect \bSC_PAID_WRAPPER_2$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+tick 5
+completed-clock
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/87/count","equals":17}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":87,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/cursor/count","equals":17}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/1/count","equals":17}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":0}
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":3b} if data block 4 150 5 Items[{Slot:0b,id:"minecraft:furnace",count:2}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:cobblestone",count:1}] unless data block 4 150 5 Items[{Slot:2b}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_CONFIGURED_RATIO_8
+expect \bSC_PAID_CONFIGURED_RATIO_8$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 16 slot_click {"slot":87,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/87/count","equals":2}
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 4 150 5 Items[{Slot:0b}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:cobblestone",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:furnace",count:2}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_REAL_COARSE_TAKE_8
+expect \bSC_REAL_COARSE_TAKE_8$
+client-step 16 slot_click {"slot":87,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/87/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/1/count","equals":9}
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":3b} if data block 4 150 5 Items[{Slot:0b,id:"minecraft:furnace",count:1}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:cobblestone",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:furnace",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_REAL_COARSE_RETURN_8
+expect \bSC_REAL_COARSE_RETURN_8$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client close_screen
+tick 5
+completed-clock
+cmd tp TestClient 8.5 150 2.5 0 25
+client wait_position {"pos":[8.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+tick 5
+completed-clock
+client look_at {"pos":[8.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/88/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":88,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":5}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_pressure_plate"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":0}
+cmd execute if data block 8 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data block 8 150 5 {"sophisticatedstorage:compression_bank_size":3b} if data block 8 150 5 Items[{Slot:0b,id:"minecraft:oak_pressure_plate",count:2}] if data block 8 150 5 Items[{Slot:1b,id:"minecraft:oak_planks",count:1}] unless data block 8 150 5 Items[{Slot:2b}] unless data entity TestClient Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_PAID_CONFIGURED_RATIO_2
+expect \bSC_PAID_CONFIGURED_RATIO_2$
+cmd data get block 8 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_pressure_plate"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 16 slot_click {"slot":88,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:oak_pressure_plate"}
+client assert_result {"pointer":"/slots/88/count","equals":2}
+cmd execute if data block 8 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data block 8 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 8 150 5 Items[{Slot:0b}] if data block 8 150 5 Items[{Slot:1b,id:"minecraft:oak_planks",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:oak_pressure_plate",count:2}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_REAL_COARSE_TAKE_2
+expect \bSC_REAL_COARSE_TAKE_2$
+client-step 16 slot_click {"slot":88,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_pressure_plate"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:oak_pressure_plate"}
+client assert_result {"pointer":"/slots/88/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_pressure_plate"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+cmd execute if data block 8 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data block 8 150 5 {"sophisticatedstorage:compression_bank_size":3b} if data block 8 150 5 Items[{Slot:0b,id:"minecraft:oak_pressure_plate",count:1}] if data block 8 150 5 Items[{Slot:1b,id:"minecraft:oak_planks",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:oak_pressure_plate",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_REAL_COARSE_RETURN_2
+expect \bSC_REAL_COARSE_RETURN_2$
+cmd data get block 8 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client close_screen
+tick 5
+completed-clock
+cmd tp TestClient 12.5 150 2.5 0 25
+client wait_position {"pos":[12.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+tick 5
+completed-clock
+client look_at {"pos":[12.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:flint"}
+client assert_result {"pointer":"/slots/54/count","equals":2}
+client-step 16 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:flint"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:flint"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 12 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data block 12 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 12 150 5 Items[{Slot:0b}] unless data block 12 150 5 Items[{Slot:1b}] unless data block 12 150 5 Items[{Slot:2b}] unless data block 12 150 5 Items[{id:"minecraft:stone_button"}] unless data block 12 150 5 Items[{id:"minecraft:polished_blackstone_button"}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:flint",count:2}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone_button",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_AMBIGUOUS_FINE_REFUSED
+expect \bSC_AMBIGUOUS_FINE_REFUSED$
+cmd data get block 12 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client-step 16 slot_click {"slot":55,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone_button"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone_button"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":55,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 12 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data block 12 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 12 150 5 Items[{Slot:0b}] unless data block 12 150 5 Items[{Slot:1b}] unless data block 12 150 5 Items[{Slot:2b}] unless data block 12 150 5 Items[{id:"minecraft:stone_button"}] unless data block 12 150 5 Items[{id:"minecraft:polished_blackstone_button"}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:flint",count:2}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone_button",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_AMBIGUOUS_COARSE_REFUSED
+expect \bSC_AMBIGUOUS_COARSE_REFUSED$
+client-step 16 slot_click {"slot":56,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":4,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 12 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data block 12 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 12 150 5 Items[{Slot:0b}] unless data block 12 150 5 Items[{Slot:1b}] unless data block 12 150 5 Items[{Slot:2b}] if data block 12 150 5 Items[{Slot:4b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SCMark:668304}}}] unless data entity TestClient Inventory[{Slot:11b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_ORDINARY_MARKED_OUTSIDE
+expect \bSC_ORDINARY_MARKED_OUTSIDE$
+cmd data get block 12 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client close_screen
+tick 5
+completed-clock
+client disconnect
+restart
+completed-clock
+cmd execute if loaded 4 150 5 if loaded 8 150 5 if loaded 12 150 5 run say SC_LOADED_44
+expect \bSC_LOADED_44$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":3b} if data block 4 150 5 Items[{Slot:0b,id:"minecraft:furnace",count:1}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:cobblestone",count:1}] unless data block 4 150 5 Items[{Slot:2b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:furnace",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_COLD_EXACT_PHYSICAL_8
+expect \bSC_COLD_EXACT_PHYSICAL_8$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+tick 5
+completed-clock
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/1/count","equals":9}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/cursor/count","equals":9}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 16 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 4 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] unless data block 4 150 5 Items[{Slot:2b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:furnace",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cobblestone",count:9}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_COLD_EXACT_EQUIVALENT_TAKE_8
+expect \bSC_COLD_EXACT_EQUIVALENT_TAKE_8$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client-step 16 screen_key {"key":"key.keyboard.4","slot":45}
+completed-clock
+cmd execute unless data block 4 150 5 UpgradeItems[0] unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 Items[0] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:furnace",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cobblestone",count:9}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_ORIGINAL_WRAPPER_RETURN_8
+expect \bSC_ORIGINAL_WRAPPER_RETURN_8$
+client close_screen
+tick 5
+completed-clock
+cmd execute if data block 8 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data block 8 150 5 {"sophisticatedstorage:compression_bank_size":3b} if data block 8 150 5 Items[{Slot:0b,id:"minecraft:oak_pressure_plate",count:1}] if data block 8 150 5 Items[{Slot:1b,id:"minecraft:oak_planks",count:1}] unless data block 8 150 5 Items[{Slot:2b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:oak_pressure_plate",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_COLD_EXACT_PHYSICAL_2
+expect \bSC_COLD_EXACT_PHYSICAL_2$
+cmd data get block 8 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+cmd tp TestClient 8.5 150 2.5 0 25
+client wait_position {"pos":[8.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+tick 5
+completed-clock
+client look_at {"pos":[8.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_pressure_plate"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 8 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data block 8 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 8 150 5 Items[{Slot:0b}] unless data block 8 150 5 Items[{Slot:1b}] unless data block 8 150 5 Items[{Slot:2b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:oak_pressure_plate",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_planks",count:3}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_COLD_EXACT_EQUIVALENT_TAKE_2
+expect \bSC_COLD_EXACT_EQUIVALENT_TAKE_2$
+cmd data get block 8 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client-step 16 screen_key {"key":"key.keyboard.5","slot":45}
+completed-clock
+cmd execute unless data block 8 150 5 UpgradeItems[0] unless data block 8 150 5 "sophisticatedstorage:compression_bank_size" unless data block 8 150 5 Items[0] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:oak_pressure_plate",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_planks",count:3}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_ORIGINAL_WRAPPER_RETURN_2
+expect \bSC_ORIGINAL_WRAPPER_RETURN_2$
+client close_screen
+tick 5
+completed-clock
+cmd tp TestClient 12.5 150 2.5 0 25
+client wait_position {"pos":[12.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+tick 5
+completed-clock
+client look_at {"pos":[12.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:flint"}
+client assert_result {"pointer":"/slots/54/count","equals":2}
+client-step 16 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:flint"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:flint"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 12 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data block 12 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 12 150 5 Items[{Slot:0b}] unless data block 12 150 5 Items[{Slot:1b}] unless data block 12 150 5 Items[{Slot:2b}] if data block 12 150 5 Items[{Slot:4b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SCMark:668304}}}] unless data block 12 150 5 Items[{id:"minecraft:stone_button"}] unless data block 12 150 5 Items[{id:"minecraft:polished_blackstone_button"}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:flint",count:2}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone_button",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_COLD_AMBIGUITY_STILL_REFUSES
+expect \bSC_COLD_AMBIGUITY_STILL_REFUSES$
+client-step 16 slot_click {"slot":4,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":56,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 12 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] if data block 12 150 5 {"sophisticatedstorage:compression_bank_size":3b} unless data block 12 150 5 Items[{Slot:0b}] unless data block 12 150 5 Items[{Slot:1b}] unless data block 12 150 5 Items[{Slot:2b}] unless data block 12 150 5 Items[{Slot:4b}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SCMark:668304}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_ORIGINAL_ORDINARY_RESERVE
+expect \bSC_ORIGINAL_ORDINARY_RESERVE$
+client-step 16 screen_key {"key":"key.keyboard.6","slot":45}
+completed-clock
+cmd execute unless data block 12 150 5 UpgradeItems[0] unless data block 12 150 5 "sophisticatedstorage:compression_bank_size" unless data block 12 150 5 Items[0] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_THIRD_WRAPPER_RETURN
+expect \bSC_THIRD_WRAPPER_RETURN$
+cmd data get block 12 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client close_screen
+tick 5
+completed-clock
+client disconnect
+restart
+completed-clock
+cmd execute if loaded 4 150 5 if loaded 8 150 5 if loaded 12 150 5 run say SC_LOADED_66
+expect \bSC_LOADED_66$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 4 150 5 sophisticatedstorage:copper_barrel if block 8 150 5 sophisticatedstorage:copper_barrel if block 12 150 5 sophisticatedstorage:copper_barrel unless data block 4 150 5 Items[0] unless data block 8 150 5 Items[0] unless data block 12 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 8 150 5 UpgradeItems[0] unless data block 12 150 5 UpgradeItems[0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cobblestone",count:9}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_planks",count:3}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:furnace",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:oak_pressure_plate",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:flint",count:2}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone_button",count:1}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SCMark:668304}}}] unless data entity TestClient Inventory[{id:"minecraft:polished_blackstone_button"}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668301}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668302}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{SCMark:668303}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SC_FINAL_COLD_CONSERVATION
+expect \bSC_FINAL_COLD_CONSERVATION$
+cmd data get block 4 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+cmd data get block 8 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+cmd data get block 12 150 5
+expect following block data:
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data:
+client assert_no_render_errors
+stop

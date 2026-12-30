@@ -243,7 +243,11 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
             return None;
         }
         let mut inventory = container.inventory()?;
-        if !filters::allows(&inventory, offer.stack, Transfer::Input) {
+        // The released Infinity inventory part accepts a new seed only from a
+        // real player. A native sided offer has no such actor.
+        if crate::infinity::has(inventory.entity_data())
+            || !filters::allows(&inventory, offer.stack, Transfer::Input)
+        {
             return None;
         }
         if compression::has_mode(inventory.entity_data()) {
@@ -614,6 +618,11 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             let Some(mut inventory) = container.inventory() else {
                 continue;
             };
+            // Controller-side native insertion must not bypass the same
+            // player-only Infinity seed admission used by direct sided input.
+            if crate::infinity::has(inventory.entity_data()) {
+                continue;
+            }
             let admission = filters::admission(&inventory, offer.stack, Transfer::Input);
             if admission == filters::Admission::Refused {
                 continue;
