@@ -16,10 +16,12 @@ bot expect block-within 15 1025 104 1027 minecraft:stone
 await 20 ^\[bot\] expect block ok 1025 104 1027
 cmd tick freeze
 await 10 The game is frozen
+await-cmd 20 ^Completed overworld game time 101: [0-9]+ tick\(s\)$ && tick query completed 101
 cmd setblock 1025 105 1027 minecraft:water
 cmd summon minecraft:cod 1025.5 105 1027.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1f,data:{moddedmc:{mob:"alexsmobs:devils_hole_pupfish"}}}
-cmd tick sprint 5t
-await 30 commands\.tick\.sprint\.report
+cmd tick step 5
+await 10 ^Stepping 5 tick\(s\)$
+await-cmd 20 ^Completed overworld game time 102: [0-9]+ tick\(s\)$ && tick query completed 102
 # Start the transfer between two ticks so there is no intervening path update.
 cmd data modify entity @e[type=alexsmobs:devils_hole_pupfish,limit=1] data."alexsmobs:devils_hole_pupfish".state set value '{"scale":0.75,"baby_age":-11,"breed":false,"chase_cooldown":220,"chase_delay":31,"partner":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"driver":true,"chase_time":22,"feed_delay":99,"feed_time":4,"feed_limit":12,"destination":[87,55,33],"swim_destination":[32,56,12],"air":443}'
 await-cmd 5 scale\\?":0\.75,.*baby_age\\?":-11,.*chase_cooldown\\?":220,.*partner\\?":\[1 && data get entity @e[type=alexsmobs:devils_hole_pupfish,limit=1] data."alexsmobs:devils_hole_pupfish".state
@@ -47,6 +49,7 @@ await-cmd 10 following entity data: "alexsmobs:devils_hole_pupfish_bucket" && da
 await-cmd 5 scale\\?":0\.75,.*baby_age\\?":-11,.*chase_cooldown\\?":220,.*partner\\?":\[1 && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".state
 cmd tick freeze
 await 10 The game is frozen
+await-cmd 20 ^Completed overworld game time 103: [0-9]+ tick\(s\)$ && tick query completed 103
 bot look 0 39
 bot use-item main
 await-cmd 10 following entity data: "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
@@ -55,8 +58,10 @@ await-cmd 5 scale\\?":0\.75,.*baby_age\\?":-11,.*breed\\?":false,.*chase_cooldow
 await-cmd 5 following entity data: 1(\.0)?f$ && data get entity @e[type=alexsmobs:devils_hole_pupfish,limit=1] Health
 await-cmd 5 following entity data: 1b$ && data get entity @e[type=alexsmobs:devils_hole_pupfish,limit=1] FromBucket
 # The fish grows again only once released into the new world.
-cmd tick sprint 1t
-await 20 commands\.tick\.sprint\.report
+# Step while frozen. A sprint can unfreeze a ticker iteration already in progress.
+cmd tick step 1
+await 10 ^Stepping 1 tick\(s\)$
+await-cmd 20 ^Completed overworld game time 104: [0-9]+ tick\(s\)$ && tick query completed 104
 await-cmd 5 baby_age\\?":-10, && data get entity @e[type=alexsmobs:devils_hole_pupfish,limit=1] data."alexsmobs:devils_hole_pupfish".state
 await-cmd 5 is 0\.75$ && attribute @e[type=alexsmobs:devils_hole_pupfish,limit=1] minecraft:scale base get
 cmd tick unfreeze

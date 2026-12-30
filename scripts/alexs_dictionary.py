@@ -529,7 +529,8 @@ def book_art(citadel):
 # Gameplay selects one root of each interchangeable model via part samples.
 # A book preview has no entity, so supply the ordinary adult selection.
 DEFAULT_POSES = {
-    "alexsmobs:leafcutter_ant": ("worker", 1.0),
+    # Undo the worker rig's 4x enlargement for the queen's texture grid, as in insects.rs.
+    "alexsmobs:leafcutter_ant": ("worker", 0.25),
     "alexsmobs:tarantula_hawk": ("adult", 0.9),
     "alexsmobs:flutter": ("base", 1.0),
 }

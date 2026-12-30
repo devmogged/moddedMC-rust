@@ -180,7 +180,9 @@ class PackageTests(unittest.TestCase):
             poses = book.default_poses(archive, [*book.DEFAULT_POSES, "alexsmobs:moose"])
         self.assertEqual(set(poses), set(book.DEFAULT_POSES))
         self.assertTrue(all(value[0]["part"] == "root" for value in poses.values()))
-        self.assertEqual(poses["alexsmobs:leafcutter_ant"][0]["variant"], "worker")
+        self.assertEqual(poses["alexsmobs:leafcutter_ant"], [
+            {"part": "root", "variant": "worker", "scale": 32 / 128},
+        ])
         self.assertEqual(poses["alexsmobs:flutter"][0]["variant"], "base")
         self.assertEqual(poses["alexsmobs:tarantula_hawk"][0]["scale"], 0.9)
 
@@ -279,6 +281,7 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(layout["book"]["links"], links)
             models = book.packaged_models(before, old)
             self.assertEqual(layout["book"]["models"], models)
+            self.assertEqual(layout["book"]["default_poses"], book.default_poses(before, models))
             self.assertEqual(len(models), int(os.getenv("ALEX_BOOK_MODELS", "98")))
             self.assertEqual(len(pages), 1348)
             self.assertEqual(len(links), 89)

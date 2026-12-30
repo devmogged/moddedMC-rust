@@ -38,6 +38,13 @@ client-step 3 screen_key {"key":"key.keyboard.right"}
 client screenshot {"name":"illustrated-index-second"}
 client read_screen {"button_label":"Shoebill"}
 client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 10 screen_click {"label":"Leafcutter Ant"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Leafcutter Ant"}
+client screenshot {"name":"illustrated-leafcutter"}
+client-step 10 screen_click {"label":"Index"}
+client read_screen {"button_label":"Shoebill"}
+client assert_result {"pointer":"/button/clickable","equals":true}
 client-step 10 screen_click {"label":"Anaconda"}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Anaconda"}
@@ -83,5 +90,7 @@ client read_screen {"button_label":"Cockroach"}
 client assert_result {"pointer":"/button/clickable","equals":true}
 client close_screen
 client assert_no_render_errors
+# An oversized worker fills the top of its tile with 98 brown pixels. Forge has none.
+client assert_screenshot_pixels {"names":["illustrated-index-second"],"x":546,"y":378,"width":38,"height":6,"rgb":"4d2916","min":0,"max":0}
 client disconnect
 stop
