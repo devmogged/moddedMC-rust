@@ -652,9 +652,8 @@ mod stopped_paid_loop_tests {
     #[test]
     fn released_configured_capacity_distinguishes_loop_and_travel_entries() {
         use crate::release_settings::StartupSettings;
-        let settings = StartupSettings::read(
-            &"[logistics]\nchainConveyorCapacity = 2".parse().unwrap(),
-        );
+        let settings =
+            StartupSettings::read(&"[logistics]\nchainConveyorCapacity = 2".parse().unwrap());
         let capacity = settings.chain_conveyor_capacity;
         assert_eq!(capacity, 2);
         for invalid in ["0", "-1", "2147483648", "2.0", "true"] {
