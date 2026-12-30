@@ -284,15 +284,7 @@ fn run(
     entity: Entity<'_>,
     nested_inventory: bool,
     key_scope: bool,
-    choose: impl Fn(
-        &Host,
-        u64,
-        &Bag,
-        &filters::Filter,
-        &[u8],
-        &[Stack],
-        KeyPhysical<'_>,
-    ) -> Decision,
+    choose: impl Fn(&Host, u64, &Bag, &filters::Filter, &[u8], &[Stack], KeyPhysical<'_>) -> Decision,
 ) -> Option<bool> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
@@ -493,10 +485,7 @@ impl KeyCycle {
                     .flatten()
             })
             .collect();
-        let next = if let Some(candidate) = candidates
-            .iter()
-            .find(|(_, id)| !self.has_id(id))
-        {
+        let next = if let Some(candidate) = candidates.iter().find(|(_, id)| !self.has_id(id)) {
             candidate.clone()
         } else {
             let mut found = None;
@@ -625,43 +614,49 @@ fn swap_for_target(
     valid: impl Fn(&Host, &[u8]) -> bool,
 ) -> bool {
     let pending = std::cell::RefCell::new(Vec::<CycleUpdate>::new());
-    let swapped = run(world, player, true, true, |host, id, bag, _, held, inventory, physical| {
-        if !bag.upgrades.iter().flatten().any(|raw| {
-            single_item_id(raw).as_deref() == Some(ADVANCED)
-                && filters::Filter::read(raw).is_some_and(|f| f.enabled)
-        }) {
-            return Decision::Pass;
-        }
-        let key = (world.id(), id);
-        let Some(before) = KEY_CYCLES
-            .lock()
-            .ok()
-            .map(|cycles| cycles.get(&key).cloned())
-        else {
-            return Decision::Pass;
-        };
-        let mut cycle = before.clone().unwrap_or_default();
-        let choice = cycle.select(
-            target,
-            held,
-            inventory,
-            |raw| valid(host, raw),
-            |raw| paid_cache_snapshot(raw, inventory, physical, &host.stacks),
-            |raw| known_stale_paid(raw, inventory, physical, &host.stacks),
-        );
-        let decision = match choice {
-            KeyChoice::Swap(slot) => Decision::Swap(slot),
-            KeyChoice::StalePaid => Decision::Pass,
-            KeyChoice::Pass => return Decision::Pass,
-        };
-        pending.borrow_mut().push(CycleUpdate {
-            key,
-            before,
-            next: cycle,
-            requires_commit: matches!(choice, KeyChoice::Swap(_)),
-        });
-        decision
-    })
+    let swapped = run(
+        world,
+        player,
+        true,
+        true,
+        |host, id, bag, _, held, inventory, physical| {
+            if !bag.upgrades.iter().flatten().any(|raw| {
+                single_item_id(raw).as_deref() == Some(ADVANCED)
+                    && filters::Filter::read(raw).is_some_and(|f| f.enabled)
+            }) {
+                return Decision::Pass;
+            }
+            let key = (world.id(), id);
+            let Some(before) = KEY_CYCLES
+                .lock()
+                .ok()
+                .map(|cycles| cycles.get(&key).cloned())
+            else {
+                return Decision::Pass;
+            };
+            let mut cycle = before.clone().unwrap_or_default();
+            let choice = cycle.select(
+                target,
+                held,
+                inventory,
+                |raw| valid(host, raw),
+                |raw| paid_cache_snapshot(raw, inventory, physical, &host.stacks),
+                |raw| known_stale_paid(raw, inventory, physical, &host.stacks),
+            );
+            let decision = match choice {
+                KeyChoice::Swap(slot) => Decision::Swap(slot),
+                KeyChoice::StalePaid => Decision::Pass,
+                KeyChoice::Pass => return Decision::Pass,
+            };
+            pending.borrow_mut().push(CycleUpdate {
+                key,
+                before,
+                next: cycle,
+                requires_commit: matches!(choice, KeyChoice::Swap(_)),
+            });
+            decision
+        },
+    )
     .unwrap_or(false);
     let pending = pending.into_inner();
     if !pending.is_empty()
@@ -884,36 +879,42 @@ pub fn on_block_click(
     {
         return false;
     }
-    run(world, entity, false, false, |host, id, bag, filter, held, _, _| {
-        if !filter
-            .tool_swapper
-            .mode
-            .permits_block_click(sword(host, held))
-            || (!tool(host, held) && host.stacks.component(held, "minecraft:weapon").is_none())
-            || !matches_filter(filter, bag, held, &host.stacks)
-        {
-            return Decision::Pass;
-        }
-        let Some(main) = inspection.tool(held, state) else {
-            return Decision::Pass;
-        };
-        let good = (!main.requires_correct_tool || main.correct_for_drops)
-            && (main.speed > 1.5 || progress(held, false) >= 1.0);
-        if keep_mining_tool((world.id(), id), block, good, hardness) {
-            return Decision::Keep;
-        }
-        let candidates = bag.items.iter().enumerate().filter_map(|(slot, raw)| {
-            let raw = raw.as_deref()?;
-            Some(ToolCandidate {
-                slot,
-                tool: inspection.tool(raw, state)?,
-                progress: progress(raw, true),
-                filter_matches: matches_filter(filter, bag, raw, &host.stacks),
-            })
-        });
-        best_tool(if good { main.speed } else { 0.0 }, candidates)
-            .map_or(Decision::Pass, Decision::Swap)
-    })
+    run(
+        world,
+        entity,
+        false,
+        false,
+        |host, id, bag, filter, held, _, _| {
+            if !filter
+                .tool_swapper
+                .mode
+                .permits_block_click(sword(host, held))
+                || (!tool(host, held) && host.stacks.component(held, "minecraft:weapon").is_none())
+                || !matches_filter(filter, bag, held, &host.stacks)
+            {
+                return Decision::Pass;
+            }
+            let Some(main) = inspection.tool(held, state) else {
+                return Decision::Pass;
+            };
+            let good = (!main.requires_correct_tool || main.correct_for_drops)
+                && (main.speed > 1.5 || progress(held, false) >= 1.0);
+            if keep_mining_tool((world.id(), id), block, good, hardness) {
+                return Decision::Keep;
+            }
+            let candidates = bag.items.iter().enumerate().filter_map(|(slot, raw)| {
+                let raw = raw.as_deref()?;
+                Some(ToolCandidate {
+                    slot,
+                    tool: inspection.tool(raw, state)?,
+                    progress: progress(raw, true),
+                    filter_matches: matches_filter(filter, bag, raw, &host.stacks),
+                })
+            });
+            best_tool(if good { main.speed } else { 0.0 }, candidates)
+                .map_or(Decision::Pass, Decision::Swap)
+        },
+    )
     .unwrap_or(false)
 }
 
@@ -953,13 +954,7 @@ mod toggle_tests {
     struct ResourceComponents;
 
     impl filters::Native for ResourceComponents {
-        fn components(
-            &self,
-            a: &[u8],
-            b: &[u8],
-            components: bool,
-            damage: bool,
-        ) -> Option<bool> {
+        fn components(&self, a: &[u8], b: &[u8], components: bool, damage: bool) -> Option<bool> {
             let mark = |raw: &[u8]| tank::field(raw, "ToolMark");
             let wear = |raw: &[u8]| {
                 let fields = stack_fields(raw)?;
@@ -1010,26 +1005,45 @@ mod toggle_tests {
         let one = [Some(tool.clone())];
         let cache = paid_cache_snapshot(&tool, &one, physical, &ResourceComponents).unwrap();
         assert_eq!(cache.hand_slot, 0);
-        assert!(transfers::equal_resource(&tool, &cache.raw, &ResourceComponents));
-        assert!(paid_cache_snapshot(
+        assert!(transfers::equal_resource(
             &tool,
-            &[Some(tool.clone()), Some(tool.clone())],
-            physical,
+            &cache.raw,
             &ResourceComponents
-        ).is_none());
+        ));
+        assert!(
+            paid_cache_snapshot(
+                &tool,
+                &[Some(tool.clone()), Some(tool.clone())],
+                physical,
+                &ResourceComponents
+            )
+            .is_none()
+        );
         let duplicate = [tool.clone()];
-        assert!(paid_cache_snapshot(
-            &tool,
-            &one,
-            KeyPhysical { slots: &duplicate, ..physical },
-            &ResourceComponents
-        ).is_none());
-        assert!(paid_cache_snapshot(
-            &tool,
-            &one,
-            KeyPhysical { ordinary: false, ..physical },
-            &ResourceComponents
-        ).is_none());
+        assert!(
+            paid_cache_snapshot(
+                &tool,
+                &one,
+                KeyPhysical {
+                    slots: &duplicate,
+                    ..physical
+                },
+                &ResourceComponents
+            )
+            .is_none()
+        );
+        assert!(
+            paid_cache_snapshot(
+                &tool,
+                &one,
+                KeyPhysical {
+                    ordinary: false,
+                    ..physical
+                },
+                &ResourceComponents
+            )
+            .is_none()
+        );
     }
 
     #[test]
@@ -1041,10 +1055,12 @@ mod toggle_tests {
         let initial = vec![Some(first.clone()), Some(diamond.clone())];
         let mut cycle = KeyCycle::default();
         let valid = |raw: &[u8]| item_id(raw).is_some_and(|id| id.ends_with("_hoe"));
-        let paid = |raw: &[u8]| Some(PaidKeyResource {
-            raw: raw.to_vec(),
-            hand_slot: 1,
-        });
+        let paid = |raw: &[u8]| {
+            Some(PaidKeyResource {
+                raw: raw.to_vec(),
+                hand_slot: 1,
+            })
+        };
         assert_eq!(
             cycle.select("grass", &stick, &initial, valid, paid, |_| false),
             KeyChoice::Swap(0)
@@ -1061,10 +1077,12 @@ mod toggle_tests {
             selected: 0,
             slots: &slots,
         };
-        let stale = |raw: &PaidKeyResource| {
-            known_stale_paid(raw, &current, physical, &ResourceComponents)
-        };
-        assert!(stale(&PaidKeyResource { raw: first, hand_slot: 1 }));
+        let stale =
+            |raw: &PaidKeyResource| known_stale_paid(raw, &current, physical, &ResourceComponents);
+        assert!(stale(&PaidKeyResource {
+            raw: first,
+            hand_slot: 1
+        }));
         assert_eq!(
             cycle.select("grass", &diamond, &current, valid, paid, stale),
             KeyChoice::StalePaid
