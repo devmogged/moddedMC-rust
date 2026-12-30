@@ -1150,7 +1150,13 @@ mod tests {
         });
         assert!(!stocked);
         assert_eq!(calls, [2]);
-        assert!(whole_input_stock(&rows, machine, &requested, 6, |_, short| short.min(6)));
+        assert!(whole_input_stock(
+            &rows,
+            machine,
+            &requested,
+            6,
+            |_, short| short.min(6)
+        ));
 
         let separate = [
             rows[1].clone(),

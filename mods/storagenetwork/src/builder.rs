@@ -140,8 +140,7 @@ fn place(ctx: &PreUseRay<'_>, held: &Stack) -> Option<()> {
     // The released interaction considers any empty block, but placeStateSafe
     // actually pays only ordinary AIR or a liquid block. Cave/void air never
     // reaches the registered provider debit.
-    if !before.liquid_block
-        && api.content.describe_state(before.state)?.as_str() != "minecraft:air"
+    if !before.liquid_block && api.content.describe_state(before.state)?.as_str() != "minecraft:air"
     {
         return None;
     }
