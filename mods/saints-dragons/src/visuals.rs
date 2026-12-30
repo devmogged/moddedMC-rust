@@ -1239,9 +1239,9 @@ pub fn sweep(world: World<'_>, time: u64, _events: &[ContentEvent]) {
         });
 }
 
-/// DragonEntity.tickDeath and IvyTheDragonMerchant.tickDeath, release 0.9.88.
-fn death_animation(species: &str, recruited: bool) -> (&'static str, u8) {
-    match species.strip_prefix("baby_").unwrap_or(species) {
+/// DragonEntity.tickDeath and IvyTheDragonMerchant.tickDeath.
+fn death_animation(species: &str, recruited: bool) -> (RigAnimation, u8) {
+    let (clip, ticks) = match species.strip_prefix("baby_").unwrap_or(species) {
         "cindervane" => ("die", 50),
         "ignivorus" => ("die", 80),
         "varasuchus" => ("die", 56),
@@ -1250,13 +1250,25 @@ fn death_animation(species: &str, recruited: bool) -> (&'static str, u8) {
         "volitans" => ("die", 55),
         "atroxiia" | "hakuguma" => ("die", 40),
         "nulljaw" => ("die", 44),
-        "sylvestria" => ("die", 23),
+        "sylvestria" => {
+            // 1.0.0c DieAbility stops locomotion and triggers the interaction controller.
+            // Sylvestria keeps the final frame until the longer death sound finishes.
+            let animation = RigAnimation {
+                clip: "die",
+                layers: Some(AnimationLayers {
+                    interaction: Some("die"),
+                    ..Default::default()
+                }),
+            };
+            return (animation, 51);
+        }
         "latcher" | "winged" | "whettled" => ("die", 20),
         "ivy_oleander" if recruited => ("die", 32),
         "ivy_oleander" => ("actually_die", 76),
         // These released animation files do not contain a death clip.
         _ => ("idle", 20),
-    }
+    };
+    (clip.into(), ticks)
 }
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
@@ -1282,7 +1294,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
         } else {
             name.to_owned()
         };
-    let (clip, ticks) = death_animation(&species, crate::taming::is_tamed(mob));
+    let (animation, ticks) = death_animation(&species, crate::taming::is_tamed(mob));
     if let Some(health) = crate::MOB_HEALTH.get() {
         health.set_death_animation_ticks(mob, ticks);
     }
@@ -1304,7 +1316,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
                 &species,
                 view,
                 &frames(view, display_tick(world), false, 0.0, 0.0),
-                |_| clip.into(),
+                |_| animation,
             );
         } else {
             let description = ItemDisplay {
@@ -1316,7 +1328,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
                 context: 0,
                 interpolation: 2,
             };
-            draw(world, mob, &species, view, &[description], |_| clip.into());
+            draw(world, mob, &species, view, &[description], |_| animation);
         }
     }
     let mut all = RIGS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1355,14 +1367,14 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
         rig.ids[0],
         &body_stack(
             &rig.species,
-            clip.into(),
+            animation,
             &appearance,
             link,
             false,
             rig.equipment,
         ),
     );
-    rig.animation = clip.into();
+    rig.animation = animation;
     rig.hidden = false;
     mob.add_effect(
         "minecraft:invisibility",
@@ -1547,7 +1559,24 @@ mod mounted_beam_wire {
         assert_eq!(tracks.flight, None);
         assert_eq!(tracks.movement, Some("swim"));
         assert_eq!(tracks.interaction, Some("eat"));
-        assert_eq!(death_animation("baby_sylvestria", true), ("die", 23));
+    }
+
+    #[test]
+    fn sylvestria_death_holds_the_interaction_alone_through_the_sound() {
+        for species in ["sylvestria", "baby_sylvestria"] {
+            for recruited in [false, true] {
+                let (animation, ticks) = death_animation(species, recruited);
+                assert_eq!(ticks, 51);
+                assert_eq!(animation.clip, "die");
+                assert_eq!(
+                    animation.layers,
+                    Some(AnimationLayers {
+                        interaction: Some("die"),
+                        ..Default::default()
+                    })
+                );
+            }
+        }
     }
 
     #[test]
@@ -1670,7 +1699,9 @@ mod hakuguma_tests {
     fn hurt_does_not_replace_the_movement_layer() {
         assert_eq!(hurt_animation_ticks("saintsdragons:hakuguma"), Some(17));
         for id in ["hakuguma", "baby_hakuguma"] {
-            assert_eq!(death_animation(id, false), ("die", 40));
+            let (animation, ticks) = death_animation(id, false);
+            assert_eq!((animation.clip, ticks), ("die", 40));
+            assert_eq!(animation.layers, None);
             let a = layered_interaction(id, "swim", None, Some("hurt"));
             assert_eq!(a.layers.unwrap().movement, Some("swim"));
             assert_eq!(a.layers.unwrap().interaction, Some("hurt"));

@@ -1182,11 +1182,33 @@ fn combat_waypoint(
 /// NulljawStatProfile.BreedBehaviour uses the same strict-air controller
 /// as combat, but never bypasses the planner for a tracked opponent.
 pub(crate) fn courtship(world: World<'_>, mob: Entity<'_>, at: Point, target: Point) {
-    fly(world, mob, at, target, 0.22, false);
+    fly(world, mob, at, target, 0.22, false, None);
+}
+
+/// NulljawTacticalCombatBehaviour looks at the opponent (100 degrees per
+/// tick) independently of the flight waypoint. Keep the body as close to
+/// the course as the moving spider carrier's 75-degree head limit allows.
+fn formation_facing(course: f32, head: f32, [x, _, z]: Point) -> (f32, f32) {
+    let wrap = |angle: f32| (angle + 180.0).rem_euclid(360.0) - 180.0;
+    let head = if x.hypot(z) > 0.01 {
+        let wanted = z.atan2(x).to_degrees() as f32 - 90.0;
+        head + wrap(wanted - head).clamp(-100.0, 100.0)
+    } else {
+        head
+    };
+    (head + wrap(course - head).clamp(-75.0, 75.0), head)
 }
 
 /// Follow the shared asynchronous flight route for strict-air intents.
-fn fly(world: World<'_>, mob: Entity<'_>, at: Point, waypoint: Point, speed: f64, tracking: bool) {
+fn fly(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: Point,
+    waypoint: Point,
+    speed: f64,
+    tracking: bool,
+    opponent: Option<(Point, f32)>,
+) {
     let Some(body) = mob.body() else { return };
     let direct = flight::offset(waypoint, at);
     let waypoint = if tracking && crate::flight_route::motion_clear(world, mob, body, at, direct) {
@@ -1211,12 +1233,16 @@ fn fly(world: World<'_>, mob: Entity<'_>, at: Point, waypoint: Point, speed: f64
     } else {
         mob.view().map_or(0.0, |v| v.yaw)
     };
+    let (yaw, head_yaw) = match opponent {
+        Some((target, head)) => formation_facing(yaw, head, flight::offset(target, at)),
+        None => (yaw, yaw),
+    };
     mob.change(&EntityChange {
         mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
         motion,
         yaw,
         body_yaw: yaw,
-        head_yaw: yaw,
+        head_yaw,
         ..EntityChange::default()
     });
     mob.reset_fall_distance();
@@ -1459,7 +1485,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             sight,
                             view.position,
                         );
-                        fly(world, mob, view.position, waypoint, speed, sight);
+                        fly(world, mob, view.position, waypoint, speed, sight, None);
                     }
                 }
                 return false;
@@ -1473,10 +1499,8 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             brain(mob.id(), |b| {
                 b.projectile_track = ProjectileTrack::default()
             });
-            let center = flight::add(
-                scale(flight::add(body.min, body.max), 0.5),
-                scale(v.motion, 2.0),
-            );
+            let target_center = scale(flight::add(body.min, body.max), 0.5);
+            let center = flight::add(target_center, scale(v.motion, 2.0));
             let reverse = target_uuid[15] & 1 != 0;
             let leader = brain(mob.id(), |b| *b.formation_leader.get_or_insert(own_uuid));
             let key = (leader, target_uuid);
@@ -1532,12 +1556,28 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 waypoint,
                 pack_combat_speed(mode, flight_speed),
                 false,
+                Some((target_center, view.head_yaw)),
             );
-            ai.look_at(mob, center);
+            ai.look_at(mob, target_center);
             false
         }
         _ => false,
     }
+}
+
+#[test]
+fn nulljaw_stages_away_without_turning_its_back_on_the_target() {
+    // The outbound course is opposite the golem. Resetting the head to
+    // the course each tick loses sight before the dive can start.
+    let (body, head) = formation_facing(180.0, 0.0, [0.0, -2.0, 6.0]);
+    assert!(head.abs() < 0.001);
+    assert!((body - head).abs() <= 75.0);
+    // On the return leg the course can be followed without moving the head.
+    let (body, head) = formation_facing(15.0, head, [0.0, -2.0, 6.0]);
+    assert!((body - 15.0).abs() < 0.001);
+    assert!(head.abs() < 0.001);
+    let (_, turned) = formation_facing(0.0, head, [0.0, 0.0, -3.0]);
+    assert!((turned.abs() - 100.0).abs() < 0.001);
 }
 
 #[cfg(test)]

@@ -21,7 +21,7 @@ fn touchdown_locks_horizontal_controls_until_the_clip_and_transition_end() {
         (IGNIVORUS, false, 23),
         (IGNIVORUS, true, 22),
     ] {
-        let mut s = Session::begin(1, 0, false, false);
+        let mut s = Session::new(1, 0, true);
         for now in 0..2 {
             advance(
                 &mut s,
@@ -55,7 +55,7 @@ fn touchdown_locks_horizontal_controls_until_the_clip_and_transition_end() {
 #[test]
 fn landing_request_is_distinct_from_ignivorus_roll_and_lingers_five_ticks() {
     for kind in [crate::CINDERVANE, IGNIVORUS, RAEVYX] {
-        let mut s = Session::begin(1, 0, false, false);
+        let mut s = Session::new(1, 0, true);
         let approach = |down, pitch, key_pitch, altitude| Input {
             down,
             pitch,
@@ -124,8 +124,41 @@ fn landing_request_is_distinct_from_ignivorus_roll_and_lingers_five_ticks() {
 }
 
 #[test]
+fn ignivorus_mount_preserves_flight_but_a_dry_fall_needs_ascend() {
+    let idle = |s: &mut Session| {
+        advance(
+            s,
+            IGNIVORUS,
+            0,
+            [0.0; 3],
+            Input::default(),
+            Some(0.0),
+            false,
+        )
+    };
+    let mut flying = Session::mounted(1, 0, true);
+    assert!(idle(&mut flying).is_some());
+
+    for mut s in [
+        Session::mounted(1, 0, false),
+        Session::from_contact(IGNIVORUS, 1, 0, false, false),
+    ] {
+        assert_eq!(idle(&mut s), None);
+        assert!(!s.airborne);
+        let input = Input {
+            up: true,
+            ..Default::default()
+        };
+        let fall = [0.0, -0.1, 0.0];
+        let v = advance(&mut s, IGNIVORUS, 1, fall, input, Some(0.0), false).unwrap();
+        assert!(s.airborne && v[1] > 0.0);
+        assert_eq!(s.fall_recovery_until, 21);
+    }
+}
+
+#[test]
 fn ignivorus_takeoff_window_includes_tick_thirty() {
-    let mut s = Session::begin(1, 0, true, false);
+    let mut s = Session::from_contact(IGNIVORUS, 1, 0, true, false);
     let mut v = advance(&mut s, IGNIVORUS, 0, [0.0; 3], ground(), None, false).unwrap();
     for now in 1..=31 {
         let last = v[1];
@@ -149,7 +182,7 @@ fn ignivorus_takeoff_window_includes_tick_thirty() {
 
 #[test]
 fn released_jump_preserves_the_takeoff_floor_after_moving() {
-    let mut s = Session::begin(1, 0, true, false);
+    let mut s = Session::from_contact(IGNIVORUS, 1, 0, true, false);
     let mut v = advance(&mut s, IGNIVORUS, 0, [0.0; 3], ground(), None, false).unwrap();
     let mut height = v[1];
     for now in 1..=32 {
@@ -166,7 +199,7 @@ fn released_jump_preserves_the_takeoff_floor_after_moving() {
 
 #[test]
 fn raevyx_descends_then_damps_even_in_landing_blend() {
-    let mut s = Session::begin(1, 0, false, false);
+    let mut s = Session::from_contact(RAEVYX, 1, 0, false, false);
     let i = Input {
         down: true,
         terrain_altitude: 6.0,
@@ -182,7 +215,7 @@ fn raevyx_descends_then_damps_even_in_landing_blend() {
 #[test]
 fn launch_clears_opposing_descent_and_checks_clearance_only_for_breaches() {
     for kind in [RAEVYX, crate::CINDERVANE, IGNIVORUS] {
-        let mut s = Session::begin(1, 0, true, false);
+        let mut s = Session::from_contact(kind, 1, 0, true, false);
         let i = Input {
             forward: 1.0,
             down: true,
@@ -192,7 +225,7 @@ fn launch_clears_opposing_descent_and_checks_clearance_only_for_breaches() {
         };
         let v = advance(&mut s, kind, 0, [0.0; 3], i, None, false).unwrap();
         assert!(!s.diving && v[1] > 0.0);
-        let mut s = Session::begin(1, 0, true, true);
+        let mut s = Session::from_contact(kind, 1, 0, true, true);
         for (now, submerged, clear) in [(0, true, true), (1, false, false), (2, false, true)] {
             let i = Input {
                 wet: true,

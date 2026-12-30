@@ -1261,6 +1261,13 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         nudge_nulljaw_rider(click.world, mob, player);
     }
     if owner {
+        if kind == "saintsdragons:ignivorus" {
+            // Investigation flight lives in senses and is lost on clear_combat_memory.
+            let goal_flight = crate::senses::take_mount_flight(mob);
+            let flying = (goal_flight || crate::combat_ignivorus::collision_flight(mob).aerial)
+                && !crate::combat_ignivorus::wet(click.world, mob);
+            crate::rider_flight::mount_ignivorus(mob.id(), player.id(), flying);
+        }
         if matches!(
             kind,
             crate::CINDERVANE | "saintsdragons:nulljaw" | crate::rider_flight::sylvestria::KIND
@@ -1285,7 +1292,7 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         );
         ai.stop(mob);
         ai.set_target(click.world, mob, None);
-        crate::senses::clear_combat_memory(mob.id());
+        crate::senses::reset_for_rider_transition(mob.id());
     }
     UseResult::Success
 }

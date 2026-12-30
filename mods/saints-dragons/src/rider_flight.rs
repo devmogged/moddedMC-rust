@@ -128,6 +128,7 @@ struct Session {
     tick: u64,
     throttle: Throttle,
     airborne: bool,
+    pending_mount: bool,
     ascend_down: bool,
     diving: bool,
     water_flight: WaterFlight,
@@ -144,14 +145,27 @@ struct Session {
 }
 
 impl Session {
-    fn begin(rider: i32, tick: u64, grounded: bool, wet: bool) -> Self {
+    fn new(rider: i32, tick: u64, airborne: bool) -> Self {
         Self {
             rider,
             tick,
-            // Infer the initial aerial state once; later falls are not flight.
-            airborne: !grounded && !wet,
+            airborne,
             ..Self::default()
         }
+    }
+
+    fn mounted(rider: i32, tick: u64, airborne: bool) -> Self {
+        Self {
+            pending_mount: airborne,
+            ..Self::new(rider, tick, airborne)
+        }
+    }
+
+    fn from_contact(kind: &str, rider: i32, tick: u64, grounded: bool, wet: bool) -> Self {
+        // Ignivorus inherits explicit flight at mount. A pending ground collision
+        // or a dry fall alone must leave travel (including gravity) to the host.
+        let airborne = kind != "saintsdragons:ignivorus" && !grounded && !wet;
+        Self::new(rider, tick, airborne)
     }
 }
 
@@ -334,6 +348,17 @@ impl Roll {
 
 static SESSIONS: Mutex<Option<HashMap<i32, Session>>> = Mutex::new(None);
 
+/// RideableFlyingDragon.afterPrepareForMounting preserves existing flight.
+/// Capture it before the autonomous or rescue goal relinquishes control.
+pub(crate) fn mount_ignivorus(id: i32, rider: i32, airborne: bool) {
+    let tick = moddedmc_api::tick_count();
+    SESSIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_default()
+        .insert(id, Session::mounted(rider, tick, airborne));
+}
+
 pub(crate) fn forget(id: i32) {
     if let Some(sessions) = SESSIONS
         .lock()
@@ -349,10 +374,11 @@ pub(crate) fn hold_locked(kind: &str, id: i32, rider: i32, now: u64, grounded: b
     let session = lock
         .get_or_insert_with(HashMap::new)
         .entry(id)
-        .or_insert_with(|| Session::begin(rider, now, grounded, wet));
+        .or_insert_with(|| Session::from_contact(kind, rider, now, grounded, wet));
     if session.rider != rider || now.saturating_sub(session.tick) > 1 {
-        *session = Session::begin(rider, now, grounded, wet);
+        *session = Session::from_contact(kind, rider, now, grounded, wet);
     } else {
+        session.pending_mount = false;
         session.throttle.hold = session
             .throttle
             .hold
@@ -494,9 +520,9 @@ pub(crate) fn motion(
     }
     let session = sessions
         .entry(mount.id())
-        .or_insert_with(|| Session::begin(rider, now, input.grounded, input.wet));
+        .or_insert_with(|| Session::from_contact(kind, rider, now, input.grounded, input.wet));
     if session.rider != rider || now.saturating_sub(session.tick) > 1 {
-        *session = Session::begin(rider, now, input.grounded, input.wet);
+        *session = Session::from_contact(kind, rider, now, input.grounded, input.wet);
     }
     let phase_two = kind == "saintsdragons:ignivorus"
         && session.airborne
@@ -540,6 +566,7 @@ fn advance(
             _ => {}
         }
     }
+    session.pending_mount = false;
     session.tick = now;
     session.diving = false;
     if input.grounded || input.wet {
@@ -814,14 +841,20 @@ pub(crate) fn travel(
     let id = mob.id();
     let Some(view) = mob.view() else { return false };
     let motion = {
-        let lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(session) = lock
-            .as_ref()
-            .and_then(|sessions| sessions.get(&id))
+            .as_mut()
+            .and_then(|sessions| sessions.get_mut(&id))
             .filter(|s| s.airborne && now.saturating_sub(s.tick) <= 1)
         else {
             return false;
         };
+        // New goals start on alternating AI ticks. A rescue can hand off after
+        // selection, leaving one travel tick before the rider goal can start.
+        if session.pending_mount && now > session.tick {
+            session.tick = now;
+            session.pending_mount = false;
+        }
         after_travel(session, kind, now, view.motion)
     };
     if mobs.passengers(mob).is_empty() {

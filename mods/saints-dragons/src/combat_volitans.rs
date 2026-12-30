@@ -324,7 +324,7 @@ struct Runtime {
     last_breath_emission: Option<u64>,
     breath_hits: HashMap<[u8; 16], i64>,
     spine_drop_until: i32,
-    last_hurt: Option<i32>,
+    retaliation: crate::senses::Retaliation,
     owner_hurt: Option<(i32, i32)>,
     engagement: u64,
     repath: u64,
@@ -1322,26 +1322,14 @@ fn stun_motion(on_ground: bool) -> [f64; 3] {
     }
 }
 
-impl Runtime {
-    // DragonTargetingBehaviour.pollRetaliation consumes the victim's hurt timestamp once.
-    fn poll_retaliation(&mut self, stamp: i32, tick: i32) -> Option<u64> {
-        let age = tick.checked_sub(stamp)?;
-        if !(0..=100).contains(&age) || self.last_hurt == Some(stamp) {
-            return None;
-        }
-        self.last_hurt = Some(stamp);
-        Some(age as u64)
-    }
-}
-
 #[test]
 fn volitans_retaliation_consumes_only_fresh_hits_once() {
     let mut rt = Runtime::default();
-    assert_eq!(rt.poll_retaliation(20, 19), None);
-    assert_eq!(rt.poll_retaliation(20, 20), Some(0));
-    assert_eq!(rt.poll_retaliation(20, 21), None);
-    assert_eq!(rt.poll_retaliation(30, 130), Some(100));
-    assert_eq!(rt.poll_retaliation(31, 132), None);
+    assert_eq!(rt.retaliation.poll(20, 19), None);
+    assert_eq!(rt.retaliation.poll(20, 20), Some(0));
+    assert_eq!(rt.retaliation.poll(20, 21), None);
+    assert_eq!(rt.retaliation.poll(30, 130), Some(100));
+    assert_eq!(rt.retaliation.poll(31, 132), None);
 }
 
 /// VolitansTargetingBehaviour: owner defense, retaliation, aggressive wild players, hungry fish hunting.
@@ -1386,9 +1374,14 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if let Some(hurt) = ai.last_hurt_by(mob)
         && valid(hurt.0)
         && let Some(tick) = mob.age()
-        && let Some(age) = with_runtime(mob, |s| s.poll_retaliation(hurt.1, tick))
+        && let Some(age) = with_runtime(mob, |s| s.retaliation.poll(hurt.1, tick))
     {
-        crate::senses::volitans_retaliation(world, mob, hurt, age);
+        if let Some(attacker) = crate::senses::retaliation_attacker(world, mob, hurt) {
+            let previous = ai.target(mob);
+            if crate::senses::set_combat_target(ai, world, mob, Some(attacker)) {
+                crate::senses::remember_retaliation(world, mob, previous, age);
+            }
+        }
         return false;
     }
     if ai.target(mob).is_some_and(valid) {

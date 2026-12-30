@@ -265,6 +265,7 @@ if ($AllDragons) {
     $copies["$assets/particles/atroxiia_ice_burst.json"] = "$assets/particles/atroxiia_ice_burst.json"
     $copies["$assets/particles/dragon_dust.json"] = "$assets/particles/dragon_dust.json"
     $copies["$assets/particles/cindervane_impact_emitter.json"] = "$assets/particles/cindervane_impact_emitter.json"
+    # Keep this 2x2 sprite in the particle catalog only. A VFX model alias lowers the blocks atlas mip level.
     $copies["$assets/textures/particle/shared/emitters/glowing_emitter.png"] = "$assets/textures/particle/shared/emitters/glowing_emitter.png"
     $copies["$assets/particles/mossback_poison_fume.json"] = "$assets/particles/mossback_poison_fume.json"
     foreach ($i in 1..3) {
@@ -286,7 +287,6 @@ if ($AllDragons) {
         @{ path = 'shared/fire/fire/fire'; frames = 17 },
         @{ path = 'shared/smoke/smoke/smoke'; frames = 14 },
         @{ path = 'shared/emitters/ember'; frames = 1 },
-        @{ path = 'shared/emitters/glowing_emitter'; frames = 1 },
         @{ path = 'volitans/poison/volitans_poison/volitans_poison'; frames = 5 },
         @{ path = 'volitans/water/volitans_water/volitans_water'; frames = 5 },
         @{ path = 'shared/ice/ice_burst/ice_burst'; frames = 14 },
