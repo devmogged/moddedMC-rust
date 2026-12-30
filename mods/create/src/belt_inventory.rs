@@ -13,9 +13,11 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::World,
     effects::SOUND_PLAYERS,
-    entities::{ENTITY_ALIVE, Entity},
+    entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
     interaction::{BlockUseResult, UseBlock},
+    mobs,
     multi_entity_cas::{self, Participant},
+    player_transactions::SlotEdit,
     services::{
         self,
         create_transport::{BELT_PRESENTATION, BeltPresentationTable},
@@ -1854,12 +1856,173 @@ pub fn fan_process(
     inventory.to_insert.extend(added);
 }
 
-/// `BeltBlock.useItemOn`: an empty main hand takes every stack within reach of the clicked
-/// segment (`applyToEachWithin(index + .5, .55)`). Dyes, water, the wrench, packages, shafts and
-/// casings aren't ported. `player.mayBuild()` isn't checked.
+fn saved_package_segment(
+    fields: &std::collections::HashMap<String, Value>,
+    chain: Chain,
+    index: i32,
+) -> bool {
+    fields.get("Controller")
+        == Some(&Value::IntArray(fastnbt::IntArray::new(vec![
+            chain.pos.x,
+            chain.pos.y,
+            chain.pos.z,
+        ])))
+        && fields.get("IsController") == Some(&Value::Byte(i8::from(index == 0)))
+        && fields.get("Length") == Some(&Value::Int(chain.length))
+        && fields.get("Index") == Some(&Value::Int(index))
+}
+
+/// Pay a held ordinary Package into the addressed segment using the same
+/// native ItemHandler admission as other sources. The player and exact live
+/// controller (plus the clicked segment when distinct) commit together.
+fn settle_held_package(
+    kinetics: &mut Kinetics,
+    context: &UseBlock<'_>,
+    player: Entity<'_>,
+    slot: u32,
+    hand: Value,
+) -> Option<bool> {
+    let raw = player.player_inventory_stack(slot)?;
+    if fastnbt::from_bytes::<Value>(&raw).ok()? != hand
+        || count(&hand) != 1
+        || context.stack.count() != 1
+    {
+        return None;
+    }
+    let (world, pos) = (context.world, context.position);
+    let (chain, index) = insertion_segment(kinetics, pos)?;
+    if !(0..chain.length).contains(&index) || chain.position_for_offset(index) != pos {
+        return None;
+    }
+    let states = crate::states()?;
+    let expected = world.entity_snapshot(chain.pos)?;
+    if states.kind(expected.state) != Some(Kind::Belt(chain.belt)) {
+        return None;
+    }
+    let Value::Compound(mut data) = fastnbt::from_bytes(&expected.nbt).ok()? else {
+        return None;
+    };
+    if !saved_package_segment(&data, chain, 0) {
+        return None;
+    }
+    let clicked = if pos == chain.pos {
+        if expected.state != context.state {
+            return None;
+        }
+        None
+    } else {
+        let snapshot = world.entity_snapshot(pos)?;
+        if snapshot.state != context.state
+            || states.kind(snapshot.state) != Some(kinetics.get(pos)?.kind)
+        {
+            return None;
+        }
+        let Value::Compound(fields) = fastnbt::from_bytes(&snapshot.nbt).ok()? else {
+            return None;
+        };
+        if !saved_package_segment(&fields, chain, index) {
+            return None;
+        }
+        Some(snapshot)
+    };
+    let be = kinetics.get_mut(chain.pos)?;
+    let mut next = be.inventory.clone().unwrap_or_default();
+    let saved: BeltInventory = match data.get("Inventory") {
+        Some(value) => fastnbt::from_value(value).ok()?,
+        None => BeltInventory::default(),
+    };
+    // As for Basin arrival, movement may advance between saves but the
+    // exact item owners must agree before a new physical hand is paid.
+    if !next.to_insert.is_empty()
+        || saved.items.len() != next.items.len()
+        || saved
+            .items
+            .iter()
+            .zip(&next.items)
+            .any(|(a, b)| a.item != b.item)
+    {
+        return None;
+    }
+    let stack = TransportedItemStack::new(hand);
+    let Some((1, added)) = segment_arrival(&next, index, chain.movement_facing(), &stack) else {
+        return Some(false);
+    };
+    next.to_insert.push(added);
+    data.insert("Inventory".into(), fastnbt::to_value(next.captured()).ok()?);
+    let replacement = fastnbt::to_bytes(&data).ok()?;
+    let mut participants = vec![Participant {
+        position: chain.pos,
+        expected: &expected,
+        replacement: &replacement,
+    }];
+    if let Some(segment) = clicked.as_ref() {
+        participants.push(Participant {
+            position: pos,
+            expected: segment,
+            replacement: &segment.nbt,
+        });
+    }
+    if !multi_entity_cas::require_player().ok()?.compare_player(
+        world,
+        player,
+        &[SlotEdit {
+            slot,
+            expected: &raw,
+            replacement: &[],
+        }],
+        &participants,
+        None,
+    ) {
+        return None;
+    }
+    be.inventory = Some(next);
+    be.dirty = true;
+    Some(true)
+}
+
+fn use_held_package(kinetics: &mut Kinetics, context: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if !context.with_item || context.sneaking || context.creative {
+        return None;
+    }
+    let hand: Value = fastnbt::from_bytes(&context.stack.read()?).ok()?;
+    if !item_id(&hand).is_some_and(crate::logistics_package::is_package)
+        || insertion_segment(kinetics, context.position).is_none()
+    {
+        return None;
+    }
+    let player = context.player?;
+    if !player.may_build() {
+        return None;
+    }
+    let entities = entities::require().ok()?;
+    entities
+        .require_extension(EntitiesExtension::SimulatedPlayer)
+        .ok()?;
+    if player.is_simulated_player() || mobs::require().ok()?.game_mode(player)? != 0 {
+        return None;
+    }
+    let selected = player.player_selected_slot().filter(|slot| *slot < 9)?;
+    let slot = if context.main_hand { selected } else { 40 };
+    Some(match settle_held_package(kinetics, context, player, slot, hand) {
+        Some(true) => BlockUseResult::Success,
+        // Match the released ItemHandler refusal. The belt took nothing;
+        // the ordinary Package item-use fallback may still place its actor.
+        Some(false) => BlockUseResult::TryEmptyHand,
+        // The intended package route was identified but saved/live custody
+        // could not be compared. Never fall back after an uncertain payment.
+        None => BlockUseResult::Fail,
+    })
+}
+
+/// `BeltBlock.useItemOn`: a paid Package takes the ordinary segment route;
+/// an empty main hand takes every stack within reach of the clicked segment
+/// (`applyToEachWithin(index + .5, .55)`). The older empty-hand path is unchanged.
 pub fn use_item_on(kinetics: &mut Kinetics, context: &mut UseBlock<'_>) -> BlockUseResult {
     if context.sneaking {
         return BlockUseResult::TryEmptyHand;
+    }
+    if let Some(result) = use_held_package(kinetics, context) {
+        return result;
     }
     let Some(segment) = kinetics.get(context.position) else {
         return BlockUseResult::TryEmptyHand;
@@ -1907,6 +2070,46 @@ pub fn use_item_on(kinetics: &mut Kinetics, context: &mut UseBlock<'_>) -> Block
         }
     }
     BlockUseResult::TryEmptyHand
+}
+
+#[cfg(test)]
+mod package_hand_tests {
+    use super::*;
+
+    #[test]
+    fn saved_segment_is_bound_to_the_controller_and_physical_index() {
+        let chain = Chain {
+            pos: Pos { x: 3, y: 150, z: 2 },
+            belt: Belt {
+                facing: 3,
+                slope: Slope::Horizontal,
+                part: crate::kinetics::Part::Start,
+            },
+            length: 7,
+            speed: 0.0,
+        };
+        let mut fields = std::collections::HashMap::from([
+            (
+                "Controller".into(),
+                Value::IntArray(fastnbt::IntArray::new(vec![3, 150, 2])),
+            ),
+            ("IsController".into(), Value::Byte(0)),
+            ("Length".into(), Value::Int(7)),
+            ("Index".into(), Value::Int(3)),
+        ]);
+        assert!(saved_package_segment(&fields, chain, 3));
+        assert!(!saved_package_segment(&fields, chain, 0));
+        assert!(!saved_package_segment(&fields, chain, 4));
+        fields.insert("IsController".into(), Value::Byte(1));
+        assert!(!saved_package_segment(&fields, chain, 3));
+        fields.insert("Index".into(), Value::Int(0));
+        assert!(saved_package_segment(&fields, chain, 0));
+        fields.insert(
+            "Controller".into(),
+            Value::IntArray(fastnbt::IntArray::new(vec![3, 150, 8])),
+        );
+        assert!(!saved_package_segment(&fields, chain, 0));
+    }
 }
 
 #[cfg(test)]
