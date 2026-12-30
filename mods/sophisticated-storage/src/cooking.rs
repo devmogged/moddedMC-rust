@@ -1,7 +1,7 @@
 //! Installed furnace upgrades keep their inventory and remaining work on the
 //! upgrade stack, so moving or packing the storage never loses a cooking job.
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{
         LazyLock, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -26,6 +26,7 @@ use crate::{
 const DATA: &str = "minecraft:custom_data";
 const STATE: &str = "sophisticatedstorage:cooking";
 const INTERVAL: u64 = 10;
+const MAX_RECIPE_IDS: usize = 4096;
 const MANUAL: [(&str, &str, CookingKind); 3] = [
     (
         "sophisticatedstorage:smelting_upgrade",
@@ -233,6 +234,7 @@ pub(crate) struct State {
     pub(crate) progress: u32,
     pub(crate) xp: f32,
     recipe: String,
+    recipes_used: BTreeMap<String, i32>,
     pub(crate) disabled: bool,
 }
 
@@ -258,6 +260,11 @@ impl State {
                 _ => return None,
             },
             recipe: filters::string(data, "recipe", "").to_owned(),
+            recipes_used: if automatic(upgrade) {
+                BTreeMap::new()
+            } else {
+                read_recipes_used(data).unwrap_or_default()
+            },
             disabled: filters::flag(data, "disabled"),
             ..Self::default()
         };
@@ -300,21 +307,45 @@ impl State {
                 Some(Value::Compound(stack))
             })
             .collect();
-        custom.insert(
-            STATE.into(),
-            Value::Compound(Compound::from([
-                ("Items".into(), Value::List(items)),
-                ("burn".into(), Value::Int(i32::try_from(self.burn).ok()?)),
-                (
-                    "progress".into(),
-                    Value::Int(i32::try_from(self.progress).ok()?),
+        let mut data = Compound::from([
+            ("Items".into(), Value::List(items)),
+            ("burn".into(), Value::Int(i32::try_from(self.burn).ok()?)),
+            (
+                "progress".into(),
+                Value::Int(i32::try_from(self.progress).ok()?),
+            ),
+            ("xp".into(), Value::Float(self.xp)),
+            ("recipe".into(), Value::String(self.recipe.clone())),
+            ("disabled".into(), Value::Byte(i8::from(self.disabled))),
+        ]);
+        if !self.recipes_used.is_empty() {
+            data.insert(
+                "recipesUsed".into(),
+                Value::Compound(
+                    self.recipes_used
+                        .iter()
+                        .map(|(id, count)| (id.clone(), Value::Int(*count)))
+                        .collect(),
                 ),
-                ("xp".into(), Value::Float(self.xp)),
-                ("recipe".into(), Value::String(self.recipe.clone())),
-                ("disabled".into(), Value::Byte(i8::from(self.disabled))),
-            ])),
-        );
+            );
+        }
+        custom.insert(STATE.into(), Value::Compound(data));
         Some(())
+    }
+
+    pub(crate) fn take_recipe_ids(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.recipes_used).into_keys().collect()
+    }
+
+    fn next_recipe_use(&self, id: &str) -> Option<i32> {
+        if !valid_recipe_id(id) {
+            return None;
+        }
+        match self.recipes_used.get(id) {
+            Some(uses) => uses.checked_add(1),
+            None if self.recipes_used.len() < MAX_RECIPE_IDS => Some(1),
+            None => None,
+        }
     }
 
     pub(crate) fn reset_input(&mut self) {
@@ -332,6 +363,7 @@ impl State {
     fn advance(
         &mut self,
         mut ticks: u32,
+        record_recipes: bool,
         recipe: impl Fn(&Compound) -> Option<CookingRecipe>,
         fuel: impl Fn(&Compound) -> Option<(u32, Vec<u8>)>,
         limit: impl Fn(&Compound) -> Option<u32>,
@@ -397,6 +429,13 @@ impl State {
                 ticks -= elapsed;
                 self.progress = self.progress.saturating_add(elapsed);
                 if self.progress >= recipe.ticks.max(1) {
+                    // Award proof bounds never prevent an otherwise valid
+                    // recipe from completing its existing input/output and XP.
+                    let next_use = if record_recipes {
+                        self.next_recipe_use(&recipe.id)
+                    } else {
+                        None
+                    };
                     if self.slots[0].as_ref().and_then(filters::item_id)
                         == Some("minecraft:wet_sponge")
                         && self.slots[1].as_ref().and_then(filters::item_id)
@@ -412,6 +451,9 @@ impl State {
                         return;
                     }
                     self.slots[2] = Some(output);
+                    if let Some(uses) = next_use {
+                        self.recipes_used.insert(recipe.id, uses);
+                    }
                     self.xp += recipe.experience;
                     self.progress = 0;
                 }
@@ -420,6 +462,33 @@ impl State {
                 ticks -= elapsed;
             }
         }
+    }
+}
+
+fn valid_recipe_id(id: &str) -> bool {
+    let simple = |byte: u8| {
+        byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_.-".contains(&byte)
+    };
+    id.len() <= 256
+        && id.split_once(':').is_some_and(|(namespace, path)| {
+            !namespace.is_empty()
+                && namespace.bytes().all(simple)
+                && !path.is_empty()
+                && path.bytes().all(|byte| simple(byte) || byte == b'/')
+        })
+}
+
+fn read_recipes_used(data: &Compound) -> Option<BTreeMap<String, i32>> {
+    match data.get("recipesUsed") {
+        None => Some(BTreeMap::new()),
+        Some(Value::Compound(entries)) if entries.len() <= MAX_RECIPE_IDS => entries
+            .iter()
+            .map(|(id, value)| match value {
+                Value::Int(uses) if *uses > 0 && valid_recipe_id(id) => Some((id.clone(), *uses)),
+                _ => None,
+            })
+            .collect(),
+        _ => None,
     }
 }
 
@@ -598,6 +667,7 @@ fn process(world: World<'_>, pos: Pos, elapsed: u32) -> Option<()> {
         }
         state.advance(
             elapsed,
+            !automatic,
             |input| {
                 let mut recipe = craft.cooking_recipe(world, kind, &bytes(input)?)?;
                 let modifier = if kind == CookingKind::Smelting {
@@ -684,6 +754,160 @@ pub(crate) fn valid_replacement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_recipe_history_follows_completed_same_output_recipes_across_save_and_take() {
+        let stack = |id: &str, count| {
+            Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+            ])
+        };
+        let a = "minecraft:iron_ingot_from_smelting_raw_iron";
+        let b = "minecraft:iron_ingot_from_smelting_iron_ore";
+        let output = bytes(&stack("minecraft:iron_ingot", 1)).unwrap();
+        let recipe = |id: &str| CookingRecipe {
+            id: id.into(),
+            result: output.clone(),
+            ticks: 1,
+            experience: 0.7,
+        };
+        let mut state = State::default();
+        let mut upgrade = stack("sophisticatedstorage:smelting_upgrade", 1);
+        state.slots[0] = Some(stack("minecraft:raw_iron", 2));
+        state.slots[1] = Some(stack("minecraft:coal", 1));
+        state.advance(
+            2,
+            true,
+            |_| Some(recipe(a)),
+            |_| Some((100, vec![])),
+            |_| Some(64),
+        );
+        assert_eq!(state.recipes_used, BTreeMap::from([(a.to_owned(), 2)]));
+        state.write(&mut upgrade).unwrap();
+        let mut state = State::read(&upgrade).unwrap();
+        state.slots[0] = Some(stack("minecraft:iron_ore", 1));
+        state.reset_input();
+        state.advance(1, true, |_| Some(recipe(b)), |_| None, |_| Some(64));
+        assert_eq!(state.slots[2].as_ref().and_then(count), Some(3));
+        state.write(&mut upgrade).unwrap();
+        let mut state = State::read(&upgrade).unwrap();
+        assert_eq!(
+            state.recipes_used,
+            BTreeMap::from([(b.to_owned(), 1), (a.to_owned(), 2)])
+        );
+        assert_eq!(state.take_recipe_ids(), vec![b.to_owned(), a.to_owned()]);
+        assert!(state.take_recipe_ids().is_empty());
+        state.write(&mut upgrade).unwrap();
+        assert!(State::read(&upgrade).unwrap().recipes_used.is_empty());
+
+        let mut automatic = State::default();
+        automatic.slots[0] = Some(stack("minecraft:raw_iron", 1));
+        automatic.slots[1] = Some(stack("minecraft:coal", 1));
+        automatic.advance(
+            1,
+            false,
+            |_| Some(recipe(a)),
+            |_| Some((100, vec![])),
+            |_| Some(64),
+        );
+        assert_eq!(automatic.slots[2].as_ref().and_then(count), Some(1));
+        assert!(automatic.recipes_used.is_empty());
+    }
+
+    #[test]
+    fn malformed_manual_recipe_history_is_not_treated_as_a_valid_claim() {
+        let mut upgrade = Compound::from([(
+            "id".into(),
+            Value::String("sophisticatedstorage:smelting_upgrade".into()),
+        )]);
+        State::default().write(&mut upgrade).unwrap();
+        let state = filters::compound(&upgrade, "components")
+            .and_then(|components| filters::compound(components, DATA))
+            .and_then(|custom| filters::compound(custom, STATE))
+            .unwrap();
+        assert!(!state.contains_key("recipesUsed"));
+        let original = State::read(&upgrade).unwrap();
+        for (id, count) in [
+            ("minecraft:recipe", Value::Int(0)),
+            ("minecraft:recipe", Value::Byte(1)),
+            ("not_a_resource", Value::Int(1)),
+        ] {
+            let mut invalid = upgrade.clone();
+            let custom = filters::make_compound(
+                filters::make_compound(&mut invalid, "components").unwrap(),
+                DATA,
+            )
+            .unwrap();
+            filters::make_compound(custom, STATE).unwrap().insert(
+                "recipesUsed".into(),
+                Value::Compound(Compound::from([(id.to_owned(), count)])),
+            );
+            assert_eq!(State::read(&invalid), Some(original.clone()));
+        }
+    }
+
+    #[test]
+    fn unrecordable_recipe_ids_never_block_completed_output_or_xp() {
+        let stack = |id: &str| {
+            Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(1)),
+            ])
+        };
+        let output = bytes(&stack("minecraft:iron_ingot")).unwrap();
+        let long_id = format!("fixture:{}", "a".repeat(249));
+        let mut state = State::default();
+        state.slots[0] = Some(stack("minecraft:raw_iron"));
+        state.slots[1] = Some(stack("minecraft:coal"));
+        state.advance(
+            1,
+            true,
+            |_| {
+                Some(CookingRecipe {
+                    id: long_id.clone(),
+                    result: output.clone(),
+                    ticks: 1,
+                    experience: 1.0,
+                })
+            },
+            |_| Some((100, vec![])),
+            |_| Some(64),
+        );
+        assert!(state.slots[0].is_none());
+        assert_eq!(state.slots[2].as_ref().and_then(count), Some(1));
+        assert_eq!(state.xp.to_bits(), 1.0f32.to_bits());
+        assert!(state.take_recipe_ids().is_empty());
+
+        state.recipes_used = (0..MAX_RECIPE_IDS)
+            .map(|index| (format!("fixture:recipe_{index}"), 1))
+            .collect();
+        assert_eq!(state.next_recipe_use("fixture:new"), None);
+        assert_eq!(state.next_recipe_use("fixture:recipe_0"), Some(2));
+        state.recipes_used.insert("fixture:recipe_0".into(), i32::MAX);
+        assert_eq!(state.next_recipe_use("fixture:recipe_0"), None);
+        let claims = state.recipes_used.clone();
+        state.slots[0] = Some(stack("minecraft:raw_iron"));
+        state.reset_input();
+        state.advance(
+            1,
+            true,
+            |_| {
+                Some(CookingRecipe {
+                    id: "fixture:new".into(),
+                    result: output.clone(),
+                    ticks: 1,
+                    experience: 1.0,
+                })
+            },
+            |_| None,
+            |_| Some(64),
+        );
+        assert!(state.slots[0].is_none());
+        assert_eq!(state.slots[2].as_ref().and_then(count), Some(2));
+        assert_eq!(state.xp.to_bits(), 2.0f32.to_bits());
+        assert_eq!(state.recipes_used, claims);
+    }
 
     #[test]
     fn cooking_overrides_keep_unspecified_release_fields_and_other_tiers() {
