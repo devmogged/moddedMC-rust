@@ -312,7 +312,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
-          product=772a7c6682799ef8bed07bf256b0ea23cf1ce823
+          product=f20885440015443b0d4547cf4a9f31a7c9c4e4e8
           base=ae47c137f4fa60ab89da1451258c55ea0fa12b24
           test "$PR_BASE" = "$base"
           merged=$(git rev-parse HEAD)
@@ -320,16 +320,26 @@ jobs:
           # equivalence instead of switching it, so no new historical exit trap.
           test "$(git cat-file commit "$merged" | sed -n '/^$/q; s/^parent //p')" = "$(printf '%s\n%s' "$base" "$PR_HEAD")"
           test "$(git ls-remote --exit-code --refs origin refs/heads/dot/create-chain-conveyor-configured-capacity-paid-dec30)" = "$(printf '%s\t%s' "$product" 'refs/heads/dot/create-chain-conveyor-configured-capacity-paid-dec30')"
-          # Preserve the first failed trial as the exact direct predecessor.
-          prior_trial=c7040712e17f1346f050345123efa700ff1412bf
-          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_trial" "$product"
-          test "$(git cat-file commit "$PR_HEAD" | sed -n '/^$/q; s/^parent //p')" = "$prior_trial"
-          test "$(git cat-file commit "$prior_trial" | sed -n '/^$/q; s/^parent //p')" = "$product"
-          test "$(git rev-parse "$prior_trial^{tree}")" = f57daf31b97ce3869d5bcdd217e234cc809ac42d
-          test "$(git rev-parse "$product^{tree}")" = 430009b3a32a767865d6e26bf861dcf586e98c19
+          # Preserve both exact failed trial heads and the canonical fixture correction,
+          # merging their histories only for this temporary workflow-only qualification.
+          original_product=772a7c6682799ef8bed07bf256b0ea23cf1ce823
+          first_trial=c7040712e17f1346f050345123efa700ff1412bf
+          prior_trial=7d5abbe7e7938d8074753be7273873bc4eedce02
+          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_trial" "$first_trial" "$product" "$original_product"
+          test "$(git cat-file commit "$PR_HEAD" | sed -n '/^$/q; s/^parent //p')" = "$(printf '%s\n%s' "$prior_trial" "$product")"
+          test "$(git cat-file commit "$prior_trial" | sed -n '/^$/q; s/^parent //p')" = "$first_trial"
+          test "$(git cat-file commit "$first_trial" | sed -n '/^$/q; s/^parent //p')" = "$original_product"
+          test "$(git cat-file commit "$product" | sed -n '/^$/q; s/^parent //p')" = "$original_product"
+          test "$(git rev-parse "$original_product^{tree}")" = 430009b3a32a767865d6e26bf861dcf586e98c19
+          test "$(git rev-parse "$first_trial^{tree}")" = f57daf31b97ce3869d5bcdd217e234cc809ac42d
+          test "$(git rev-parse "$prior_trial^{tree}")" = f1723270bfb825b03c7e0c0165c09e5628c3f862
+          test "$(git rev-parse "$product^{tree}")" = e34ece4c241802b2c1b6ef46ee22f099cb244504
           test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$PR_HEAD^{tree}")"
+          test "$(git diff --name-status --no-renames "$original_product" "$first_trial")" = $'M\t.github/workflows/ci.yml'
+          test "$(git diff --name-status --no-renames "$first_trial" "$prior_trial")" = $'M\t.github/workflows/ci.yml'
+          test "$(git diff --name-status --no-renames "$original_product" "$product")" = $'M\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nM\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
           test "$(git diff --name-status --no-renames "$product" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml'
-          test "$(git diff --name-status --no-renames "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml'
+          test "$(git diff --name-status --no-renames "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\ttests/client/create-chain-conveyor-configured-capacity-paid.txt\nM\ttests/scenarios/create-chain-conveyor-configured-capacity-paid.txt'
           test "$(git rev-parse HEAD)" = "$merged"
           test "$(git rev-parse HEAD:mods/create)" = 086942d6b719a26e6c89cc9b9b71f6c9c934168b
           test "$(git rev-parse 'HEAD:engine/pumpkin')" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
@@ -342,8 +352,8 @@ jobs:
           test "$(git rev-parse HEAD:mods/create/src/server_settings.rs)" = 4284d159d8e20273caa010bb2e3c63a28fe9cf8c
           test "$(git rev-parse HEAD:mods/create/src/logistics_chain.rs)" = 9fc34984c0879a1874b7a17723e6f4a68c4476f5
           test "$(git rev-parse HEAD:mods/create/src/logistics_chain/targeting.rs)" = 3b40d8df27f712d25d6d7528bc609ebd3070b4eb
-          test "$(git rev-parse HEAD:tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt)" = 81239aa5cef052d94c1cc7d2d07c38dba0d5688a
-          test "$(git rev-parse HEAD:tests/client/create-chain-conveyor-configured-capacity-paid.txt)" = 9bd80c3ea5c189e7ee41d2e67c87b52b7879d2bd
+          test "$(git rev-parse HEAD:tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt)" = ac84e1e7e75e5752a3a682ce2774e4fa16e824fe
+          test "$(git rev-parse HEAD:tests/client/create-chain-conveyor-configured-capacity-paid.txt)" = 683f7e5c357ddeabfd12b653d8d96c9315c8b2de
           test "$(git rev-parse HEAD:tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml)" = b5e6acf7e2e2852a0cdf3647fe63e50cd587428a
           test "$(git rev-parse HEAD:tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml)" = e2416d08a94a9e1dd1f933192bd3cbae9fe12cfa
           test "$(git rev-parse HEAD:scripts/fast_scenario.py)" = 3ede7001af70e3b2976d0c1e46d50440bbffda4a
@@ -373,8 +383,8 @@ jobs:
           45746f2d3867b67f61eaefbb120d7c0e4e5f4496efa6f38e3044fcfefa7888fc  mods/create/src/server_settings.rs
           ae240c07168452b68aca5a4e972245d1dfd20ca63551b0ef84791d7abb4623a1  mods/create/src/logistics_chain.rs
           9ad53827163d0eec2b9062c5f1b0d1efd7f9ca994db76275cc93876951ee9da2  mods/create/src/logistics_chain/targeting.rs
-          4fa9622d11b7833d2075dd5179b5e312059b065ab6435409f9799cb9c77fa52e  tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt
-          88d48ca83134a33c0d2f38d42d6aefd4e723c934563f9053b2e1420577960ae5  tests/client/create-chain-conveyor-configured-capacity-paid.txt
+          be17658d19ecf81af14da5ea3ce8694f211f9ab869a508ffdc18b947d04253aa  tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt
+          81b3f55e5f8654b50360813421caab6f3271ddbf19356bf5958ad067b5f10890  tests/client/create-chain-conveyor-configured-capacity-paid.txt
           b7df7550d90871c93de157af1ef66578a07f62f1ee6366a1ee0b6906be15cfb5  tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml
           62924d605dfe362259074b996b00e48fe34c80211e7da43cde970c1af0b360c8  tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml
           20608e96c98e55f187cee661595dad4101af35ce23aada5a875199d9b5909876  scripts/fast_scenario.py
