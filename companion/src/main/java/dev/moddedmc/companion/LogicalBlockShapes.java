@@ -49,9 +49,11 @@ public final class LogicalBlockShapes {
 
     record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision,
                  VoxelShape playerCollision, Block miningMaterial, Double playerRestitution) {}
+    record EmptyHandMining(BlockState carrier, float hardness) {}
     record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> terrainOverrides,
-                   Set<Integer> fixedTripwire, Set<BlockState> miningCarriers) {
-        static final Catalog EMPTY = new Catalog(Map.of(), Map.of(), Set.of(), Set.of());
+                   Set<Integer> fixedTripwire, Set<BlockState> miningCarriers,
+                   Map<Integer, EmptyHandMining> emptyHandMining) {
+        static final Catalog EMPTY = new Catalog(Map.of(), Map.of(), Set.of(), Set.of(), Map.of());
     }
     record ShapePair(VoxelShape outline, VoxelShape collision, VoxelShape playerCollision,
                      Double playerRestitution) {}
@@ -254,12 +256,26 @@ public final class LogicalBlockShapes {
         return state.is(Blocks.TRIPWIRE) || state.is(Blocks.SCULK_SENSOR) || state.is(Blocks.CALIBRATED_SCULK_SENSOR);
     }
 
-    public static Block miningMaterial(BlockGetter world, BlockPos pos, BlockState carrier) {
+    private static Integer miningStateId(BlockGetter world, BlockPos pos, BlockState carrier) {
         if (!Companion.mayHaveMiningMaterial(carrier) || !(world instanceof ClientLevel client)
                 || client != level || !client.hasChunkAt(pos) || client.getBlockState(pos) != carrier) return null;
-        Integer id = stateId(world, pos);
+        return stateId(world, pos);
+    }
+
+    public static Block miningMaterial(BlockGetter world, BlockPos pos, BlockState carrier) {
+        Integer id = miningStateId(world, pos, carrier);
         var shape = id == null ? null : Companion.logicalShape(id);
         return shape != null && shape.carrier == carrier ? shape.miningMaterial : null;
+    }
+
+    public static Float emptyHandMiningHardness(BlockGetter world, BlockPos pos, BlockState carrier) {
+        Integer id = miningStateId(world, pos, carrier);
+        var mining = id == null ? null : Companion.emptyHandMining(id);
+        return mining != null && mining.carrier == carrier ? mining.hardness : null;
+    }
+
+    public static float emptyHandMiningProgress(float speed, float hardness) {
+        return MiningReservation.emptyHandProgress(speed, hardness);
     }
 
     static Integer stateId(BlockGetter world, BlockPos pos) {
@@ -358,6 +374,32 @@ public final class LogicalBlockShapes {
             if (!mining.isEmpty() || !woolMining.isEmpty() || !woodMining.isEmpty()
                     || !dispenserMining.isEmpty() || !brewingMining.isEmpty())
                 throw new IOException("Unknown logical mining state");
+            // These exact mining identities need not have a geometry entry.
+            // They still bind to the same authenticated section ID and issued wire.
+            var emptyHand = new HashMap<Integer, EmptyHandMining>();
+            if (catalog.has("empty_hand_mining")) {
+                var declared = catalog.getAsJsonObject("empty_hand_mining");
+                if (declared.size() > 512) throw new IOException("Too many empty-hand mining identities");
+                for (var row : declared.entrySet()) {
+                    int id = Integer.parseInt(row.getKey());
+                    var value = row.getValue().getAsJsonArray();
+                    if (id <= 0 || value.size() != 2 || !value.get(1).isJsonPrimitive()
+                            || !value.get(1).getAsJsonPrimitive().isNumber())
+                        throw new IOException("Invalid empty-hand mining identity");
+                    int carrierId = value.get(0).getAsBigDecimal().intValueExact();
+                    var carrier = Block.stateById(carrierId);
+                    float hardness = value.get(1).getAsFloat();
+                    var shape = result.get(id);
+                    MiningReservation.validateEmptyHand(
+                            carrierId, Block.getId(carrier), hardness,
+                            shape != null && shape.miningMaterial != null);
+                    if (shape != null && shape.carrier != carrier)
+                        throw new IOException("Mismatched empty-hand mining shape carrier");
+                    if (emptyHand.putIfAbsent(id, new EmptyHandMining(carrier, hardness)) != null)
+                        throw new IOException("Duplicate empty-hand mining identity");
+                    miningCarriers.add(carrier);
+                }
+            }
             var hidden = new HashMap<Integer, BlockState>();
             if (catalog.has("hidden_carriers")) {
                 var entriesToHide = catalog.getAsJsonObject("hidden_carriers");
@@ -390,7 +432,8 @@ public final class LogicalBlockShapes {
                         throw new IOException("Invalid fixed tripwire identity");
                 }
             }
-            return new Catalog(Map.copyOf(result), Map.copyOf(hidden), Set.copyOf(fixed), Set.copyOf(miningCarriers));
+            return new Catalog(Map.copyOf(result), Map.copyOf(hidden), Set.copyOf(fixed),
+                    Set.copyOf(miningCarriers), Map.copyOf(emptyHand));
         } catch (IOException | RuntimeException error) {
             LoggerFactory.getLogger("moddedmc-companion").warn("Could not read logical block shapes", error);
             return Catalog.EMPTY;

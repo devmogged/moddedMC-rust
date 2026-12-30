@@ -3322,6 +3322,164 @@ fn wool_mining_requires_the_original_material_and_tool_rules() {
     assert!(!wool_mining_template(&Block::STONE, wool.hardness, tool));
 }
 
+fn empty_hand_mining_template(name: &str) -> Option<(&'static Block, &'static Block, f32)> {
+    Some(match name {
+        "storagenetwork:master"
+        | "storagenetwork:request"
+        | "storagenetwork:inventory"
+        | "storagenetwork:request_expanded"
+        | "storagenetwork:collector"
+        | "storagenetwork:exchange" => (&Block::BARREL, &Block::BARREL, 0.5_f32),
+        "storagenetwork:drawer" => (&Block::BARREL, &Block::BARREL, 5.0_f32),
+        "refinedstorage:cable" => (&Block::GLASS, &Block::BARREL, 0.35_f32),
+        "refinedstorage:disk_drive" => (&Block::INFESTED_STONE, &Block::BARREL, 2.0_f32),
+        "refinedstorage:machine_casing" => (&Block::INFESTED_STONE, &Block::IRON_BLOCK, 2.0_f32),
+        _ => return None,
+    })
+}
+
+/// Exact ordinary empty-hand mining prediction for the reviewed SSN and RS
+/// bodies. There is no correct-tool requirement, but material and physical
+/// geometry are deliberately checked separately. Tool-dependent rates are
+/// not inferred from the material: resource tags can change those rates.
+fn empty_hand_mining_matches(
+    name: &str,
+    material: &Block,
+    physical: &Block,
+    hardness: f32,
+    tool_required: bool,
+    reserved: bool,
+) -> bool {
+    let Some((expected_material, expected_physical, expected_hardness)) =
+        empty_hand_mining_template(name)
+    else {
+        return false;
+    };
+    reserved
+        && !tool_required
+        && material == expected_material
+        && physical == expected_physical
+        && hardness.to_bits() == expected_hardness.to_bits()
+}
+
+pub(crate) fn reviewed_empty_hand_mining(
+    entry: &pumpkin_data::content::StateEntry<'_>,
+    material_id: Option<u16>,
+    reserved: bool,
+) -> bool {
+    let material = match material_id {
+        Some(id) if id == Block::BARREL.id.as_u16() => &Block::BARREL,
+        Some(id) if id == Block::GLASS.id.as_u16() => &Block::GLASS,
+        Some(id) if id == Block::INFESTED_STONE.id.as_u16() => &Block::INFESTED_STONE,
+        _ => return false,
+    };
+    empty_hand_mining_matches(
+        entry.block.name,
+        material,
+        entry.physical_state.to_block(),
+        entry.block.hardness,
+        entry.state.tool_required(),
+        reserved,
+    )
+}
+
+/// One bounded catalog for both the emitted client rows and the restart key.
+/// There is no dependency on whether a state needs different geometry.
+fn empty_hand_mining_catalog(blocks: &[BlockAssets]) -> BTreeMap<u32, (u16, f32)> {
+    let mut rows = BTreeMap::new();
+    for assets in blocks {
+        if empty_hand_mining_template(&assets.id).is_none() {
+            continue;
+        }
+        let Some(block) = Block::from_name(&assets.id) else {
+            continue;
+        };
+        for state in block.states {
+            if !pumpkin_data::content::client_empty_hand_mining_identity(state.id) {
+                continue;
+            }
+            let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
+                continue;
+            };
+            rows.insert(
+                state.id.as_u32(),
+                (entry.carrier.as_u16(), entry.block.hardness),
+            );
+        }
+    }
+    rows
+}
+
+#[test]
+fn empty_hand_mining_is_exactly_reviewed_material_physics_and_wire() {
+    let matches = empty_hand_mining_matches;
+    for name in [
+        "storagenetwork:master",
+        "storagenetwork:request",
+        "storagenetwork:inventory",
+        "storagenetwork:request_expanded",
+        "storagenetwork:collector",
+        "storagenetwork:exchange",
+    ] {
+        assert!(matches(name, &Block::BARREL, &Block::BARREL, 0.5, false, true));
+        assert!(!matches(name, &Block::BARREL, &Block::BARREL, 5.0, false, true));
+        assert!(!matches(name, &Block::BARREL, &Block::BARREL, 0.5, true, true));
+        assert!(!matches(name, &Block::BARREL, &Block::BARREL, 0.5, false, false));
+    }
+    for (name, material, physical, hardness) in [
+        ("storagenetwork:drawer", &Block::BARREL, &Block::BARREL, 5.0),
+        ("refinedstorage:cable", &Block::GLASS, &Block::BARREL, 0.35),
+        (
+            "refinedstorage:disk_drive",
+            &Block::INFESTED_STONE,
+            &Block::BARREL,
+            2.0,
+        ),
+        (
+            "refinedstorage:machine_casing",
+            &Block::INFESTED_STONE,
+            &Block::IRON_BLOCK,
+            2.0,
+        ),
+    ] {
+        assert!(matches(name, material, physical, hardness, false, true));
+        assert!(!matches(name, material, physical, hardness, true, true));
+        assert!(!matches(name, material, physical, hardness, false, false));
+    }
+    assert!(!matches(
+        "refinedstorage:cable",
+        &Block::INFESTED_STONE,
+        &Block::BARREL,
+        0.35,
+        false,
+        true,
+    ));
+    assert!(!matches(
+        "refinedstorage:machine_casing",
+        &Block::INFESTED_STONE,
+        &Block::BARREL,
+        2.0,
+        false,
+        true,
+    ));
+    assert!(!matches(
+        "refinedstorage:white_cable",
+        &Block::GLASS,
+        &Block::BARREL,
+        0.35,
+        false,
+        true,
+    ));
+    assert!(!matches(
+        "minecraft:barrel",
+        &Block::BARREL,
+        &Block::BARREL,
+        0.5,
+        false,
+        true,
+    ));
+}
+
 fn registered_mining_material(block: &Block) -> HashSet<u16> {
     pumpkin_data::content::mining_materials()
         .filter_map(|(id, donor)| (donor == block.id.as_u16()).then_some(id))
@@ -6291,6 +6449,7 @@ impl Pack {
             .collect();
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
+        let empty_hand_mining = empty_hand_mining_catalog(blocks);
         let mut carriers = CarrierMining::new();
         let mut mining = self.declared_mining_wires();
         let mut hidden_carriers = BTreeMap::new();
@@ -6365,20 +6524,27 @@ impl Pack {
             }
         }
         let [wood_mining, dispenser_mining, brewing_mining] = mining.map(|rule| rule.states);
-        if !logical_states.is_empty() || !hidden_carriers.is_empty() {
+        if !logical_states.is_empty()
+            || !hidden_carriers.is_empty()
+            || !empty_hand_mining.is_empty()
+        {
+            let mut catalog = serde_json::json!({
+                "shapes": logical_shapes,
+                "states": logical_states,
+                "hidden_carriers": hidden_carriers,
+                "fixed_tripwire": fixed_tripwire_states,
+                "chest_mining": carriers.chest,
+                "wool_mining": carriers.wool,
+                "dual_tool_wood_mining": wood_mining,
+                "dispenser_mining": dispenser_mining,
+                "brewing_stand_mining": brewing_mining,
+            });
+            if !empty_hand_mining.is_empty() {
+                catalog["empty_hand_mining"] = serde_json::json!(empty_hand_mining);
+            }
             self.json(
                 "assets/moddedmc/moddedmc/logical_block_shapes.json",
-                &serde_json::json!({
-                    "shapes": logical_shapes,
-                    "states": logical_states,
-                    "hidden_carriers": hidden_carriers,
-                    "fixed_tripwire": fixed_tripwire_states,
-                    "chest_mining": carriers.chest,
-                    "wool_mining": carriers.wool,
-                    "dual_tool_wood_mining": wood_mining,
-                    "dispenser_mining": dispenser_mining,
-                    "brewing_stand_mining": brewing_mining,
-                }),
+                &catalog,
             )?;
         }
         self.write_carrier_shapes(shapes)?;

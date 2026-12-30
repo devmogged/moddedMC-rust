@@ -9747,7 +9747,7 @@ fn open_content(path: &Path, config: Option<&mut AdvancedConfiguration>) -> io::
             .collect();
         crate::pack_lock::check_saved_names(path, saved_ids.names(), &live)?;
     }
-    let registry = open_registry(
+    let mut registry = open_registry(
         path,
         config.is_some(),
         saved_ids,
@@ -9814,12 +9814,22 @@ fn open_content(path: &Path, config: Option<&mut AdvancedConfiguration>) -> io::
     };
     let mut assets = Vec::with_capacity(blocks.len());
     let mut registered_state_ids = Vec::new();
+    let mut client_empty_hand_mining_ids = Vec::new();
     for ((_, block), runtime_block) in blocks.into_iter().zip(runtime_blocks) {
         let entry = registry
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
         for (state, definition) in entry.states.iter().zip(&block.states) {
             registered_state_ids.push(state.id);
+            if registry.state(state.id.as_u32()).is_some_and(|state_entry| {
+                content_pack::reviewed_empty_hand_mining(
+                    &state_entry,
+                    registry.mining_material_id(state_entry.block.id),
+                    registry.is_reserved_client_carrier(state_entry.carrier),
+                )
+            }) {
+                client_empty_hand_mining_ids.push(state.id);
+            }
             if let Some(scales) = definition.landing {
                 runtime.landings.insert(state.id.as_u32(), scales);
             }
@@ -9850,6 +9860,8 @@ fn open_content(path: &Path, config: Option<&mut AdvancedConfiguration>) -> io::
         });
     }
     runtime.blocks = RuntimeBlockTable::from_entries(runtime_block_entries);
+    client_empty_hand_mining_ids.sort_unstable_by_key(|id| id.as_u32());
+    registry.set_client_empty_hand_mining_identities(&client_empty_hand_mining_ids)?;
     registry.install()?;
     runtime.fluid_reactions = resolve_fluid_reactions(&fluid_identities)?;
     crate::brewing::install()?;

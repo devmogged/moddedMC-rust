@@ -31,6 +31,18 @@ abstract class CarrierShapeMixin {
     private void moddedmc$logicalMining(Player player, BlockGetter level, BlockPos pos,
             CallbackInfoReturnable<Float> result) {
         if (player.level() != level) return;
+        var hardness = LogicalBlockShapes.emptyHandMiningHardness(level, pos, (BlockState)(Object)this);
+        if (hardness != null) {
+            // Empty hand has no block-specific tool speed. Use the player's
+            // ordinary live modifiers, the reviewed logical hardness, and
+            // the native no-correct-tool denominator. Nonempty hands keep
+            // the stock prediction until their actual tag rules can be proved.
+            if (player.getMainHandItem().isEmpty()) {
+                float speed = player.getDestroySpeed(Blocks.STONE.defaultBlockState());
+                result.setReturnValue(LogicalBlockShapes.emptyHandMiningProgress(speed, hardness));
+            }
+            return;
+        }
         var material = LogicalBlockShapes.miningMaterial(level, pos, (BlockState)(Object)this);
         if (material == null) return;
         var donor = material.defaultBlockState();
