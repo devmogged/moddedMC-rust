@@ -1,0 +1,1198 @@
+# Paid finite ordinary configured Copper Backpack, explicit registered plain Void item filter, Always/GUI/slot/storage overflow, physical marked controls and cold custody.
+# -Seed 9243
+mods target/mods/sophisticated-backpacks.mmc target/mods/create.mmc
+config-file ../fixtures/sophisticated-backpacks-mob-catcher-partial-row-tiers.json sophisticated-backpacks/tiers.json
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+await-cmd 45 ^Completed overworld game time 9243001: 0 tick\(s\)$ && tick query completed 9243001
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1030 100 1033
+cmd forceload add 1024 1024 1039 1039
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 9243002: 5 tick\(s\)$ && tick query completed 9243002
+await-cmd 45 \bBP_REGISTERED_VOID_ARENA_LOADED$ && execute if loaded 1030 100 1030 run say BP_REGISTERED_VOID_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart VoidKeeper
+await 45 \[bot\] joined as VoidKeeper
+bot physics manual
+await 25 ^\[bot\] did: physics\ manual$
+cmd gamemode survival VoidKeeper
+cmd tp VoidKeeper 1030.5 100 1031.5 0 0
+await 25 \[bot\] teleported to .*
+cmd item replace entity VoidKeeper hotbar.0 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={VoidShell:9301}] 1
+cmd item replace entity VoidKeeper hotbar.1 with sophisticatedbackpacks:advanced_void_upgrade[minecraft:custom_data={VoidUpgrade:9302}] 1
+cmd item replace entity VoidKeeper hotbar.2 with create:zinc_ingot 1
+cmd item replace entity VoidKeeper hotbar.3 with create:zinc_ingot 5
+cmd item replace entity VoidKeeper hotbar.4 with create:zinc_ingot[minecraft:custom_data={VoidDecoy:9304}] 3
+cmd item replace entity VoidKeeper hotbar.5 with create:brass_ingot 4
+cmd item replace entity VoidKeeper hotbar.6 with create:zinc_ingot 7
+cmd item replace entity VoidKeeper hotbar.7 with create:zinc_ingot 6
+cmd item replace entity VoidKeeper hotbar.8 with create:zinc_ingot 64
+cmd item replace entity VoidKeeper inventory.0 with create:zinc_ingot 9
+cmd item replace entity VoidKeeper inventory.1 with create:zinc_ingot 64
+cmd item replace entity VoidKeeper inventory.2 with create:zinc_ingot 13
+cmd item replace entity VoidKeeper inventory.3 with minecraft:emerald[minecraft:custom_data={VoidFiller:9312}] 1
+cmd item replace entity VoidKeeper inventory.4 with minecraft:emerald[minecraft:custom_data={VoidFiller:9313}] 1
+cmd item replace entity VoidKeeper inventory.5 with minecraft:emerald[minecraft:custom_data={VoidFiller:9314}] 1
+cmd item replace entity VoidKeeper inventory.6 with minecraft:emerald[minecraft:custom_data={VoidFiller:9315}] 1
+cmd item replace entity VoidKeeper inventory.7 with minecraft:emerald[minecraft:custom_data={VoidFiller:9316}] 1
+cmd item replace entity VoidKeeper inventory.8 with minecraft:emerald[minecraft:custom_data={VoidFiller:9317}] 1
+await-cmd 45 \bBP_REGISTERED_VOID_REAL_FUNDS$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] if data entity VoidKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{VoidUpgrade:9302}}}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] if data entity VoidKeeper Inventory[{Slot:3b,id:"create:zinc_ingot",count:5}] if data entity VoidKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3,components:{"minecraft:custom_data":{VoidDecoy:9304}}}] if data entity VoidKeeper Inventory[{Slot:5b,id:"create:brass_ingot",count:4}] if data entity VoidKeeper Inventory[{Slot:6b,id:"create:zinc_ingot",count:7}] if data entity VoidKeeper Inventory[{Slot:7b,id:"create:zinc_ingot",count:6}] if data entity VoidKeeper Inventory[{Slot:8b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:9b,id:"create:zinc_ingot",count:9}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_REAL_FUNDS
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243003: 29 tick\(s\)$ && tick query completed 9243003
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 49\ minecraft:smithing_table\ 1$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243004: 47 tick\(s\)$ && tick query completed 9243004
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 82 sophisticatedbackpacks:advanced_void_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 82\ sophisticatedbackpacks:advanced_void_upgrade\ 1$
+bot inventory-click 82 shift-left
+await 25 ^\[bot\] did: inventory\-click\ 82\ shift\-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243005: 65 tick\(s\)$ && tick query completed 9243005
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:advanced_void_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:advanced_void_upgrade\ 1$
+bot expect inventory-within 12 slot 20 minecraft:comparator 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 20\ minecraft:comparator\ 1$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243006: 73 tick\(s\)$ && tick query completed 9243006
+await-cmd 45 \bBP_REGISTERED_VOID_PAID_VOID_UPGRADE_EMPTY_ALLOWLIST$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] if data entity VoidKeeper Inventory[{Slot:3b,id:"create:zinc_ingot",count:5}] if data entity VoidKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3,components:{"minecraft:custom_data":{VoidDecoy:9304}}}] if data entity VoidKeeper Inventory[{Slot:5b,id:"create:brass_ingot",count:4}] if data entity VoidKeeper Inventory[{Slot:6b,id:"create:zinc_ingot",count:7}] if data entity VoidKeeper Inventory[{Slot:7b,id:"create:zinc_ingot",count:6}] if data entity VoidKeeper Inventory[{Slot:8b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:9b,id:"create:zinc_ingot",count:9}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_PAID_VOID_UPGRADE_EMPTY_ALLOWLIST
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243007: 89 tick\(s\)$ && tick query completed 9243007
+bot expect inventory-within 12 slot 39 create:zinc_ingot 5
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 39\ create:zinc_ingot\ 5$
+bot inventory-click 39 left
+await 25 ^\[bot\] did: inventory\-click\ 39\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243008: 107 tick\(s\)$ && tick query completed 9243008
+bot expect inventory-within 12 cursor create:zinc_ingot 5
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 5$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243009: 131 tick\(s\)$ && tick query completed 9243009
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 39 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 39\ minecraft:air\ 0$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243010: 139 tick\(s\)$ && tick query completed 9243010
+await-cmd 45 \bBP_REGISTERED_VOID_EMPTY_FILTER_OFFER_ACTUALLY_STORED$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] if data entity VoidKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3,components:{"minecraft:custom_data":{VoidDecoy:9304}}}] if data entity VoidKeeper Inventory[{Slot:5b,id:"create:brass_ingot",count:4}] if data entity VoidKeeper Inventory[{Slot:6b,id:"create:zinc_ingot",count:7}] if data entity VoidKeeper Inventory[{Slot:7b,id:"create:zinc_ingot",count:6}] if data entity VoidKeeper Inventory[{Slot:8b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:9b,id:"create:zinc_ingot",count:9}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_EMPTY_FILTER_OFFER_ACTUALLY_STORED
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243011: 163 tick\(s\)$ && tick query completed 9243011
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 5
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 5$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 5
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 5$
+bot inventory-click 0 left
+await 25 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243012: 181 tick\(s\)$ && tick query completed 9243012
+bot expect inventory-within 12 cursor create:zinc_ingot 5
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 5$
+bot inventory-click 84 left
+await 25 ^\[bot\] did: inventory\-click\ 84\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243013: 199 tick\(s\)$ && tick query completed 9243013
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243014: 217 tick\(s\)$ && tick query completed 9243014
+bot expect inventory-within 12 slot 20 minecraft:comparator 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 20\ minecraft:comparator\ 1$
+bot inventory-click 20 left
+await 25 ^\[bot\] did: inventory\-click\ 20\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243015: 235 tick\(s\)$ && tick query completed 9243015
+bot expect inventory-within 12 slot 48 minecraft:lava_bucket 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 48\ minecraft:lava_bucket\ 1$
+bot expect inventory-within 12 slot 49 minecraft:iron_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 49\ minecraft:iron_ingot\ 1$
+bot expect inventory-within 12 slot 51 minecraft:book 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 51\ minecraft:book\ 1$
+bot expect inventory-within 12 slot 52 minecraft:gray_dye 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 52\ minecraft:gray_dye\ 1$
+bot inventory-click 83 left
+await 25 ^\[bot\] did: inventory\-click\ 83\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243016: 253 tick\(s\)$ && tick query completed 9243016
+bot expect inventory-within 12 cursor create:zinc_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 1$
+bot inventory-click 0 left
+await 25 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243017: 271 tick\(s\)$ && tick query completed 9243017
+bot expect inventory-within 12 slot 0 create:zinc_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 1$
+bot expect inventory-within 12 cursor create:zinc_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 1$
+bot inventory-click 83 left
+await 25 ^\[bot\] did: inventory\-click\ 83\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243018: 289 tick\(s\)$ && tick query completed 9243018
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243019: 297 tick\(s\)$ && tick query completed 9243019
+await-cmd 45 \bBP_REGISTERED_VOID_GHOST_SAMPLE_RETURNED_EMPTY_BANK$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] if data entity VoidKeeper Inventory[{Slot:3b,id:"create:zinc_ingot",count:5}] if data entity VoidKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3,components:{"minecraft:custom_data":{VoidDecoy:9304}}}] if data entity VoidKeeper Inventory[{Slot:5b,id:"create:brass_ingot",count:4}] if data entity VoidKeeper Inventory[{Slot:6b,id:"create:zinc_ingot",count:7}] if data entity VoidKeeper Inventory[{Slot:7b,id:"create:zinc_ingot",count:6}] if data entity VoidKeeper Inventory[{Slot:8b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:9b,id:"create:zinc_ingot",count:9}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_GHOST_SAMPLE_RETURNED_EMPTY_BANK
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243020: 313 tick\(s\)$ && tick query completed 9243020
+bot expect inventory-within 12 slot 39 create:zinc_ingot 5
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 39\ create:zinc_ingot\ 5$
+bot inventory-click 39 left
+await 25 ^\[bot\] did: inventory\-click\ 39\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243021: 331 tick\(s\)$ && tick query completed 9243021
+bot expect inventory-within 12 cursor create:zinc_ingot 5
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 5$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243022: 355 tick\(s\)$ && tick query completed 9243022
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 39 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 39\ minecraft:air\ 0$
+await-cmd 45 \bBP_REGISTERED_VOID_ALWAYS_PLAIN_OFFER_PAID$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] if data entity VoidKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3,components:{"minecraft:custom_data":{VoidDecoy:9304}}}] if data entity VoidKeeper Inventory[{Slot:5b,id:"create:brass_ingot",count:4}] if data entity VoidKeeper Inventory[{Slot:6b,id:"create:zinc_ingot",count:7}] if data entity VoidKeeper Inventory[{Slot:7b,id:"create:zinc_ingot",count:6}] if data entity VoidKeeper Inventory[{Slot:8b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:9b,id:"create:zinc_ingot",count:9}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_ALWAYS_PLAIN_OFFER_PAID
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot expect inventory-within 12 slot 40 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 40\ create:zinc_ingot\ 3$
+bot inventory-click 40 left
+await 25 ^\[bot\] did: inventory\-click\ 40\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243023: 373 tick\(s\)$ && tick query completed 9243023
+bot expect inventory-within 12 cursor create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 3$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243024: 397 tick\(s\)$ && tick query completed 9243024
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 40 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 40\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 41 create:brass_ingot 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 41\ create:brass_ingot\ 4$
+bot inventory-click 41 left
+await 25 ^\[bot\] did: inventory\-click\ 41\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243025: 415 tick\(s\)$ && tick query completed 9243025
+bot expect inventory-within 12 cursor create:brass_ingot 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:brass_ingot\ 4$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243026: 439 tick\(s\)$ && tick query completed 9243026
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 41 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 41\ minecraft:air\ 0$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243027: 447 tick\(s\)$ && tick query completed 9243027
+await-cmd 45 \bBP_REGISTERED_VOID_ALWAYS_MARKED_AND_OTHER_OFFER_STORED$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] unless data entity VoidKeeper Inventory[{Slot:4b}] unless data entity VoidKeeper Inventory[{Slot:5b}] if data entity VoidKeeper Inventory[{Slot:6b,id:"create:zinc_ingot",count:7}] if data entity VoidKeeper Inventory[{Slot:7b,id:"create:zinc_ingot",count:6}] if data entity VoidKeeper Inventory[{Slot:8b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:9b,id:"create:zinc_ingot",count:9}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_ALWAYS_MARKED_AND_OTHER_OFFER_STORED
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243028: 471 tick\(s\)$ && tick query completed 9243028
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 3$
+bot expect inventory-within 12 slot 1 create:brass_ingot 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:brass_ingot\ 4$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 87 create:zinc_ingot 7
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 87\ create:zinc_ingot\ 7$
+bot inventory-click 87 left
+await 25 ^\[bot\] did: inventory\-click\ 87\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243029: 489 tick\(s\)$ && tick query completed 9243029
+bot expect inventory-within 12 cursor create:zinc_ingot 7
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 7$
+bot inventory-click 2 left
+await 25 ^\[bot\] did: inventory\-click\ 2\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243030: 507 tick\(s\)$ && tick query completed 9243030
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 create:zinc_ingot 7
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 7$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243031: 515 tick\(s\)$ && tick query completed 9243031
+await-cmd 45 \bBP_REGISTERED_VOID_GUI_DISABLED_PLAIN_PAID_AND_RETAINED$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] unless data entity VoidKeeper Inventory[{Slot:4b}] unless data entity VoidKeeper Inventory[{Slot:5b}] unless data entity VoidKeeper Inventory[{Slot:6b}] if data entity VoidKeeper Inventory[{Slot:7b,id:"create:zinc_ingot",count:6}] if data entity VoidKeeper Inventory[{Slot:8b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:9b,id:"create:zinc_ingot",count:9}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_GUI_DISABLED_PLAIN_PAID_AND_RETAINED
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243032: 539 tick\(s\)$ && tick query completed 9243032
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 2 create:zinc_ingot 7
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 7$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243033: 557 tick\(s\)$ && tick query completed 9243033
+bot expect inventory-within 12 slot 20 minecraft:comparator 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 20\ minecraft:comparator\ 1$
+bot inventory-click 20 left
+await 25 ^\[bot\] did: inventory\-click\ 20\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243034: 575 tick\(s\)$ && tick query completed 9243034
+bot expect inventory-within 12 slot 48 minecraft:lava_bucket 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 48\ minecraft:lava_bucket\ 1$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 1$
+bot expect inventory-within 12 slot 52 minecraft:gray_dye 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 52\ minecraft:gray_dye\ 1$
+bot inventory-click 52 left
+await 25 ^\[bot\] did: inventory\-click\ 52\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243035: 593 tick\(s\)$ && tick query completed 9243035
+bot expect inventory-within 12 slot 52 minecraft:lime_dye 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 52\ minecraft:lime_dye\ 1$
+bot inventory-click 45 left
+await 25 ^\[bot\] did: inventory\-click\ 45\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243036: 611 tick\(s\)$ && tick query completed 9243036
+bot expect inventory-within 12 slot 20 minecraft:comparator 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 20\ minecraft:comparator\ 1$
+bot inventory-click 45 left
+await 25 ^\[bot\] did: inventory\-click\ 45\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243037: 629 tick\(s\)$ && tick query completed 9243037
+bot expect inventory-within 12 slot 2 create:zinc_ingot 7
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 7$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 88 create:zinc_ingot 6
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 88\ create:zinc_ingot\ 6$
+bot inventory-click 88 left
+await 25 ^\[bot\] did: inventory\-click\ 88\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243038: 647 tick\(s\)$ && tick query completed 9243038
+bot expect inventory-within 12 cursor create:zinc_ingot 6
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 6$
+bot inventory-click 3 left
+await 25 ^\[bot\] did: inventory\-click\ 3\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243039: 665 tick\(s\)$ && tick query completed 9243039
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 create:zinc_ingot 7
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 7$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 3$
+bot expect inventory-within 12 slot 1 create:brass_ingot 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:brass_ingot\ 4$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243040: 673 tick\(s\)$ && tick query completed 9243040
+await-cmd 45 \bBP_REGISTERED_VOID_GUI_ENABLED_ONLY_CHANGED_SLOT_VOIDED$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] unless data entity VoidKeeper Inventory[{Slot:4b}] unless data entity VoidKeeper Inventory[{Slot:5b}] unless data entity VoidKeeper Inventory[{Slot:6b}] unless data entity VoidKeeper Inventory[{Slot:7b}] if data entity VoidKeeper Inventory[{Slot:8b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:9b,id:"create:zinc_ingot",count:9}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_GUI_ENABLED_ONLY_CHANGED_SLOT_VOIDED
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243041: 697 tick\(s\)$ && tick query completed 9243041
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 2 create:zinc_ingot 7
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 7$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243042: 715 tick\(s\)$ && tick query completed 9243042
+bot inventory-click 20 left
+await 25 ^\[bot\] did: inventory\-click\ 20\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243043: 733 tick\(s\)$ && tick query completed 9243043
+bot expect inventory-within 12 slot 52 minecraft:lime_dye 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 52\ minecraft:lime_dye\ 1$
+bot inventory-click 52 left
+await 25 ^\[bot\] did: inventory\-click\ 52\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243044: 751 tick\(s\)$ && tick query completed 9243044
+bot expect inventory-within 12 slot 52 minecraft:gray_dye 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 52\ minecraft:gray_dye\ 1$
+bot expect inventory-within 12 slot 48 minecraft:lava_bucket 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 48\ minecraft:lava_bucket\ 1$
+bot inventory-click 48 left
+await 25 ^\[bot\] did: inventory\-click\ 48\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243045: 769 tick\(s\)$ && tick query completed 9243045
+bot expect inventory-within 12 slot 48 minecraft:hopper 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 48\ minecraft:hopper\ 1$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 1$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243046: 777 tick\(s\)$ && tick query completed 9243046
+await-cmd 45 \bBP_REGISTERED_VOID_SLOT_OVERFLOW_MODE_PHYSICAL_FILTER$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] unless data entity VoidKeeper Inventory[{Slot:4b}] unless data entity VoidKeeper Inventory[{Slot:5b}] unless data entity VoidKeeper Inventory[{Slot:6b}] unless data entity VoidKeeper Inventory[{Slot:7b}] if data entity VoidKeeper Inventory[{Slot:8b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:9b,id:"create:zinc_ingot",count:9}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_SLOT_OVERFLOW_MODE_PHYSICAL_FILTER
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243047: 793 tick\(s\)$ && tick query completed 9243047
+bot expect inventory-within 12 slot 44 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 44\ create:zinc_ingot\ 64$
+bot inventory-click 44 left
+await 25 ^\[bot\] did: inventory\-click\ 44\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243048: 811 tick\(s\)$ && tick query completed 9243048
+bot expect inventory-within 12 cursor create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 64$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243049: 835 tick\(s\)$ && tick query completed 9243049
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 44 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 44\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 9 create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ create:zinc_ingot\ 9$
+bot inventory-click 9 left
+await 25 ^\[bot\] did: inventory\-click\ 9\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243050: 853 tick\(s\)$ && tick query completed 9243050
+bot expect inventory-within 12 cursor create:zinc_ingot 9
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 9$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243051: 877 tick\(s\)$ && tick query completed 9243051
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ minecraft:air\ 0$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243052: 885 tick\(s\)$ && tick query completed 9243052
+await-cmd 45 \bBP_REGISTERED_VOID_SLOT_OVERFLOW_BOTH_REAL_OFFERS_PAID$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] unless data entity VoidKeeper Inventory[{Slot:4b}] unless data entity VoidKeeper Inventory[{Slot:5b}] unless data entity VoidKeeper Inventory[{Slot:6b}] unless data entity VoidKeeper Inventory[{Slot:7b}] unless data entity VoidKeeper Inventory[{Slot:8b}] unless data entity VoidKeeper Inventory[{Slot:9b}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_SLOT_OVERFLOW_BOTH_REAL_OFFERS_PAID
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243053: 909 tick\(s\)$ && tick query completed 9243053
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 3$
+bot expect inventory-within 12 slot 1 create:brass_ingot 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:brass_ingot\ 4$
+bot expect inventory-within 12 slot 2 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 64$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243054: 927 tick\(s\)$ && tick query completed 9243054
+bot inventory-click 20 left
+await 25 ^\[bot\] did: inventory\-click\ 20\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243055: 945 tick\(s\)$ && tick query completed 9243055
+bot expect inventory-within 12 slot 48 minecraft:hopper 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 48\ minecraft:hopper\ 1$
+bot inventory-click 48 left
+await 25 ^\[bot\] did: inventory\-click\ 48\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243056: 963 tick\(s\)$ && tick query completed 9243056
+bot expect inventory-within 12 slot 48 minecraft:chest 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 48\ minecraft:chest\ 1$
+bot expect inventory-within 12 slot 52 minecraft:gray_dye 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 52\ minecraft:gray_dye\ 1$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 1$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243057: 971 tick\(s\)$ && tick query completed 9243057
+await-cmd 45 \bBP_REGISTERED_VOID_STORAGE_OVERFLOW_MODE_FILTER$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] unless data entity VoidKeeper Inventory[{Slot:4b}] unless data entity VoidKeeper Inventory[{Slot:5b}] unless data entity VoidKeeper Inventory[{Slot:6b}] unless data entity VoidKeeper Inventory[{Slot:7b}] unless data entity VoidKeeper Inventory[{Slot:8b}] unless data entity VoidKeeper Inventory[{Slot:9b}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_STORAGE_OVERFLOW_MODE_FILTER
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243058: 987 tick\(s\)$ && tick query completed 9243058
+bot expect inventory-within 12 slot 10 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ create:zinc_ingot\ 64$
+bot inventory-click 10 left
+await 25 ^\[bot\] did: inventory\-click\ 10\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243059: 1005 tick\(s\)$ && tick query completed 9243059
+bot expect inventory-within 12 cursor create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 64$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243060: 1029 tick\(s\)$ && tick query completed 9243060
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 10\ minecraft:air\ 0$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243061: 1037 tick\(s\)$ && tick query completed 9243061
+await-cmd 45 \bBP_REGISTERED_VOID_STORAGE_MODE_SPACE_AVAILABLE_PAID$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] unless data entity VoidKeeper Inventory[{Slot:4b}] unless data entity VoidKeeper Inventory[{Slot:5b}] unless data entity VoidKeeper Inventory[{Slot:6b}] unless data entity VoidKeeper Inventory[{Slot:7b}] unless data entity VoidKeeper Inventory[{Slot:8b}] unless data entity VoidKeeper Inventory[{Slot:9b}] unless data entity VoidKeeper Inventory[{Slot:10b}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_STORAGE_MODE_SPACE_AVAILABLE_PAID
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243062: 1061 tick\(s\)$ && tick query completed 9243062
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 2 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 64$
+bot expect inventory-within 12 slot 3 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ create:zinc_ingot\ 64$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ minecraft:air\ 0$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243063: 1069 tick\(s\)$ && tick query completed 9243063
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243064: 1085 tick\(s\)$ && tick query completed 9243064
+bot expect inventory-within 12 slot 12 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 12\ minecraft:emerald\ 1$
+bot inventory-click 12 left
+await 25 ^\[bot\] did: inventory\-click\ 12\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243065: 1103 tick\(s\)$ && tick query completed 9243065
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 1$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243066: 1127 tick\(s\)$ && tick query completed 9243066
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 12 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 12\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 13 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 13\ minecraft:emerald\ 1$
+bot inventory-click 13 left
+await 25 ^\[bot\] did: inventory\-click\ 13\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243067: 1145 tick\(s\)$ && tick query completed 9243067
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 1$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243068: 1169 tick\(s\)$ && tick query completed 9243068
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 13 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 13\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 14 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 14\ minecraft:emerald\ 1$
+bot inventory-click 14 left
+await 25 ^\[bot\] did: inventory\-click\ 14\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243069: 1187 tick\(s\)$ && tick query completed 9243069
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 1$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243070: 1211 tick\(s\)$ && tick query completed 9243070
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 14\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 15 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 15\ minecraft:emerald\ 1$
+bot inventory-click 15 left
+await 25 ^\[bot\] did: inventory\-click\ 15\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243071: 1229 tick\(s\)$ && tick query completed 9243071
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 1$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243072: 1253 tick\(s\)$ && tick query completed 9243072
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 15 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 15\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 16 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 16\ minecraft:emerald\ 1$
+bot inventory-click 16 left
+await 25 ^\[bot\] did: inventory\-click\ 16\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243073: 1271 tick\(s\)$ && tick query completed 9243073
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 1$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243074: 1295 tick\(s\)$ && tick query completed 9243074
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 16 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 16\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 17 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 17\ minecraft:emerald\ 1$
+bot inventory-click 17 left
+await 25 ^\[bot\] did: inventory\-click\ 17\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243075: 1313 tick\(s\)$ && tick query completed 9243075
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 1$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243076: 1337 tick\(s\)$ && tick query completed 9243076
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 17 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 17\ minecraft:air\ 0$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243077: 1345 tick\(s\)$ && tick query completed 9243077
+await-cmd 45 \bBP_REGISTERED_VOID_STORAGE_ALL_TEN_SLOTS_REAL_FUNDED$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] unless data entity VoidKeeper Inventory[{Slot:4b}] unless data entity VoidKeeper Inventory[{Slot:5b}] unless data entity VoidKeeper Inventory[{Slot:6b}] unless data entity VoidKeeper Inventory[{Slot:7b}] unless data entity VoidKeeper Inventory[{Slot:8b}] unless data entity VoidKeeper Inventory[{Slot:9b}] unless data entity VoidKeeper Inventory[{Slot:10b}] if data entity VoidKeeper Inventory[{Slot:11b,id:"create:zinc_ingot",count:13}] unless data entity VoidKeeper Inventory[{Slot:12b}] unless data entity VoidKeeper Inventory[{Slot:13b}] unless data entity VoidKeeper Inventory[{Slot:14b}] unless data entity VoidKeeper Inventory[{Slot:15b}] unless data entity VoidKeeper Inventory[{Slot:16b}] unless data entity VoidKeeper Inventory[{Slot:17b}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_STORAGE_ALL_TEN_SLOTS_REAL_FUNDED
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243078: 1369 tick\(s\)$ && tick query completed 9243078
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 3$
+bot expect inventory-within 12 slot 1 create:brass_ingot 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:brass_ingot\ 4$
+bot expect inventory-within 12 slot 2 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 64$
+bot expect inventory-within 12 slot 3 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ create:zinc_ingot\ 64$
+bot expect inventory-within 12 slot 4 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 5 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 5\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 6 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 6\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 7 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 7\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 8 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 8\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 9 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ minecraft:emerald\ 1$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243079: 1377 tick\(s\)$ && tick query completed 9243079
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243080: 1393 tick\(s\)$ && tick query completed 9243080
+bot expect inventory-within 12 slot 11 create:zinc_ingot 13
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 11\ create:zinc_ingot\ 13$
+bot inventory-click 11 left
+await 25 ^\[bot\] did: inventory\-click\ 11\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243081: 1411 tick\(s\)$ && tick query completed 9243081
+bot expect inventory-within 12 cursor create:zinc_ingot 13
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 13$
+bot inventory-click 36 right
+await 25 ^\[bot\] did: inventory\-click\ 36\ right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243082: 1435 tick\(s\)$ && tick query completed 9243082
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 11 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 11\ minecraft:air\ 0$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243083: 1443 tick\(s\)$ && tick query completed 9243083
+await-cmd 45 \bBP_REGISTERED_VOID_STORAGE_FULL_PLAIN_OFFER_PAID$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] unless data entity VoidKeeper Inventory[{Slot:4b}] unless data entity VoidKeeper Inventory[{Slot:5b}] unless data entity VoidKeeper Inventory[{Slot:6b}] unless data entity VoidKeeper Inventory[{Slot:7b}] unless data entity VoidKeeper Inventory[{Slot:8b}] unless data entity VoidKeeper Inventory[{Slot:9b}] unless data entity VoidKeeper Inventory[{Slot:10b}] unless data entity VoidKeeper Inventory[{Slot:11b}] unless data entity VoidKeeper Inventory[{Slot:12b}] unless data entity VoidKeeper Inventory[{Slot:13b}] unless data entity VoidKeeper Inventory[{Slot:14b}] unless data entity VoidKeeper Inventory[{Slot:15b}] unless data entity VoidKeeper Inventory[{Slot:16b}] unless data entity VoidKeeper Inventory[{Slot:17b}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_STORAGE_FULL_PLAIN_OFFER_PAID
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243084: 1467 tick\(s\)$ && tick query completed 9243084
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 3$
+bot expect inventory-within 12 slot 1 create:brass_ingot 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:brass_ingot\ 4$
+bot expect inventory-within 12 slot 2 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 64$
+bot expect inventory-within 12 slot 3 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ create:zinc_ingot\ 64$
+bot expect inventory-within 12 slot 4 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 5 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 5\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 6 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 6\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 7 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 7\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 8 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 8\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 9 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ minecraft:emerald\ 1$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243085: 1485 tick\(s\)$ && tick query completed 9243085
+bot inventory-click 20 left
+await 25 ^\[bot\] did: inventory\-click\ 20\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243086: 1503 tick\(s\)$ && tick query completed 9243086
+bot expect inventory-within 12 slot 48 minecraft:chest 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 48\ minecraft:chest\ 1$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 1$
+bot expect inventory-within 12 slot 49 minecraft:iron_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 49\ minecraft:iron_ingot\ 1$
+bot expect inventory-within 12 slot 51 minecraft:book 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 51\ minecraft:book\ 1$
+bot expect inventory-within 12 slot 52 minecraft:gray_dye 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 52\ minecraft:gray_dye\ 1$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243087: 1511 tick\(s\)$ && tick query completed 9243087
+await-cmd 45 \bBP_REGISTERED_VOID_WARM_EXACT_TEN_CARGO_AND_FILTER$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] unless data entity VoidKeeper Inventory[{Slot:4b}] unless data entity VoidKeeper Inventory[{Slot:5b}] unless data entity VoidKeeper Inventory[{Slot:6b}] unless data entity VoidKeeper Inventory[{Slot:7b}] unless data entity VoidKeeper Inventory[{Slot:8b}] unless data entity VoidKeeper Inventory[{Slot:9b}] unless data entity VoidKeeper Inventory[{Slot:10b}] unless data entity VoidKeeper Inventory[{Slot:11b}] unless data entity VoidKeeper Inventory[{Slot:12b}] unless data entity VoidKeeper Inventory[{Slot:13b}] unless data entity VoidKeeper Inventory[{Slot:14b}] unless data entity VoidKeeper Inventory[{Slot:15b}] unless data entity VoidKeeper Inventory[{Slot:16b}] unless data entity VoidKeeper Inventory[{Slot:17b}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_WARM_EXACT_TEN_CARGO_AND_FILTER
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+await-cmd 45 ^Completed overworld game time 9243088: 1511 tick\(s\)$ && tick query completed 9243088
+botstart VoidKeeper
+await 45 \[bot\] joined as VoidKeeper
+bot physics manual
+await 25 ^\[bot\] did: physics\ manual$
+await-cmd 45 \bBP_REGISTERED_VOID_COLD_EXACT_PAYERS_AND_FILTER_SAMPLE$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] unless data entity VoidKeeper Inventory[{Slot:1b}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] unless data entity VoidKeeper Inventory[{Slot:4b}] unless data entity VoidKeeper Inventory[{Slot:5b}] unless data entity VoidKeeper Inventory[{Slot:6b}] unless data entity VoidKeeper Inventory[{Slot:7b}] unless data entity VoidKeeper Inventory[{Slot:8b}] unless data entity VoidKeeper Inventory[{Slot:9b}] unless data entity VoidKeeper Inventory[{Slot:10b}] unless data entity VoidKeeper Inventory[{Slot:11b}] unless data entity VoidKeeper Inventory[{Slot:12b}] unless data entity VoidKeeper Inventory[{Slot:13b}] unless data entity VoidKeeper Inventory[{Slot:14b}] unless data entity VoidKeeper Inventory[{Slot:15b}] unless data entity VoidKeeper Inventory[{Slot:16b}] unless data entity VoidKeeper Inventory[{Slot:17b}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_COLD_EXACT_PAYERS_AND_FILTER_SAMPLE
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243089: 1535 tick\(s\)$ && tick query completed 9243089
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 3$
+bot expect inventory-within 12 slot 1 create:brass_ingot 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:brass_ingot\ 4$
+bot expect inventory-within 12 slot 2 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 64$
+bot expect inventory-within 12 slot 3 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ create:zinc_ingot\ 64$
+bot expect inventory-within 12 slot 4 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 5 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 5\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 6 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 6\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 7 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 7\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 8 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 8\ minecraft:emerald\ 1$
+bot expect inventory-within 12 slot 9 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ minecraft:emerald\ 1$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243090: 1553 tick\(s\)$ && tick query completed 9243090
+bot inventory-click 20 left
+await 25 ^\[bot\] did: inventory\-click\ 20\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243091: 1571 tick\(s\)$ && tick query completed 9243091
+bot expect inventory-within 12 slot 48 minecraft:chest 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 48\ minecraft:chest\ 1$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 1$
+bot expect inventory-within 12 slot 49 minecraft:iron_ingot 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 49\ minecraft:iron_ingot\ 1$
+bot expect inventory-within 12 slot 51 minecraft:book 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 51\ minecraft:book\ 1$
+bot expect inventory-within 12 slot 52 minecraft:gray_dye 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 52\ minecraft:gray_dye\ 1$
+bot inventory-click 45 left
+await 25 ^\[bot\] did: inventory\-click\ 45\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243092: 1589 tick\(s\)$ && tick query completed 9243092
+bot inventory-click 45 left
+await 25 ^\[bot\] did: inventory\-click\ 45\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243093: 1607 tick\(s\)$ && tick query completed 9243093
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 3$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ create:zinc_ingot\ 3$
+bot inventory-click 0 left
+await 25 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243094: 1625 tick\(s\)$ && tick query completed 9243094
+bot expect inventory-within 12 cursor create:zinc_ingot 3
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 3$
+bot inventory-click 85 left
+await 25 ^\[bot\] did: inventory\-click\ 85\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243095: 1643 tick\(s\)$ && tick query completed 9243095
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 create:brass_ingot 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ create:brass_ingot\ 4$
+bot inventory-click 1 left
+await 25 ^\[bot\] did: inventory\-click\ 1\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243096: 1661 tick\(s\)$ && tick query completed 9243096
+bot expect inventory-within 12 cursor create:brass_ingot 4
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:brass_ingot\ 4$
+bot inventory-click 86 left
+await 25 ^\[bot\] did: inventory\-click\ 86\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243097: 1679 tick\(s\)$ && tick query completed 9243097
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ create:zinc_ingot\ 64$
+bot inventory-click 2 left
+await 25 ^\[bot\] did: inventory\-click\ 2\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243098: 1697 tick\(s\)$ && tick query completed 9243098
+bot expect inventory-within 12 cursor create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 64$
+bot inventory-click 89 left
+await 25 ^\[bot\] did: inventory\-click\ 89\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243099: 1715 tick\(s\)$ && tick query completed 9243099
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 3 create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ create:zinc_ingot\ 64$
+bot inventory-click 3 left
+await 25 ^\[bot\] did: inventory\-click\ 3\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243100: 1733 tick\(s\)$ && tick query completed 9243100
+bot expect inventory-within 12 cursor create:zinc_ingot 64
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ create:zinc_ingot\ 64$
+bot inventory-click 55 left
+await 25 ^\[bot\] did: inventory\-click\ 55\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243101: 1751 tick\(s\)$ && tick query completed 9243101
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 4 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ minecraft:emerald\ 1$
+bot inventory-click 4 left
+await 25 ^\[bot\] did: inventory\-click\ 4\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243102: 1769 tick\(s\)$ && tick query completed 9243102
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 1$
+bot inventory-click 57 left
+await 25 ^\[bot\] did: inventory\-click\ 57\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243103: 1787 tick\(s\)$ && tick query completed 9243103
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 5 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 5\ minecraft:emerald\ 1$
+bot inventory-click 5 left
+await 25 ^\[bot\] did: inventory\-click\ 5\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243104: 1805 tick\(s\)$ && tick query completed 9243104
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 1$
+bot inventory-click 58 left
+await 25 ^\[bot\] did: inventory\-click\ 58\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243105: 1823 tick\(s\)$ && tick query completed 9243105
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 5\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 6 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 6\ minecraft:emerald\ 1$
+bot inventory-click 6 left
+await 25 ^\[bot\] did: inventory\-click\ 6\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243106: 1841 tick\(s\)$ && tick query completed 9243106
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 1$
+bot inventory-click 59 left
+await 25 ^\[bot\] did: inventory\-click\ 59\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243107: 1859 tick\(s\)$ && tick query completed 9243107
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 6\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 7 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 7\ minecraft:emerald\ 1$
+bot inventory-click 7 left
+await 25 ^\[bot\] did: inventory\-click\ 7\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243108: 1877 tick\(s\)$ && tick query completed 9243108
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 1$
+bot inventory-click 60 left
+await 25 ^\[bot\] did: inventory\-click\ 60\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243109: 1895 tick\(s\)$ && tick query completed 9243109
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 7 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 7\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 8 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 8\ minecraft:emerald\ 1$
+bot inventory-click 8 left
+await 25 ^\[bot\] did: inventory\-click\ 8\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243110: 1913 tick\(s\)$ && tick query completed 9243110
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 1$
+bot inventory-click 61 left
+await 25 ^\[bot\] did: inventory\-click\ 61\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243111: 1931 tick\(s\)$ && tick query completed 9243111
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 8\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 9 minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ minecraft:emerald\ 1$
+bot inventory-click 9 left
+await 25 ^\[bot\] did: inventory\-click\ 9\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243112: 1949 tick\(s\)$ && tick query completed 9243112
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:emerald\ 1$
+bot inventory-click 62 left
+await 25 ^\[bot\] did: inventory\-click\ 62\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243113: 1967 tick\(s\)$ && tick query completed 9243113
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 5\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 6\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 7 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 7\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 8\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243114: 1985 tick\(s\)$ && tick query completed 9243114
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:advanced_void_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:advanced_void_upgrade\ 1$
+bot inventory-click 0 left
+await 25 ^\[bot\] did: inventory\-click\ 0\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243115: 2003 tick\(s\)$ && tick query completed 9243115
+bot expect inventory-within 12 cursor sophisticatedbackpacks:advanced_void_upgrade 1
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ sophisticatedbackpacks:advanced_void_upgrade\ 1$
+bot inventory-click 82 left
+await 25 ^\[bot\] did: inventory\-click\ 82\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243116: 2021 tick\(s\)$ && tick query completed 9243116
+bot expect inventory-within 12 cursor minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243117: 2029 tick\(s\)$ && tick query completed 9243117
+await-cmd 45 \bBP_REGISTERED_VOID_PAID_CARRIER_AND_ALL_REMAINDERS_RETURNED$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] if data entity VoidKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{VoidUpgrade:9302}}}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] if data entity VoidKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3,components:{"minecraft:custom_data":{VoidDecoy:9304}}}] if data entity VoidKeeper Inventory[{Slot:5b,id:"create:brass_ingot",count:4}] unless data entity VoidKeeper Inventory[{Slot:6b}] unless data entity VoidKeeper Inventory[{Slot:7b}] if data entity VoidKeeper Inventory[{Slot:8b,id:"create:zinc_ingot",count:64}] unless data entity VoidKeeper Inventory[{Slot:9b}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] unless data entity VoidKeeper Inventory[{Slot:11b}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_PAID_CARRIER_AND_ALL_REMAINDERS_RETURNED
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot quit
+stop
+start frozen
+await 45 moddedmc: loaded create
+await 45 sophisticated_backpacks ready
+await-cmd 45 ^Completed overworld game time 9243118: 2029 tick\(s\)$ && tick query completed 9243118
+botstart VoidKeeper
+await 45 \[bot\] joined as VoidKeeper
+bot physics manual
+await 25 ^\[bot\] did: physics\ manual$
+await-cmd 45 \bBP_REGISTERED_VOID_FINAL_COLD_NO_COPY$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] if data entity VoidKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{VoidUpgrade:9302}}}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] if data entity VoidKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3,components:{"minecraft:custom_data":{VoidDecoy:9304}}}] if data entity VoidKeeper Inventory[{Slot:5b,id:"create:brass_ingot",count:4}] unless data entity VoidKeeper Inventory[{Slot:6b}] unless data entity VoidKeeper Inventory[{Slot:7b}] if data entity VoidKeeper Inventory[{Slot:8b,id:"create:zinc_ingot",count:64}] unless data entity VoidKeeper Inventory[{Slot:9b}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] unless data entity VoidKeeper Inventory[{Slot:11b}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_FINAL_COLD_NO_COPY
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+bot hotbar 0
+await 25 ^\[bot\] did: hotbar\ 0$
+bot look 0 -80
+await 25 ^\[bot\] did: look\ 0\ \-80$
+bot use-item main
+await 25 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243119: 2053 tick\(s\)$ && tick query completed 9243119
+bot expect inventory-within 12 menu 90
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\ 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 1\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 2\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 3\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 4\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 5\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 6\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 7 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 7\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 8\ minecraft:air\ 0$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 9\ minecraft:air\ 0$
+bot inventory-click 49 left
+await 25 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243120: 2071 tick\(s\)$ && tick query completed 9243120
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 25 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot inventory-close
+await 25 ^\[bot\] did: inventory\-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 9243121: 2079 tick\(s\)$ && tick query completed 9243121
+await-cmd 45 \bBP_REGISTERED_VOID_FINAL_EMPTY_BANK_AND_EXACT_PAYERS$ && execute if entity @a[name=VoidKeeper,gamemode=survival,limit=1] if data entity VoidKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{VoidShell:9301}}}] if data entity VoidKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{VoidUpgrade:9302}}}] if data entity VoidKeeper Inventory[{Slot:2b,id:"create:zinc_ingot",count:1}] unless data entity VoidKeeper Inventory[{Slot:3b}] if data entity VoidKeeper Inventory[{Slot:4b,id:"create:zinc_ingot",count:3,components:{"minecraft:custom_data":{VoidDecoy:9304}}}] if data entity VoidKeeper Inventory[{Slot:5b,id:"create:brass_ingot",count:4}] unless data entity VoidKeeper Inventory[{Slot:6b}] unless data entity VoidKeeper Inventory[{Slot:7b}] if data entity VoidKeeper Inventory[{Slot:8b,id:"create:zinc_ingot",count:64}] unless data entity VoidKeeper Inventory[{Slot:9b}] if data entity VoidKeeper Inventory[{Slot:10b,id:"create:zinc_ingot",count:64}] unless data entity VoidKeeper Inventory[{Slot:11b}] if data entity VoidKeeper Inventory[{Slot:12b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9312}}}] if data entity VoidKeeper Inventory[{Slot:13b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9313}}}] if data entity VoidKeeper Inventory[{Slot:14b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9314}}}] if data entity VoidKeeper Inventory[{Slot:15b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9315}}}] if data entity VoidKeeper Inventory[{Slot:16b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9316}}}] if data entity VoidKeeper Inventory[{Slot:17b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{VoidFiller:9317}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_REGISTERED_VOID_FINAL_EMPTY_BANK_AND_EXACT_PAYERS
+await-cmd 45 VoidKeeper has the following entity data: \[.*\]$ && data get entity VoidKeeper Inventory
+await-cmd 45 VoidKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity VoidKeeper UUID
+reject-log (?i)panicked|\[bot\] error:
+bot quit
+stop

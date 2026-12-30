@@ -2107,6 +2107,53 @@ pub(super) fn migrate_void_filter(bag: &mut Bag) {
     }
 }
 
+// Registered voiding is deliberately restricted to a finite ordinary bag
+// and one explicitly selected plain resource. Do not infer new destructive
+// admission from a namespace, tag, storage template or exclusion list.
+fn registered_plain_void_stack(raw: &[u8]) -> bool {
+    let Some(fields) = stack_fields(raw) else {
+        return false;
+    };
+    matches!(fields.get("id"), Some(Value::String(id)) if !id.starts_with("minecraft:"))
+        && matches!(fields.get("count"), Some(Value::Int(count)) if *count > 0)
+        && fields
+            .keys()
+            .all(|key| matches!(key.as_str(), "id" | "count" | "components"))
+        && fields
+            .get("components")
+            .is_none_or(|patch| matches!(patch, Value::Compound(parts) if parts.is_empty()))
+        && station_recipe_stack(raw)
+        && grid_stack(raw)
+}
+
+// false is the unchanged vanilla path; true is the narrow registered path.
+fn void_material(bag: &Bag, raw: &[u8]) -> Option<bool> {
+    if safe_stack(raw) {
+        return Some(false);
+    }
+    (has_void(bag)
+        && registered_plain_void_stack(raw)
+        && bag.valid()
+        && bag.infinity() == 0
+        && !bag.has_inception()
+        && !bag.has_children()
+        && bag.captured_mobs.is_empty()
+        && bag.settings.memory.is_empty())
+    .then_some(true)
+}
+
+fn explicit_registered_void_filter(filter: &filters::Filter, raw: &[u8]) -> bool {
+    let Some(id) = item_id(raw) else {
+        return false;
+    };
+    filter.allow
+        && !filter.storage
+        && filter.primary == filters::Primary::Item
+        && filter.templates.iter().flatten().any(|sample| {
+            item_id(sample).as_ref() == Some(&id) && registered_plain_void_stack(sample)
+        })
+}
+
 /// A disabled or empty allowlist never destroys items. Identity-bearing and
 /// container stacks remain outside all destructive processing.
 pub(super) fn void_matches(
@@ -2116,40 +2163,49 @@ pub(super) fn void_matches(
     in_gui: bool,
     native: &impl filters::Native,
 ) -> bool {
-    safe_stack(raw)
-        && bag.upgrades.iter().flatten().any(|upgrade| {
-            filters::kind(upgrade).is_some_and(|(kind, _, _)| kind == filters::Kind::Void)
-                && filters::Filter::read(upgrade).is_some_and(|filter| {
-                    filter.enabled
-                        && filter.void_mode == mode
-                        && (!in_gui || filter.void_in_gui)
-                        && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
-                })
-        })
+    let Some(registered) = void_material(bag, raw) else {
+        return false;
+    };
+    bag.upgrades.iter().flatten().any(|upgrade| {
+        filters::kind(upgrade).is_some_and(|(kind, _, _)| kind == filters::Kind::Void)
+            && filters::Filter::read(upgrade).is_some_and(|filter| {
+                filter.enabled
+                    && filter.void_mode == mode
+                    && (!in_gui || filter.void_in_gui)
+                    && (!registered || explicit_registered_void_filter(&filter, raw))
+                    && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
+            })
+    })
 }
 
 /// The overflow lookup uses item identity and the same upgrade's selected
 /// component and damage flags, regardless of its primary filter match mode.
 pub(super) fn slot_overflow_matches(bag: &Bag, raw: &[u8], native: &impl filters::Native) -> bool {
-    safe_stack(raw)
-        && bag.upgrades.iter().flatten().any(|upgrade| {
-            filters::kind(upgrade).is_some_and(|(kind, _, _)| kind == filters::Kind::Void)
-                && filters::Filter::read(upgrade).is_some_and(|filter| {
-                    filter.enabled
-                        && filter.void_mode == filters::VoidMode::SlotOverflow
-                        && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
-                        && bag.items.iter().flatten().any(|existing| {
-                            item_id(existing) == item_id(raw)
-                                && ((!filter.components && !filter.durability)
-                                    || native.components(
-                                        existing,
-                                        raw,
-                                        filter.components,
-                                        filter.durability,
-                                    ) == Some(true))
-                        })
-                })
-        })
+    let Some(registered) = void_material(bag, raw) else {
+        return false;
+    };
+    bag.upgrades.iter().flatten().any(|upgrade| {
+        filters::kind(upgrade).is_some_and(|(kind, _, _)| kind == filters::Kind::Void)
+            && filters::Filter::read(upgrade).is_some_and(|filter| {
+                filter.enabled
+                    && filter.void_mode == filters::VoidMode::SlotOverflow
+                    && (!registered || explicit_registered_void_filter(&filter, raw))
+                    && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
+                    && bag.items.iter().flatten().any(|existing| {
+                        item_id(existing) == item_id(raw)
+                            && (!registered
+                                || (registered_plain_void_stack(existing)
+                                    && transfers::equal_resource(existing, raw, native)))
+                            && ((!filter.components && !filter.durability)
+                                || native.components(
+                                    existing,
+                                    raw,
+                                    filter.components,
+                                    filter.durability,
+                                ) == Some(true))
+                    })
+            })
+    })
 }
 
 /// Record exact post-click preimages. A later click, filter change or upgrade
@@ -2194,6 +2250,122 @@ fn drain_gui_void(bag: &mut Bag, native: &impl filters::Native) -> bool {
         }
     }
     changed
+}
+
+
+#[cfg(test)]
+mod registered_void_tests {
+    use super::*;
+    use filters::{Filter, Native, Primary, VoidMode};
+
+    struct Exact;
+    impl Native for Exact {
+        fn components(&self, a: &[u8], b: &[u8], _: bool, _: bool) -> Option<bool> {
+            Some(same_item(a, b))
+        }
+        fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
+            None
+        }
+    }
+
+    fn raw(id: &str, count: i32) -> Vec<u8> {
+        fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": count})).unwrap()
+    }
+
+    fn marked(id: &str) -> Vec<u8> {
+        fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": id,
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {"VoidPaidMark": 9304i32}}
+        }))
+        .unwrap()
+    }
+
+    fn wrapper() -> Vec<u8> {
+        raw("sophisticatedbackpacks:advanced_void_upgrade", 1)
+    }
+
+    fn install(bag: &mut Bag, filter: &Filter) {
+        bag.upgrades[0] = filter.write(&wrapper());
+        assert!(bag.upgrades[0].is_some());
+    }
+
+    #[test]
+    fn registered_void_requires_an_explicit_plain_item_allowlist() {
+        let zinc = raw("create:zinc_ingot", 5);
+        let sample = raw("create:zinc_ingot", 1);
+        let mut bag = Bag::new(0);
+        let mut filter = Filter::read(&wrapper()).unwrap();
+        install(&mut bag, &filter);
+        assert!(!void_matches(&bag, &zinc, VoidMode::Always, false, &Exact));
+        assert!(filter.set_template(0, Some(&sample)));
+        install(&mut bag, &filter);
+        assert!(void_matches(&bag, &zinc, VoidMode::Always, false, &Exact));
+        assert!(!void_matches(&bag, &marked("create:zinc_ingot"), VoidMode::Always, false, &Exact));
+        assert!(!void_matches(&bag, &raw("create:brass_ingot", 5), VoidMode::Always, false, &Exact));
+        assert!(!void_matches(&bag, &zinc, VoidMode::Always, true, &Exact));
+        filter.primary = Primary::Mod;
+        install(&mut bag, &filter);
+        assert!(!void_matches(&bag, &zinc, VoidMode::Always, false, &Exact));
+        filter.primary = Primary::Item;
+        filter.allow = false;
+        install(&mut bag, &filter);
+        assert!(!void_matches(&bag, &zinc, VoidMode::Always, false, &Exact));
+        filter.allow = true;
+        filter.storage = true;
+        assert!(!explicit_registered_void_filter(&filter, &zinc));
+        bag.items[0] = Some(sample.clone());
+        install(&mut bag, &filter);
+        // The existing Void filter normalizes storage mode off when read.
+        let saved = Filter::read(bag.upgrades[0].as_deref().unwrap()).unwrap();
+        assert!(!saved.storage);
+        assert!(void_matches(&bag, &zinc, VoidMode::Always, false, &Exact));
+        filter.storage = false;
+        assert!(filter.set_template(0, Some(&marked("create:zinc_ingot"))));
+        install(&mut bag, &filter);
+        assert!(!void_matches(&bag, &zinc, VoidMode::Always, false, &Exact));
+    }
+
+    #[test]
+    fn registered_overflow_never_uses_a_marked_same_item_as_its_exemplar() {
+        let zinc = raw("create:zinc_ingot", 5);
+        let mut bag = Bag::new(0);
+        let mut filter = Filter::read(&wrapper()).unwrap();
+        filter.void_mode = VoidMode::SlotOverflow;
+        assert!(filter.set_template(0, Some(&zinc)));
+        install(&mut bag, &filter);
+        bag.items[0] = Some(marked("create:zinc_ingot"));
+        assert!(!slot_overflow_matches(&bag, &zinc, &Exact));
+        bag.items[1] = Some(raw("create:zinc_ingot", 7));
+        assert!(slot_overflow_matches(&bag, &zinc, &Exact));
+        filter.void_mode = VoidMode::StorageOverflow;
+        install(&mut bag, &filter);
+        assert!(void_matches(&bag, &zinc, VoidMode::StorageOverflow, false, &Exact));
+        assert!(!slot_overflow_matches(&bag, &zinc, &Exact));
+    }
+
+    #[test]
+    fn registered_gui_void_rechecks_the_exact_changed_slot_and_opt_in() {
+        let zinc = raw("create:zinc_ingot", 5);
+        let mut bag = Bag::new(0);
+        let mut filter = Filter::read(&wrapper()).unwrap();
+        assert!(filter.set_template(0, Some(&zinc)));
+        install(&mut bag, &filter);
+        bag.items[0] = Some(zinc.clone());
+        schedule_gui_void(&mut bag, PAGE, &[None], &[Some(zinc.clone())], &Exact);
+        assert!(!drain_gui_void(&mut bag, &Exact));
+        filter.void_in_gui = true;
+        install(&mut bag, &filter);
+        schedule_gui_void(&mut bag, PAGE, &[None], &[Some(zinc.clone())], &Exact);
+        let changed = marked("create:zinc_ingot");
+        bag.items[0] = Some(changed.clone());
+        assert!(drain_gui_void(&mut bag, &Exact));
+        assert_eq!(bag.items[0], Some(changed));
+        bag.items[0] = Some(zinc.clone());
+        schedule_gui_void(&mut bag, PAGE, &[None], &[Some(zinc)], &Exact);
+        assert!(drain_gui_void(&mut bag, &Exact));
+        assert!(bag.items[0].is_none());
+    }
 }
 
 /// Only queued GUI changes may delete stacks already in storage.
