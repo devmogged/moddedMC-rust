@@ -1,9 +1,11 @@
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -91,6 +93,91 @@ class PortPruneTests(unittest.TestCase):
             self.assertEqual(port_prune.prune_workspace(link.parent, full=True, keep_recent=0)["removed_items"], 0)
             self.assertEqual((world / "a.pump").read_bytes(), b"original")
 
+    def test_stock_cohort_keep_is_explicit_boolean_and_stock_scoped(self):
+        row = dict(id="stock-paid", kind="stock", after=[], scenario="paid", port=3200,
+                   kit={}, harness={}, rigs=False, rig={})
+
+        def admitted(task):
+            return importer_cohort.precheck(dict(version=1, revision="a" * 40, tasks=[task]), 1)
+
+        for value in (None, False, True):
+            task = row if value is None else dict(row, keep=value)
+            tasks, ports = admitted(task)
+            self.assertEqual(tasks[task["id"]], task)
+            self.assertEqual(ports, {3200, 3201})
+
+        batch = {k: v for k, v in row.items() if k != "scenario"}
+        batch.update(scenarios=["paid-one", "paid-two"], keep=True)
+        self.assertEqual(admitted(batch)[1], {3200, 3201, 3202, 3203})
+        for invalid in (1, 0, "true", None, []):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "keep must be boolean"):
+                admitted(dict(row, keep=invalid))
+        for invalid in (dict(row, keep=True, unknown=True), dict(batch, scenario="extra"),
+                        dict(batch, scenarios=["paid-one", "paid-one"]),
+                        dict(row, keep=True, port=1)):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                admitted(invalid)
+        with self.assertRaises(ValueError):
+            admitted(dict(id="check-paid", kind="check", after=[], package="demo", keep=True))
+        native = dict(id="native-paid", kind="native", after=[], manifest={}, python=sys.executable,
+                      jobs=1, keep=True)
+        self.assertEqual(admitted(native)[0][native["id"]], native)
+
+    def test_prepare_stock_only_pins_keep_when_explicit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory).resolve()
+            root = base / "source"
+            root.mkdir()
+            kit = base / "kit"
+            kit.mkdir()
+            (kit / "demo.mmc").write_bytes(b"demo")
+            home = base / "gradle"
+            home.mkdir()
+            companion = root / importer_cohort.COMPANION_JAR
+            companion.parent.mkdir(parents=True)
+            companion.write_bytes(b"test Companion")
+            revision = "a" * 40
+            names = ["paid-one", "paid-two", "paid-three"]
+            fixture_preflight = ([root / (name + ".txt") for name in names], [], {})
+            chunks = [[names[0]], names[1:]]
+            for keep in (False, True):
+                out = base / ("keep" if keep else "ordinary")
+                argv = [str(out), "--scenario", names[0], "--scenario", names[1], "--scenario", names[2],
+                        "--port-number", "3200", "--server", sys.executable, "--bot", sys.executable,
+                        "--mods-directory", str(kit), "--harness", sys.executable,
+                        "--gradle-home", str(home), "--java", sys.executable, "--pwsh", sys.executable]
+                if keep:
+                    argv.append("--keep")
+                output = io.StringIO()
+                with (patch.object(importer_cohort.nb, "ROOT", root),
+                      patch.object(importer_cohort.nb, "git", return_value=(revision + "\n").encode()),
+                      patch.object(importer_cohort, "privacy_gate"),
+                      patch.object(importer_cohort, "clean"),
+                      patch.object(importer_cohort, "preflight_stock_scenes", return_value=fixture_preflight),
+                      patch.object(importer_cohort.port_screen_art, "check_screens"),
+                      patch.object(importer_cohort, "stock_warm_chunks", return_value=chunks),
+                      patch.object(importer_cohort, "stock_inputs") as inputs,
+                      patch.object(importer_cohort.port_capacity, "snapshot", return_value={}),
+                      patch.object(importer_cohort.port_capacity, "width", return_value=2),
+                      redirect_stdout(output)):
+                    self.assertEqual(importer_cohort.prepare_stock(argv), 0)
+                inputs.assert_called_once()
+                plan = json.loads((out / "cohort.json").read_text(encoding="utf-8"))
+                summary = json.loads(output.getvalue())
+                self.assertEqual(summary["sha256"], importer_cohort.nb.sha(out / "cohort.json"))
+                self.assertEqual(plan["revision"], revision)
+                self.assertEqual([task["port"] for task in plan["tasks"]], [3200, 3202])
+                self.assertEqual(plan["tasks"][0]["scenario"], names[0])
+                self.assertEqual(plan["tasks"][1]["scenarios"], names[1:])
+                for task, reported in zip(plan["tasks"], summary["tasks"], strict=True):
+                    self.assertEqual("keep" in task, keep)
+                    self.assertEqual("keep" in reported, keep)
+                    if keep:
+                        self.assertIs(task["keep"], True)
+                        self.assertIs(reported["keep"], True)
+                self.assertEqual("keep" in inputs.call_args.args[0], keep)
+                importer_cohort.precheck(plan, 1)
+
     def test_prune_stock_trial_removes_bulky_payloads_and_keeps_receipts(self):
         with tempfile.TemporaryDirectory() as tmp:
             trial = Path(tmp) / "trial"
@@ -100,6 +187,9 @@ class PortPruneTests(unittest.TestCase):
             (run / "client" / "game").mkdir(parents=True)
             (run / "client" / "x11").mkdir(parents=True)
             (run / "server" / "world" / "r.0.0.pump").write_bytes(b"W" * 4096)
+            generated = run / "server/world/datapacks/testclient_soph_templates/data/testclient_soph_templates/sophisticated_settingstemplates/reset_route.snbt"
+            generated.parent.mkdir(parents=True)
+            generated.write_bytes(b"{route:1b}\n")
             (run / "server" / "mods" / "sample.mmc").write_bytes(b"M" * 4096)
             (run / "client" / "game" / "shader.bin").write_bytes(b"G" * 4096)
             (run / "client" / "x11" / "X0").write_bytes(b"X" * 512)
@@ -116,8 +206,10 @@ class PortPruneTests(unittest.TestCase):
 
             self.assertEqual(importer_cohort.prune_stock_trial(trial, keep=True), 0)
             self.assertTrue((run / "server" / "world").is_dir())
+            self.assertEqual(generated.read_bytes(), b"{route:1b}\n")
 
             reclaimed = importer_cohort.prune_stock_trial(trial, keep=False)
+            self.assertFalse(generated.exists())
             self.assertGreaterEqual(reclaimed, 4096 * 3 + 2048 + 512)
             for gone in (run / "server" / "world", run / "server" / "mods",
                          run / "client" / "game", run / "client" / "x11",

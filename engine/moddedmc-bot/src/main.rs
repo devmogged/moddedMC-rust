@@ -202,6 +202,25 @@ async fn main() -> Result<(), String> {
                 )
                 .await
             }
+            "catalogue-insert-enable" if harness && rest.is_empty() => {
+                catalogue_insert_enable(&writer, &actions).await
+            }
+            "catalogue-insert" if harness => {
+                let data = actions.lock().await.catalogue_insert_input(rest);
+                match data {
+                    Ok(data) => {
+                        send(
+                            &writer,
+                            &SCustomPayload {
+                                channel: NATIVE_SCREEN_CHANNEL,
+                                data: &data,
+                            },
+                        )
+                        .await
+                    }
+                    Err(error) => Err(error),
+                }
+            }
             "physical-search-enable" if harness && rest.is_empty() => {
                 send(
                     &writer,
@@ -234,6 +253,10 @@ async fn main() -> Result<(), String> {
             "screen-click" => {
                 let screen = menus.lock().await.screen.clone();
                 screen_click(&writer, screen.as_ref(), rest).await
+            }
+            "screen-upload" if harness => {
+                let screen = menus.lock().await.screen.clone();
+                screen_upload(&writer, screen.as_ref(), rest).await
             }
             "screen-close" => {
                 let screen = menus.lock().await.screen.clone();
@@ -412,6 +435,26 @@ async fn expect_within<'a, T>(
     }
 }
 
+/// Opt into the existing ordinary search and insertion protocol before a
+/// paid menu is opened. No virtual panel or synthetic inventory state.
+async fn catalogue_insert_enable(
+    writer: &Writer,
+    actions: &Mutex<actions::State>,
+) -> Result<(), String> {
+    actions.lock().await.enable_catalogue_insert()?;
+    for data in [[1, 0], [1, 7], [1, 14]] {
+        send(
+            writer,
+            &SCustomPayload {
+                channel: NATIVE_SCREEN_CHANNEL,
+                data: &data,
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 /// Explicitly negotiate the real worn menu as a test client. No generic
 /// `OPEN_SCREEN` or inventory prediction is fabricated.
 async fn worn_cargo_open(
@@ -558,6 +601,170 @@ async fn screen_click(
         },
     )
     .await
+}
+
+// Test-only equivalent of the companion's authenticated schematic-file upload.
+const MAX_SCREEN_FIXTURE_BYTES: usize = 64 * 1024;
+
+fn screen_upload_packets(
+    screen: Option<&serde_json::Value>,
+    args: &str,
+) -> Result<Vec<Vec<u8>>, String> {
+    let screen = screen.ok_or("no standalone screen")?;
+    if screen["id"].as_str() != Some("create:schematic_table_files") {
+        return Err("screen upload requires the live Schematic Table".into());
+    }
+    let token_text = screen["token"].as_str().ok_or("missing screen token")?;
+    let token: u64 = token_text.parse().map_err(|_| "invalid screen token")?;
+    if token.to_string() != token_text {
+        return Err("noncanonical screen token".into());
+    }
+    let upload = screen["upload"]
+        .as_object()
+        .ok_or("missing upload declaration")?;
+    let action = upload
+        .get("action")
+        .and_then(serde_json::Value::as_str)
+        .ok_or("missing schematic upload action")?;
+    let nonce = action
+        .strip_prefix("create:schematic_table/")
+        .and_then(|value| value.strip_suffix("/load"))
+        .ok_or("invalid schematic upload action")?;
+    let nonce_value: u64 = nonce
+        .parse()
+        .map_err(|_| "invalid schematic upload ticket")?;
+    if nonce_value.to_string() != nonce {
+        return Err("noncanonical schematic upload ticket".into());
+    }
+    let limit = upload
+        .get("max_bytes")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|value| usize::try_from(value).ok())
+        .ok_or("missing upload limit")?;
+    let part = upload
+        .get("part_bytes")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|value| usize::try_from(value).ok())
+        .ok_or("missing upload part limit")?;
+    if !(1..=256 * 1024).contains(&limit) || !(1..=32_000).contains(&part) {
+        return Err("invalid declared upload bounds".into());
+    }
+    let (filename, hex) = args.split_once(' ').ok_or("expected named fixture bytes")?;
+    if filename.len() > 100
+        || filename
+            .rsplit_once('.')
+            .is_none_or(|(_, extension)| extension != "nbt")
+        || filename.starts_with('.')
+        || !filename
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+        || hex.is_empty()
+        || !hex.len().is_multiple_of(2)
+        || hex.len() / 2 > limit.min(MAX_SCREEN_FIXTURE_BYTES)
+    {
+        return Err("invalid bounded named schematic fixture".into());
+    }
+    let digit = |b: u8| match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        _ => None,
+    };
+    let mut bytes = Vec::with_capacity(hex.len() / 2);
+    for pair in hex.as_bytes().as_chunks::<2>().0 {
+        let (Some(high), Some(low)) = (digit(pair[0]), digit(pair[1])) else {
+            return Err("invalid exact fixture hex".into());
+        };
+        bytes.push(high << 4 | low);
+    }
+    if !bytes.starts_with(&[0x1f, 0x8b]) {
+        return Err("expected compressed schematic fixture".into());
+    }
+    let size = u32::try_from(bytes.len()).map_err(|_| "fixture exceeds upload range")?;
+    let mut start = vec![1, 4];
+    start.extend_from_slice(&token.to_be_bytes());
+    start.extend_from_slice(&size.to_be_bytes());
+    start.extend_from_slice(filename.as_bytes());
+    let mut packets = vec![start];
+    for chunk in bytes.chunks(part) {
+        let mut data = vec![1, 5];
+        data.extend_from_slice(&token.to_be_bytes());
+        data.extend_from_slice(chunk);
+        packets.push(data);
+    }
+    Ok(packets)
+}
+
+async fn screen_upload(
+    writer: &Writer,
+    screen: Option<&serde_json::Value>,
+    args: &str,
+) -> Result<(), String> {
+    for data in screen_upload_packets(screen, args)? {
+        send(
+            writer,
+            &SCustomPayload {
+                channel: SCREEN_CHANNEL,
+                data: &data,
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod schematic_upload_tests {
+    use super::screen_upload_packets;
+    use serde_json::json;
+
+    #[test]
+    fn upload_uses_live_token_and_exact_signed_chunk_bounds() -> Result<(), String> {
+        let screen = json!({"id":"create:schematic_table_files","token":"42",
+            "upload":{"action":"create:schematic_table/1/load","max_bytes":6,"part_bytes":2}});
+        let packets = screen_upload_packets(Some(&screen), "paid.nbt 1f8b010203")?;
+        assert_eq!(
+            packets,
+            vec![
+                vec![
+                    1, 4, 0, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 5, b'p', b'a', b'i', b'd', b'.', b'n',
+                    b'b', b't'
+                ],
+                vec![1, 5, 0, 0, 0, 0, 0, 0, 0, 42, 0x1f, 0x8b],
+                vec![1, 5, 0, 0, 0, 0, 0, 0, 0, 42, 1, 2],
+                vec![1, 5, 0, 0, 0, 0, 0, 0, 0, 42, 3],
+            ]
+        );
+        for args in [
+            "../paid.nbt 1f8b",
+            ".paid.nbt 1f8b",
+            "paid.txt 1f8b",
+            "paid.NBT 1f8b",
+            "paid.nbt 1f8b0102030405",
+            "paid.nbt 1f8",
+            "paid.nbt 1fgg",
+            "paid.nbt 0000",
+        ] {
+            assert!(screen_upload_packets(Some(&screen), args).is_err());
+        }
+        assert!(screen_upload_packets(None, "paid.nbt 1f8b").is_err());
+        for (key, value) in [
+            ("token", json!("042")),
+            ("id", json!("create:another_screen")),
+            (
+                "upload",
+                json!({"action":"create:schematic_table/1/load","max_bytes":6,"part_bytes":0}),
+            ),
+            (
+                "upload",
+                json!({"action":"other:schematic_table/1/load","max_bytes":6,"part_bytes":2}),
+            ),
+        ] {
+            let mut invalid = screen.clone();
+            invalid[key] = value;
+            assert!(screen_upload_packets(Some(&invalid), "paid.nbt 1f8b").is_err());
+        }
+        Ok(())
+    }
 }
 
 async fn screen_close(writer: &Writer, screen: Option<&serde_json::Value>) -> Result<(), String> {
@@ -725,11 +932,20 @@ async fn pump(
                     Err(error) => println!("[bot] error: bad worn cargo packet: {error}"),
                 }
             } else if channel == Some(NATIVE_SCREEN_CHANNEL) {
-                let observed = actions.lock().await.observe_physical_search(payload);
-                match observed {
-                    Ok(true) => println!("[bot] physical search ready"),
-                    Ok(false) => {}
-                    Err(error) => println!("[bot] error: physical search open: {error}"),
+                if payload.starts_with(&[1, 5]) || payload.starts_with(&[1, 15]) {
+                    let observed = actions.lock().await.observe_catalogue_insert(payload);
+                    match observed {
+                        Ok(true) => println!("[bot] catalogue insertion ready"),
+                        Ok(false) => {}
+                        Err(error) => println!("[bot] error: catalogue insertion open: {error}"),
+                    }
+                } else {
+                    let observed = actions.lock().await.observe_physical_search(payload);
+                    match observed {
+                        Ok(true) => println!("[bot] physical search ready"),
+                        Ok(false) => {}
+                        Err(error) => println!("[bot] error: physical search open: {error}"),
+                    }
                 }
             } else if channel == Some(SCREEN_CHANNEL)
                 && let Some(body) = payload.strip_prefix(&[1, 1])

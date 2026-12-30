@@ -161,7 +161,8 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
 
     def lines(path):
         data = preview[path] if folder is None else (folder / path).read_bytes()
-        return data.decode("utf-8-sig").splitlines()
+        encoding = "ascii" if path.endswith(".nbt.hex") else "utf-8-sig"
+        return data.decode(encoding).splitlines()
 
     def datapack_members(source):
         raw = git(repo, "ls-tree", "-rlz", rev, "--", ":(literal)" + source)
@@ -210,6 +211,19 @@ def check_uuid_assertion(line, path, number):
         raise ValueError(f"{path}:{number}: entity UUID needs 4 signed integers, assertion expects {len(fields)}")
 
 
+def check_literal_botstart_name(line, path, number):
+    """Check the same literal name in both reviewed Native capsule profiles."""
+    parts = line.strip().split(None, 1)
+    # Do not reinterpret shell quoting or ambiguous legacy multi-argument
+    # syntax. The strict Python reader checks its complete literal argument.
+    if (len(parts) != 2 or parts[0].lower() != "botstart"
+            or not re.fullmatch(r"""[^\s'"]+""", parts[1])):
+        return
+    from fast_scenario import bot_name_issue
+    if issue := bot_name_issue(parts[1]):
+        raise ValueError(f"{path}:{number}: {issue}")
+
+
 def inspect_inputs(cases, packages, lines, stage, *, profile, infer_seeds, datapack_members=None):
     """Check capsule inputs with either the Git blob loader or a read-only checkout preview."""
     for row in cases:
@@ -228,6 +242,8 @@ def inspect_inputs(cases, packages, lines, stage, *, profile, infer_seeds, datap
             op = words[0].lower()
             if op == "await-cmd":
                 check_uuid_assertion(line, path, number)
+            elif op == "botstart":
+                check_literal_botstart_name(line, path, number)
             if op == "steps":
                 need(len(words) == 2 and re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", words[1]), f"bad steps: {line}")
                 helper = f"tests/fixtures/scenario-steps/{words[1]}.txt"
@@ -236,10 +252,20 @@ def inspect_inputs(cases, packages, lines, stage, *, profile, infer_seeds, datap
                     step = step.strip()
                     if step.startswith("await-cmd "):
                         check_uuid_assertion(step, helper, helper_number)
+                    else:
+                        check_literal_botstart_name(step, helper, helper_number)
                     if step and not step.startswith("#"):
+                        need(step.split(None, 2)[:2] != ["bot", "screen-upload"],
+                             f"screen-upload requires direct scenario declaration: {helper}")
                         need(step.split()[0] in {"cmd", "wait", "expect", "expect-all", "await", "await-all",
                              "await-cmd", "reject", "reject-log", "botstart", "botselect", "bot"},
                              f"unsupported helper operation: {helper}")
+            elif op == "bot" and words[1:2] == ["screen-upload"]:
+                need(running and datapack_members is not None, "screen-upload requires live strict fast v3")
+                from fast_scenario import screen_upload_fixture_hex, screen_upload_fixture_spec
+                relative, expected = screen_upload_fixture_spec(" ".join(words[1:]))
+                stage(relative)
+                screen_upload_fixture_hex(lines(relative), expected)
             elif op in ("config-file", "config-update"):
                 need(len(words) == 3, f"bad config directive: {line}")
                 dest = words[2]

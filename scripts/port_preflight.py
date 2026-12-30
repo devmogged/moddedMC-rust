@@ -640,6 +640,527 @@ def preflight_public_source(root: Path, plan: dict, *, provision: bool = False) 
                 fetched_commit=fetched_commit, fetched_blobs=fetched_blobs)
 
 
+
+# A selected source worktree is not a full checkout or a cohort admission.
+_SELECTED_WORKTREE_MAX_BYTES = 64 << 20
+_SELECTED_WORKTREE_ROLES = {"control", "basis", "target", "product", "strict", "client"}
+_SELECTED_WORKTREE_TEXT = {".rs", ".json", ".toml", ".md", ".txt", ".py", ".ps1", ".sh",
+                          ".mcmeta", ".snbt", ".java", ".gradle", ".properties", ".kts",
+                          ".yml", ".yaml", ".lock", ".xml"}
+_SELECTED_WORKTREE_ROOTS = {"mods", "api", "engine", "agent", "host", "packer", "recompiler",
+                           "shared", "scripts", "tests", "companion", "client-testkit",
+                           "app", "site", "reference-client-testkit", "docs"}
+
+
+def _selected_worktree_text_path(path: str) -> bool:
+    import port_delta as delta
+
+    if path in delta._COFIT_CONTROL_ROOTS or path in {"LICENSE", "engine/.cargo/config.toml"}:
+        return True
+    parts = path.split("/")
+    if len(parts) < 2 or parts[0] not in _SELECTED_WORKTREE_ROOTS:
+        return False
+    if any(part in {"target", "cache", "run", "__pycache__", "node_modules", ".git",
+                    "venv", ".venv"} for part in parts):
+        return False
+    if delta._cofit_git_text_path(path):
+        return True
+    if parts[-1] in {"LICENSE", "NOTICE", "README", "gradlew"}:
+        return True
+    return Path(parts[-1]).suffix.lower() in _SELECTED_WORKTREE_TEXT
+
+
+def _selected_worktree_binary_path(path: str) -> bool:
+    # Compile NBT data already allowed by the public check; public project PNG
+    # source resources require a separate exact independently reviewed subset.
+    # No release archives, opaque binaries, music, sound or video.
+    import port_delta as delta
+
+    parts = path.split("/")
+    return (len(parts) >= 3 and parts[0] == "mods" and
+            ((path.endswith(".nbt") and delta._public_compile_data_path(path, parts[1]))
+             or re.fullmatch(r"mods/[a-z0-9_-]+/resources/assets/[a-z0-9_.-]+/textures/"
+                             r"(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.png", path) is not None))
+
+
+def _selected_worktree_target_scope(plan: dict) -> None:
+    """Allow only a standalone reviewed engine/API source target of old C."""
+    roles = plan["roles"]
+    if (not isinstance(roles, dict) or set(roles) != {"control", "target"}
+            or any(not isinstance(roles[name], dict) for name in roles)):
+        raise ValueError("selected target requires only exact control and target roles")
+    control, target = roles["control"], roles["target"]
+    changes = target.get("change_paths")
+    prefixes = ("api/src/", "engine/moddedmc-host/src/",
+                "engine/moddedmc-bot/src/", "engine/harness/src/")
+    if (not isinstance(control.get("head"), str)
+            or target.get("parents") != [control["head"]]
+            or not isinstance(changes, list) or not changes
+            or any(not isinstance(path, str) or not path.startswith(prefixes)
+                   or not path.endswith(".rs")
+                   or any(part.startswith(".") for part in path.split("/"))
+                   for path in changes)
+            or plan["product_roots"] != [] or plan["control_overrides"] != []
+            or plan["witnesses"] != {} or plan["binary_rows"] != []):
+        raise ValueError("selected target requires a direct Rust source-only control child")
+
+
+def _selected_worktree_rows(plan: dict) -> tuple[list[dict], list[dict]]:
+    """Bind prior thin selection and independently sized rows, not observed W."""
+    import port_delta as delta
+
+    required = {"version", "repo", "roles", "source_role", "selected_rows", "selected_union",
+                "selected_sized_sha256", "control_metadata_sha256", "control_overrides",
+                "binary_rows", "binary_sha256", "git_text_rows", "source_config_rows",
+                "extra_scripts", "gitlinks", "product_roots", "witnesses"}
+    if (not isinstance(plan, dict) or set(plan) != required
+            or type(plan["version"]) is not int or plan["version"] != 1
+            or plan["repo"] != _PUBLIC_SOURCE_REPO):
+        raise ValueError("expected explicit reviewed selected worktree plan")
+    if plan["source_role"] == "target":
+        _selected_worktree_target_scope(plan)
+    rows, thin, sizes, binary, nested, configs = [], [], {}, [], [], []
+    raw = plan["selected_rows"]
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 8192:
+        raise ValueError("selected worktree requires 1..8192 independent rows")
+    previous = ""
+    for row in raw:
+        keys = {"path", "mode", "oid", "bytes"}
+        if not isinstance(row, dict) or set(row) not in (keys, keys | {"sha256"}):
+            raise ValueError("invalid selected worktree row")
+        path, mode, oid, size = (row[k] for k in ("path", "mode", "oid", "bytes"))
+        if (not isinstance(path, str) or path <= previous or type(size) is not int
+                or not 0 <= size <= delta.DEFAULT_MAX_FILE_BYTES
+                or not isinstance(oid, str) or _PUBLIC_SOURCE_HEX.fullmatch(oid) is None
+                or ("sha256" in row and (not isinstance(row["sha256"], str)
+                                          or _PUBLIC_SOURCE_SHA.fullmatch(row["sha256"]) is None))):
+            raise ValueError("unsafe or unordered selected worktree row")
+        if sizes.setdefault(oid, size) != size:
+            raise ValueError("conflicting selected worktree blob sizes")
+        item = dict(path=path, mode=mode, oid=oid)
+        thin.append(item)
+        sized = dict(item, bytes=size)
+        if _selected_worktree_binary_path(path):
+            if mode != "100644":
+                raise ValueError("selected binary resources must be ordinary non-executable files")
+            binary.append(sized)
+        elif not _selected_worktree_text_path(path):
+            raise ValueError("selected worktree path is not reviewed public source/data")
+        if delta._cofit_git_text_path(path):
+            nested.append(item)
+        if path == "engine/.cargo/config.toml":
+            if (plan["source_role"] not in ("control", "target") or mode != "100644"
+                    or oid != "e4b166d943c7c90ccdb0668857ae745c17775884" or size != 162):
+                raise ValueError("unapproved selected common engine Cargo configuration")
+            configs.append(sized)
+        rows.append(dict(path=path, mode=mode, git_blob=oid, bytes=size,
+                         **({"sha256": row["sha256"]} if "sha256" in row else {})))
+        previous = path
+
+    # Reuse the existing exact path/case/ordinary mode and explicit nested
+    # Git-text domain validators. The nested names alone grant no membership.
+    if plan["git_text_rows"] != nested:
+        raise ValueError("selected nested Git text controls require their separate exact subset")
+    if (plan["source_config_rows"] != configs
+            or (plan["source_role"] == "target" and len(configs) != 1)):
+        raise ValueError("selected engine Cargo configuration requires its separate exact row")
+    # The only additional non-C dot path is the explicitly pinned engine
+    # workspace Cargo configuration; don't widen the existing cofit grammar.
+    canonical = delta._cofit_union_rows(
+        [row for row in thin if row["path"] != "engine/.cargo/config.toml"],
+        git_text_paths={row["path"] for row in nested})
+    canonical.extend(row for row in thin if row["path"] == "engine/.cargo/config.toml")
+    canonical.sort(key=lambda row: row["path"])
+    if delta._cofit_union_domain(canonical) != plan["selected_union"]:
+        raise ValueError("selected worktree disagrees with independent thin union")
+    sized = [dict(path=r["path"], mode=r["mode"], oid=r["git_blob"], bytes=r["bytes"]) for r in rows]
+    if delta._public_rows_sha(sized) != plan["selected_sized_sha256"]:
+        raise ValueError("selected independently sized row digest disagrees")
+    if sum(r["bytes"] for r in rows) > _SELECTED_WORKTREE_MAX_BYTES:
+        raise ValueError("selected source worktree exceeds bounded 64 MiB")
+    if (len(binary) > 64 or plan["binary_rows"] != binary
+            or delta._public_rows_sha(binary) != plan["binary_sha256"]):
+        raise ValueError("selected binary source data requires separately pinned exact rows")
+    return rows, canonical
+
+
+def _selected_worktree_git(root: Path, *args: str, input_bytes=None) -> bytes:
+    import port_delta as delta
+
+    result = delta._public_git(root, "-c", "core.hooksPath=/dev/null", *args, input_bytes=input_bytes)
+    if result.returncode or result.stderr:
+        raise ValueError(f"selected worktree Git {args[0]} failed; inspect the existing claim")
+    return result.stdout
+
+
+def _selected_worktree_batches(rows, limit=64):
+    for offset in range(0, len(rows), limit):
+        yield rows[offset:offset + limit]
+
+
+def _selected_worktree_roles(root: Path, plan: dict, *, provision: bool) -> dict:
+    import port_delta as delta
+
+    roles = plan["roles"]
+    source_role = plan["source_role"]
+    if (not isinstance(roles, dict) or not isinstance(source_role, str)
+            or not {"control", source_role} <= roles.keys()
+            or not roles.keys() <= _SELECTED_WORKTREE_ROLES
+            or source_role not in {"control", "target", "product", "strict", "client"}):
+        raise ValueError("selected worktree requires separate exact source roles")
+    if source_role == "target":
+        _selected_worktree_target_scope(plan)
+    heads = set()
+    for name, role in roles.items():
+        if (not isinstance(role, dict) or set(role) != {"head", "rootTree", "parents", "change_paths"}
+                or not all(isinstance(role[k], str) and _PUBLIC_SOURCE_HEX.fullmatch(role[k])
+                           for k in ("head", "rootTree"))
+                or role["head"] in heads or not isinstance(role["parents"], list)
+                or len(role["parents"]) > 2 or any(not isinstance(p, str) or not _PUBLIC_SOURCE_HEX.fullmatch(p)
+                                                 for p in role["parents"])
+                or not isinstance(role["change_paths"], list)
+                or any(not isinstance(p, str) or not delta._COFIT_PATH.fullmatch(p)
+                       for p in role["change_paths"])
+                or role["change_paths"] != sorted(set(role["change_paths"]))):
+            raise ValueError("invalid or aliased exact Git role")
+        heads.add(role["head"])
+    if "product" in roles and (len(roles["product"]["parents"]) != 1
+            or roles["product"]["parents"][0] not in
+                {roles[name]["head"] for name in ("control", "basis", "target") if name in roles}):
+        raise ValueError("product does not descend directly from its declared basis")
+    for name, parent in (("strict", "product"), ("client", "strict" if "strict" in roles else "product")):
+        if name in roles and (parent not in roles or roles[name]["parents"] != [roles[parent]["head"]]):
+            raise ValueError("selected strict/client role parent mismatch")
+
+    fetched = []
+    for name, role in roles.items():
+        h = role["head"]
+        header = _public_source_headers(root, [h])[h]
+        if provision:
+            # Existing independent public repo and commit/tree approval;
+            # this helper performs public metadata GETs only, no provider.
+            from modal_proxy import _verify_public_git
+            _verify_public_git(role)
+        if header is None and provision:
+            _public_source_fetch(root, [h], commit=True)
+            fetched.append(h)
+            header = _public_source_headers(root, [h])[h]
+        if header is None or header[0] != "commit" or delta.public_check_git_tree(root, h) != role["rootTree"]:
+            raise ValueError("selected exact Git role commit/tree unavailable")
+        raw = _selected_worktree_git(root, "cat-file", "commit", h).split(b"\n\n", 1)[0]
+        parent = [line[7:].decode("ascii") for line in raw.splitlines() if line.startswith(b"parent ")]
+        if parent != role["parents"]:
+            raise ValueError("selected Git role actual commit parent mismatch")
+        known_parent = len(parent) == 1 and parent[0] in heads
+        if name != "control" and known_parent:
+            changed = _selected_worktree_git(root, "diff-tree", "--no-commit-id", "--name-only",
+                                             "--no-renames", "-r", "-z", parent[0], h)
+            if changed and not changed.endswith(b"\0"):
+                raise ValueError("selected Git role changed-path metadata incomplete")
+            paths = sorted(p.decode("ascii") for p in changed.split(b"\0") if p)
+            if paths != role["change_paths"]:
+                raise ValueError("selected Git role exact change paths disagree")
+        elif role["change_paths"]:
+            raise ValueError("selected Git role change paths need an independently declared parent")
+    return dict(roles=roles, fetched_role_commits=fetched)
+
+
+def materialize_selected_worktree(root: Path, destination: Path, plan: dict,
+                                  custody: dict, *, provision: bool = False) -> dict:
+    """Create a new sparse selected Git W; no project execution or admission.
+
+    All selected paths, OIDs and bytes originate in independently reviewed
+    metadata. An unsuccessful attempt never returns a materialized receipt;
+    inspect the exact claim, never overwrite/reuse an existing directory.
+    """
+    import port_delta as delta
+    import stat
+
+    if os.name != "posix":
+        raise ValueError("selected worktree materialization currently requires POSIX file modes")
+    root = delta._public_checkout_root(safe_path(root.absolute(), directory=True))
+    destination = safe_path(destination.absolute(), directory=True)
+    if destination.parent != root.parent or not re.fullmatch(r"wt-[A-Za-z0-9_-]+", destination.name):
+        raise ValueError("selected worktree must be a new explicit wt-* sibling of the source store")
+    if os.path.lexists(destination):
+        raise ValueError("selected worktree destination already exists; do not reuse")
+    rows, thin = _selected_worktree_rows(plan)
+    union = {row["path"]: row for row in thin}
+    roles = plan["roles"]
+    if not isinstance(roles, dict) or not isinstance(roles.get("control"), dict):
+        raise ValueError("missing independently pinned old control role")
+
+    # The complete old C custody is independent, even if a product ledger or
+    # explicitly reviewed strict tool differs in W. Modes are verified from
+    # the exact old Git tree and independently bound to the old metadata SHA.
+    control = roles["control"]
+    if (not isinstance(custody, dict) or set(custody) != {"head", "tree", "rows"}
+            or custody["head"] != control.get("head") or custody["tree"] != control.get("rootTree")
+            or not isinstance(custody["rows"], list)
+            or any(not isinstance(row, list) or len(row) != 4 or not isinstance(row[0], str)
+                   for row in custody["rows"])):
+        raise ValueError("invalid independently pinned old control custody")
+    controls = {}
+    for group in _selected_worktree_batches([row[0] for row in custody["rows"]]):
+        entries = delta._public_tree_entries(root, control["head"], group, include_sizes=False)
+        for path, (mode, kind, oid, _) in entries.items():
+            if kind != "blob":
+                raise ValueError("control custody must be ordinary tracked blobs")
+            controls[path] = dict(path=path, mode=mode, oid=oid)
+    old = delta._cofit_control_metadata(root, custody, controls)
+    domains = delta._cofit_control_domains(old)
+    if (domains["control_full"]["digests"]["git_content_oid_size_tsv"]["sha256"]
+            != plan["control_metadata_sha256"]):
+        raise ValueError("selected worktree old control independent metadata mismatch")
+    old_hash = {row[0]: row[3] for row in custody["rows"]}
+    bodies = {}
+    for group in _selected_worktree_batches([dict(path=r["path"], mode=r["mode"],
+                                                   git_blob=r["blob"], bytes=r["bytes"]) for r in old], 16):
+        for row, body in delta._public_blob_bodies(root, group):
+            digest = hashlib.sha256(body).hexdigest()
+            if digest != old_hash[row["path"]]:
+                raise ValueError("exact old control custody body mismatch")
+            bodies[row["git_blob"]] = (body, digest)
+    if not {p for p in controls if p.startswith("scripts/")} <= union.keys():
+        raise ValueError("selected worktree omits old production controls")
+    extras = sorted(p for p in union if p.startswith("scripts/") and p not in controls)
+    if extras != plan["extra_scripts"]:
+        raise ValueError("selected worktree extra script set requires explicit review")
+    overrides = [dict(path=p, old=controls[p], new=union[p]) for p in sorted(controls.keys() & union.keys())
+                 if controls[p] != union[p]]
+    if overrides != plan["control_overrides"]:
+        raise ValueError("selected worktree unreviewed old control overlay")
+
+    role_result = _selected_worktree_roles(root, plan, provision=provision)
+    roles = role_result["roles"]
+    source = roles[plan["source_role"]]
+    head = source["head"]
+    if plan["source_role"] == "target":
+        # The selected engine config must also be the exact tracked old-C
+        # member, not an executable configuration introduced by the target.
+        configs = [row for row in rows if row["path"] == "engine/.cargo/config.toml"]
+        _public_source_membership(root, control, configs)
+    if plan["git_text_rows"]:
+        delta._cofit_git_text_controls(root, head, plan["git_text_rows"])
+    for group in _selected_worktree_batches(rows):
+        _public_source_membership(root, source, group)
+    # If a target/product/strict/client role is actually selected, all of its
+    # reviewed extant changed paths must be materialized, not hidden behind
+    # sparse flags. Exact reviewed deletions can of course be absent.
+    chosen = plan["source_role"]
+    chain = (["product", "strict", "client"] if chosen == "client" else
+             ["product", "strict"] if chosen == "strict" else
+             [chosen] if chosen in ("target", "product") else [])
+    for name in chain:
+        if name not in roles:
+            continue
+        for group in _selected_worktree_batches(roles[name]["change_paths"]):
+            entries = delta._public_tree_entries(root, head, group, include_sizes=False)
+            if any(path not in union or value[1] != "blob" for path, value in entries.items()):
+                raise ValueError("selected source omits an extant reviewed role change")
+    witnesses = plan["witnesses"]
+    if not isinstance(witnesses, dict) or not witnesses.keys() <= roles.keys():
+        raise ValueError("invalid separate exact role witnesses")
+    for name, witness in witnesses.items():
+        if not isinstance(witness, list):
+            raise ValueError("invalid separate exact role witness rows")
+        expected = delta._cofit_union_rows(witness) if witness else []
+        if any(union.get(r["path"]) != r for r in expected):
+            raise ValueError("selected role witness is not the same final source blob")
+        for group in _selected_worktree_batches(
+                [dict(path=r["path"], mode=r["mode"], git_blob=r["oid"]) for r in expected]):
+            _public_source_membership(root, roles[name], group)
+
+    gitlinks = plan["gitlinks"]
+    if (not isinstance(gitlinks, list) or len(gitlinks) > 8
+            or any(not isinstance(r, dict) or set(r) != {"path", "oid"}
+                   or r["path"] != "engine/pumpkin" or not isinstance(r["oid"], str)
+                   or not _PUBLIC_SOURCE_HEX.fullmatch(r["oid"]) for r in gitlinks)
+            or len({r["path"] for r in gitlinks}) != len(gitlinks)):
+        raise ValueError("invalid explicit owner Gitlink metadata")
+    for link in gitlinks:
+        actual = _selected_worktree_git(root, "--literal-pathspecs", "ls-tree", "-z", head, "--", link["path"])
+        if actual != f'160000 commit {link["oid"]}\t{link["path"]}\0'.encode("ascii"):
+            raise ValueError("selected owner Gitlink metadata mismatch")
+
+    # All path memberships were verified before fetching any selected blobs.
+    # Do not run Git checkout/smudge or permit implicit lazy body fetch.
+    oids = sorted({r["git_blob"] for r in rows})
+    missing, pins = [], {row["git_blob"]: row["bytes"] for row in rows}
+    # A fresh promisor store may stop a per-OID batch at its first absent
+    # object. Inventory only *present local object headers* once, so thousands
+    # of reviewed misses don't turn into thousands of Git invocations.
+    inventory = delta._public_git(root, "-c", "core.hooksPath=/dev/null", "cat-file",
+                                  "--batch-all-objects", "--unordered",
+                                  "--batch-check=%(objectname) %(objecttype) %(objectsize)")
+    # Git emits this one exact informational warning for a partial promisor
+    # store even when the inventory of present local objects succeeds.
+    promisor_warning = b"warning: This repository uses promisor remotes. Some objects may not be loaded.\n"
+    if inventory.returncode or inventory.stderr not in (b"", promisor_warning):
+        raise ValueError("selected local object header inventory failed")
+    metadata = inventory.stdout
+    if len(metadata) > 64 << 20:
+        raise ValueError("selected local object header inventory exceeds bound")
+    present = {}
+    for line in metadata.splitlines():
+        match = re.fullmatch(rb"([0-9a-f]{40}) (commit|tree|blob|tag) (0|[1-9][0-9]{0,19})", line)
+        if match is None:
+            raise ValueError("ambiguous local Git object header inventory")
+        oid = match[1].decode("ascii")
+        if oid in pins:
+            value = (match[2].decode("ascii"), int(match[3]))
+            if present.setdefault(oid, value) != value:
+                raise ValueError("conflicting selected local Git object headers")
+    for oid in oids:
+        if oid not in present:
+            missing.append(oid)
+        elif present[oid] != ("blob", pins[oid]):
+            raise ValueError("selected public blob size/type disagrees")
+    if missing and not provision:
+        raise ValueError("selected exact public blobs unavailable; no implicit fetch")
+    for group in _selected_worktree_batches(missing, 128):
+        _public_source_fetch(root, group, commit=False)
+        headers = _public_source_headers(root, group)
+        if any(headers[oid] != ("blob", pins[oid]) for oid in group):
+            raise ValueError("selected exact public blob still unavailable/wrong size")
+    # Authenticate the entire selected body domain before creating W, reading
+    # each distinct body only once (reuse old C custody bytes where identical).
+    distinct = {}
+    for row in rows:
+        if row["git_blob"] not in bodies:
+            distinct.setdefault(row["git_blob"], row)
+    for group in _selected_worktree_batches(list(distinct.values()), 16):
+        for row, body in delta._public_blob_bodies(root, group):
+            bodies[row["git_blob"]] = (body, hashlib.sha256(body).hexdigest())
+    for row in rows:
+        body, digest = bodies[row["git_blob"]]
+        if len(body) != row["bytes"] or ("sha256" in row and row["sha256"] != digest):
+            raise ValueError("selected independently reviewed blob byte/SHA-256 mismatch")
+        if row["path"] == "engine/.cargo/config.toml" and digest != (
+                "d3c9e8ea3a067426b837614a75da1b01c43496cd6c41cfa3271c879fcee92386"):
+            raise ValueError("selected common engine Cargo configuration body disagrees")
+        if row["path"].endswith(".png"):
+            if not body.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError("selected PNG source resource has invalid type")
+        elif row["path"].endswith(".nbt"):
+            if not body.startswith((b"\x1f\x8b", b"\x0a")):
+                raise ValueError("selected NBT compile data has invalid type")
+        else:
+            if b"\0" in body:
+                raise ValueError("selected text source contains binary data")
+            try:
+                body.decode("utf-8", errors="strict")
+            except UnicodeError as exc:
+                raise ValueError("selected source is not UTF-8 text") from exc
+    if plan["product_roots"]:
+        delta._cofit_product_modules(root, head, plan["product_roots"], union)
+    elif plan["product_roots"] != []:
+        raise ValueError("invalid selected product root declaration")
+
+    # Refuse ambient execution configuration; no hooks/smudge/checkout.
+    unsafe = (r"^(include\.|includeif\.|url\.|http\.|credential\.|protocol\.|trace2\."
+              r"|core\.(hookspath|fsmonitor|askpass|gitproxy|sshcommand)$|filter\.)")
+    config = delta._public_git(root, "config", "--name-only", "--get-regexp", unsafe)
+    if config.returncode != 1 or config.stdout or config.stderr:
+        raise ValueError("ambiguous Git execution configuration; no worktree creation")
+    tree_raw = _selected_worktree_git(root, "ls-tree", "-r", "-z", "--full-tree", head)
+    if len(tree_raw) > 32 << 20 or not tree_raw.endswith(b"\0"):
+        raise ValueError("selected worktree complete tree metadata unavailable")
+    tree_entries = {}
+    for entry in tree_raw.rstrip(b"\0").split(b"\0"):
+        meta, path = entry.split(b"\t", 1)
+        mode, kind, oid = meta.split()
+        if path in tree_entries:
+            raise ValueError("duplicate full Git tree metadata path")
+        tree_entries[path] = (mode, oid)
+    actual_links = {p: oid for p, (mode, oid) in tree_entries.items() if mode == b"160000"}
+    if actual_links != {r["path"].encode("ascii"): r["oid"].encode("ascii") for r in gitlinks}:
+        raise ValueError("selected source has undeclared or changed owner Gitlinks")
+    kept = {p.encode("ascii") for p in union} | {r["path"].encode("ascii") for r in gitlinks}
+    if not kept <= tree_entries.keys():
+        raise ValueError("selected worktree paths absent from full metadata index")
+    skipped = sorted(tree_entries.keys() - kept)
+    _selected_worktree_git(root, "worktree", "add", "--quiet", "--no-checkout", "--detach",
+                           str(destination), head)
+    _selected_worktree_git(destination, "-c", "core.sparseCheckout=false", "read-tree", "--reset", head)
+    if skipped:
+        _selected_worktree_git(destination, "update-index", "--skip-worktree", "-z", "--stdin",
+                               input_bytes=b"\0".join(skipped) + b"\0")
+
+    # A tracked Gitlink with no directory appears as a deletion in ordinary
+    # status. An empty ordinary directory is the native uninitialized form,
+    # not an owner checkout, and no owner object or body is fetched here.
+    for link in gitlinks:
+        path = safe_path(destination / link["path"], directory=True)
+        path.mkdir(parents=True, exist_ok=False)
+        if not path.is_dir() or any(path.iterdir()):
+            raise ValueError("declared owner Gitlink is not empty and uninitialized")
+    actual_rows = []
+    for row in rows:
+        body, digest = bodies[row["git_blob"]]
+        out = destination / row["path"]
+        out.parent.mkdir(parents=True, exist_ok=True)
+        safe_path(out)
+        with out.open("xb") as stream:
+            stream.write(body)
+        out.chmod(0o755 if row["mode"] == "100755" else 0o644)
+        st = out.lstat()
+        if (not stat.S_ISREG(st.st_mode) or st.st_size != row["bytes"]
+                or stat.S_IMODE(st.st_mode) != int(row["mode"][-3:], 8)
+                or hashlib.sha256(out.read_bytes()).hexdigest() != digest):
+            raise ValueError("selected worktree actual file readback mismatch")
+        actual_rows.append(dict(row, sha256=digest))
+
+    index = {}
+    for entry in _selected_worktree_git(destination, "ls-files", "--stage", "-z").rstrip(b"\0").split(b"\0"):
+        meta, path = entry.split(b"\t", 1)
+        mode, oid, stage = meta.split()
+        if stage != b"0" or path in index:
+            raise ValueError("selected worktree index is not an exact stage-zero projection")
+        index[path] = (mode, oid)
+    flags = {}
+    for entry in _selected_worktree_git(destination, "ls-files", "-v", "-z").rstrip(b"\0").split(b"\0"):
+        flag, path = entry.split(b" ", 1)
+        if path in flags:
+            raise ValueError("duplicate selected worktree index flag")
+        flags[path] = flag
+    if (index != tree_entries or flags.keys() != tree_entries.keys()
+            or any(flags[p] != (b"H" if p in kept else b"S") for p in index)):
+        raise ValueError("selected exact index/skip-worktree projection disagrees")
+    physical = set()
+    for folder, dirs, files in os.walk(destination, followlinks=False):
+        base = Path(folder)
+        if any((base / d).is_symlink() for d in dirs):
+            raise ValueError("unexpected linked selected worktree directory")
+        for name in files:
+            path = base / name
+            if path == destination / ".git":
+                continue
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise ValueError("unexpected nonregular selected worktree file")
+            physical.add(path.relative_to(destination).as_posix())
+    if physical != union.keys() or delta.public_check_git_tree(destination, head) != source["rootTree"]:
+        raise ValueError("selected exact physical worktree or root tree disagrees")
+    if _selected_worktree_git(destination, "rev-parse", "HEAD").strip().decode("ascii") != head:
+        raise ValueError("selected worktree HEAD disagrees")
+    if (any(any((destination / link["path"]).iterdir()) for link in gitlinks)
+            or _selected_worktree_git(destination, "status", "--porcelain=v1",
+                                       "--untracked-files=normal", "--ignore-submodules=none")):
+        raise ValueError("selected worktree sparse Git status or owner Gitlink disagrees")
+    return dict(ok=True, version=1, repo=plan["repo"], source_role=plan["source_role"],
+                head=head, rootTree=source["rootTree"], worktree=str(destination),
+                selected_union=plan["selected_union"], rows=actual_rows,
+                selected_rows=len(actual_rows), selected_bytes=sum(r["bytes"] for r in rows),
+                control_domains=domains, roles=roles, control_overrides=overrides,
+                index_rows=len(index), skip_worktree_rows=len(skipped), gitlinks=gitlinks,
+                fetched_role_commits=role_result["fetched_role_commits"], fetched_blobs=missing,
+                sparse_selected=True, sparse_git_status_clean=True, full_worktree_claim=False,
+                owner_checkout_ready=False,
+                git_membership_verified=True, content_verified=True, admission=False,
+                runtime_ready=False, gameplay="not_run")
+
+
+
 # Source-only compatibility for the original, explicitly selected 26.4.1
 # Stock runtime. Read the already reviewed reference commit from the local
 # object store; never import or execute the product checkout's old controls.
@@ -929,6 +1450,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cofit-scope-sha256", help="Exact raw scope JSON SHA-256 for draft authoring")
     parser.add_argument("--cofit-scope-root", type=Path,
                         help="Exact local Git checkout for read-only scoped source analysis; no provision")
+    parser.add_argument("--materialize-selected-worktree", type=Path,
+                        help="Create one new exact sparse source W, not a full checkout or admission")
+    parser.add_argument("--selected-worktree-sha256", help="Independent raw selected worktree plan SHA-256")
+    parser.add_argument("--selected-control-custody", type=Path, help="Independent complete old C custody JSON")
+    parser.add_argument("--selected-control-sha256", help="Independent raw old C custody SHA-256")
+    parser.add_argument("--selected-worktree-receipt", type=Path, help="New exact source receipt in source-store cache")
+    parser.add_argument("--provision-selected-worktree", action="store_true",
+                        help="Explicitly provision only missing exact reviewed public role/blob OIDs")
     parser.add_argument("--stock-controls", action="store_true",
                         help="Read-only original Stock source-control preflight for explicit named scenarios")
     parser.add_argument("--stock-control-revision",
@@ -937,6 +1466,53 @@ def main(argv: list[str] | None = None) -> int:
     draft_inputs = (args.draft_public_source_plan, args.draft_input_sha256,
                     args.cofit_inventory, args.cofit_inventory_sha256,
                     args.cofit_scope, args.cofit_scope_sha256, args.cofit_scope_root)
+    selected_inputs = (args.materialize_selected_worktree, args.selected_worktree_sha256,
+                       args.selected_control_custody, args.selected_control_sha256,
+                       args.selected_worktree_receipt)
+    if any(value is not None for value in selected_inputs) or args.provision_selected_worktree:
+        if (any(value is None for value in selected_inputs) or args.root is None
+                or len(args.targets) != 1 or args.targets[0].suffix.lower() != ".json"
+                or args.harness is not None or args.check_pins
+                or args.stock_controls or args.stock_control_revision is not None
+                or args.public_source_plan_sha256 is not None or args.provision_public_source
+                or any(value is not None for value in draft_inputs)
+                or not _PUBLIC_SOURCE_SHA.fullmatch(args.selected_worktree_sha256)
+                or not _PUBLIC_SOURCE_SHA.fullmatch(args.selected_control_sha256)):
+            parser.error("selected worktree materialization requires one independently pinned JSON plan, "
+                         "explicit root, new W and receipt, and separately pinned old control custody")
+        try:
+            source_root = safe_path(args.root.absolute(), directory=True)
+            receipt = safe_path(args.selected_worktree_receipt.absolute())
+            if (not receipt.is_relative_to(source_root / "cache") or not receipt.parent.is_dir()
+                    or os.path.lexists(receipt)):
+                raise ValueError("expected new explicit selected worktree receipt in source-store cache")
+            plan, digest = cohort.read_pinned_json(safe_path(args.targets[0].absolute()),
+                                                   args.selected_worktree_sha256)
+            custody, control_digest = cohort.read_pinned_json(safe_path(args.selected_control_custody.absolute()),
+                                                               args.selected_control_sha256)
+            full = materialize_selected_worktree(source_root, args.materialize_selected_worktree,
+                                                 plan, custody, provision=args.provision_selected_worktree)
+            full.update(plan_sha256=digest, control_custody_sha256=control_digest)
+            raw = (json.dumps(full, sort_keys=True) + "\n").encode("ascii")
+            with receipt.open("xb") as out:
+                out.write(raw)
+                out.flush()
+                os.fsync(out.fileno())
+            report = dict(ok=True, head=full["head"], rootTree=full["rootTree"],
+                          source_role=full["source_role"], worktree=full["worktree"],
+                          selected_rows=full["selected_rows"], selected_bytes=full["selected_bytes"],
+                          index_rows=full["index_rows"], skip_worktree_rows=full["skip_worktree_rows"],
+                          receipt=str(receipt), receipt_bytes=len(raw),
+                          receipt_sha256=hashlib.sha256(raw).hexdigest(),
+                          git_membership_verified=True, content_verified=True, sparse_selected=True,
+                          sparse_git_status_clean=full["sparse_git_status_clean"],
+                          full_worktree_claim=False, admission=False, runtime_ready=False, gameplay="not_run")
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+            report = dict(ok=False, error=str(exc)[:400], admission=False,
+                          runtime_ready=False, gameplay="not_run",
+                          destination_exists=os.path.lexists(args.materialize_selected_worktree))
+        print(json.dumps(report, indent=2))
+        return 0 if report["ok"] else 1
     if any(value is not None for value in draft_inputs):
         if (args.draft_public_source_plan is None or args.draft_input_sha256 is None or len(args.targets) != 1
                 or args.root is not None or args.harness is not None or args.check_pins

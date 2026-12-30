@@ -5,7 +5,7 @@ use moddedmc_api::{
     abi::CollisionBox,
     block_light::BlockLight,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
-    content::{Content, NeighborShape, World, placement},
+    content::{Content, NeighborShape, VanillaFacingWetSelectors, World, placement},
     tags,
 };
 
@@ -20,15 +20,16 @@ const ID: &str = "alexscaves:magnetic_light";
 type States = [[Option<u32>; 2]; 6];
 static STATES: OnceLock<States> = OnceLock::new();
 
-fn properties(face: usize, wet: bool) -> String {
-    format!("facing={},waterlogged={wet}", FACES[face].0)
+fn selectors(face: usize, wet: bool) -> VanillaFacingWetSelectors {
+    VanillaFacingWetSelectors::ROWS[face * 2 + usize::from(wet)]
 }
 
 fn states() -> Option<&'static States> {
     let content = *CONTENT.get()?;
     Some(STATES.get_or_init(|| {
         std::array::from_fn(|face| {
-            [false, true].map(|wet| content.state(&format!("{ID}[{}]", properties(face, wet))))
+            [false, true]
+                .map(|wet| content.state(&format!("{ID}[{}]", selectors(face, wet).properties)))
         })
     }))
 }
@@ -100,12 +101,11 @@ pub(crate) fn register(
             }),
         };
         [false, true].map(|wet| {
+            let row = selectors(face, wet);
             (
                 Variant {
-                    properties: properties(face, wet),
-                    physical: format!(
-                        "minecraft:amethyst_cluster[facing={facing},waterlogged={wet}]"
-                    ),
+                    properties: row.properties.to_owned(),
+                    physical: row.amethyst_physical.to_owned(),
                     model: "alexscaves:block/magnetic_light".to_owned(),
                     x,
                     y,

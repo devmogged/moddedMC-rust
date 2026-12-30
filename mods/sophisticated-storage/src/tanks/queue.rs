@@ -13,8 +13,8 @@ pub(super) struct Contents<'a> {
     components: Option<&'a Compound>,
     amount: u32,
     capacity: u32,
-    // Only a complete, ordinary placed single Tank opts into the released
-    // vanilla name-only water bucket swap. Keep linked/column paths unchanged.
+    // The released vanilla name-only water bucket swap is enabled for the
+    // existing single Tank and exact ordinary unlinked two-cell column only.
     named_water: bool,
 }
 
@@ -26,7 +26,8 @@ impl<'a> Contents<'a> {
             components: column.components(),
             amount,
             capacity,
-            named_water: column.len() == 1 && column.fully_loaded(),
+            named_water: (column.len() == 1 && column.fully_loaded())
+                || column.ordinary_named_water_pair(),
         })
     }
 

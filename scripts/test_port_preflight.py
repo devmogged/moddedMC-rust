@@ -19,6 +19,318 @@ import port_sweep
 import run_port_tests
 
 
+
+class SelectedWorktreeTests(unittest.TestCase):
+    @staticmethod
+    def _row_plan(rows, *, domain=None, sized_sha=None, binary=None, binary_sha=None, nested=None):
+        import port_delta as delta
+
+        thin = [{k: row[k] for k in ("path", "mode", "oid")} for row in rows]
+        sized = [{k: row[k] for k in ("path", "mode", "oid", "bytes")} for row in rows]
+        binary = binary if binary is not None else [
+            row for row in sized if port_preflight._selected_worktree_binary_path(row["path"])]
+        return dict(version=1, repo="devmogged/moddedMC-rust", roles={}, source_role="product",
+                    selected_rows=rows, selected_union=domain or delta._cofit_union_domain(thin),
+                    selected_sized_sha256=sized_sha or delta._public_rows_sha(sized),
+                    control_metadata_sha256="0" * 64, control_overrides=[],
+                    binary_rows=binary, binary_sha256=binary_sha or delta._public_rows_sha(binary),
+                    git_text_rows=nested if nested is not None else [
+                        row for row in thin if delta._cofit_git_text_path(row["path"])],
+                    source_config_rows=[], extra_scripts=[], gitlinks=[], product_roots=[], witnesses={})
+
+    def test_selected_source_real_glue_raptor_fluid_metadata_and_independent_pin(self):
+        # Three actual distinct source metadata subsets, not auto-discovered
+        # path selections: Create public PNG/Git text, Caves compile NBT,
+        # and RS exact targeted Bot source/ordinary Rust/fixture. No media read.
+        cases = json.loads(r'''[{"name":"glue","rows":[{"path":"app/.gitignore","mode":"100644","oid":"26579098199e991527a9e60619237601ebb60ecc","bytes":67},{"path":"mods/create/resources/assets/create/textures/block/factory_panel_connections_animated.png","mode":"100644","oid":"ca91d61b83914866bb5b7c02a0ba962ef0f04747","bytes":906},{"path":"mods/create/resources/assets/create/textures/block/factory_panel_connections_animated.png.mcmeta","mode":"100644","oid":"c6f8b9bd577c28e54c00f484c8bca2c983352cf2","bytes":68},{"path":"mods/create/src/glue.rs","mode":"100644","oid":"187c3b8614791517d4b285e37cde6100a289a7c2","bytes":23148}],"domain":{"rows":4,"path_mode_oid_json":{"bytes":531,"sha256":"213dbb122703890adb900edaea7a1a1268ca6fbc3e02a9a4e0d3058b6e2d1f1a"}},"sizeSha":"067698bf02b4b540f99cd1aa7173e6366281db236a64c6aed7c5c12abfa25848","binary":[{"path":"mods/create/resources/assets/create/textures/block/factory_panel_connections_animated.png","mode":"100644","oid":"ca91d61b83914866bb5b7c02a0ba962ef0f04747","bytes":906}],"binarySha":"1360d77843740797076d43304f0616abbef38ff4a77032356cafc908ec1a2b44","nested":[{"path":"app/.gitignore","mode":"100644","oid":"26579098199e991527a9e60619237601ebb60ecc"}]},{"name":"raptor","rows":[{"path":"engine/moddedmc-bot/src/main.rs","mode":"100644","oid":"324cbb6a4b347b95e90c9c88bc3e60875d1766aa","bytes":44389},{"path":"mods/alexscaves/src/worldgen/cabins/underground_cabin_0.nbt","mode":"100644","oid":"064d41db6dc190ce0a4348869b87a17c23367668","bytes":14111},{"path":"tests/scenarios/alexscaves-vallumraptor-ordinary-owner-defence-paid.txt","mode":"100644","oid":"e722537b90823475059588788cb824ed0ea48447","bytes":33370}],"domain":{"rows":3,"path_mode_oid_json":{"bytes":393,"sha256":"2c625648c5799e67c86cee6c0f6d42ab3cd9c3e25d96bc28cf4a3657cd7c36dc"}},"sizeSha":"4638a903b58a0cb42347f28e5fdbb9b3b29d16eef9996dbbbb4ae0740111bb71","binary":[{"path":"mods/alexscaves/src/worldgen/cabins/underground_cabin_0.nbt","mode":"100644","oid":"064d41db6dc190ce0a4348869b87a17c23367668","bytes":14111}],"binarySha":"8f248bc35c23e9143518c9bc9edbe10915f92875f4cb2b0d2344b2ffcf97c9df","nested":[]},{"name":"fluid","rows":[{"path":"engine/moddedmc-bot/src/actions.rs","mode":"100644","oid":"df2c1ac96fc002db3c637635d15e398cca941d81","bytes":54025,"sha256":"eac19e0fa0e61e8de62f8e6293e771c7360599599a3f61111e15df6727f310ce"},{"path":"mods/refinedstorage/src/bridge.rs","mode":"100644","oid":"0e544d8be05875c275b3f5148ac37b17611eb022","bytes":77978,"sha256":"0d11445bcbe2290ad5fe04770cfedf1ecf47060ca95de171ceb789a178c668ca"},{"path":"tests/scenarios/refinedstorage-fluid-grid-occupied-pitcher-paid.txt","mode":"100644","oid":"0e320ccd82238e60df8160a621a7cbf12efdc27c","bytes":28555,"sha256":"69465aae79c7e34e5ba309f0f62e997179f5053ad0f873618be4ce7a6eaec369"}],"domain":{"rows":3,"path_mode_oid_json":{"bytes":366,"sha256":"fc67abbd2218053cbd6bc86dc027f6fc63f6afdb6e66c8f594083336d9b4c4ec"}},"sizeSha":"933a6e4e7a83ecd374cc7849a5c1f0b6d53f83de1ffbb13a2a1b5ccae479aaa6","binary":[],"binarySha":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","nested":[]}]''')
+        for case in cases:
+            with self.subTest(case=case["name"]):
+                plan = self._row_plan(case["rows"], domain=case["domain"], sized_sha=case["sizeSha"],
+                                      binary=case["binary"], binary_sha=case["binarySha"],
+                                      nested=case["nested"])
+                rows, thin = port_preflight._selected_worktree_rows(plan)
+                self.assertEqual(len(rows), len(case["rows"]))
+                self.assertEqual([r["git_blob"] for r in rows], [r["oid"] for r in case["rows"]])
+                incomplete = dict(plan, selected_rows=plan["selected_rows"][:-1])
+                with self.assertRaises(ValueError):
+                    port_preflight._selected_worktree_rows(incomplete)
+                changed = json.loads(json.dumps(plan))
+                changed["selected_rows"][0]["bytes"] += 1
+                with self.assertRaisesRegex(ValueError, "sized row digest"):
+                    port_preflight._selected_worktree_rows(changed)
+                if case["binary"]:
+                    with self.assertRaisesRegex(ValueError, "binary source data"):
+                        port_preflight._selected_worktree_rows(dict(plan, binary_rows=[]))
+                if case["nested"]:
+                    with self.assertRaises(ValueError):
+                        port_preflight._selected_worktree_rows(dict(plan, git_text_rows=[]))
+        common_config = dict(path="engine/.cargo/config.toml", mode="100644",
+                             oid="e4b166d943c7c90ccdb0668857ae745c17775884", bytes=162)
+        common_text = dict(path="engine/moddedmc-bot/src/main.rs", mode="100644",
+                           oid="324cbb6a4b347b95e90c9c88bc3e60875d1766aa", bytes=44389)
+        common_plan = self._row_plan([common_config, common_text])
+        with self.assertRaisesRegex(ValueError, "unapproved selected common"):
+            port_preflight._selected_worktree_rows(common_plan)
+        common_plan.update(source_role="control", source_config_rows=[common_config])
+        self.assertEqual(len(port_preflight._selected_worktree_rows(common_plan)[0]), 2)
+        for path in ("mods/create/resources/assets/create/sounds/example.ogg",
+                     "mods/create/resources/assets/create/alternate/private.png",
+                     "mods/create/.env", "tests/client/../outside.txt",
+                     "engine/.cargo/other.toml"):
+            row = dict(path=path, mode="100644", oid="a" * 40, bytes=1)
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                port_preflight._selected_worktree_rows(self._row_plan([row]))
+
+    def test_selected_standalone_real_holo_bot_monitor_targets_only(self):
+        config = dict(path="engine/.cargo/config.toml", mode="100644",
+                      oid="e4b166d943c7c90ccdb0668857ae745c17775884", bytes=162)
+        control = dict(head="315f324a156e35c3c06831c638caa9a215326388",
+                       rootTree="c5e48bd5433fed726991769da5226ac61b2d0d3f",
+                       parents=["8810c291eb9f96c8046706e5f56ecd00e7828a28"], change_paths=[])
+        # Exact public metadata subsets from the three isolated old-C target
+        # commits, all direct single children; no project execution here.
+        cases = json.loads(r'''[{"name":"holo","head":"c64b055214ecd2519267a92bb39eb468197b19e2","tree":"09be0642a119fb598c423b13136e517a1528974c","rows":[{"path":"api/src/abi.rs","mode":"100644","oid":"603d2d6e094d406667823b9bdc6e2b2d19d6ff0d","bytes":636769,"sha256":"7e3e6e72298ddeef1b106453f3b6759899383ba65da1a22d8fbb1b403bfd02e2"},{"path":"api/src/mobs.rs","mode":"100644","oid":"3bdd33b451cc72b38a60ed778108ee4250079996","bytes":192043,"sha256":"cde7f45323133bf3fe8d2084b70f6104313a209ee11623e8b385c2bddc86c448"},{"path":"engine/moddedmc-host/src/interfaces.rs","mode":"100644","oid":"2fad38bdb5c84590c92b2e872edabc784349aa5f","bytes":121168,"sha256":"d6bc2d9b6a84b7b8431c487784d8587f63e760adcfc8270165de38cedec7141d"},{"path":"engine/moddedmc-host/src/mobs.rs","mode":"100644","oid":"eda3c8090270bc239b30cb5b378f36f298930bda","bytes":231128,"sha256":"e4ab622dcb896aa057cd5a00072d5632f9b1fc9c011bab52aad134119f4c0c7c"}]},{"name":"bot","head":"ca545b6ecfc679c1ad7fab03720dc1db08f78f2f","tree":"895099c794193f62968cf6de8bb1e869d95b0799","rows":[{"path":"engine/moddedmc-bot/src/actions.rs","mode":"100644","oid":"df2c1ac96fc002db3c637635d15e398cca941d81","bytes":54025,"sha256":"eac19e0fa0e61e8de62f8e6293e771c7360599599a3f61111e15df6727f310ce"},{"path":"engine/moddedmc-bot/src/inventory.rs","mode":"100644","oid":"d5a9b02b8a8be097148324de827e0bce0121ae10","bytes":29193,"sha256":"605bc3e536489030b473c8df0d77cb4f97f3a1cc644f79b95c80ae2788732e8d"},{"path":"engine/moddedmc-bot/src/main.rs","mode":"100644","oid":"b6a21c36feba581a9f47bbcd6b9e2424d791cb9b","bytes":47845,"sha256":"69282937f147ff721c59c0c21b3c6bdde4daedbfe5b3a25728ddd76bbaa4b389"},{"path":"engine/moddedmc-bot/src/movement.rs","mode":"100644","oid":"a9d1918a3290470cf5318258bcddf845150298b0","bytes":37863,"sha256":"ce2a46991fb3ad4eb636ce5733dca6402526922daaf46381197f8ce716957540"}]},{"name":"monitor","head":"ada6f4f69cae3a523e5ce4ffd1e8780c024cdedf","tree":"8e604e4a0f516ec2eb1db9bce58c5820a94290a2","rows":[{"path":"api/src/containers.rs","mode":"100644","oid":"4884e1095c28ea9433111519ab960ff381e424b0","bytes":159419,"sha256":"075591b25464cda9ecd34aec802b2c6133ac765ce53408624433f69c0856e60b"},{"path":"engine/moddedmc-host/src/containers/mixed/player_bucket_provider.rs","mode":"100644","oid":"1ddf1a8d3ccbcb8252cad20d73cb7ea63c9341b6","bytes":13626,"sha256":"df9398eda49cb786716fd3c6d2443c644a6c155765e008fa5297c00c347878e1"}]}]''')
+        for case in cases:
+            with self.subTest(target=case["name"]):
+                rows = sorted(case["rows"] + [config], key=lambda r: r["path"])
+                plan = self._row_plan(rows)
+                target = dict(head=case["head"], rootTree=case["tree"],
+                              parents=[control["head"]],
+                              change_paths=[r["path"] for r in case["rows"]])
+                plan.update(source_role="target", roles={"control": control, "target": target},
+                            source_config_rows=[config])
+                self.assertEqual(len(port_preflight._selected_worktree_rows(plan)[0]), len(rows))
+                for bad in (
+                    dict(plan, source_role="product", roles={"control": control, "product": target}),
+                    dict(plan, roles={"control": control, "target": target, "product": target}),
+                    dict(plan, roles={"control": control, "target": dict(target, parents=[])}),
+                    dict(plan, roles={"control": control, "target": dict(target, change_paths=[
+                        "engine/.cargo/config.toml"])}),
+                    dict(plan, roles={"control": control, "target": dict(target, change_paths=[
+                        "mods/create/src/lib.rs"])}),
+                    dict(plan, roles={"control": control, "target": dict(target, change_paths=[
+                        "api/src/../unsafe.rs"])}),
+                    dict(plan, product_roots=["mods/create"]),
+                    dict(plan, control_overrides=[config]),
+                    dict(plan, witnesses={"target": []}),
+                    dict(plan, source_config_rows=[]),
+                ):
+                    with self.assertRaises(ValueError):
+                        port_preflight._selected_worktree_rows(bad)
+
+    @unittest.skipUnless(os.name == "posix", "selected source materialization currently uses POSIX modes")
+    def test_standalone_target_materializes_unchanged_config_and_all_target_changes(self):
+        import port_delta as delta
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve() / "public-source"
+            root.mkdir()
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args]).decode().strip()
+
+            def put(path, body):
+                file = root / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(body)
+
+            git("init", "-q")
+            git("config", "user.name", "Source fixture")
+            git("config", "user.email", "source-fixture@example.invalid")
+            for name in sorted(delta._COFIT_CONTROL_ROOTS):
+                body = (b"[submodule \"engine/pumpkin\"]\n\tpath=engine/pumpkin\n"
+                        b"\turl=https://example.invalid/owner.git\n") if name == ".gitmodules" else b"# fixture\n"
+                put(name, body)
+            put("scripts/source.py", b"# old control\n")
+            put("scripts/test_extra.py", b"# unchanged extra script\n")
+            config = "engine/.cargo/config.toml"
+            # Exact independently reviewed old app engine configuration.
+            put(config, b'# One build cache for the engine workspace and the Pumpkin submodule. Separate target dirs\n'
+                        b'# per workspace each grew to tens of GB.\n[build]\ntarget-dir = "target"\n')
+            put("api/src/abi.rs", b"// old api\n")
+            put("engine/moddedmc-host/src/mobs.rs", b"// old host\n")
+            put("mods/other/src/unselected.rs", b"// intentionally not selected\n")
+            git("add", ".")
+            git("commit", "-qm", "initial fixture")
+            owner = git("rev-parse", "HEAD")
+            git("update-index", "--add", "--cacheinfo", f"160000,{owner},engine/pumpkin")
+            git("commit", "-qm", "control fixture")
+            control = git("rev-parse", "HEAD")
+            control_tree = git("rev-parse", "HEAD^{tree}")
+            control_paths = sorted(delta._COFIT_CONTROL_ROOTS | {"scripts/source.py"})
+            old = delta._public_tree_entries(root, control, control_paths)
+            custody = dict(head=control, tree=control_tree,
+                           rows=[[p, old[p][2], old[p][3], hashlib.sha256((root / p).read_bytes()).hexdigest()]
+                                 for p in control_paths])
+            control_domain = delta._cofit_control_domains([
+                dict(path=p, mode=old[p][0], blob=old[p][2], bytes=old[p][3])
+                for p in control_paths])["control_full"]["digests"]["git_content_oid_size_tsv"]["sha256"]
+            changed = ["api/src/abi.rs", "engine/moddedmc-host/src/mobs.rs"]
+            for p in changed:
+                put(p, b"// new exact target\n")
+            git("add", "--", *changed)
+            git("commit", "-qm", "standalone target")
+            head, tree = git("rev-parse", "HEAD"), git("rev-parse", "HEAD^{tree}")
+            selected = sorted(set(control_paths) | set(changed) | {config, "scripts/test_extra.py"})
+            entries = delta._public_tree_entries(root, head, selected)
+            rows = [dict(path=p, mode=entries[p][0], oid=entries[p][2], bytes=entries[p][3],
+                         sha256=hashlib.sha256((root / p).read_bytes()).hexdigest()) for p in selected]
+            config_row = next(r for r in rows if r["path"] == config)
+            self.assertEqual(config_row["oid"], "e4b166d943c7c90ccdb0668857ae745c17775884")
+            scope = dict(source_role="target", roles={
+                "control": dict(head=control, rootTree=control_tree, parents=[owner], change_paths=[]),
+                "target": dict(head=head, rootTree=tree, parents=[control], change_paths=changed),
+            }, source_config_rows=[{k: config_row[k] for k in ("path", "mode", "oid", "bytes")}],
+                control_metadata_sha256=control_domain, extra_scripts=["scripts/test_extra.py"],
+                gitlinks=[dict(path="engine/pumpkin", oid=owner)])
+
+            incomplete = self._row_plan([r for r in rows if r["path"] != changed[-1]])
+            incomplete.update(scope)
+            refused = root.parent / "wt-omitted-target"
+            with self.assertRaisesRegex(ValueError, "omits an extant reviewed role change"):
+                port_preflight.materialize_selected_worktree(root, refused, incomplete, custody)
+            self.assertFalse(refused.exists())
+            plan = self._row_plan(rows)
+            plan.update(scope)
+            destination = root.parent / "wt-standalone-target"
+            report = port_preflight.materialize_selected_worktree(root, destination, plan, custody)
+            self.assertEqual(report["source_role"], "target")
+            self.assertEqual(report["head"], head)
+            self.assertEqual(report["rootTree"], tree)
+            self.assertEqual(report["selected_rows"], len(rows))
+            self.assertTrue(report["sparse_git_status_clean"])
+            self.assertFalse(report["owner_checkout_ready"])
+            self.assertFalse(report["admission"])
+            self.assertEqual((destination / config).read_bytes(), (root / config).read_bytes())
+            self.assertFalse(any((destination / "engine/pumpkin").iterdir()))
+            self.assertFalse((destination / "mods/other/src/unselected.rs").exists())
+            for p in changed:
+                self.assertEqual((destination / p).read_bytes(), (root / p).read_bytes())
+
+    @unittest.skipUnless(os.name == "posix", "selected source materialization currently uses POSIX modes")
+    def test_selected_worktree_materializes_only_reviewed_files_and_exact_index(self):
+        import port_delta as delta
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve() / "public-source"
+            root.mkdir()
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args]).decode().strip()
+
+            git("init", "-q")
+            git("config", "user.name", "Source fixture")
+            git("config", "user.email", "source-fixture@example.invalid")
+
+            def put(path, body, executable=False):
+                out = root / path
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(body)
+                if executable:
+                    out.chmod(0o755)
+
+            for name in sorted(delta._COFIT_CONTROL_ROOTS):
+                body = (b"[submodule \"engine/pumpkin\"]\n\tpath=engine/pumpkin\n"
+                        b"\turl=https://example.invalid/owner.git\n") if name == ".gitmodules" else b"# fixture\n"
+                put(name, body)
+            put("scripts/source.sh", b"#!/bin/sh\n", executable=True)
+            put("mods/other/src/unselected.rs", b"// intentionally not selected\n")
+            git("add", ".")
+            git("commit", "-qm", "initial fixture")
+            owner = git("rev-parse", "HEAD")
+            git("update-index", "--add", "--cacheinfo", f"160000,{owner},engine/pumpkin")
+            git("commit", "-qm", "control fixture")
+            control = git("rev-parse", "HEAD")
+            control_tree = git("rev-parse", "HEAD^{tree}")
+            control_paths = sorted(delta._COFIT_CONTROL_ROOTS | {"scripts/source.sh"})
+            old = delta._public_tree_entries(root, control, control_paths)
+            custody = dict(head=control, tree=control_tree,
+                           rows=[[path, old[path][2], old[path][3],
+                                  hashlib.sha256((root / path).read_bytes()).hexdigest()]
+                                 for path in control_paths])
+            control_domain = delta._cofit_control_domains([
+                dict(path=path, mode=old[path][0], blob=old[path][2], bytes=old[path][3])
+                for path in control_paths])["control_full"]["digests"]["git_content_oid_size_tsv"]["sha256"]
+            added = {
+                "mods/create/src/lib.rs": b"// fixture only\n",
+                "mods/create/resources/assets/create/textures/block/example.png": b"\x89PNG\r\n\x1a\nfixture",
+                "mods/alexscaves/src/worldgen/cabin.nbt": b"\x0a\x00\x00\x00",
+                "app/.gitignore": b"local-only\n",
+                "engine/moddedmc-bot/src/actions.rs": b"// target witness fixture\n",
+                "tests/scenarios/paired.txt": b"# selected fixture\n",
+                "scripts/test_example.py": b"# additional exact source script\n",
+            }
+            for path, data in added.items():
+                put(path, data)
+            git("add", "--", *added.keys())
+            git("commit", "-qm", "product fixture")
+            head = git("rev-parse", "HEAD")
+            tree = git("rev-parse", "HEAD^{tree}")
+            selected = sorted(set(control_paths) | added.keys())
+            entries = delta._public_tree_entries(root, head, selected)
+            rows = [dict(path=p, mode=entries[p][0], oid=entries[p][2], bytes=entries[p][3],
+                         sha256=hashlib.sha256((root / p).read_bytes()).hexdigest()) for p in selected]
+            plan = self._row_plan(rows)
+            plan.update(roles={
+                "control": dict(head=control, rootTree=control_tree, parents=[owner], change_paths=[]),
+                "product": dict(head=head, rootTree=tree, parents=[control], change_paths=sorted(added)),
+            }, control_metadata_sha256=control_domain, extra_scripts=["scripts/test_example.py"],
+                gitlinks=[dict(path="engine/pumpkin", oid=owner)],
+                witnesses={"product": [{k: row[k] for k in ("path", "mode", "oid")}
+                                         for row in rows if row["path"] == "engine/moddedmc-bot/src/actions.rs"]})
+
+            # Actual partial stores emit the exact known inventory warning.
+            # All fixture objects are already local, no network/fetch needed.
+            git("config", "remote.origin.url", "https://github.com/devmogged/moddedMC-rust.git")
+            git("config", "remote.origin.promisor", "true")
+            git("config", "remote.origin.partialclonefilter", "blob:none")
+            hook_marker = root.parent / "hook-ran"
+            hook = root / ".git/hooks/post-index-change"
+            hook.write_text(f"#!/bin/sh\nprintf marker > '{hook_marker}'\n", encoding="utf-8")
+            hook.chmod(0o755)
+            bad = json.loads(json.dumps(plan))
+            bad["selected_rows"][-1]["sha256"] = "0" * 64
+            refused = root.parent / "wt-refused"
+            with self.assertRaisesRegex(ValueError, "byte/SHA-256"):
+                port_preflight.materialize_selected_worktree(root, refused, bad, custody)
+            self.assertFalse(refused.exists())
+            missing_link = root.parent / "wt-missing-link"
+            with self.assertRaisesRegex(ValueError, "undeclared or changed owner Gitlinks"):
+                port_preflight.materialize_selected_worktree(root, missing_link, dict(plan, gitlinks=[]), custody)
+            self.assertFalse(missing_link.exists())
+            destination = root.parent / "wt-selected"
+            report = port_preflight.materialize_selected_worktree(root, destination, plan, custody)
+            self.assertTrue(report["content_verified"])
+            self.assertTrue(report["git_membership_verified"])
+            self.assertFalse(report["full_worktree_claim"])
+            self.assertFalse(report["admission"])
+            self.assertFalse(report["owner_checkout_ready"])
+            self.assertEqual(report["head"], head)
+            self.assertEqual(report["rootTree"], tree)
+            self.assertEqual(report["selected_rows"], len(rows))
+            self.assertEqual(report["selected_bytes"], sum(r["bytes"] for r in rows))
+            self.assertEqual(report["skip_worktree_rows"], 1)
+            self.assertEqual(report["index_rows"], len(rows) + 2)
+            self.assertTrue((destination / "engine/pumpkin").is_dir())
+            self.assertFalse(any((destination / "engine/pumpkin").iterdir()))
+            self.assertTrue(report["sparse_git_status_clean"])
+            self.assertFalse(hook_marker.exists())
+            self.assertEqual(subprocess.check_output(["git", "-C", str(destination),
+                                                     "-c", "core.hooksPath=/dev/null", "status",
+                                                     "--porcelain=v1", "--untracked-files=normal",
+                                                     "--ignore-submodules=none"]), b"")
+            self.assertFalse(hook_marker.exists())
+            self.assertFalse((destination / "mods/other/src/unselected.rs").exists())
+            for row in rows:
+                self.assertEqual((destination / row["path"]).read_bytes(), (root / row["path"]).read_bytes())
+            self.assertEqual(os.stat(destination / "scripts/source.sh").st_mode & 0o777, 0o755)
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                port_preflight.materialize_selected_worktree(root, destination, plan, custody)
+
+
+
 class ThroughputPreflightAndPipelineTests(unittest.TestCase):
     def test_public_source_draft_reproduces_exact_manual_order_correction(self):
         # The actual Manual source transport red used these seven intact
@@ -122,6 +434,474 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
                         [first, dict(path="mods/create/src/other.rs", mode="100644", blob="a" * 40, bytes=1)]):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 port_delta.cofit_git_row_digests(invalid)
+
+    def test_scoped_metadata_contract_uses_real_controller_wire_domains(self):
+        import copy
+        import port_delta
+
+        # Projected selected metadata from the actual Train A1 tuple/list
+        # failure, Monitor A1 publication-key failure and RS/Tank count
+        # domain failures. These are synthetic minimal documents, not the
+        # whole original private controller receipts.
+        stages = [
+            ["source-only", 0], ["train-predeparture-next", 0],
+            ["train-predeparture-slice", 0], ["predeparture-early-paired-syntax", 0],
+            ["locks-and-test-fixture-includes", 0], ["strict", 0], ["pack", 0],
+            ["predeparture-postkit-paired-syntax", 0], ["predeparture-native-prepare", 0],
+            ["predeparture-native-run", 1],
+        ]
+        draft = "34ae691a1bad4985d3fa442ecadf655e157987fa"
+        values = {
+            "train": {"reviewed_predeparture_cold_refresh_pair": {
+                "prior_actual_stages": stages}},
+            "monitor": dict(normalDraft=draft, normalDraftAllRequiredGreen=True,
+                            normalDraftProtectedMerged=False,
+                            unrelated_note="not selected for the scoped binding"),
+            "rs": dict(controlRows=340, selectedRows=1971),
+            "common": dict(rows=353),
+            # The separate Vesper status static review caught the old
+            # Monitor driver pins before any provider run.
+            "vesper": dict(source_bytes=51021,
+                           source_sha256="75471baddc6ba8fd2be32b573d7b56c64511ff2b8fef69cdd8fb14e25d1ca250"),
+            # Contact's actual repaired expected plan count was derived from
+            # ten independently reviewed rows, not the stale literal eight.
+            "plan": dict(rows=[dict(path=f"source-{index}.rs") for index in range(10)]),
+        }
+        inputs = {key: json.dumps(item).encode("utf-8") for key, item in values.items()}
+
+        def receipt(label, fields):
+            raw = inputs[label]
+            return dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(), fields=fields)
+
+        declared = dict(version=1, repo="devmogged/moddedMC-rust", git={}, receipts={
+            "train": receipt("train", {"prior_stages": {
+                "path": ["reviewed_predeparture_cold_refresh_pair", "prior_actual_stages"],
+                "equals": stages}}),
+            "monitor": receipt("monitor", {
+                "reviewed_draft": dict(path=["normalDraft"], equals=draft),
+                "all_green": dict(path=["normalDraftAllRequiredGreen"], equals=True),
+                "protected_merged": dict(path=["normalDraftProtectedMerged"], equals=False),
+            }),
+            "rs": receipt("rs", {
+                "scripts": dict(path=["controlRows"], equals=340),
+                "selected": dict(path=["selectedRows"], equals=1971),
+            }),
+            "common": receipt("common", {"full": dict(path=["rows"], equals=353)}),
+            "vesper": receipt("vesper", {
+                "driver_bytes": dict(path=["source_bytes"], equals=51021),
+                "driver_sha": dict(path=["source_sha256"],
+                                   equals="75471baddc6ba8fd2be32b573d7b56c64511ff2b8fef69cdd8fb14e25d1ca250"),
+            }),
+            "plan": receipt("plan", {"expected_count": dict(path=["rows"], count=True)}),
+        })
+
+        def bind(contract, raw_inputs=inputs):
+            pin = hashlib.sha256(port_delta.canonical_scoped_metadata(contract)).hexdigest()
+            return port_delta.scoped_controller_metadata_contract(
+                None, contract, expected_sha256=pin, receipt_bytes=raw_inputs)
+
+        with mock.patch.object(port_delta, "_public_git", side_effect=AssertionError("unexpected Git")):
+            raw = bind(declared)
+        bound = json.loads(raw)
+        self.assertEqual(raw, port_delta.canonical_scoped_metadata(bound))
+        self.assertEqual(raw, bind(dict(reversed(list(declared.items())))))
+        self.assertNotIn(b"not selected for the scoped binding", raw)
+        self.assertEqual(bound["receipts"]["train"]["values"]["prior_stages"], stages)
+        self.assertEqual(bound["receipts"]["monitor"]["values"]["reviewed_draft"], draft)
+        self.assertEqual(bound["receipts"]["rs"]["values"], {"scripts": 340, "selected": 1971})
+        self.assertEqual(bound["receipts"]["common"]["values"]["full"], 353)
+        self.assertEqual(bound["receipts"]["vesper"]["values"]["driver_bytes"], 51021)
+        self.assertEqual(bound["receipts"]["plan"]["values"]["expected_count"], 10)
+        for flag in ("admission", "content_verified", "runtime_verified", "provisioned"):
+            self.assertIs(bound[flag], False)
+
+        bad = copy.deepcopy(declared)
+        bad["receipts"]["train"]["fields"]["prior_stages"]["equals"] = [tuple(stage) for stage in stages]
+        with self.assertRaisesRegex(ValueError, "JSON-native types"):
+            bind(bad)
+        bad = copy.deepcopy(declared)
+        bad["receipts"]["monitor"]["fields"]["reviewed_draft"]["path"] = ["normal_draft"]
+        with self.assertRaisesRegex(ValueError, "missing literal field normal_draft"):
+            bind(bad)
+        for label, field, value in [
+            ("rs", "scripts", 353), ("rs", "selected", 1973),
+            ("monitor", "all_green", 1), ("common", "full", 353.0),
+            ("vesper", "driver_bytes", 53311),
+            ("vesper", "driver_sha", "7cb48476cecc01f26e1f5441ab27155d29b63c87a669825bfd0bf7aa9e6047a5"),
+        ]:
+            bad = copy.deepcopy(declared)
+            bad["receipts"][label]["fields"][field]["equals"] = value
+            with self.assertRaisesRegex(ValueError, "exact typed field mismatch"):
+                bind(bad)
+        bad = copy.deepcopy(declared)
+        bad["receipts"]["plan"]["fields"]["expected_count"]["path"] = ["not_rows"]
+        with self.assertRaisesRegex(ValueError, "missing literal field not_rows"):
+            bind(bad)
+        bad = copy.deepcopy(declared)
+        bad["receipts"]["rs"]["fields"]["scripts"] = dict(path=["controlRows"], count=True)
+        with self.assertRaisesRegex(ValueError, "countable JSON array"):
+            bind(bad)
+
+        with self.assertRaisesRegex(ValueError, "contract pin mismatch"):
+            port_delta.scoped_controller_metadata_contract(
+                None, declared, expected_sha256="0" * 64, receipt_bytes=inputs)
+        with self.assertRaisesRegex(ValueError, "receipt labels"):
+            bind(declared, dict(inputs, undeclared=b"{}"))
+        bad = copy.deepcopy(declared)
+        bad["version"] = True
+        with self.assertRaisesRegex(ValueError, "contract shape"):
+            bind(bad)
+        bad = copy.deepcopy(declared)
+        bad["receipts"]["monitor"]["bytes"] = port_delta.DEFAULT_MAX_RECEIPT_BYTES + 1
+        with self.assertRaisesRegex(ValueError, "declaration or size"):
+            bind(bad)
+        with self.assertRaisesRegex(ValueError, "receipt hash"):
+            bind(declared, dict(inputs, monitor=inputs["monitor"].replace(b"true", b"null", 1)))
+        for invalid in (b'{"normalDraft": 1, "normalDraft": 2}',
+                        b'{"normalDraft": NaN}', b'{"normalDraft": 1e999}'):
+            bad = copy.deepcopy(declared)
+            bad["receipts"]["monitor"]["bytes"] = len(invalid)
+            bad["receipts"]["monitor"]["sha256"] = hashlib.sha256(invalid).hexdigest()
+            with self.assertRaisesRegex(ValueError, "invalid or duplicate-key JSON receipt"):
+                bind(bad, dict(inputs, monitor=invalid))
+
+    def test_scoped_authoring_rejects_three_actual_copied_field_failure_forms(self):
+        import copy
+        import port_delta
+
+        self.assertTrue(callable(getattr(port_delta, "scoped_controller_authoring_binding", None)),
+                        "the scoped authoring binding is missing")
+        # Small literal source/plan forms from real Stationary A1 next/slice,
+        # Fluid A1 donor count and Lux A1 source-receipt/topic failures. The
+        # content rows here are synthetic: actual strict Git/body gates stay
+        # independent. No supplied script runs during the authoring check.
+        stationary = ("A stationary Seat removes its empty carrier on the next tick, "
+                      "or removes it if the supporting Seat is no longer present.")
+        piston = ("Create uses released rider heights for seated Cats, Parrots, Wolves, Skeletons, "
+                  "Frogs, Spiders and Packages, on placed and mounted seats.")
+        lux_path = ("/content/mmc-public-pilot/cache/"
+                    "encounters-lux-anti-cheese-current-lux-source/current-materialization-plan.json")
+        galena_path = lux_path.replace("-lux-source/", "-galena-source/")
+        drain = ("Drain edge parity for overflow, mixed-family and already-flowing or partly empty inlet reservoirs: "
+                 "compare the release's 64-block work limit, original wet and dry bucket-pickup branches and fully "
+                 "occupied lower liquid paths before asserting those edge cases match.")
+        def pin(raw):
+            return dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+        # Same 20-row shape as the independently reviewed Fluid plan, not
+        # the old duplicated literal 18.
+        donor = json.dumps(dict(version=1, repo="devmogged/moddedMC-rust", head="a" * 40,
+                                rootTree="b" * 40,
+                                rows=[dict(path=f"mods/example/source-{i}.rs") for i in range(20)])).encode()
+
+        def prepare(module="create", topic=stationary, path=lux_path, direct=False, additional_receipts=()):
+            prefix = (["python", "-B", "/content/wt-encounters-lux-anti-cheese-current-dec29/scripts/mmc_port.py"]
+                      if direct else ["python", "-I", "-B", "-c", "reviewed inline wrapper text"])
+            expected = dict(version=1, repo="devmogged/moddedMC-rust", module=module, topic=topic,
+                            donor_head="a" * 40, donor_tree="b" * 40, donor_plan=pin(donor),
+                            source_head="c" * 40, source_tree="d" * 40,
+                            selected_domain_name="current_selected.path_mode_oid_json",
+                            selected_domain=dict(rows=1973, bytes=285039,
+                                                 sha256="a900c88bae7d3633915f313fb3b15a89f30eee545347794558611b4893ad6d33"),
+                            cache_root="/content/mmc-public-pilot/cache", source_receipts=[path, *additional_receipts],
+                            commands={name: dict(name=f"{name}-exact-unchecked", prefix=prefix,
+                                                 options=[] if direct else ["--all"])
+                                      for name in ("next", "slice")})
+            expected_sha = pin(port_delta.canonical_scoped_metadata(expected))["sha256"]
+            binding = port_delta.scoped_controller_authoring_binding(
+                expected, expected_sha256=expected_sha, donor_plan_bytes=donor)
+            meta = json.loads(binding)
+            preamble = ("import json\nSCOPED_AUTHORING = json.loads(" + repr(binding.decode("ascii")) + ")\n"
+                        "assert actual_head == SCOPED_AUTHORING['source_head']\n"
+                        "assert actual_tree == SCOPED_AUTHORING['source_tree']\n"
+                        "assert actual_rows == SCOPED_AUTHORING['donor_rows']\n"
+                        "assert actual_domain == SCOPED_AUTHORING['selected_domain']\n")
+            source = ("assert plan['head'] == SCOPED_AUTHORING['donor_head']\n"
+                      "assert plan['rootTree'] == SCOPED_AUTHORING['donor_tree']\n"
+                      "assert len(plan['rows']) == SCOPED_AUTHORING['donor_rows']\n")
+            readback = ""
+            for index in range(len(meta["source_receipts"])):
+                source += (f"out{index} = Path(SCOPED_AUTHORING['source_receipts'][{index}])\n"
+                           f"with out{index}.open('x') as f: f.write('actual receipt')\n")
+                readback += (f"raw = get(D + SCOPED_AUTHORING['source_readbacks'][{index}], 1000)\n"
+                             f"retain(SCOPED_AUTHORING['source_readbacks'][{index}], raw)\n")
+            guard = "assert plan['source_receipts'] == SCOPED_AUTHORING['source_receipts']\n"
+            roles = {label: (preamble + body).encode("ascii") for label, body in {
+                "source": source, "controller": guard, "runner": guard, "status": readback}.items()}
+            plan = dict(schema=1, source_receipts=meta["source_receipts"], source={**pin(roles["source"]),
+                        "expected_tree": meta["source_tree"]}, stages=list(meta["stages"].values()))
+
+            def verify(outer=plan, files=roles, file_pins=None):
+                actual = copy.deepcopy(outer)
+                actual["source"].update(pin(files["source"]))
+                plan_raw = json.dumps(actual).encode()
+                pins = {k: pin(v) for k, v in files.items()} | {"plan": pin(plan_raw)}
+                return port_delta.verify_scoped_controller_authoring(
+                    expected, expected_sha256=expected_sha, donor_plan_bytes=donor,
+                    outer_plan_bytes=plan_raw, role_sources=files, file_pins=pins if file_pins is None else file_pins)
+
+            return expected, expected_sha, binding, plan, roles, verify
+
+        _, _, two, _, _, verify_two = prepare(additional_receipts=(
+            "/content/mmc-public-pilot/cache/create-glue-distinct-offhand-preoverlay-cofit-5879-receipt.json",))
+        self.assertEqual(len(json.loads(two)["source_readbacks"]), 2)
+        self.assertEqual(verify_two(), two)
+        _, _, binding, plan, roles, verify = prepare()
+        self.assertEqual(json.loads(binding)["donor_rows"], 20)
+        expected, expected_sha, binding, plan, roles, verify = prepare()
+        plan_raw = json.dumps(plan).encode()
+        self.assertEqual(port_delta.verify_scoped_controller_authoring_plan(
+            expected, expected_sha256=expected_sha, donor_plan_bytes=donor,
+            outer_plan_bytes=plan_raw, source_bytes=roles["source"],
+            plan_pin=pin(plan_raw), source_pin=pin(roles["source"])), binding)
+        with self.assertRaisesRegex(ValueError, "requires exact plan and all four role pins"):
+            verify(file_pins={})
+        with mock.patch.object(port_delta, "_public_git", side_effect=AssertionError("unexpected Git")):
+            self.assertEqual(verify(), binding)
+        for flag in ("admission", "content_verified", "runtime_verified", "provisioned"):
+            self.assertIs(json.loads(binding)[flag], False)
+
+        copied = copy.deepcopy(plan)
+        for stage in copied["stages"]:
+            # Stationary A1 generator wrote the new caption into module
+            # argv[6] and retained the old Piston caption at argv[7].
+            stage["argv"][6] = stationary
+            stage["argv"][7] = piston
+        with self.assertRaisesRegex(ValueError, "named command argv changed"):
+            verify(outer=copied)
+        bad_source = roles["source"].replace(b"len(plan['rows']) == SCOPED_AUTHORING['donor_rows']",
+                                              b"len(plan['rows']) == 18")
+        with self.assertRaisesRegex(ValueError, "source donor row guard"):
+            verify(files=dict(roles, source=bad_source))
+        with self.assertRaisesRegex(ValueError, "source donor row guard"):
+            verify(files=dict(roles, source=roles["source"] + b"assert len(plan['rows']) == 18\n"))
+
+        _, _, lux, plan, roles, verify = prepare("alexscaves", "@5a9eb21347ce", lux_path, True)
+        self.assertEqual(verify(), lux)
+        named_status = roles["status"].replace(
+            b"raw = get(D + SCOPED_AUTHORING['source_readbacks'][0], 1000)\n"
+            b"retain(SCOPED_AUTHORING['source_readbacks'][0], raw)",
+            b"nm = SCOPED_AUTHORING['source_readbacks'][0]\nraw = get(D + nm, 1000)\nretain(nm, raw)")
+        self.assertEqual(verify(files=dict(roles, status=named_status)), lux)
+        old_path = copy.deepcopy(plan)
+        old_path["source_receipts"] = [galena_path]
+        with self.assertRaisesRegex(ValueError, "outer plan source identity or receipt paths"):
+            verify(outer=old_path)
+        old_topic = copy.deepcopy(plan)
+        for stage in old_topic["stages"]:
+            stage["argv"][-1] = drain
+        with self.assertRaisesRegex(ValueError, "named command argv changed"):
+            verify(outer=old_topic)
+        stale_runner = roles["runner"].replace(b"plan['source_receipts'] == SCOPED_AUTHORING['source_receipts']",
+                                                  f"plan['source_receipts'] == {[galena_path]!r}".encode("ascii"))
+        with self.assertRaisesRegex(ValueError, "role source receipt guard"):
+            verify(files=dict(roles, runner=stale_runner))
+        stale_output = roles["source"].replace(b"Path(SCOPED_AUTHORING['source_receipts'][0])",
+                                                f"Path({galena_path!r})".encode("ascii"))
+        with self.assertRaisesRegex(ValueError, "source output path"):
+            verify(files=dict(roles, source=stale_output))
+        stale_status = roles["status"].replace(b"SCOPED_AUTHORING['source_readbacks'][0]",
+                                                b"'source-other-receipt.json'")
+        with self.assertRaisesRegex(ValueError, "status readback path"):
+            verify(files=dict(roles, status=stale_status))
+
+    def test_scoped_authoring_rejects_unpinned_or_ambiguous_role_inputs(self):
+        import copy
+        import port_delta
+
+        self.assertTrue(callable(getattr(port_delta, "scoped_controller_authoring_binding", None)),
+                        "the scoped authoring binding is missing")
+        # The binding generator is intentionally not a generic Python audit
+        # or command executor. Unreviewed literal domains and paths fail.
+        donor = b'{"version":1,"repo":"devmogged/moddedMC-rust","head":"' + b"a" * 40 + (
+            b'","rootTree":"' + b"b" * 40 + b'","rows":[{"path":"x"}]}')
+        def pin(raw):
+            return dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+        expected = dict(version=1, repo="devmogged/moddedMC-rust", module="create", topic="@254d5d26e17f",
+                        donor_head="a" * 40, donor_tree="b" * 40, donor_plan=pin(donor),
+                        source_head="c" * 40, source_tree="d" * 40,
+                        selected_domain_name="current_selected.path_mode_oid_json",
+                        selected_domain=dict(rows=1, bytes=1, sha256="e" * 64),
+                        cache_root="/content/mmc-public-pilot/cache",
+                        source_receipts=["/content/mmc-public-pilot/cache/one.json"], commands={})
+
+        def draft(value=expected, raw=donor):
+            return port_delta.scoped_controller_authoring_binding(
+                value, expected_sha256=pin(port_delta.canonical_scoped_metadata(value))["sha256"],
+                donor_plan_bytes=raw)
+
+        binding = draft()
+        self.assertEqual(json.loads(binding)["stages"], {})
+        other_root = copy.deepcopy(expected)
+        other_root["cache_root"] = "/mnt/reviewed-job-cache"
+        other_root["source_receipts"] = ["/mnt/reviewed-job-cache/scope/current-source.json"]
+        self.assertEqual(json.loads(draft(other_root))["source_receipts"], other_root["source_receipts"])
+        for root in ("relative/cache", "/", "//server/cache", "/mnt/../cache", "/mnt/cache/", "/mnt//cache"):
+            bad = copy.deepcopy(expected)
+            bad["cache_root"] = root
+            with self.assertRaisesRegex(ValueError, "normalized absolute POSIX cache root"):
+                draft(bad)
+        with self.assertRaisesRegex(ValueError, "input pin mismatch"):
+            draft(raw=donor + b" ")
+        for paths in [["/content/mmc-public-pilot/cache/../one.json"],
+                      ["/content/mmc-public-pilot/cache/one.json", "/content/mmc-public-pilot/cache/a/one.json"],
+                      ["/content/mmc-public-pilot/cache/one.json", "/content/mmc-public-pilot/cache/a/ONE.json"],
+                      ["/tmp/one.json"]]:
+            bad = copy.deepcopy(expected)
+            bad["source_receipts"] = paths
+            with self.assertRaisesRegex(ValueError, "receipt paths"):
+                draft(bad)
+        bad = copy.deepcopy(expected)
+        bad["commands"] = {"next": dict(name="next", prefix=["python"], options=[])}
+        with self.assertRaisesRegex(ValueError, "next/slice pair"):
+            draft(bad)
+        # Test the exact role shape in isolation as well as the end-to-end
+        # authoring regression above; these are never executed.
+        preamble = ("import json\nSCOPED_AUTHORING = json.loads(" + repr(binding.decode("ascii")) + ")\n"
+                    "assert actual_head == SCOPED_AUTHORING['source_head']\n"
+                    "assert actual_tree == SCOPED_AUTHORING['source_tree']\n"
+                    "assert actual_count == SCOPED_AUTHORING['donor_rows']\n"
+                    "assert actual_domain == SCOPED_AUTHORING['selected_domain']\n"
+                    "assert plan['source_receipts'] == SCOPED_AUTHORING['source_receipts']\n")
+        data = json.loads(binding)
+        port_delta._scoped_authoring_role(preamble.encode(), binding, data, "runner")
+        for extra in ["SCOPED_AUTHORING = {}\n", "SCOPED_AUTHORING['source_head'] = 'old'\n",
+                      "x = SCOPED_AUTHORING[key]\n", "def f(SCOPED_AUTHORING): pass\n",
+                      "SCOPED_AUTHORING['source_receipts'].append('wrong')\n"]:
+            with self.assertRaisesRegex(ValueError, "scoped authoring"):
+                port_delta._scoped_authoring_role((preamble + extra).encode(), binding, data, "runner")
+        broken = preamble.replace("assert plan['source_receipts'] == SCOPED_AUTHORING['source_receipts']",
+                                  "assert True or plan['source_receipts'] == SCOPED_AUTHORING['source_receipts']")
+        with self.assertRaisesRegex(ValueError, "source receipt guard"):
+            port_delta._scoped_authoring_role(broken.encode(), binding, data, "runner")
+
+    def test_cofit_selected_nested_git_text_controls_are_exact_metadata_only(self):
+        import copy
+        import port_delta
+
+        # Exact ten ordinary tracked mode/OID rows from actual Glue #5879's
+        # unsafe-union rejection. The independent donor metadata matched all;
+        # not a hidden workspace scan, not the separate old C custody.
+        rows = [
+            dict(path="app/.gitignore", mode="100644", oid="26579098199e991527a9e60619237601ebb60ecc"),
+            dict(path="client-testkit/.gitignore", mode="100644", oid="3d50adb4b93ce7b38f9935e2e7a37cc46ffe764b"),
+            dict(path="companion/.gitignore", mode="100644", oid="fe9871564eaa61b13323c57379a0af0db5ac2fef"),
+            dict(path="mods/epic-knights/.gitignore", mode="100644", oid="9456767bf91fbd3edf9a4d67af984f9d5e03eba8"),
+            dict(path="recompiler/fabric-shim/.gitignore", mode="100644", oid="9f2a078806e1b8600d753f53ee7437b168a1b55b"),
+            dict(path="recompiler/fixtures/sethome/.gitignore", mode="100644", oid="21dbf1304bbfaf83fb5c9b43ad18cb7f2ba018b0"),
+            dict(path="reference-client-testkit/.gitignore", mode="100644", oid="abc78ba75aadd92886791870acfb674e6143623b"),
+            dict(path="reference-client-testkit/neo-26.1/.gitignore", mode="100644", oid="da88288c09e7f7deee5668818e055bf23bfbc391"),
+            dict(path="site/.gitignore", mode="100644", oid="1f91fec8f03d3497d323b7fa653cdee748d284c9"),
+            dict(path="tests/fixtures/host-resource-stack/.gitattributes", mode="100644", oid="eefd47e126a09de55fdc4340363b39b11ec335ed"),
+        ]
+        with self.assertRaisesRegex(ValueError, "unsafe, duplicate or case-aliased"):
+            port_delta._cofit_union_rows(rows)
+        self.assertTrue(hasattr(port_delta, "_cofit_git_text_controls"),
+                        "explicit nested Git text control metadata is missing")
+        expected = {row["path"]: (row["mode"], "blob", row["oid"], None) for row in rows}
+        head = "b4361150db0014faed7972c708499f0611782479"
+        root = Path("not-read-by-this-metadata-fixture")
+        with mock.patch.object(port_delta, "_public_tree_entries", return_value=expected) as read:
+            reviewed = port_delta._cofit_git_text_controls(root, head, list(reversed(rows)))
+            read.assert_called_once_with(root, head, list(expected), include_sizes=False)
+        self.assertEqual(reviewed, rows)
+        self.assertEqual(port_delta._cofit_union_rows(rows, git_text_paths=set(expected)), rows)
+        with self.assertRaisesRegex(ValueError, "unsafe, duplicate or case-aliased"):
+            port_delta._cofit_union_rows(rows, git_text_paths=set(expected) - {rows[-1]["path"]})
+        for path in ("app/.env", ".hidden/app/.gitignore", "app/../.gitignore", ".gitignore",
+                     "scripts/nested/.gitignore", "app/.git/objects/.gitattributes"):
+            bad = [dict(rows[0], path=path)]
+            with mock.patch.object(port_delta, "_public_tree_entries", side_effect=AssertionError("unexpected Git")):
+                with self.assertRaisesRegex(ValueError, "unsafe or duplicate nested Git text"):
+                    port_delta._cofit_git_text_controls(root, head, bad)
+            if path == ".gitignore":  # Existing fixed root control is not changed.
+                self.assertEqual(port_delta._cofit_union_rows(bad), bad)
+            else:
+                with self.assertRaisesRegex(ValueError, "unsafe, duplicate or case-aliased"):
+                    port_delta._cofit_union_rows(bad, git_text_paths={path})
+        for change in (dict(mode="100755"), dict(mode="120000"), dict(oid="0" * 40)):
+            bad = copy.deepcopy(rows)
+            bad[0].update(change)
+            with mock.patch.object(port_delta, "_public_tree_entries", return_value=expected):
+                with self.assertRaisesRegex(ValueError, "unsafe or duplicate|exact donor Git metadata"):
+                    port_delta._cofit_git_text_controls(root, head, bad)
+        with self.assertRaisesRegex(ValueError, "unsafe or duplicate nested Git text"):
+            port_delta._cofit_git_text_controls(root, head, rows + [dict(rows[0], path="APP/.gitignore")])
+
+    def test_scoped_metadata_contract_binds_real_direct_git_relations(self):
+        from test_port_fast_tooling import PackModTests
+        PackModTests()._with_isolated_git_fixture(self._exercise_scoped_metadata_git)
+
+    def _exercise_scoped_metadata_git(self, root):
+        import copy
+        import subprocess
+        import port_delta
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout
+
+        def oid(revision):
+            return git("rev-parse", revision).decode("ascii").strip()
+
+        git("init", "-b", "main")
+        git("config", "user.name", "Metadata fixture")
+        git("config", "user.email", "metadata@example.invalid")
+        git("config", "core.autocrlf", "false")
+        git("config", "gc.auto", "0")
+        api = root / "api"
+        api.mkdir()
+        (api / "lib.rs").write_bytes(b"// previous API\n")
+        nested = root / "shared" / "block-components"
+        nested.mkdir(parents=True)
+        (nested / "lib.rs").write_bytes(b"// exact shared dependency\n")
+        git("add", ".")
+        git("commit", "-m", "reviewed old control")
+        old, old_api = oid("HEAD"), oid("HEAD:api")
+        (api / "lib.rs").write_bytes(b"// selected current API\n")
+        git("add", "api/lib.rs")
+        git("commit", "-m", "reviewed direct selected product")
+        product, tree, current_api = oid("HEAD"), oid("HEAD^{tree}"), oid("HEAD:api")
+        wrong_parent = git("commit-tree", tree, "-p", product, "-m", "same tree, wrong parent").decode("ascii").strip()
+        selected = dict(version=1, repo="devmogged/moddedMC-rust", receipts={}, git={
+            "product": dict(head=product, tree=tree, parents=[old],
+                            subtrees={"api": current_api,
+                                      "shared/block-components": oid("HEAD:shared/block-components")}),
+        })
+
+        def bind(contract):
+            pin = hashlib.sha256(port_delta.canonical_scoped_metadata(contract)).hexdigest()
+            return json.loads(port_delta.scoped_controller_metadata_contract(
+                root, contract, expected_sha256=pin, receipt_bytes={}))
+
+        self.assertEqual(bind(selected)["git"], selected["git"])
+        # A shallow boundary hides traversal parents, not the exact raw
+        # commit header. The known direct parent pin remains verifiable.
+        (root / ".git" / "shallow").write_bytes((product + "\n").encode("ascii"))
+        self.assertEqual(bind(selected)["git"], selected["git"])
+        # Actual Train used the correct product tree but a different
+        # direct parent. A tree-only comparison silently accepts it.
+        self.assertEqual(oid(f"{wrong_parent}^{{tree}}"), tree)
+        bad = copy.deepcopy(selected)
+        bad["git"]["product"]["head"] = wrong_parent
+        with self.assertRaisesRegex(ValueError, "ordered direct parent mismatch"):
+            bind(bad)
+        # Actual Atla carried the previous narrower API tree rather than
+        # the independently reviewed selected donor's dependency tree.
+        bad = copy.deepcopy(selected)
+        bad["git"]["product"]["subtrees"]["api"] = old_api
+        with self.assertRaisesRegex(ValueError, "dependency tree mismatch: api"):
+            bind(bad)
+        bad = copy.deepcopy(selected)
+        bad["git"]["product"]["subtrees"]["api/lib.rs"] = oid("HEAD:api/lib.rs")
+        with self.assertRaisesRegex(ValueError, "dependency tree mismatch: api/lib.rs"):
+            bind(bad)
+        bad = copy.deepcopy(selected)
+        bad["git"]["product"]["subtrees"]["api/../shared"] = current_api
+        with self.assertRaisesRegex(ValueError, "unsafe or excessive"):
+            bind(bad)
+        bad = copy.deepcopy(selected)
+        bad["git"]["product"]["tree"] = oid(f"{old}^{{tree}}")
+        with self.assertRaisesRegex(ValueError, "root tree mismatch"):
+            bind(bad)
 
     def test_cofit_scope_named_actual_control_and_selected_union_domains(self):
         import port_delta
@@ -252,7 +1032,9 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
         }
         unrelated = {"shared/unrelated-bp.rs": b"pub fn unrelated() {}\n",
                      "mods/other/src/lib.rs": b'#[path = "../../../shared/unrelated-bp.rs"]\nmod unrelated;\n',
-                     "mods/demo/src/excluded.txt": b"unselected non-Rust local object\n"}
+                     "mods/demo/src/excluded.txt": b"unselected non-Rust local object\n",
+                     "app/.gitignore": b"# reviewed nested text control\n",
+                     "tests/fixtures/demo/.gitattributes": b"# reviewed nested text attributes\n"}
         write(dict(product, **unrelated))
         git("add", *product, *unrelated)
         git("commit", "-m", "exact selected product")
@@ -291,7 +1073,8 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             value = oid(f"{head}:{path}")
             return root / ".git" / "objects" / value[:2] / value[2:]
 
-        for path in ("scripts/test_excluded.py", "mods/demo/src/excluded.txt"):
+        for path in ("scripts/test_excluded.py", "mods/demo/src/excluded.txt",
+                     "app/.gitignore", "tests/fixtures/demo/.gitattributes"):
             loose_object(path).unlink()
             self.assertNotEqual(subprocess.run(["git", "cat-file", "-t", oid(f"{head}:{path}")],
                                                cwd=root, capture_output=True).returncode, 0)
@@ -342,6 +1125,35 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
                              dict(bytes=len(new_union), sha256=hashlib.sha256(new_union).hexdigest()))
             self.assertNotEqual(ledger_domains["selected_union"], domains["selected_union"])
             self.assertNotIn("selected_product_ledger", domains)
+
+            # Tracked text-control blobs are absent from the partial store;
+            # exact donor ls-tree mode/OID metadata still suffices here.
+            text_rows = [row(p) for p in ("app/.gitignore", "tests/fixtures/demo/.gitattributes")]
+            text_scope = copy.deepcopy(scope)
+            text_scope["selected_rows"].extend(text_rows)
+            with self.assertRaisesRegex(ValueError, "unsafe, duplicate or case-aliased"):
+                port_delta.cofit_scope_receipt(root, text_scope, inventory=inventory)
+            text_scope["selected_git_text_controls"] = text_rows
+            text_report = port_delta.cofit_scope_receipt(root, text_scope, inventory=inventory)
+            self.assertFalse(any(text_report[k] for k in
+                                 ("admission", "git_membership_verified", "content_verified", "provisioned")))
+            text_domains = text_report["domains"]
+            self.assertEqual(text_domains["control_full"], domains["control_full"])
+            self.assertEqual(text_domains["control_scripts"], domains["control_scripts"])
+            self.assertEqual(text_domains["control_non_scripts"], domains["control_non_scripts"])
+            raw = json.dumps(text_rows, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+            self.assertEqual(text_domains["selected_git_text_controls"], dict(
+                paths=[r["path"] for r in text_rows], git_metadata_verified=True, rows=2,
+                path_mode_oid_json=dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())))
+            self.assertNotIn("selected_git_text_controls", domains)
+            missing = copy.deepcopy(text_scope)
+            missing["selected_rows"] = [r for r in missing["selected_rows"] if r["path"] != text_rows[0]["path"]]
+            with self.assertRaisesRegex(ValueError, "disagree with selected union"):
+                port_delta.cofit_scope_receipt(root, missing, inventory=inventory)
+            wrong = copy.deepcopy(text_scope)
+            wrong["selected_git_text_controls"][0]["oid"] = "0" * 40
+            with self.assertRaisesRegex(ValueError, "exact donor Git metadata"):
+                port_delta.cofit_scope_receipt(root, wrong, inventory=inventory)
 
             def reject(revise, error, other_inventory=inventory, *, source_scope=scope):
                 altered = copy.deepcopy(source_scope)

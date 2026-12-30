@@ -261,6 +261,47 @@ def strict_config_fixture(scenario_path: Path, arg: str) -> tuple[Path, str]:
     return source_path, dest
 
 
+MAX_SCREEN_UPLOAD_FIXTURE_BYTES = 64 << 10
+
+
+def screen_upload_fixture_spec(arg: str) -> tuple[str, str]:
+    """Only an authored, named, reviewed schematic fixture; no arbitrary local file."""
+    words = arg.split()
+    if len(words) != 3 or words[0] != "screen-upload":
+        raise ValueError("screen-upload requires one reviewed fixture and decoded SHA256")
+    relative, expected = words[1:]
+    part = r"[a-z0-9][a-z0-9_-]{0,79}"
+    if (not re.fullmatch(r"tests/fixtures/(?:" + part + r"/)+" + part + r"\.nbt\.hex", relative)
+            or not re.fullmatch(r"[0-9a-f]{64}", expected)
+            or _datapack_reserved(relative.split("/"))):
+        raise ValueError("unsafe screen-upload fixture source or digest")
+    return relative, expected
+
+
+def screen_upload_fixture_hex(lines: list[str], expected: str) -> str:
+    if (len(lines) != 1 or not 4 <= len(lines[0]) <= MAX_SCREEN_UPLOAD_FIXTURE_BYTES * 2
+            or len(lines[0]) % 2
+            or not re.fullmatch(r"[0-9a-f]+", lines[0])):
+        raise ValueError("screen-upload needs a bounded one-line lowercase hex fixture")
+    raw = bytes.fromhex(lines[0])
+    if not raw.startswith(b"\x1f\x8b") or hashlib.sha256(raw).hexdigest() != expected:
+        raise ValueError("screen-upload compressed fixture digest mismatch")
+    return lines[0]
+
+
+def strict_screen_upload_command(arg: str) -> str:
+    relative, expected = screen_upload_fixture_spec(arg)
+    source = no_symlink_path(ROOT / relative)
+    if (not source.is_relative_to(ROOT / "tests" / "fixtures") or not source.is_file()
+            or source.stat().st_size > MAX_SCREEN_UPLOAD_FIXTURE_BYTES * 2 + 2):
+        raise ValueError("screen-upload requires a regular bounded reviewed fixture")
+    raw = source.read_bytes()
+    if len(raw) > MAX_SCREEN_UPLOAD_FIXTURE_BYTES * 2 + 2:
+        raise ValueError("screen-upload fixture changed size while reading")
+    payload = screen_upload_fixture_hex(raw.decode("ascii").splitlines(), expected)
+    return f"screen-upload {source.name.removesuffix('.hex')} {payload}"
+
+
 class OtherProfile(ValueError):
     """A recognized directive needs a different runner. The rest is still unvalidated."""
 
@@ -327,6 +368,18 @@ def strict_datapack_fixture(arg: str) -> tuple[Path, str, tuple[Path, ...]]:
         raise ValueError("strict datapack requires a source and simple destination")
     source, members = strict_datapack_members(ROOT, parts[0])
     return source, parts[1], members
+
+
+def bot_name_issue(name: str) -> str | None:
+    """Mirror the owner's literal Java login name transport and name checks."""
+    # SLoginStart writes a 16-byte bounded UTF-8 string (Rust str::len).
+    # The owner login validator also refuses ASCII space and Unicode Cc.
+    size = len(name.encode("utf-8"))
+    if not 1 <= size <= 16:
+        return f"botstart name has {size} UTF-8 bytes; Java login requires 1..16"
+    if re.search(r"[ \x00-\x1f\x7f-\x9f]", name):
+        return "botstart name contains a space or control character"
+    return None
 
 
 def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
@@ -428,8 +481,14 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
         elif verb in {"cmd", "bot", "botstart", "botselect"} and not arg:
             raise ValueError(f"{source}:{n}: {verb} needs an argument")
         elif verb == "botstart":
+            if issue := bot_name_issue(arg):
+                raise ValueError(f"{source}:{n}: {issue}")
             bots.add(arg)
             bot_started_this_boot = True
+        elif verb == "bot" and arg.split(None, 1)[0] == "screen-upload":
+            if source != path.name or not bots:
+                raise ValueError(f"{source}:{n}: screen-upload requires a direct live bot scenario")
+            strict_screen_upload_command(arg)
         elif (verb == "botselect" and arg not in bots) or (verb == "bot" and not bots):
             raise ValueError(f"{source}:{n}: {line[:120]} requires an earlier botstart for this bot")
     if not first_boot or booted:
@@ -1274,6 +1333,8 @@ def run_scenario(
             return out
 
         expanded = strict_lines if strict_proof else expand_lines(scenario_path)
+        if not strict_proof and any(line.split(None, 2)[:2] == ["bot", "screen-upload"] for line in expanded):
+            raise ValueError("screen-upload requires live strict fast v3")
         final_reject_start = _trailing_reject_start(expanded)
         if cache_dir is not None:
             cached = False
@@ -1339,6 +1400,10 @@ def run_scenario(
                 current_bot = bots[arg]
             elif verb == "bot":
                 assert current_bot is not None and current_bot.stdin is not None
+                if arg.split(None, 1)[:1] == ["screen-upload"]:
+                    if not strict_proof:
+                        raise ValueError("screen-upload requires live strict fast v3")
+                    arg = strict_screen_upload_command(arg)
                 current_bot.stdin.write(arg + "\n")
                 current_bot.stdin.flush()
                 if BOT_EXPECT_RE.match(arg):

@@ -1,0 +1,8 @@
+{
+  "enabled": false,
+  "dungeonWeight": 10,
+  "netherFortressWeight": 8,
+  "jungleTempleWeight": 8,
+  "desertTempleWeight": 8,
+  "itemQuality": 0
+}

@@ -138,6 +138,46 @@ class TestFastScenario(unittest.TestCase):
         # a previous exploratory result or fast disposable exit.
         self.enterContext(patch.dict(os.environ, {"MMC_SCENARIO_CACHE": "off", "MMC_FAST_SHUTDOWN": "0"}))
 
+    def test_named_screen_upload_source_requires_exact_reviewed_fixture(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        fixture = root / "tests/fixtures/create-cannon/paid.nbt.hex"
+        fixture.parent.mkdir(parents=True)
+        data = bytes.fromhex("1f8b010203")
+        digest = hashlib.sha256(data).hexdigest()
+        fixture.write_text(data.hex() + "\n", encoding="ascii")
+        name = fixture.relative_to(root).as_posix()
+        scenario = root / "paid.txt"
+        command = f"screen-upload {name} {digest}"
+        scenario.write_text(f"start frozen\nbotstart owner\nbot {command}\nstop\n", encoding="utf-8")
+        with patch.object(fast_scenario, "ROOT", root):
+            self.assertEqual(fast_scenario.strict_screen_upload_command(command),
+                             "screen-upload paid.nbt 1f8b010203")
+            self.assertIn("bot " + command, fast_scenario.read_strict_scenario(scenario)[0])
+            with (patch.object(fast_scenario, "strict_screen_upload_command") as upload,
+                  patch.object(fast_scenario.subprocess, "Popen") as launch):
+                result = fast_scenario.run_scenario(
+                    scenario, server_exe=Path(sys.executable), bot_exe=Path(sys.executable),
+                    strict_proof=False, no_cache=True, quiet=True,
+                    run_dir_override=root / "not-strict")
+                self.assertFalse(result.passed)
+                self.assertTrue(any("screen-upload requires live strict fast v3" in f for f in result.failures))
+                upload.assert_not_called()
+                launch.assert_not_called()
+            for bad in (f"screen-upload ../paid.nbt.hex {digest}",
+                        f"screen-upload {name} {'0' * 64}",
+                        f"screen-upload {name} {digest} extra"):
+                with self.assertRaises(ValueError):
+                    fast_scenario.strict_screen_upload_command(bad)
+            fixture.write_bytes(b"\xef\xbb\xbf" + data.hex().encode("ascii") + b"\n")
+            with self.assertRaises(UnicodeDecodeError):
+                fast_scenario.strict_screen_upload_command(command)
+            fixture.write_text("1f8b0102\n", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                fast_scenario.strict_screen_upload_command(command)
+            fixture.write_text("1f8b\n010203\n", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "one-line lowercase hex"):
+                fast_scenario.strict_screen_upload_command(command)
+
     def test_preflight_reports_all_bad_fixtures_and_shared_step_locations(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         helpers = root / "tests/fixtures/scenario-steps"
@@ -319,6 +359,64 @@ class TestFastScenario(unittest.TestCase):
         with patch.object(fast_scenario, "ROOT", root), self.assertRaisesRegex(
                 ValueError, r"scenario-steps/bad-sprint\.txt:2: actorless sprint completion report is player-only"):
             fast_scenario.read_strict_scenario(write("included", (command, "steps bad-sprint")))
+
+    def test_strict_preflight_rejects_impossible_literal_bot_login_names(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+
+        def write(name, actor):
+            path = root / (name + ".txt")
+            path.write_text(f"start frozen\nbotstart {actor}\nbotselect {actor}\nstop\n", encoding="utf-8")
+            return path
+
+        # The actual rejected actor is 17 ASCII bytes; the owner serializer's
+        # bound is bytes, not characters. Keep its accepted literal names.
+        for actor, size in (("AlwaysStashKeeper", 17), ("é" * 9, 18)):
+            with self.subTest(actor=actor), self.assertRaisesRegex(
+                    ValueError, rf"bad\.txt:2: botstart name has {size} UTF-8 bytes; Java login requires 1\.\.16"):
+                fast_scenario.read_strict_scenario(write("bad", actor))
+        for actor in ("AlwaysStashKeep", "ABCDEFGHIJKLMNOP", "é" * 8, "a-b"):
+            with self.subTest(actor=actor):
+                parsed, _ = fast_scenario.read_strict_scenario(write("valid", actor))
+                self.assertEqual(parsed, ["start frozen", f"botstart {actor}", f"botselect {actor}", "stop"])
+        for actor in ("two words", "a\x7fb", "a\x80b"):
+            with self.subTest(actor=actor), self.assertRaisesRegex(
+                    ValueError, r"bad\.txt:2: botstart name contains a space or control character"):
+                fast_scenario.read_strict_scenario(write("bad", actor))
+
+        helpers = root / "tests/fixtures/scenario-steps"
+        helpers.mkdir(parents=True)
+        (helpers / "bad-actor.txt").write_text("# explicit actor\nbotstart AlwaysStashKeeper\n", encoding="utf-8")
+        parent = root / "included.txt"
+        parent.write_text("start frozen\nsteps bad-actor\nstop\n", encoding="utf-8")
+        with patch.object(fast_scenario, "ROOT", root), self.assertRaisesRegex(
+                ValueError, r"scenario-steps/bad-actor\.txt:2: botstart name has 17 UTF-8 bytes"):
+            fast_scenario.read_strict_scenario(parent)
+
+    def test_native_capsule_uses_same_literal_name_gate_in_source_and_includes(self):
+        from native_batch import inspect_inputs, check_literal_botstart_name
+
+        cases = [{"name": "demo"}]
+        packages = {"demo.mmc"}
+        scene = "tests/scenarios/demo.txt"
+        helper = "tests/fixtures/scenario-steps/bad-actor.txt"
+
+        def check(source, extra=None):
+            bodies = {scene: source.splitlines(), **(extra or {})}
+            inspect_inputs(cases, packages, bodies.__getitem__, lambda *paths: None,
+                           profile="importer", infer_seeds=True)
+
+        header = "mods target/mods/demo.mmc\nstart\n"
+        with self.assertRaisesRegex(ValueError, r"demo\.txt:3: botstart name has 17 UTF-8 bytes"):
+            check(header + "botstart AlwaysStashKeeper\nstop\n")
+        with self.assertRaisesRegex(ValueError, r"bad-actor\.txt:2: botstart name has 17 UTF-8 bytes"):
+            check(header + "steps bad-actor\nstop\n",
+                  {helper: ["# explicit actor", "botstart AlwaysStashKeeper"]})
+        check(header + "botstart ABCDEFGHIJKLMNOP\nstop\n")
+        check(header + "botstart " + "é" * 8 + "\nstop\n")
+        # Legacy quoting is not interpreted as a literal by this shared check.
+        for line in ('botstart "AlwaysStashKeeper"', "botstart two words",
+                     "cmd say botstart AlwaysStashKeeper"):
+            check_literal_botstart_name(line, scene, 3)
 
     def test_line_stream_wakeup(self):
         stream = fast_scenario.LineStream()

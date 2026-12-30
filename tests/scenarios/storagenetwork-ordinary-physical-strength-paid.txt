@@ -1,0 +1,456 @@
+# Exact released ordinary SSN machine physical strength, actual paid shell placement/mining and blank Drawer TNT control. No imprint/linked inventory route.
+# Native and Stock use bounded real physical attempts; longer Stock mining windows deliberately do not qualify matching client timing or direct player mining ages.
+# -Seed 6621
+mods target/mods/storagenetwork.mmc
+start frozen
+await 30 moddedmc: loaded storagenetwork
+await-cmd 45 ^Completed overworld game time 6621001: 0 tick\(s\)$ && tick query completed 6621001
+cmd forceload add 0 0 15 15
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6621002: 5 tick\(s\)$ && tick query completed 6621002
+await-cmd 45 \bSSNPHYS_LOADED$ && execute if loaded 2 150 5 if loaded 12 150 13 run say SSNPHYS_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd fill 9 149 9 15 149 15 minecraft:obsidian
+cmd setblock 10 150 13 minecraft:dirt
+cmd setworldspawn 2 150 2
+botstart SsnPhysicsKeeper
+await 30 \[bot\] joined as SsnPhysicsKeeper
+bot physics manual
+cmd gamemode survival SsnPhysicsKeeper
+await-cmd 45 SsnPhysicsKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SsnPhysicsKeeper UUID
+cmd item replace entity SsnPhysicsKeeper hotbar.0 with storagenetwork:master 1
+cmd item replace entity SsnPhysicsKeeper hotbar.1 with storagenetwork:request 1
+cmd item replace entity SsnPhysicsKeeper hotbar.2 with storagenetwork:inventory 1
+cmd item replace entity SsnPhysicsKeeper hotbar.3 with storagenetwork:request_expanded 1
+cmd item replace entity SsnPhysicsKeeper hotbar.4 with storagenetwork:collector 1
+cmd item replace entity SsnPhysicsKeeper hotbar.5 with storagenetwork:exchange 1
+cmd item replace entity SsnPhysicsKeeper hotbar.6 with storagenetwork:drawer 1
+cmd item replace entity SsnPhysicsKeeper hotbar.7 with minecraft:tnt 1
+cmd item replace entity SsnPhysicsKeeper hotbar.8 with minecraft:flint_and_steel[minecraft:damage=2,minecraft:custom_data={SsnPhysics:662101}] 1
+cmd item replace entity SsnPhysicsKeeper inventory.0 with minecraft:gold_nugget[minecraft:custom_data={SsnPhysics:662102}] 3
+cmd item replace entity SsnPhysicsKeeper inventory.1 with minecraft:diamond_pickaxe[minecraft:damage=11,minecraft:custom_data={SsnPhysics:662103}] 1
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621003: 10 tick\(s\)$ && tick query completed 6621003
+await-cmd 45 \bSSNPHYS_FUNDED$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if data entity SsnPhysicsKeeper Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity SsnPhysicsKeeper Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity SsnPhysicsKeeper Inventory[{Slot:2b,id:"storagenetwork:inventory",count:1}] if data entity SsnPhysicsKeeper Inventory[{Slot:3b,id:"storagenetwork:request_expanded",count:1}] if data entity SsnPhysicsKeeper Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity SsnPhysicsKeeper Inventory[{Slot:5b,id:"storagenetwork:exchange",count:1}] if data entity SsnPhysicsKeeper Inventory[{Slot:6b,id:"storagenetwork:drawer",count:1}] if data entity SsnPhysicsKeeper Inventory[{Slot:7b,id:"minecraft:tnt",count:1}] if data entity SsnPhysicsKeeper Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:10b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SsnPhysics:662103}}}] run say SSNPHYS_FUNDED
+await-cmd 45 SsnPhysicsKeeper has the following entity data: \[.*\]$ && data get entity SsnPhysicsKeeper Inventory
+cmd tp SsnPhysicsKeeper 2.5 150 2.5 0 32
+await 20 \[bot\] teleported to .*
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+bot use 2 149 5 up
+await 20 ^\[bot\] did: use 2 149 5 up$
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621004: 18 tick\(s\)$ && tick query completed 6621004
+await-cmd 45 \bSSNPHYS_ROOT_PLACED$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 2 150 5 storagenetwork:master unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:master"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] run say SSNPHYS_ROOT_PLACED
+cmd tp SsnPhysicsKeeper 6.5 150 2.5 0 32
+await 20 \[bot\] teleported to .*
+bot hotbar 1
+await 20 ^\[bot\] did: hotbar 1$
+bot use 6 149 5 up
+await 20 ^\[bot\] did: use 6 149 5 up$
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621005: 26 tick\(s\)$ && tick query completed 6621005
+await-cmd 45 \bSSNPHYS_REQUEST_PLACED$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 6 150 5 storagenetwork:request unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] run say SSNPHYS_REQUEST_PLACED
+cmd tp SsnPhysicsKeeper 10.5 150 2.5 0 32
+await 20 \[bot\] teleported to .*
+bot hotbar 2
+await 20 ^\[bot\] did: hotbar 2$
+bot use 10 149 5 up
+await 20 ^\[bot\] did: use 10 149 5 up$
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621006: 34 tick\(s\)$ && tick query completed 6621006
+await-cmd 45 \bSSNPHYS_INVENTORY_PLACED$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 10 150 5 storagenetwork:inventory unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:inventory"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] run say SSNPHYS_INVENTORY_PLACED
+cmd tp SsnPhysicsKeeper 2.5 150 6.5 0 32
+await 20 \[bot\] teleported to .*
+bot hotbar 3
+await 20 ^\[bot\] did: hotbar 3$
+bot use 2 149 9 up
+await 20 ^\[bot\] did: use 2 149 9 up$
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621007: 42 tick\(s\)$ && tick query completed 6621007
+await-cmd 45 \bSSNPHYS_EXPANDED_PLACED$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 2 150 9 storagenetwork:request_expanded unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request_expanded"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] run say SSNPHYS_EXPANDED_PLACED
+cmd tp SsnPhysicsKeeper 6.5 150 6.5 0 32
+await 20 \[bot\] teleported to .*
+bot hotbar 4
+await 20 ^\[bot\] did: hotbar 4$
+bot use 6 149 9 up
+await 20 ^\[bot\] did: use 6 149 9 up$
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621008: 50 tick\(s\)$ && tick query completed 6621008
+await-cmd 45 \bSSNPHYS_COLLECTOR_PLACED$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 6 150 9 storagenetwork:collector unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:collector"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] run say SSNPHYS_COLLECTOR_PLACED
+cmd tp SsnPhysicsKeeper 10.5 150 6.5 0 32
+await 20 \[bot\] teleported to .*
+bot hotbar 5
+await 20 ^\[bot\] did: hotbar 5$
+bot use 10 149 9 up
+await 20 ^\[bot\] did: use 10 149 9 up$
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621009: 58 tick\(s\)$ && tick query completed 6621009
+await-cmd 45 \bSSNPHYS_EXCHANGE_PLACED$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 10 150 9 storagenetwork:exchange unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:exchange"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] run say SSNPHYS_EXCHANGE_PLACED
+cmd tp SsnPhysicsKeeper 12.5 150 10.5 0 32
+await 20 \[bot\] teleported to .*
+bot hotbar 6
+await 20 ^\[bot\] did: hotbar 6$
+bot use 12 149 13 up
+await 20 ^\[bot\] did: use 12 149 13 up$
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621010: 66 tick\(s\)$ && tick query completed 6621010
+await-cmd 45 \bSSNPHYS_DRAWER_PLACED$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 12 150 13 storagenetwork:drawer unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:drawer"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:drawer"}}] run say SSNPHYS_DRAWER_PLACED
+await-cmd 45 \bSSNPHYS_ALL_PAID_PLACEMENTS$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 2 150 5 storagenetwork:master if block 6 150 5 storagenetwork:request if block 10 150 5 storagenetwork:inventory if block 2 150 9 storagenetwork:request_expanded if block 6 150 9 storagenetwork:collector if block 10 150 9 storagenetwork:exchange if block 12 150 13 storagenetwork:drawer unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:master"}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request"}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:inventory"}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request_expanded"}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:collector"}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:exchange"}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:drawer"}] if data entity SsnPhysicsKeeper Inventory[{Slot:7b,id:"minecraft:tnt",count:1}] if data entity SsnPhysicsKeeper Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:10b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SsnPhysics:662103}}}] run say SSNPHYS_ALL_PAID_PLACEMENTS
+await-cmd 45 SsnPhysicsKeeper has the following entity data: \[.*\]$ && data get entity SsnPhysicsKeeper Inventory
+await-cmd 45 SsnPhysicsKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SsnPhysicsKeeper UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded storagenetwork
+await-cmd 45 ^Completed overworld game time 6621011: 66 tick\(s\)$ && tick query completed 6621011
+botstart SsnPhysicsKeeper
+await 30 \[bot\] joined as SsnPhysicsKeeper
+bot physics manual
+await-cmd 45 SsnPhysicsKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SsnPhysicsKeeper UUID
+await-cmd 45 \bSSNPHYS_COLD_PLACEMENTS$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 2 150 5 storagenetwork:master if block 6 150 5 storagenetwork:request if block 10 150 5 storagenetwork:inventory if block 2 150 9 storagenetwork:request_expanded if block 6 150 9 storagenetwork:collector if block 10 150 9 storagenetwork:exchange if block 12 150 13 storagenetwork:drawer unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:master"}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request"}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:inventory"}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request_expanded"}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:collector"}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:exchange"}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:drawer"}] if data entity SsnPhysicsKeeper Inventory[{Slot:7b,id:"minecraft:tnt",count:1}] if data entity SsnPhysicsKeeper Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:10b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SsnPhysics:662103}}}] run say SSNPHYS_COLD_PLACEMENTS
+await-cmd 45 SsnPhysicsKeeper has the following entity data: \[.*\]$ && data get entity SsnPhysicsKeeper Inventory
+cmd tp SsnPhysicsKeeper 2.5 150 2.5 0 22
+await 20 \[bot\] teleported to .*
+bot hotbar 6
+await 20 ^\[bot\] did: hotbar 6$
+await-cmd 45 \bSSNPHYS_ROOT_EMPTY_HAND$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 2 150 5 storagenetwork:master unless data entity SsnPhysicsKeeper Inventory[{Slot:6b}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:master"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] run say SSNPHYS_ROOT_EMPTY_HAND
+bot dig start 2 150 5 north
+await 20 ^\[bot\] did: dig start 2 150 5 north$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621012: 70 tick\(s\)$ && tick query completed 6621012
+bot dig abort
+await 20 ^\[bot\] did: dig abort$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621013: 74 tick\(s\)$ && tick query completed 6621013
+await-cmd 45 \bSSNPHYS_ROOT_SHORT_ABORT$ && execute if block 2 150 5 storagenetwork:master unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:master"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_ROOT_SHORT_ABORT
+bot dig start 2 150 5 north
+await 20 ^\[bot\] did: dig start 2 150 5 north$
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621014: 98 tick\(s\)$ && tick query completed 6621014
+bot dig finish
+await 20 ^\[bot\] did: dig finish$
+cmd tick sprint 6t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621015: 104 tick\(s\)$ && tick query completed 6621015
+await-cmd 45 \bSSNPHYS_ROOT_LONG_BREAK$ && execute if block 2 150 5 minecraft:air unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:master"}] if entity @e[type=minecraft:item,x=2.5,y=150,z=5.5,distance=..4,nbt={Item:{id:"storagenetwork:master",count:1}}] run say SSNPHYS_ROOT_LONG_BREAK
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 2.5 150 5.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:master",count:1}}]
+cmd execute positioned 2.5 150 5.5 run tp SsnPhysicsKeeper @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:master"}}]
+await 20 \[bot\] teleported to .*
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621016: 128 tick\(s\)$ && tick query completed 6621016
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:master 0
+await-cmd 45 \bSSNPHYS_ROOT_PAID_RETURN$ && execute if block 2 150 5 minecraft:air if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:master",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_ROOT_PAID_RETURN
+cmd tp SsnPhysicsKeeper 6.5 150 2.5 0 22
+await 20 \[bot\] teleported to .*
+bot hotbar 6
+await 20 ^\[bot\] did: hotbar 6$
+await-cmd 45 \bSSNPHYS_REQUEST_EMPTY_HAND$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 6 150 5 storagenetwork:request unless data entity SsnPhysicsKeeper Inventory[{Slot:6b}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] run say SSNPHYS_REQUEST_EMPTY_HAND
+bot dig start 6 150 5 north
+await 20 ^\[bot\] did: dig start 6 150 5 north$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621017: 132 tick\(s\)$ && tick query completed 6621017
+bot dig abort
+await 20 ^\[bot\] did: dig abort$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621018: 136 tick\(s\)$ && tick query completed 6621018
+await-cmd 45 \bSSNPHYS_REQUEST_SHORT_ABORT$ && execute if block 6 150 5 storagenetwork:request unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_REQUEST_SHORT_ABORT
+bot dig start 6 150 5 north
+await 20 ^\[bot\] did: dig start 6 150 5 north$
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621019: 160 tick\(s\)$ && tick query completed 6621019
+bot dig finish
+await 20 ^\[bot\] did: dig finish$
+cmd tick sprint 6t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621020: 166 tick\(s\)$ && tick query completed 6621020
+await-cmd 45 \bSSNPHYS_REQUEST_LONG_BREAK$ && execute if block 6 150 5 minecraft:air unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request"}] if entity @e[type=minecraft:item,x=6.5,y=150,z=5.5,distance=..4,nbt={Item:{id:"storagenetwork:request",count:1}}] run say SSNPHYS_REQUEST_LONG_BREAK
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 6.5 150 5.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:request",count:1}}]
+cmd execute positioned 6.5 150 5.5 run tp SsnPhysicsKeeper @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:request"}}]
+await 20 \[bot\] teleported to .*
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621021: 190 tick\(s\)$ && tick query completed 6621021
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:request 0
+await-cmd 45 \bSSNPHYS_REQUEST_PAID_RETURN$ && execute if block 6 150 5 minecraft:air if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_REQUEST_PAID_RETURN
+cmd tp SsnPhysicsKeeper 10.5 150 2.5 0 22
+await 20 \[bot\] teleported to .*
+bot hotbar 6
+await 20 ^\[bot\] did: hotbar 6$
+await-cmd 45 \bSSNPHYS_INVENTORY_EMPTY_HAND$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 10 150 5 storagenetwork:inventory unless data entity SsnPhysicsKeeper Inventory[{Slot:6b}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:inventory"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] run say SSNPHYS_INVENTORY_EMPTY_HAND
+bot dig start 10 150 5 north
+await 20 ^\[bot\] did: dig start 10 150 5 north$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621022: 194 tick\(s\)$ && tick query completed 6621022
+bot dig abort
+await 20 ^\[bot\] did: dig abort$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621023: 198 tick\(s\)$ && tick query completed 6621023
+await-cmd 45 \bSSNPHYS_INVENTORY_SHORT_ABORT$ && execute if block 10 150 5 storagenetwork:inventory unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:inventory"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_INVENTORY_SHORT_ABORT
+bot dig start 10 150 5 north
+await 20 ^\[bot\] did: dig start 10 150 5 north$
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621024: 222 tick\(s\)$ && tick query completed 6621024
+bot dig finish
+await 20 ^\[bot\] did: dig finish$
+cmd tick sprint 6t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621025: 228 tick\(s\)$ && tick query completed 6621025
+await-cmd 45 \bSSNPHYS_INVENTORY_LONG_BREAK$ && execute if block 10 150 5 minecraft:air unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:inventory"}] if entity @e[type=minecraft:item,x=10.5,y=150,z=5.5,distance=..4,nbt={Item:{id:"storagenetwork:inventory",count:1}}] run say SSNPHYS_INVENTORY_LONG_BREAK
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 10.5 150 5.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:inventory",count:1}}]
+cmd execute positioned 10.5 150 5.5 run tp SsnPhysicsKeeper @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:inventory"}}]
+await 20 \[bot\] teleported to .*
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621026: 252 tick\(s\)$ && tick query completed 6621026
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:inventory 0
+await-cmd 45 \bSSNPHYS_INVENTORY_PAID_RETURN$ && execute if block 10 150 5 minecraft:air if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:inventory",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_INVENTORY_PAID_RETURN
+cmd tp SsnPhysicsKeeper 2.5 150 6.5 0 22
+await 20 \[bot\] teleported to .*
+bot hotbar 6
+await 20 ^\[bot\] did: hotbar 6$
+await-cmd 45 \bSSNPHYS_EXPANDED_EMPTY_HAND$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 2 150 9 storagenetwork:request_expanded unless data entity SsnPhysicsKeeper Inventory[{Slot:6b}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request_expanded"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] run say SSNPHYS_EXPANDED_EMPTY_HAND
+bot dig start 2 150 9 north
+await 20 ^\[bot\] did: dig start 2 150 9 north$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621027: 256 tick\(s\)$ && tick query completed 6621027
+bot dig abort
+await 20 ^\[bot\] did: dig abort$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621028: 260 tick\(s\)$ && tick query completed 6621028
+await-cmd 45 \bSSNPHYS_EXPANDED_SHORT_ABORT$ && execute if block 2 150 9 storagenetwork:request_expanded unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request_expanded"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_EXPANDED_SHORT_ABORT
+bot dig start 2 150 9 north
+await 20 ^\[bot\] did: dig start 2 150 9 north$
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621029: 284 tick\(s\)$ && tick query completed 6621029
+bot dig finish
+await 20 ^\[bot\] did: dig finish$
+cmd tick sprint 6t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621030: 290 tick\(s\)$ && tick query completed 6621030
+await-cmd 45 \bSSNPHYS_EXPANDED_LONG_BREAK$ && execute if block 2 150 9 minecraft:air unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request_expanded"}] if entity @e[type=minecraft:item,x=2.5,y=150,z=9.5,distance=..4,nbt={Item:{id:"storagenetwork:request_expanded",count:1}}] run say SSNPHYS_EXPANDED_LONG_BREAK
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 2.5 150 9.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:request_expanded",count:1}}]
+cmd execute positioned 2.5 150 9.5 run tp SsnPhysicsKeeper @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:request_expanded"}}]
+await 20 \[bot\] teleported to .*
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621031: 314 tick\(s\)$ && tick query completed 6621031
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:request_expanded 0
+await-cmd 45 \bSSNPHYS_EXPANDED_PAID_RETURN$ && execute if block 2 150 9 minecraft:air if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request_expanded",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_EXPANDED_PAID_RETURN
+cmd tp SsnPhysicsKeeper 6.5 150 6.5 0 22
+await 20 \[bot\] teleported to .*
+bot hotbar 6
+await 20 ^\[bot\] did: hotbar 6$
+await-cmd 45 \bSSNPHYS_COLLECTOR_EMPTY_HAND$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 6 150 9 storagenetwork:collector unless data entity SsnPhysicsKeeper Inventory[{Slot:6b}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:collector"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] run say SSNPHYS_COLLECTOR_EMPTY_HAND
+bot dig start 6 150 9 north
+await 20 ^\[bot\] did: dig start 6 150 9 north$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621032: 318 tick\(s\)$ && tick query completed 6621032
+bot dig abort
+await 20 ^\[bot\] did: dig abort$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621033: 322 tick\(s\)$ && tick query completed 6621033
+await-cmd 45 \bSSNPHYS_COLLECTOR_SHORT_ABORT$ && execute if block 6 150 9 storagenetwork:collector unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:collector"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_COLLECTOR_SHORT_ABORT
+bot dig start 6 150 9 north
+await 20 ^\[bot\] did: dig start 6 150 9 north$
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621034: 346 tick\(s\)$ && tick query completed 6621034
+bot dig finish
+await 20 ^\[bot\] did: dig finish$
+cmd tick sprint 6t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621035: 352 tick\(s\)$ && tick query completed 6621035
+await-cmd 45 \bSSNPHYS_COLLECTOR_LONG_BREAK$ && execute if block 6 150 9 minecraft:air unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:collector"}] if entity @e[type=minecraft:item,x=6.5,y=150,z=9.5,distance=..4,nbt={Item:{id:"storagenetwork:collector",count:1}}] run say SSNPHYS_COLLECTOR_LONG_BREAK
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 6.5 150 9.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:collector",count:1}}]
+cmd execute positioned 6.5 150 9.5 run tp SsnPhysicsKeeper @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:collector"}}]
+await 20 \[bot\] teleported to .*
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621036: 376 tick\(s\)$ && tick query completed 6621036
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:collector 0
+await-cmd 45 \bSSNPHYS_COLLECTOR_PAID_RETURN$ && execute if block 6 150 9 minecraft:air if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:collector",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_COLLECTOR_PAID_RETURN
+cmd tp SsnPhysicsKeeper 10.5 150 6.5 0 22
+await 20 \[bot\] teleported to .*
+bot hotbar 6
+await 20 ^\[bot\] did: hotbar 6$
+await-cmd 45 \bSSNPHYS_EXCHANGE_EMPTY_HAND$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 10 150 9 storagenetwork:exchange unless data entity SsnPhysicsKeeper Inventory[{Slot:6b}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:exchange"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] run say SSNPHYS_EXCHANGE_EMPTY_HAND
+bot dig start 10 150 9 north
+await 20 ^\[bot\] did: dig start 10 150 9 north$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621037: 380 tick\(s\)$ && tick query completed 6621037
+bot dig abort
+await 20 ^\[bot\] did: dig abort$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621038: 384 tick\(s\)$ && tick query completed 6621038
+await-cmd 45 \bSSNPHYS_EXCHANGE_SHORT_ABORT$ && execute if block 10 150 9 storagenetwork:exchange unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:exchange"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_EXCHANGE_SHORT_ABORT
+bot dig start 10 150 9 north
+await 20 ^\[bot\] did: dig start 10 150 9 north$
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621039: 408 tick\(s\)$ && tick query completed 6621039
+bot dig finish
+await 20 ^\[bot\] did: dig finish$
+cmd tick sprint 6t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621040: 414 tick\(s\)$ && tick query completed 6621040
+await-cmd 45 \bSSNPHYS_EXCHANGE_LONG_BREAK$ && execute if block 10 150 9 minecraft:air unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:exchange"}] if entity @e[type=minecraft:item,x=10.5,y=150,z=9.5,distance=..4,nbt={Item:{id:"storagenetwork:exchange",count:1}}] run say SSNPHYS_EXCHANGE_LONG_BREAK
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 10.5 150 9.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:exchange",count:1}}]
+cmd execute positioned 10.5 150 9.5 run tp SsnPhysicsKeeper @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:exchange"}}]
+await 20 \[bot\] teleported to .*
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621041: 438 tick\(s\)$ && tick query completed 6621041
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:exchange 0
+await-cmd 45 \bSSNPHYS_EXCHANGE_PAID_RETURN$ && execute if block 10 150 9 minecraft:air if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:exchange",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_EXCHANGE_PAID_RETURN
+await-cmd 45 SsnPhysicsKeeper has the following entity data: \[.*\]$ && data get entity SsnPhysicsKeeper Inventory
+await-cmd 45 \bSSNPHYS_SIX_REAL_RETURNS$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:master",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:inventory",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request_expanded",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:collector",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:exchange",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] if block 12 150 13 storagenetwork:drawer if data entity SsnPhysicsKeeper Inventory[{Slot:7b,id:"minecraft:tnt",count:1}] if data entity SsnPhysicsKeeper Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:10b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SsnPhysics:662103}}}] run say SSNPHYS_SIX_REAL_RETURNS
+cmd tp SsnPhysicsKeeper 11.5 150 10.5 0 32
+await 20 \[bot\] teleported to .*
+bot hotbar 7
+await 20 ^\[bot\] did: hotbar 7$
+bot use 11 149 13 up
+await 20 ^\[bot\] did: use 11 149 13 up$
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621042: 446 tick\(s\)$ && tick query completed 6621042
+await-cmd 45 \bSSNPHYS_TNT_PAID_PLACEMENT$ && execute if block 11 150 13 minecraft:tnt unless data entity SsnPhysicsKeeper Inventory[{id:"minecraft:tnt"}] if block 12 150 13 storagenetwork:drawer if block 10 150 13 minecraft:dirt if data entity SsnPhysicsKeeper Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{SsnPhysics:662101}}}] run say SSNPHYS_TNT_PAID_PLACEMENT
+cmd tp SsnPhysicsKeeper 11.5 150 10.5 0 22
+await 20 \[bot\] teleported to .*
+bot hotbar 8
+await 20 ^\[bot\] did: hotbar 8$
+bot use 11 150 13 north
+await 20 ^\[bot\] did: use 11 150 13 north$
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621043: 454 tick\(s\)$ && tick query completed 6621043
+await-cmd 45 \bSSNPHYS_LIVE_TNT_IGNITION$ && execute if block 11 150 13 minecraft:air if entity @e[type=minecraft:tnt,x=11.5,y=150,z=13.5,distance=..3,limit=1] unless data entity SsnPhysicsKeeper Inventory[{id:"minecraft:tnt"}] if data entity SsnPhysicsKeeper Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{SsnPhysics:662101}}}] if block 12 150 13 storagenetwork:drawer run say SSNPHYS_LIVE_TNT_IGNITION
+cmd tp SsnPhysicsKeeper 2.5 150 2.5 0 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 100t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621044: 554 tick\(s\)$ && tick query completed 6621044
+await-cmd 45 \bSSNPHYS_DRAWER_BLAST_SURVIVES$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 12 150 13 storagenetwork:drawer if block 10 150 13 minecraft:air unless entity @e[type=minecraft:tnt,x=0,y=148,z=0,dx=15,dy=14,dz=15] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:drawer"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:drawer"}}] if data entity SsnPhysicsKeeper Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] run say SSNPHYS_DRAWER_BLAST_SURVIVES
+cmd tp SsnPhysicsKeeper 12.5 150 10.5 0 22
+await 20 \[bot\] teleported to .*
+bot hotbar 6
+await 20 ^\[bot\] did: hotbar 6$
+await-cmd 45 \bSSNPHYS_DRAWER_BLANK_HAND$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if block 12 150 13 storagenetwork:drawer unless data entity SsnPhysicsKeeper Inventory[{Slot:6b}] unless data block 12 150 13 storagenetwork_filter.patterns[0] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:drawer"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:drawer"}}] run say SSNPHYS_DRAWER_BLANK_HAND
+bot dig start 12 150 13 north
+await 20 ^\[bot\] did: dig start 12 150 13 north$
+cmd tick sprint 60t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621045: 614 tick\(s\)$ && tick query completed 6621045
+bot dig abort
+await 20 ^\[bot\] did: dig abort$
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621046: 622 tick\(s\)$ && tick query completed 6621046
+await-cmd 45 \bSSNPHYS_DRAWER_PRE_TOOL_STILL_PLACED$ && execute if block 12 150 13 storagenetwork:drawer unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:drawer"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:drawer"}}] run say SSNPHYS_DRAWER_PRE_TOOL_STILL_PLACED
+bot expect inventory-within 12 slot 10 minecraft:diamond_pickaxe 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:diamond_pickaxe 1$
+cmd tick sprint 16t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621047: 638 tick\(s\)$ && tick query completed 6621047
+bot expect inventory-within 12 slot 43 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 43 minecraft:air 0$
+bot inventory-click 10 left
+await 20 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 20t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621048: 658 tick\(s\)$ && tick query completed 6621048
+bot expect inventory-within 12 cursor minecraft:diamond_pickaxe 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond_pickaxe 1$
+bot inventory-click 43 left
+await 20 ^\[bot\] did: inventory-click 43 left$
+cmd tick sprint 20t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621049: 678 tick\(s\)$ && tick query completed 6621049
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 43 minecraft:diamond_pickaxe 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 43 minecraft:diamond_pickaxe 1$
+await-cmd 45 \bSSNPHYS_REAL_MARKED_TOOL_SELECTED$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if data entity SsnPhysicsKeeper Inventory[{Slot:7b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SsnPhysics:662103}}}] unless data entity SsnPhysicsKeeper Inventory[{Slot:10b}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{SsnPhysics:662101}}}] if block 12 150 13 storagenetwork:drawer run say SSNPHYS_REAL_MARKED_TOOL_SELECTED
+cmd tp SsnPhysicsKeeper 12.5 150 10.5 0 22
+await 20 \[bot\] teleported to .*
+bot hotbar 7
+await 20 ^\[bot\] did: hotbar 7$
+bot dig start 12 150 13 north
+await 20 ^\[bot\] did: dig start 12 150 13 north$
+cmd tick sprint 170t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621050: 848 tick\(s\)$ && tick query completed 6621050
+bot dig finish
+await 20 ^\[bot\] did: dig finish$
+cmd tick sprint 6t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621051: 854 tick\(s\)$ && tick query completed 6621051
+await-cmd 45 \bSSNPHYS_DRAWER_TOOL_BREAK$ && execute if block 12 150 13 minecraft:air if data entity SsnPhysicsKeeper Inventory[{Slot:7b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":12,"minecraft:custom_data":{SsnPhysics:662103}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:drawer"}] if entity @e[type=minecraft:item,x=12.5,y=150,z=13.5,distance=..4,nbt={Item:{id:"storagenetwork:drawer",count:1}}] unless entity @e[type=minecraft:item,x=12.5,y=150,z=13.5,distance=..4,nbt={Item:{id:"storagenetwork:drawer",components:{"minecraft:custom_data":{drawer_locked_item:"minecraft:emerald"}}}}] run say SSNPHYS_DRAWER_TOOL_BREAK
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 12.5 150 13.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"storagenetwork:drawer",count:1}}]
+cmd execute positioned 12.5 150 13.5 run tp SsnPhysicsKeeper @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"storagenetwork:drawer"}}]
+await 20 \[bot\] teleported to .*
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 6621052: 878 tick\(s\)$ && tick query completed 6621052
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:drawer 0
+await-cmd 45 \bSSNPHYS_ALL_SEVEN_PAID_RETURN_WARM$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:master",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:inventory",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request_expanded",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:collector",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:exchange",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:drawer",count:1}] if block 2 150 5 minecraft:air if block 6 150 5 minecraft:air if block 10 150 5 minecraft:air if block 2 150 9 minecraft:air if block 6 150 9 minecraft:air if block 10 150 9 minecraft:air if block 12 150 13 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:drawer"}}] unless data entity SsnPhysicsKeeper Inventory[{id:"minecraft:tnt"}] if data entity SsnPhysicsKeeper Inventory[{Slot:7b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":12,"minecraft:custom_data":{SsnPhysics:662103}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] unless data entity SsnPhysicsKeeper Inventory[{Slot:10b}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:drawer"}].components."minecraft:custom_data".drawer_locked_item run say SSNPHYS_ALL_SEVEN_PAID_RETURN_WARM
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:master 0
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:request 0
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:inventory 0
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:request_expanded 0
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:collector 0
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:exchange 0
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:drawer 0
+await-cmd 45 SsnPhysicsKeeper has the following entity data: \[.*\]$ && data get entity SsnPhysicsKeeper Inventory
+await-cmd 45 SsnPhysicsKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SsnPhysicsKeeper UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded storagenetwork
+await-cmd 45 ^Completed overworld game time 6621053: 878 tick\(s\)$ && tick query completed 6621053
+botstart SsnPhysicsKeeper
+await 30 \[bot\] joined as SsnPhysicsKeeper
+bot physics manual
+await-cmd 45 \bSSNPHYS_ALL_SEVEN_PAID_RETURN_COLD$ && execute if entity @a[name=SsnPhysicsKeeper,gamemode=survival,limit=1] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:master",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:inventory",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:request_expanded",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:collector",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:exchange",count:1}] if data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:drawer",count:1}] if block 2 150 5 minecraft:air if block 6 150 5 minecraft:air if block 10 150 5 minecraft:air if block 2 150 9 minecraft:air if block 6 150 9 minecraft:air if block 10 150 9 minecraft:air if block 12 150 13 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:inventory"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:request_expanded"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:collector"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:exchange"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=14,dz=15,nbt={Item:{id:"storagenetwork:drawer"}}] unless data entity SsnPhysicsKeeper Inventory[{id:"minecraft:tnt"}] if data entity SsnPhysicsKeeper Inventory[{Slot:7b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":12,"minecraft:custom_data":{SsnPhysics:662103}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:8b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{SsnPhysics:662101}}}] if data entity SsnPhysicsKeeper Inventory[{Slot:9b,id:"minecraft:gold_nugget",count:3,components:{"minecraft:custom_data":{SsnPhysics:662102}}}] unless data entity SsnPhysicsKeeper Inventory[{Slot:10b}] unless data entity SsnPhysicsKeeper Inventory[{id:"storagenetwork:drawer"}].components."minecraft:custom_data".drawer_locked_item run say SSNPHYS_ALL_SEVEN_PAID_RETURN_COLD
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:master 0
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:request 0
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:inventory 0
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:request_expanded 0
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:collector 0
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:exchange 0
+await-cmd 45 ^Found 1 matching item.*SsnPhysicsKeeper$ && clear SsnPhysicsKeeper storagenetwork:drawer 0
+await-cmd 45 SsnPhysicsKeeper has the following entity data: \[.*\]$ && data get entity SsnPhysicsKeeper Inventory
+await-cmd 45 SsnPhysicsKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SsnPhysicsKeeper UUID
+reject-log panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
