@@ -1250,15 +1250,10 @@ impl Smelting {
         }
         (state.experience.is_finite()
             && state.experience >= 0.0
-            && state
-                .slots
-                .iter()
-                .enumerate()
-                .all(|(slot, raw)| {
-                    raw.as_deref().is_none_or(|raw| {
-                        native_cooking_slot_stack(slot, raw) && amount(raw).is_some()
-                    })
-                }))
+            && state.slots.iter().enumerate().all(|(slot, raw)| {
+                raw.as_deref()
+                    .is_none_or(|raw| native_cooking_slot_stack(slot, raw) && amount(raw).is_some())
+            }))
         .then_some(state)
     }
 
@@ -1300,7 +1295,8 @@ impl Smelting {
             before,
             slots,
             |raw| {
-                craft.cooking_recipe(world, kind, raw)
+                craft
+                    .cooking_recipe(world, kind, raw)
                     .and_then(|recipe| admitted_native_cooking_recipe(raw, recipe))
                     .is_some()
                     && auto
@@ -1485,7 +1481,6 @@ impl Smelting {
         );
     }
 }
-
 
 #[cfg(test)]
 mod native_registered_cooking_tests {
@@ -2106,9 +2101,9 @@ fn registered_plain_cooking_stack(raw: &[u8]) -> bool {
         && fields
             .keys()
             .all(|key| matches!(key.as_str(), "id" | "count" | "components"))
-        && fields.get("components").is_none_or(|patch| {
-            matches!(patch, Value::Compound(parts) if parts.is_empty())
-        })
+        && fields
+            .get("components")
+            .is_none_or(|patch| matches!(patch, Value::Compound(parts) if parts.is_empty()))
         && station_recipe_stack(raw)
         && grid_stack(raw)
 }
@@ -2130,7 +2125,7 @@ fn admitted_native_cooking_recipe(
     (registered_plain_cooking_stack(input)
         && registered_plain_cooking_stack(&recipe.result)
         && amount(&recipe.result) == Some(1))
-        .then_some((true, recipe))
+    .then_some((true, recipe))
 }
 
 /// A vanilla potion or meal can carry inert owner labels without becoming a container.
