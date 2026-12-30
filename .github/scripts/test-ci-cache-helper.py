@@ -139,32 +139,46 @@ class CacheFreshness(unittest.TestCase):
 
     def test_historical_checkout_exit_traps_preserve_failures(self) -> None:
         workflow = (HERE.parent / "workflows/ci.yml").read_text(encoding="utf-8")
-        traps = [line.strip() for line in workflow.splitlines() if line.strip().startswith("trap 'rc=$?;")]
-        self.assertEqual(len(traps), 4)
-        self.assertEqual(len(set(traps)), 1)
-        original = traps[0]
+        traps = []
+        step = None
+        for line in workflow.splitlines():
+            text = line.strip()
+            if text.startswith("- name: "):
+                step = text.removeprefix("- name: ")
+            elif text.startswith("trap 'rc=$?;"):
+                traps.append((step, text))
+        self.assertEqual([name for name, _ in traps], [
+            "Test the Animal Dictionary with three clients on the matching server",
+            "Check Alex's Mobs collision, snowfall and player-handedness host calls",
+            "Test Enderiophage eggs and effect expiry before and after the change",
+            "Check paid Backpack Sleeping key opt-in across cold restart",
+            "Verify Alex's Mobs combat against the matching server",
+        ])
+        self.assertEqual(len(traps), 5)
+        self.assertEqual(len({trap for _, trap in traps}), 1)
         restore = 'git checkout --quiet --detach "$merged"'
         refresh = ('python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes '
                    '--target-root engine/target/debug --source-root . --source-root engine/pumpkin '
                    '--generated-root engine/pumpkin/assets/datapack')
-        self.assertEqual(original.count(restore), 1)
-        self.assertEqual(original.count(refresh), 1)
-        trap = original.replace(restore, "restore").replace(refresh, "refresh")
-        for prior in (0, 7):
-            for restore_code, refresh_code in ((0, 0), (3, 0), (0, 4)):
-                with self.subTest(prior=prior, restore=restore_code, refresh=refresh_code):
-                    script = (
-                        "set -euo pipefail\n"
-                        f"restore() {{ echo restore; return {restore_code}; }}\n"
-                        f"refresh() {{ echo refresh; return {refresh_code}; }}\n"
-                        f"{trap}\nexit {prior}\n"
-                    )
-                    result = subprocess.run(["bash", "-c", script], cwd=self.root,
-                                            capture_output=True, text=True)
-                    self.assertEqual(result.returncode, prior or int(bool(restore_code or refresh_code)),
-                                     result.stderr)
-                    self.assertEqual(result.stdout.splitlines(),
-                                     ["restore"] if restore_code else ["restore", "refresh"])
+        for name, original in traps:
+            self.assertEqual(original.count(restore), 1)
+            self.assertEqual(original.count(refresh), 1)
+            trap = original.replace(restore, "restore").replace(refresh, "refresh")
+            for prior in (0, 7):
+                for restore_code, refresh_code in ((0, 0), (3, 0), (0, 4)):
+                    with self.subTest(step=name, prior=prior, restore=restore_code, refresh=refresh_code):
+                        script = (
+                            "set -euo pipefail\n"
+                            f"restore() {{ echo restore; return {restore_code}; }}\n"
+                            f"refresh() {{ echo refresh; return {refresh_code}; }}\n"
+                            f"{trap}\nexit {prior}\n"
+                        )
+                        result = subprocess.run(["bash", "-c", script], cwd=self.root,
+                                                capture_output=True, text=True)
+                        self.assertEqual(result.returncode, prior or int(bool(restore_code or refresh_code)),
+                                         result.stderr)
+                        self.assertEqual(result.stdout.splitlines(),
+                                         ["restore"] if restore_code else ["restore", "refresh"])
 
     def test_real_offline_cargo_path_dependency_recompiled_after_backdated_abi_change(self) -> None:
         write(self.root, "Cargo.toml", '[workspace]\nmembers = ["api", "host"]\nresolver = "2"\n')
