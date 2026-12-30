@@ -471,7 +471,10 @@ fn replace_cooking(
         {
             return None;
         }
-        if index < 2 && automatic && let Some(next) = &next {
+        if index < 2
+            && automatic
+            && let Some(next) = &next
+        {
             let adding = cooking::different_input(&old, &Some(next.clone()))
                 || old.as_ref().and_then(cooking::count) < cooking::count(next);
             if adding && !crate::auto_cooking::matches(upgrade, index == 1, inventory, next) {

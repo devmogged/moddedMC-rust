@@ -466,9 +466,8 @@ impl State {
 }
 
 fn valid_recipe_id(id: &str) -> bool {
-    let simple = |byte: u8| {
-        byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_.-".contains(&byte)
-    };
+    let simple =
+        |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_.-".contains(&byte);
     id.len() <= 256
         && id.split_once(':').is_some_and(|(namespace, path)| {
             !namespace.is_empty()
@@ -884,7 +883,9 @@ mod tests {
             .collect();
         assert_eq!(state.next_recipe_use("fixture:new"), None);
         assert_eq!(state.next_recipe_use("fixture:recipe_0"), Some(2));
-        state.recipes_used.insert("fixture:recipe_0".into(), i32::MAX);
+        state
+            .recipes_used
+            .insert("fixture:recipe_0".into(), i32::MAX);
         assert_eq!(state.next_recipe_use("fixture:recipe_0"), None);
         let claims = state.recipes_used.clone();
         state.slots[0] = Some(stack("minecraft:raw_iron"));
