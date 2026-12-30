@@ -309,6 +309,7 @@ struct Memory {
     projectile_observation: Option<(Option<[u8; 16]>, [f64; 3], u64)>,
     projectile_debug: Option<ProjectileDebug>,
     stego_projectile: Option<([u8; 16], u64, [f64; 3], f64)>,
+    volitans_projectile_hit: Option<(i32, i32)>,
     contacts: HashMap<[u8; 16], Contact>,
     scan_offset: usize,
     projectiles: HashMap<[u8; 16], u64>,
@@ -1733,6 +1734,98 @@ pub(crate) fn defend_on_sight(
     choose_ground_target(world, mob, id, threat.priority, true, busy)
 }
 
+/// DragonEntity.hurt records the encounter only after damage succeeds. A
+/// rejected projectile may change the bearing, never the accepted hurt.
+pub(crate) fn volitans_accepted_hit(id: i32, hurt: (i32, i32), projectile: bool) {
+    memory(id, |m| {
+        m.volitans_projectile_hit = projectile.then_some(hurt);
+    });
+}
+
+// pollRetaliation checks the original attacker before a binding can grant
+// retained sight or redirect a mounted shooter to their vehicle.
+fn volitans_retaliation_choice(
+    id: i32,
+    hurt: (i32, i32),
+    now: u64,
+    sees: impl FnOnce(i32) -> bool,
+) -> Option<i32> {
+    let tracing = memory(id, |m| {
+        m.volitans_projectile_hit == Some(hurt)
+            && m.stego_projectile
+                .is_some_and(|(_, tick, _, _)| now.saturating_sub(tick) <= 80)
+    });
+    (!tracing || sees(hurt.0)).then_some(hurt.0)
+}
+
+pub(crate) fn volitans_retaliation(world: World<'_>, mob: Entity<'_>, hurt: (i32, i32), age: u64) {
+    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
+        return;
+    };
+    let now = tick_count();
+    let Some(attacker) = volitans_retaliation_choice(mob.id(), hurt, now, |id| {
+        entities.with_entity(world, id, |e| visible(world, mob, e)) == Some(true)
+    }) else {
+        return;
+    };
+    let previous = ai.target(mob);
+    if !set_combat_target(ai, world, mob, Some(attacker)) {
+        return;
+    }
+    let Some(target) = ai.target(mob) else {
+        return;
+    };
+    let Some((source, body, seen)) = entities
+        .with_entity(world, target, |e| {
+            Some((mobs.uuid(e)?, e.body()?, visible(world, mob, e)))
+        })
+        .flatten()
+    else {
+        return;
+    };
+    let at = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    let evidence = Track::combat(source, at, now, age, investigation_ttl(mob, at));
+    memory(mob.id(), |m| {
+        m.observe_volitans_hit(evidence, now, seen, previous != Some(target));
+    });
+}
+
+impl Track {
+    fn combat(source: [u8; 16], at: [f64; 3], now: u64, age: u64, ttl: u64) -> Self {
+        let observed = now.saturating_sub(age);
+        Self {
+            source: Some(source),
+            at,
+            kind: Some(Sound::Combat),
+            observed,
+            expires: observed + ttl,
+            confidence: 1.0,
+            hostile: true,
+            assess_until: now,
+        }
+    }
+}
+
+impl Memory {
+    fn observe_volitans_hit(&mut self, mut evidence: Track, now: u64, seen: bool, changed: bool) {
+        // setTarget clears unrelated investigations before rememberChoiceEvidence.
+        if changed {
+            self.heard_target = None;
+            if self.track.is_none_or(|old| old.source != evidence.source) {
+                self.track = None;
+                self.investigation = None;
+            }
+        }
+        if seen {
+            evidence.observed = now;
+        }
+        self.observe_target(evidence, seen);
+        if !seen {
+            self.remember_track(evidence);
+        }
+    }
+}
+
 /// VarasuchusTargetingBehaviour calls DragonTargetingBehaviour.locatedChoice.
 /// A fresh hit supplies one combat observation, never a live route to an unseen foe.
 pub(crate) fn varasuchus_retaliation_lead(
@@ -3143,6 +3236,115 @@ pub(crate) fn sylvestria_projectile(id: i32) -> Option<(u64, [f64; 3])> {
 #[cfg(test)]
 mod defense_tests {
     use super::*;
+
+    #[test]
+    fn volitans_retaliation_survives_missed_sight_without_granting_sight() {
+        let mut m = Memory::default();
+        let source = [7; 16];
+        // A high attacker ten blocks ahead, with the head pitched down or up.
+        let at = [0.0, 24.0, 10.0];
+        let in_cone = |pitch: f64| {
+            let (sin, cos) = pitch.to_radians().sin_cos();
+            Vision::for_species("volitans").contains([0.0; 3], [0.0, -sin, cos], at, true)
+        };
+        assert!(!in_cone(58.0));
+        let hit = Track::combat(source, at, 103, 3, 300);
+        m.observe_volitans_hit(hit, 103, in_cone(58.0), true);
+        for now in 104..=116 {
+            m.lose_target(now);
+        }
+        assert!(m.last_sight.is_none());
+        let track = m.target_track.unwrap();
+        assert_eq!(track.evidence.source, Some(source));
+        assert_eq!(track.evidence.observed, 100);
+        assert!(track.searchable(116));
+        assert!(!track.searchable(340));
+        let lead = m.track.unwrap();
+        assert_eq!(lead.kind, Some(Sound::Combat));
+        assert!(lead.hostile);
+        assert_eq!(lead.at, at);
+        assert_eq!(lead.expires, 400);
+
+        assert!(in_cone(-58.0));
+        m.observe_volitans_hit(
+            Track::combat(source, at, 117, 2, 300),
+            117,
+            in_cone(-58.0),
+            false,
+        );
+        m.lose_target(118);
+        assert_eq!(m.last_sight, Some((source, 117)));
+        assert!(m.track.is_none());
+    }
+
+    #[test]
+    fn volitans_rejected_second_shot_cannot_expose_the_first_shooter() {
+        const MOB: i32 = i32::MIN;
+        let hurt = (7, 20);
+        let bearing = |shot, tick| {
+            memory(MOB, |m| {
+                m.stego_projectile = Some(([shot; 16], tick, [1.0, 0.0, 0.0], 0.65));
+            })
+        };
+        bearing(1, 100);
+        volitans_accepted_hit(MOB, hurt, true);
+        let choice = |event, now| volitans_retaliation_choice(MOB, event, now, |_| false);
+        assert_eq!(choice(hurt, 100), None);
+        bearing(2, 101); // Rejected damage only changes the traced bearing.
+        assert_eq!(choice(hurt, 102), None);
+        assert_eq!(
+            volitans_retaliation_choice(MOB, hurt, 102, |id| id == 7),
+            Some(7)
+        );
+        assert_eq!(choice((8, 20), 102), Some(8));
+        assert_eq!(choice((7, 21), 102), Some(7));
+        assert_eq!(choice(hurt, 181), None);
+        assert_eq!(choice(hurt, 182), Some(7));
+        assert!(memory(MOB, |m| m.target_track.is_none() && m.track.is_none()));
+        // An accepted melee hit by the same attacker in the same tick supersedes the shot.
+        volitans_accepted_hit(MOB, hurt, false);
+        assert_eq!(choice(hurt, 102), Some(7));
+        forget(MOB);
+    }
+
+    #[test]
+    fn volitans_target_change_displaces_only_an_unrelated_investigation() {
+        let hit = Track::combat([7; 16], [10.0; 3], 103, 3, 200);
+        for (changed, source, replace) in [
+            (true, None, true),
+            (true, Some([8; 16]), true),
+            (true, hit.source, false),
+            (false, Some([8; 16]), false),
+        ] {
+            let explosion = Track {
+                source,
+                at: [2.0; 3],
+                kind: Some(Sound::Explosion),
+                observed: 99, // Higher priority within the 20-tick grace period.
+                ..hit
+            };
+            let mut m = Memory {
+                track: Some(explosion),
+                investigation: Some(Investigation {
+                    observed: explosion.observed,
+                    origin: explosion.at,
+                    direction: 0.0,
+                    aerial: false,
+                    arrived: None,
+                }),
+                heard_target: Some(([8; 16], 99, 219, 1.0)),
+                ..Default::default()
+            };
+            m.observe_volitans_hit(hit, 103, false, changed);
+            assert_eq!(m.heard_target.is_none(), changed);
+            assert_eq!(m.investigation.is_none(), replace);
+            assert_eq!(
+                m.track.unwrap().at,
+                if replace { hit.at } else { explosion.at }
+            );
+            assert_eq!(m.target_track.unwrap().evidence.source, hit.source);
+        }
+    }
 
     #[test]
     fn hidden_defense_expires_without_poll_refresh_and_preserves_owner_priority() {

@@ -324,7 +324,7 @@ struct Runtime {
     last_breath_emission: Option<u64>,
     breath_hits: HashMap<[u8; 16], i64>,
     spine_drop_until: i32,
-    last_hurt: Option<(i32, i32)>,
+    last_hurt: Option<i32>,
     owner_hurt: Option<(i32, i32)>,
     engagement: u64,
     repath: u64,
@@ -1267,6 +1267,29 @@ fn stun_motion(on_ground: bool) -> [f64; 3] {
         [0.0, -0.42, 0.0]
     }
 }
+
+impl Runtime {
+    // DragonTargetingBehaviour.pollRetaliation consumes the victim's hurt timestamp once.
+    fn poll_retaliation(&mut self, stamp: i32, tick: i32) -> Option<u64> {
+        let age = tick.checked_sub(stamp)?;
+        if !(0..=100).contains(&age) || self.last_hurt == Some(stamp) {
+            return None;
+        }
+        self.last_hurt = Some(stamp);
+        Some(age as u64)
+    }
+}
+
+#[test]
+fn volitans_retaliation_consumes_only_fresh_hits_once() {
+    let mut rt = Runtime::default();
+    assert_eq!(rt.poll_retaliation(20, 19), None);
+    assert_eq!(rt.poll_retaliation(20, 20), Some(0));
+    assert_eq!(rt.poll_retaliation(20, 21), None);
+    assert_eq!(rt.poll_retaliation(30, 130), Some(100));
+    assert_eq!(rt.poll_retaliation(31, 132), None);
+}
+
 /// VolitansTargetingBehaviour: owner defense, retaliation, aggressive wild players, hungry fish hunting.
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
@@ -1308,9 +1331,10 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if let Some(hurt) = ai.last_hurt_by(mob)
         && valid(hurt.0)
-        && with_runtime(mob, |s| s.last_hurt.replace(hurt) != Some(hurt))
+        && let Some(tick) = mob.age()
+        && let Some(age) = with_runtime(mob, |s| s.poll_retaliation(hurt.1, tick))
     {
-        crate::senses::set_combat_target(ai, world, mob, Some(hurt.0));
+        crate::senses::volitans_retaliation(world, mob, hurt, age);
         return false;
     }
     if ai.target(mob).is_some_and(valid) {
@@ -1320,12 +1344,19 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if !(tick_count() + mob.id() as u64).is_multiple_of(10) {
         return false;
     }
-    let wild = owner.is_none() && !crate::taming::is_tamed(mob);
-    let hungry = (tick_count() / 10).is_multiple_of(8) && crate::hunt::can_acquire(mob);
-    if !wild && !hungry {
+    // VolitansTargetingBehaviour polls DragonVision.nearest before hunting.
+    if owner.is_none()
+        && !crate::taming::is_tamed(mob)
+        && crate::dragon_config::aggressive_wild("volitans")
+        && let Some(id) = crate::senses::recognized_player(world, mob, valid)
+    {
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
         return false;
     }
-    let mut best: Option<(i32, f64, bool)> = None;
+    if !(tick_count() / 10).is_multiple_of(8) || !crate::hunt::can_acquire(mob) {
+        return false;
+    }
+    let mut best: Option<(i32, f64)> = None;
     for id in entities.entities_matching(
         world,
         add(view.position, [-64.0; 3]),
@@ -1333,30 +1364,22 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         mob.id(),
         moddedmc_api::entities::ENTITY_HANGING
             | moddedmc_api::entities::ENTITY_PUSH_IGNORED
-            | moddedmc_api::entities::ENTITY_NON_LIVING,
+            | moddedmc_api::entities::ENTITY_NON_LIVING
+            | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
-        let Some((v, _, center, is_prey)) = target_info(world, mob, id) else {
+        let Some((v, _, center, true)) = target_info(world, mob, id) else {
             continue;
         };
-        let player = wild
-            && crate::dragon_config::aggressive_wild("volitans")
-            && v.kind & ENTITY_PLAYER != 0;
-        if !(player || hungry && is_prey) {
-            continue;
-        }
         let d = distance(view.position, v.position);
         if d <= 64.0
-            && best.is_none_or(|(_, old, was_player)| {
-                (player && !was_player) || (player == was_player && d < old)
-            })
+            && best.is_none_or(|(_, old)| d < old)
             && clear_line(world, add(view.position, [0.0, 1.0, 0.0]), center)
         {
-            best = Some((id, d, player));
+            best = Some((id, d));
         }
     }
-    if let Some((id, _, player)) = best
+    if let Some((id, _)) = best
         && crate::senses::set_combat_target(ai, world, mob, Some(id))
-        && !player
     {
         crate::hunt::mark_selected(world, mob, id);
     }

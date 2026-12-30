@@ -485,7 +485,7 @@ pub fn damage_accepted(
         crate::ivy::damage_accepted(world, mob);
     }
     if is_dragon(kind) {
-        remember_successful_attacker(world, mob, kind == crate::CINDERVANE);
+        remember_successful_attacker(world, mob, kind, damage_type);
         crate::family::damage_accepted(world, mob);
         crate::roost::wake(mob, false, 600);
     }
@@ -523,7 +523,7 @@ pub(crate) fn projectile_owner_in_world(world: World<'_>, projectile: Entity<'_>
     }
 }
 
-fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>, cindervane: bool) {
+fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>, kind: &str, damage_type: &str) {
     let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
         return;
     };
@@ -541,8 +541,16 @@ fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>, cindervane: b
             crate::advancements::award(attacker, "encounter_dragon", "encounter_dragon");
         }
         mobs.remember_attacker(mob, attacker);
-        if cindervane {
+        if kind == crate::CINDERVANE {
             crate::recovery::accepted_living_hit(mob);
+        } else if kind == "saintsdragons:volitans"
+            && let Some(hurt) = ai.last_hurt_by(mob)
+            && hurt.0 == attacker.id()
+        {
+            let projectile = damage_tag(damage_type, "minecraft:is_projectile")
+                || entities.with_entity(world, direct, |e| e.is_projectile() == Some(true))
+                    == Some(true);
+            crate::senses::volitans_accepted_hit(mob.id(), hurt, projectile);
         }
         true
     };
