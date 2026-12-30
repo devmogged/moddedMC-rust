@@ -286,6 +286,9 @@ pub(super) fn key(
     digest.0.update(MAGIC);
     // The snapshot binary format is unchanged, but pre-notice client packs must rebuild.
     digest.0.update(b"client-package-notices-v1");
+    // Bind the exact logical ID/issued wire/hardness rows, not only package
+    // descriptors: saved native assignments can differ across worlds.
+    hash_empty_hand_mining(&mut digest.0, &super::empty_hand_mining_catalog(blocks));
     // The full pack has about 244k states, so chunks are hashed in parallel directly into a
     // reusable byte buffer via `Hash` instead of formatting every descriptor with `fmt::Debug`.
     let block_chunks = hash_chunk_digests(blocks);
@@ -352,6 +355,36 @@ pub(super) fn key(
     }
     tree(&mut digest, Path::new("config"));
     hex(&digest.0.finalize())
+}
+
+fn hash_empty_hand_mining(
+    digest: &mut Sha256,
+    rows: &std::collections::BTreeMap<u32, (u16, f32)>,
+) {
+    digest.update(b"client-empty-hand-mining-v1");
+    digest.update((rows.len() as u64).to_le_bytes());
+    for (&id, &(wire, hardness)) in rows {
+        digest.update(id.to_le_bytes());
+        digest.update(wire.to_le_bytes());
+        digest.update(hardness.to_bits().to_le_bytes());
+    }
+}
+
+#[test]
+fn empty_hand_mining_snapshot_key_binds_actual_state_wire_and_hardness() {
+    use std::collections::BTreeMap;
+
+    let hash = |rows: BTreeMap<u32, (u16, f32)>| {
+        let mut digest = Sha256::new();
+        hash_empty_hand_mining(&mut digest, &rows);
+        digest.finalize()
+    };
+    let base = hash(BTreeMap::from([(30000, (915, 0.5))]));
+    assert_ne!(base, hash(BTreeMap::new()));
+    assert_ne!(base, hash(BTreeMap::from([(30001, (915, 0.5))])));
+    assert_ne!(base, hash(BTreeMap::from([(30000, (916, 0.5))])));
+    assert_ne!(base, hash(BTreeMap::from([(30000, (915, 5.0))])));
+    assert_eq!(base, hash(BTreeMap::from([(30000, (915, 0.5))])));
 }
 
 fn is_pack_env_var(name: &str) -> bool {

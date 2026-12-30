@@ -25,4 +25,15 @@ enum MiningReservation {
         if (brewing != null) return BREWING_STAND;
         return NONE;
     }
+
+    static void validateEmptyHand(int issuedWire, int actualWire, float hardness, boolean overlap)
+            throws IOException {
+        if (issuedWire < 0 || issuedWire != actualWire || overlap
+                || (hardness != 0.35F && hardness != 0.5F && hardness != 2.0F && hardness != 5.0F))
+            throw new IOException("Invalid reviewed empty-hand mining reservation");
+    }
+
+    static float emptyHandProgress(float speed, float hardness) {
+        return speed / hardness / 30.0F;
+    }
 }
