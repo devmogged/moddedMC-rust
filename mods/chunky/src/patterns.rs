@@ -9,7 +9,7 @@ use moddedmc_api::{
     chunks::Chunks,
 };
 
-use super::saved::{self, Terrain};
+use super::saved::Terrain;
 use super::{ChunkPos, Pattern, Selection, Task, hilbert_offset, task_file};
 
 #[derive(Clone, Copy)]
@@ -221,7 +221,9 @@ fn scan_world(
         if stopped() {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        let status = saved::read(chunks, &task.world, ChunkPos(x, z))
+        // WorldChunkIterator skips Empty before force-loading or filling holes.
+        // region_metadata counts a saved Empty as partial for maps and rescans.
+        let status = region_status(chunks, &task.world, ChunkPos(x, z))
             .ok_or_else(|| io::Error::other("saved region status unavailable"))?;
         collect_world_region(
             selection,
@@ -251,7 +253,8 @@ fn collect_world_region(
     for index in 0..1024 {
         let (dx, dz) = hilbert_offset(index);
         let pos = ChunkPos(x * 32 + dx, z * 32 + dz);
-        // WorldChunkIterator uses Status alone, including an unlit full chunk.
+        // Include unlit Full chunks. A partial with a Full retrogen target
+        // still needs the separate saved target from #5584.
         match Terrain::decode(status[(dz * 32 + dx) as usize]) {
             Terrain::Full { .. } | Terrain::Unfinished | Terrain::Partial if force_existing => {
                 if selection.in_bounds(pos) {
@@ -591,6 +594,44 @@ mod status_tests {
     }
 
     #[test]
+    fn world_fill_skips_empty_even_when_surrounded_by_full_chunks() {
+        let selection = Selection {
+            center_x: 16.0,
+            center_z: 16.0,
+            radius: 16.0,
+            ..Selection::default()
+        };
+        let center = ChunkPos(1, 1);
+        let mut status = [REGION_STATUS_EMPTY; 1024];
+        for ChunkPos(x, z) in neighbors(center) {
+            status[(z * 32 + x) as usize] = REGION_STATUS_FULL;
+        }
+        for stage in [REGION_STATUS_EMPTY, REGION_STATUS_PARTIAL] {
+            status[33] = stage;
+            for force in [false, true] {
+                let mut full = HashSet::new();
+                let mut partial = Vec::new();
+                let mut ordered = Vec::new();
+                collect_world_region(
+                    selection,
+                    ChunkPos(0, 0),
+                    &status,
+                    force,
+                    &mut full,
+                    &mut partial,
+                    &mut ordered,
+                )
+                .unwrap();
+                if !force {
+                    append_interior(selection, &full, &partial, &mut ordered);
+                }
+                assert_eq!(ordered.contains(&center), stage == REGION_STATUS_PARTIAL);
+                assert!(neighbors(center).all(|pos| ordered.contains(&pos)));
+            }
+        }
+    }
+
+    #[test]
     fn world_snapshot_requires_known_status_inside_selection() {
         let selection = Selection {
             center_x: -16.0,
@@ -629,8 +670,8 @@ mod status_tests {
         // The partial precedes the full entry on this curve, not afterward.
         assert_eq!(forced, [ChunkPos(-2, 0), ChunkPos(-1, 0)]);
 
-        // Saved Empty is present. A full record without lighting belongs
-        // to the world snapshot even though the rescan will revisit it.
+        // Metadata flags do not affect the direct stage. Even an unlit
+        // Full record belongs in the snapshot before the rescan.
         status[30] = REGION_STATUS_PARTIAL | moddedmc_api::abi::REGION_CURRENT_VERSION;
         status[31] = REGION_STATUS_FULL | moddedmc_api::abi::REGION_POSITIVE_UPDATE;
         let (full, partial, ordered) = scan(&status, false).unwrap();
