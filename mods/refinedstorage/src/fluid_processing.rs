@@ -643,7 +643,7 @@ impl Machines<'_, '_> {
             let [(Resource::Item(item), amount)] = inputs else {
                 return None;
             };
-            if item != expected || amount != quantity {
+            if !item.same_item(expected) || amount != quantity {
                 return None;
             }
             let before = world
