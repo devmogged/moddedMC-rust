@@ -10,6 +10,10 @@ Pass a Java reference only after an independently authorized, successful run.
 For the wider test, use Anvil/ZLib on native and run nullscape_saved.py
 on both stopped worlds. A green probe report does not mean the surrounding
 chunks or cross-border decorations match.
+
+For both eastern 5x5 grids, generate an extended fixture before the two runs:
+    python tests/oracle/nullscape_terrain.py east-fixture cache/nullscape-east.txt
+Use that scenario on both sides, then run nullscape_saved.py --east.
 """
 import argparse
 import hashlib
@@ -73,6 +77,24 @@ def stage(folder, pack):
     verify(folder, pack)
 
 
+def east_fixture():
+    """Add the eastern tickets after the four original sites load on each sampled boot."""
+    base = Path(__file__).with_name("nullscape-terrain.txt").read_text(encoding="utf-8")
+    lines = []
+    inserted = 0
+    for line in base.splitlines():
+        lines.append(line)
+        if line.startswith("await-cmd 180 Test passed && execute in minecraft:the_end if loaded 8 "):
+            lines.append("cmd execute in minecraft:the_end run forceload add 1920 -304 1984 -240")
+            lines.append("await-cmd 180 Test passed && execute in minecraft:the_end"
+                         " if loaded 1920 64 -304 if loaded 1984 64 -304"
+                         " if loaded 1920 64 -240 if loaded 1984 64 -240")
+            inserted += 1
+    if inserted != 2:
+        raise ValueError("expected two terrain load checks")
+    return "\n".join(lines) + "\n"
+
+
 def probe_values(lines, scenario):
     values = {}
     for line in lines:
@@ -120,6 +142,9 @@ def check_phases(lines, *, java):
     boots = 0
     lists = []
     for line in lines:
+        # Pumpkin can regenerate a chunk after a read failure and answer the same probes.
+        if not java and re.search(r"Failed to load chunk \(-?\d+, -?\d+\) from disk", line):
+            raise ValueError(f"cannot verify saved terrain: {line}")
         if re.search(version, line):
             boots += 1
         match = re.search(r"There are (\d+) data pack\(s\) enabled: (.+)$", line)
@@ -165,10 +190,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     actions = parser.add_subparsers(required=True, dest="action")
     actions.add_parser("stage")
+    actions.add_parser("east-fixture").add_argument("output", type=Path)
     check = actions.add_parser("check")
     check.add_argument("native", type=Path)
     check.add_argument("java", type=Path, nargs="?")
     args = parser.parse_args()
+    if args.action == "east-fixture":
+        fixture = east_fixture()
+        with args.output.open("x", encoding="utf-8", newline="\n") as out:
+            out.write(fixture)
+        return
     pack = pinned_pack()
     if args.action == "stage":
         stage(ROOT / "cache/nullscape/pack-26-4", pack)

@@ -11,6 +11,11 @@ checker only reads retained runs. Requires seed 12345 in both separately saved
 The Rust biome CLI reads the overworld and its area parser stops at Y=319.
 This pack changes the End to Y=0..383; the four selected 3x3 areas must be
 FULL on both sides, including the all-air sections and border decorations.
+
+With --east, use the additional fixture from nullscape_terrain.py east-fixture.
+Also require FULL saves in both overlapping 5x5 windows. The centered window
+covers the chorus seam. The shifted one reaches the sculk and vine boundary at
+Z=-320. Report the windows separately; their counts must not be summed.
 """
 import argparse
 from collections import Counter
@@ -287,26 +292,45 @@ def check_jar(java):
             raise ValueError("expected Mojang 26.4.1 server")
 
 
-def compare(native, java):
+def compare(native, java, *, east=False):
     check_matching_worlds(native, java)
     pack = terrain.pinned_pack()
     terrain.compare(terrain.read_run(native, pack, java=False), terrain.read_run(java, pack, java=True))
     check_jar(java)
+    compare_grids(native, java, east=east)
+
+
+def compare_grids(native, java, *, east):
+    """Compare each FULL chunk once, retaining separate totals for overlapping grids."""
+    checked = {}
+
+    def grid(name, cx, cz, radius):
+        result = Counter()
+        for x in range(cx - radius, cx + radius + 1):
+            for z in range(cz - radius, cz + radius + 1):
+                if (x, z) not in checked:
+                    sides = (sections(chunk(world / REGION, x, z)) for world in (native, java))
+                    counts, first = differences(*sides)
+                    checked[x, z] = counts
+                    for kind, (dx, y, dz, actual, expected) in first.items():
+                        position = (x * 16 + dx, y, z * 16 + dz)
+                        print(f"{name} chunk ({x},{z}): {counts['different_' + kind]} differing {kind}; "
+                              f"first {position}: native={actual}, Java={expected}")
+                result.update(checked[x, z])
+        return result
+
     total = Counter()
     for name, (cx, cz) in TARGETS.items():
-        for x in range(cx - 1, cx + 2):
-            for z in range(cz - 1, cz + 2):
-                subject, reference = (sections(chunk(world / REGION, x, z)) for world in (native, java))
-                counts, first = differences(subject, reference)
-                total.update(counts)
-                for kind, (dx, y, dz, actual, expected) in first.items():
-                    position = (x * 16 + dx, y, z * 16 + dz)
-                    print(f"{name} chunk ({x},{z}): {counts['different_' + kind]} differing {kind}; "
-                          f"first {position}: native={actual}, Java={expected}")
+        total.update(grid(name, cx, cz, 1))
     print(f"{total['block_states']} block states: {total['raw_states']} raw differences; "
           f"{total['default_basalt']} implicit basalt defaults; {total['different_block_states']} semantic")
     print(f"{total['biomes']} biome cells: {total['different_biomes']} differences")
-    if total["different_block_states"] or total["different_biomes"]:
+    if east:
+        for name, (cx, cz) in (("east centered", TARGETS["east"]), ("east shifted", (123, -18))):
+            counts = grid(name, cx, cz, 2)
+            print(f"{name}: 25 FULL chunks, {counts['different_block_states']} state and "
+                  f"{counts['different_biomes']} biome differences")
+    if any(c["different_block_states"] or c["different_biomes"] for c in checked.values()):
         raise ValueError("saved Nullscape terrain does not match the reference")
 
 
@@ -314,8 +338,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("native", type=Path)
     parser.add_argument("java", type=Path)
+    parser.add_argument("--east", action="store_true", help="also compare both FULL eastern 5x5 grids")
     args = parser.parse_args()
     try:
-        compare(args.native, args.java)
+        compare(args.native, args.java, east=args.east)
     except (OSError, ValueError, TypeError, KeyError, zlib.error) as exc:
         raise SystemExit(str(exc)) from exc

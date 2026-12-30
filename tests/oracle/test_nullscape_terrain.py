@@ -112,3 +112,26 @@ class NullscapeTerrain(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "modified"):
                 oracle.stage(path, pack)
             self.assertEqual(changed.read_bytes(), b"[]")
+
+    def test_regenerated_chunk_cannot_prove_a_restart_even_when_all_probes_match(self):
+        good = logged_run(java=False)
+        error = ("ERROR Failed to load chunk (-256, 144) from disk (Failed to parse chunk from bytes: "
+                 "Error deserializing chunk: Invalid named biome palette); regenerating chunk")
+        for where in (1, good.index("[probe] west_restart_air_64=0"), len(good)):
+            damaged = good[:where] + [error] + good[where:]
+            self.assertEqual(oracle.parse(damaged), oracle.parse(good))
+            with self.subTest(where=where), self.assertRaisesRegex(ValueError, "Failed to load chunk"):
+                oracle.check_phases(damaged, java=False)
+
+    def test_east_fixture_preserves_every_original_step_on_both_boots(self):
+        base = Path(oracle.__file__).with_name("nullscape-terrain.txt").read_text(encoding="utf-8")
+        extended = oracle.east_fixture().splitlines()
+        ticket = "cmd execute in minecraft:the_end run forceload add 1920 -304 1984 -240"
+        for _ in range(2):
+            i = extended.index(ticket)
+            self.assertTrue(extended[i - 1].startswith("await-cmd 180 Test passed && execute in minecraft:the_end"))
+            for x in (1920, 1984):
+                for z in (-304, -240):
+                    self.assertIn(f"if loaded {x} 64 {z}", extended[i + 1])
+            del extended[i:i + 2]
+        self.assertEqual(extended, base.splitlines())

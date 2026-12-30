@@ -1,5 +1,7 @@
 """Offline tests for the 26.4.1 End comparator; no pack or Java server needed."""
+from contextlib import redirect_stdout
 import gzip
+import io
 from pathlib import Path
 import struct
 from tempfile import TemporaryDirectory
@@ -231,3 +233,39 @@ class SavedTerrain(unittest.TestCase):
         self.assertEqual(counts["different_biomes"], 1)
         self.assertEqual(first["block_states"][:3], (15, 383, 15))
         self.assertEqual(first["biomes"][:3], (15, 383, 15))
+
+    def test_east_grids_retain_core_and_both_outer_edges_without_double_counting(self):
+        native, java = Path("native"), Path("java")
+        reads = set()
+
+        def read(folder, x, z):
+            reads.add((folder, x, z))
+            parts = sections()
+            if folder == native / saved.REGION:
+                if (x, z) == (122, -20):  # Only the shifted grid covers the northern vine seam.
+                    parts[2]["block_states"] = {"palette": ["minecraft:air", "minecraft:twisting_vines"],
+                                                "data": (1,) + (0,) * 255}
+                if (x, z) == (120, -15):  # Only the centered grid covers its southwest corner.
+                    parts[23]["biomes"] = {"palette": ["minecraft:the_end", "nullscape:infestation"],
+                                           "data": (0,) * 63 + (-(1 << 63),)}
+            return {"sections": parts, "xPos": x, "zPos": z, "DataVersion": 5141, "status": "minecraft:full"}
+
+        out = io.StringIO()
+        with patch.object(saved, "anvil_record", side_effect=read), redirect_stdout(out):
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                saved.compare_grids(native, java, east=True)
+        self.assertEqual(len(reads), 2 * (27 + 25 + 25 - 16))
+        self.assertIn("3538944 block states: 0 raw differences", out.getvalue())
+        self.assertIn("east centered: 25 FULL chunks, 0 state and 1 biome differences", out.getvalue())
+        self.assertIn("east shifted: 25 FULL chunks, 1 state and 0 biome differences", out.getvalue())
+        self.assertIn("first (1952, 32, -320)", out.getvalue())
+        self.assertIn("first (1935, 383, -225)", out.getvalue())
+
+    def test_east_requires_full_neighbors_even_if_the_core_matches(self):
+        def read(folder, x, z):
+            status = "minecraft:spawn" if (x, z) == (125, -20) else "minecraft:full"
+            return {"sections": sections(), "xPos": x, "zPos": z, "DataVersion": 5141, "Status": status}
+
+        with patch.object(saved, "anvil_record", side_effect=read), redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(ValueError, "minecraft:full 26.4.1 chunk at 125 -20"):
+                saved.compare_grids(Path("native"), Path("java"), east=True)
