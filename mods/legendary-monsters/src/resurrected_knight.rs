@@ -320,7 +320,9 @@ fn admitted(
     bypass: bool,
     height_delta: Option<f64>,
 ) -> Option<f32> {
-    if sleeping || kind == "minecraft:fall" || height_delta.is_some_and(|delta| delta.abs() >= 4.0)
+    if sleeping
+        || matches!(kind, "minecraft:fall" | "minecraft:in_wall")
+        || height_delta.is_some_and(|delta| delta.abs() >= 4.0)
     {
         return None;
     }
@@ -342,6 +344,13 @@ pub(crate) fn damage_allowed(
     let Some(knight) = knight(species) else {
         return true;
     };
+    // Both capped and bypass hits reach IAnimatedMonster.hurt's vehicle check.
+    if MOBS
+        .get()
+        .is_some_and(|mobs| !mobs.passengers(mob).is_empty())
+    {
+        return false;
+    }
     let delta =
         haunted_guard::target(world, mob).and_then(|(_, at)| Some(at[1] - mob.view()?.position[1]));
     apply_admitted_damage(
@@ -438,11 +447,29 @@ fn death(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+fn beheaded_tick(world: World<'_>, mob: Entity<'_>) {
+    // BeheadedKnightEntity.tick ejects riders even with NoAI. Only grab states
+    // 11 and 12 retain them, and neither state is available in this port yet.
+    let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
+        return;
+    };
+    for rider in mobs.passengers(mob).into_iter().rev() {
+        entities.with_entity(world, rider, |passenger| passenger.stop_riding());
+    }
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let ai = MOB_AI.get().ok_or(missing)?;
     let body = goal_control::MOVE | goal_control::LOOK | goal_control::JUMP;
     let structures = mobs::require_structure_mobs().map_err(|_| missing)?;
+    mobs::require_lifecycle().map_err(|_| missing)?.configure(
+        registry,
+        BEHEADED_ID,
+        0,
+        Some(beheaded_tick),
+        None,
+    )?;
     for knight in KNIGHTS {
         for (key, priority, controls) in [
             (knight.goals[0], 1, goal_control::TARGET),
@@ -620,6 +647,8 @@ mod tests {
             admitted(false, "minecraft:magic", 12.0, false, None),
             Some(12.0)
         );
-        assert_eq!(admitted(false, "minecraft:fall", 12.0, false, None), None);
+        for kind in ["minecraft:fall", "minecraft:in_wall"] {
+            assert_eq!(admitted(false, kind, 12.0, false, None), None);
+        }
     }
 }

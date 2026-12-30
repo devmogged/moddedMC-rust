@@ -1,0 +1,70 @@
+# Both actual structure Knights. /ride supplies the passenger, not a simulated grab goal.
+mods target\mods\legendary-monsters.mmc
+datapack tests/fixtures/legendary-resurrected-knight/beheaded-datapack beheaded-probe
+datapack tests/fixtures/legendary-resurrected-knight/datapack resurrected-probe
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-beheaded-knight-duel
+await-cmd 10 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:wither_skeleton,nbt={data:{moddedmc:{mob:"legendary_monsters:resurrected_knight"}}}]
+cmd tag @e[type=minecraft:wither_skeleton,nbt={data:{moddedmc:{mob:"legendary_monsters:resurrected_knight"}}}] add partner
+cmd attribute @e[tag=partner,limit=1] minecraft:movement_speed base set 0
+await 8 The base value for attribute .* set to 0
+# The watcher remains eight blocks from Beheaded and six from Resurrected.
+cmd execute at @e[tag=duelist,limit=1] run tp @e[tag=partner,limit=1] ~2 ~ ~
+cmd tick sprint 120t
+await 30 \[bot\].*commands.tick.sprint.report
+# Awake and wearing the Beheaded partner's variant, not the fixture's original 2.
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=partner,nbt={Health:190f,data:{moddedmc:{state:[B;76B,77B,82B,1B,0B,1B,0B,0B,0B]}}}]
+cmd ride @e[tag=partner,limit=1] mount @e[tag=duelist,limit=1]
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=duelist,nbt={Passengers:[{Tags:["partner"]}]}]
+cmd damage @e[tag=duelist,limit=1] 4 minecraft:generic
+await 8 Target is invulnerable to the given damage type
+cmd damage @e[tag=duelist,limit=1] 1 minecraft:out_of_world
+await 8 Target is invulnerable to the given damage type
+await-cmd 8 following entity data: 195f$ && data get entity @e[tag=duelist,limit=1] Health
+# Outside states 11 and 12 the Beheaded Knight releases its passenger on the next tick.
+cmd tick sprint 1t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed$ && execute if entity @e[tag=partner,nbt={Health:190f}] unless entity @e[tag=duelist,nbt={Passengers:[{Tags:["partner"]}]}]
+# Repeating with disabled AI distinguishes an entity tick from a targeting goal.
+cmd data merge entity @e[tag=duelist,limit=1] {NoAI:1b}
+await-cmd 8 following entity data: 1b$ && data get entity @e[tag=duelist,limit=1] NoAI
+cmd ride @e[tag=partner,limit=1] mount @e[tag=duelist,limit=1]
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=duelist,nbt={Passengers:[{Tags:["partner"]}]}]
+cmd damage @e[tag=duelist,limit=1] 1 minecraft:out_of_world
+await 8 Target is invulnerable to the given damage type
+cmd tick sprint 1t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed$ && execute if entity @e[tag=duelist,nbt={NoAI:1b,Health:195f}] unless entity @e[tag=duelist,nbt={Passengers:[{Tags:["partner"]}]}]
+cmd data merge entity @e[tag=duelist,limit=1] {NoAI:0b}
+cmd damage @e[tag=duelist,limit=1] 4 minecraft:in_wall
+await 8 Target is invulnerable to the given damage type
+cmd damage @e[tag=duelist,limit=1] 1 minecraft:out_of_world
+await-cmd 8 following entity data: 194f$ && data get entity @e[tag=duelist,limit=1] Health
+# Resurrected inherits the protection but does not eject its passenger.
+cmd execute at @e[tag=duelist,limit=1] run tp @e[tag=partner,limit=1] ~2 ~ ~
+cmd ride watcher mount @e[tag=partner,limit=1]
+cmd tick sprint 1t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed(?:[.] Count: 1)?$ && execute as @e[tag=partner,limit=1] on passengers if entity @s[name=watcher]
+cmd damage @e[tag=partner,limit=1] 1 minecraft:out_of_world
+await 8 Target is invulnerable to the given damage type
+cmd ride watcher dismount
+cmd execute at @e[tag=duelist,limit=1] run tp watcher ~8 ~ ~
+cmd damage @e[tag=partner,limit=1] 4 minecraft:in_wall
+await 8 Target is invulnerable to the given damage type
+cmd damage @e[tag=partner,limit=1] 1 minecraft:out_of_world
+await-cmd 8 following entity data: 189f$ && data get entity @e[tag=partner,limit=1] Health
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+botstart watcher
+await 20 \[bot\] joined as watcher
+# Read persisted variant and health before either Knight can resync or heal.
+await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[tag=partner,nbt={Health:189f,data:{moddedmc:{mob:"legendary_monsters:resurrected_knight",state:[B;76B,77B,82B,1B,0B,1B,0B,0B,0B]}}}]
+await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[tag=duelist,nbt={Health:194f,data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,0B,1B,0B,0B,0B]}}}]
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item

@@ -288,6 +288,7 @@ impl Mod for LegendaryMonsters {
         companions::require()?;
         skeletosaurus_egg::start()?;
         mini_boss::require()?;
+        moddedmc_api::mobs::require_lifecycle()?;
         resurrected_knight::require()?;
         arena::require()?;
         ancient_guardian::require()?;
