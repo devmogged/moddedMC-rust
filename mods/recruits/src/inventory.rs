@@ -339,6 +339,24 @@ pub(crate) fn same_stack(expected: Option<&[u8]>, actual: Option<&[u8]>) -> bool
     }
 }
 
+fn apply_gear(context: &[u8], state: &mut Recruit, after: &[Option<&[u8]>]) -> bool {
+    for (slot, current) in state.equipment.iter_mut().enumerate() {
+        let next = after[slot];
+        // ICompanion.applyRecruitValues copies equipment directly. Only new
+        // placements go through RecruitInventoryMenu's class restrictions.
+        if same_stack(next, current.as_deref()) {
+            continue;
+        }
+        if next.is_some_and(|stack| {
+            stack_count(stack) != Some(1) || !accepts(context, slot as u8, stack)
+        }) {
+            return false;
+        }
+        *current = next.map(<[u8]>::to_vec);
+    }
+    true
+}
+
 fn changed(mut event: ManagedChange<'_>) {
     let (Some(context), Some(mobs), Some(entities), Some(tx)) = (
         Context::decode(event.context),
@@ -384,18 +402,18 @@ fn changed(mut event: ManagedChange<'_>) {
             return;
         }
         let after: Vec<_> = event.change.slots().collect();
-        for (slot, next) in after.iter().copied().enumerate() {
+        if !apply_gear(event.context, &mut state, &after) {
+            return;
+        }
+        for (slot, next) in after.iter().copied().enumerate().skip(GEAR) {
             if slot >= GEAR + 9 {
                 if !same_stack(next, visible[slot].as_deref()) {
                     return;
                 }
             } else if next.is_some_and(|stack| {
-                !accepts(event.context, slot as u8, stack)
-                    || stack_count(stack).is_none_or(|count| slot < GEAR && count != 1)
+                !accepts(event.context, slot as u8, stack) || stack_count(stack).is_none()
             }) {
                 return;
-            } else if slot < GEAR {
-                state.equipment[slot] = next.map(<[u8]>::to_vec);
             }
         }
         let old_reserve = &visible[GEAR..GEAR + 9];
@@ -479,6 +497,47 @@ mod tests {
         assert_eq!(Reserve::Food.take(&mut recruit, 1), None);
         assert_eq!(take_supply_stack(&mut recruit, 1), None);
         assert_eq!(recruit, before);
+    }
+
+    #[test]
+    fn inherited_crossbow_allows_armor_edits_but_cannot_be_replaced_or_reinserted() {
+        let crossbow = crate::model::stack("minecraft:crossbow").unwrap();
+        let projected = crate::units::canonical_stack_image(&crossbow).unwrap();
+        let chest = crate::model::stack("minecraft:iron_chestplate").unwrap();
+        let mut fields: HashMap<String, Value> = fastnbt::from_bytes(&projected).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([("minecraft:damage".into(), Value::Int(7))])),
+        );
+        let damaged = fastnbt::to_bytes(&fields).unwrap();
+        for class in [Class::Scout, Class::Messenger] {
+            let mut state = Recruit::new(class, [0.; 3]);
+            state.level = 3;
+            state.owner = Some([1; 16]);
+            state.group = Some([2; 16]);
+            state.equipment[0] = Some(crossbow.clone());
+            let context = Context {
+                uuid: [3; 16],
+                epoch: state.ownership_epoch,
+                class,
+            }
+            .encode();
+            let mut gear: [Option<&[u8]>; GEAR] = [None; GEAR];
+            gear[0] = Some(&projected);
+            gear[4] = Some(&chest);
+            assert!(apply_gear(&context, &mut state, &gear));
+            let mut saved = Recruit::decode(&state.encode()).unwrap();
+            assert_eq!(saved.equipment[0].as_deref(), Some(crossbow.as_slice()));
+            assert_eq!(saved.equipment[4].as_deref(), Some(chest.as_slice()));
+            gear[0] = Some(&damaged);
+            assert!(!apply_gear(&context, &mut saved, &gear));
+            assert_eq!(saved, state);
+            gear[0] = None;
+            assert!(apply_gear(&context, &mut saved, &gear));
+            gear[0] = Some(&projected);
+            assert!(!apply_gear(&context, &mut saved, &gear));
+            assert!(saved.equipment[0].is_none());
+        }
     }
 
     #[test]

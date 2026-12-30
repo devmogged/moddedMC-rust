@@ -1,0 +1,82 @@
+# A saved level-3 Scout with an inherited crossbow can still change armor.
+# This isolates the menu after transfer. It does not exercise the promotion action.
+# RC v6 fixture: Scout (7), Alice's offline UUID, blue banner, Hold, neutral,
+# level 3, 10 kills, a single main-hand crossbow with damage 7, five empty slots.
+mods target\mods\recruits.mmc
+start frozen
+expect moddedmc: loaded recruits
+cmd forceload add 1025 1025
+await-cmd 45 ^Test passed && execute if loaded 1025 101 1025
+cmd fill 1024 101 1024 1030 105 1030 minecraft:air
+cmd fill 1024 100 1024 1030 100 1030 minecraft:stone
+await-cmd 30 ^Test passed && execute if block 1025 100 1025 minecraft:stone
+cmd summon recruits:scout 1025.5 101 1025.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;625,1991,972,3780],Tags:["inherited"]}
+await 15 Summoned
+cmd data modify entity @e[type=recruits:scout,tag=inherited,limit=1] data.moddedmc.state set value [B;82b,67b,6b,7b,1b,64b,-11b,-37b,83b,-92b,122b,51b,-18b,-79b,-10b,-37b,14b,32b,-34b,-34b,-44b,1b,64b,-11b,-37b,83b,-92b,122b,51b,-18b,-79b,-10b,-37b,14b,32b,-34b,121b,-33b,2b,0b,0b,0b,0b,0b,0b,6b,-112b,64b,0b,0b,0b,0b,0b,64b,89b,64b,0b,0b,0b,0b,0b,6b,-112b,64b,0b,0b,0b,0b,3b,0b,10b,0b,0b,0b,50b,70b,32b,0b,0b,0b,0b,0b,11b,0b,0b,78b,0b,10b,0b,0b,8b,0b,2b,105b,100b,0b,18b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,99b,114b,111b,115b,115b,98b,111b,119b,3b,0b,5b,99b,111b,117b,110b,116b,0b,0b,0b,1b,10b,0b,10b,99b,111b,109b,112b,111b,110b,101b,110b,116b,115b,3b,0b,16b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,100b,97b,109b,97b,103b,101b,0b,0b,0b,7b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b]
+await-cmd 15 entity data: \[B;\s*82b, 67b, 6b, 7b, && data get entity @e[tag=inherited,limit=1] data.moddedmc.state
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1025.5,y=101,z=1024.5,distance=..1]
+bot cmd recruits group blue status
+await 15 Your 1 loaded recruits within 100 blocks: scout: 1
+cmd item replace entity alice hotbar.0 with minecraft:iron_chestplate[minecraft:damage=13]
+await 15 Replaced a slot on alice
+bot cmd recruits inventory @e[tag=inherited,limit=1]
+bot expect inventory-within 10 slot 0 minecraft:crossbow 1
+await 15 \[bot\] did: expect inventory-within 10 slot 0 minecraft:crossbow 1
+bot expect inventory-within 10 slot 45 minecraft:iron_chestplate 1
+await 15 \[bot\] did: expect inventory-within 10 slot 45 minecraft:iron_chestplate 1
+bot inventory-click 45 shift-left
+bot expect inventory-within 10 slot 4 minecraft:iron_chestplate 1
+await 15 \[bot\] did: expect inventory-within 10 slot 4 minecraft:iron_chestplate 1
+bot expect inventory-within 10 slot 45 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 45 minecraft:air 0
+bot expect inventory-within 10 slot 0 minecraft:crossbow 1
+await 15 \[bot\] did: expect inventory-within 10 slot 0 minecraft:crossbow 1
+bot inventory-close
+await-cmd 15 No items were found on player alice && clear alice minecraft:iron_chestplate 0
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+cmd forceload add 1025 1025
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=recruits:scout,tag=inherited,nbt={UUID:[I;625,1991,972,3780]}]
+cmd data get entity @e[tag=inherited,limit=1] data.moddedmc.state
+await 10 entity data: \[B;(?:\s*-?\d+b,){68}\s*3b, 0b, 10b, 0b, 0b, 0b,
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1025.5,y=101,z=1024.5,distance=..1]
+bot cmd recruits group blue status
+await 15 Your 1 loaded recruits within 100 blocks: scout: 1
+bot cmd recruits inventory @e[tag=inherited,limit=1]
+bot expect inventory-within 10 slot 0 minecraft:crossbow 1
+await 15 \[bot\] did: expect inventory-within 10 slot 0 minecraft:crossbow 1
+bot expect inventory-within 10 slot 4 minecraft:iron_chestplate 1
+await 15 \[bot\] did: expect inventory-within 10 slot 4 minecraft:iron_chestplate 1
+bot inventory-click 4 shift-left
+bot expect inventory-within 10 slot 4 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 4 minecraft:air 0
+bot inventory-click 0 shift-left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0
+bot inventory-close
+await-cmd 15 Found 1 matching item && clear alice minecraft:crossbow 0
+await-cmd 15 Found 1 matching item && clear alice minecraft:iron_chestplate 0
+cmd execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:crossbow",count:1,components:{"minecraft:damage":7}},{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:damage":13}}]}]
+await 10 ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:crossbow"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_chestplate"}}]
+await 10 ^Test passed$
+bot quit
+reject-log (?i)panicked|duplicate.*uuid|\[bot\] error
+stop
