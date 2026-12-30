@@ -1057,6 +1057,24 @@ final class StandalonePackScreen extends Screen {
             submitForm();
             return true;
         }
+        if (id.equals(SchematicFiles.QUILL_SCREEN)) {
+            // In the released Quill prompt, Return saves the local file;
+            // only a deliberate click on Upload converts the held Quill.
+            if (event.key() == InputConstants.KEY_RETURN) {
+                for (var list : layout.lists()) if (list.actionField() != null && visible(list.tab())) {
+                    for (var row : rows(list.source())) {
+                        if ("true".equals(string(row, "local_file")) && !"true".equals(string(row, "local_upload"))) {
+                            sendRow(list, row);
+                            return true;
+                        }
+                    }
+                }
+                return true;
+            }
+            if (event.key() == InputConstants.KEY_NUMPADENTER
+                    || event.key() == InputConstants.KEY_UP || event.key() == InputConstants.KEY_DOWN)
+                return input != null && input.keyPressed(event);
+        }
         if ("true".equals(string(state, "keyboard_rows"))) {
             for (var list : layout.lists()) if (list.actionField() != null && visible(list.tab())) {
                 var choices = rows(list.source());

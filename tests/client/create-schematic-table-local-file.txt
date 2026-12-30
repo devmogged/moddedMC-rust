@@ -32,7 +32,6 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Name:"}
 client screen_key {"key":"select_all"}
 client type_text {"text":"Rail Workshop"}
-client screen_key {"key":"key.keyboard.down"}
 client-step 10 screen_key {"key":"enter"}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{LocalFileQuill:151}}}] unless data entity TestClient Inventory[{id:"create:schematic"}]
 expect ^Test passed$

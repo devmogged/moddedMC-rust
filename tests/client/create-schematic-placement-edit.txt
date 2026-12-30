@@ -38,7 +38,7 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Name:"}
 client screen_key {"key":"select_all"}
 client type_text {"text":"Turned Workshop"}
-client screen_key {"key":"enter"}
+client screen_click {"dx":0,"dy":19}
 client-step 12 wait_ticks {"ticks":10}
 client-step 10 use {"ticks":1,"sneaking":true}
 client read_screen

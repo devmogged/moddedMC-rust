@@ -36,7 +36,7 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Name:"}
 client screen_key {"key":"select_all"}
 client type_text {"text":"Workshop Corner"}
-client screen_key {"key":"enter"}
+client screen_click {"dx":0,"dy":19}
 client-step 10 wait_ticks {"ticks":8}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Workshop Corner",Bounds:[3,1,1],Deployed:0b}}}}] unless data entity TestClient Inventory[{id:"create:schematic_and_quill"}]
 expect ^Test passed$
@@ -70,7 +70,7 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Name:"}
 client screen_key {"key":"select_all"}
 client type_text {"text":"Unpaid payload"}
-client screen_key {"key":"enter"}
+client screen_click {"dx":0,"dy":19}
 client-step 10 wait_ticks {"ticks":8}
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{PaidQuill:74}}}] if data block 10 151 6 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{PaidFixture:87}}}]
 expect ^Test passed$

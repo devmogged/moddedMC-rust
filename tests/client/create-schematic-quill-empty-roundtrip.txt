@@ -41,7 +41,7 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Name:"}
 client screen_key {"key":"select_all"}
 client type_text {"text":"Empty Vault"}
-client-step 10 screen_key {"key":"enter"}
+client-step 10 screen_click {"dx":0,"dy":19}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Empty Vault",Bounds:[3,1,1],Deployed:0b}}}}] unless data entity TestClient Inventory[{id:"create:schematic_and_quill"}] run say actual_empty_vault_converted
 expect actual_empty_vault_converted$
 # Independent real local chooser proves immediate save actually wrote a loadable named file.

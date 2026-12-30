@@ -1,0 +1,175 @@
+# packages: create.mmc
+# Stock-only released Quill prompt: Enter saves locally, and a deliberate Upload click pays the original Quill.
+# Keep this trial's actual schematic files for independent raw compressed NBT and cold custody grading.
+seed 20270175
+area 0 149 0 20 156 15
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+live 120000
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill 0 150 0 20 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 20 155 15 minecraft:air
+cmd setblock 4 151 6 minecraft:orange_concrete
+cmd setblock 6 151 6 minecraft:polished_andesite
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill[minecraft:custom_data={PromptOwnership:9711}]
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{PromptOwnership:9711}}}] unless data entity TestClient Inventory[{id:"create:schematic"}] if block 4 151 6 minecraft:orange_concrete if block 5 151 6 minecraft:air if block 6 151 6 minecraft:polished_andesite unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=8,dz=15,nbt={Item:{id:"create:schematic"}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=8,dz=15,nbt={Item:{id:"create:schematic_and_quill"}}] run say PromptOneMarkedQuill
+expect ^PromptOneMarkedQuill$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":0}
+cmd tp TestClient 4.5 151 3.5 0 12
+client wait_position {"pos":[4.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+client look_at {"pos":[4.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"First position set."}
+cmd tp TestClient 6.5 151 3.5 0 12
+client wait_position {"pos":[6.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+client look_at {"pos":[6.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,6]}
+client-step 8 use {"ticks":1}
+cmd time query gametime
+expect ^The game time is 16 tick\(s\)$
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Second position set."}
+client-step 8 use {"ticks":1}
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"abcdefghijklmnopqrstuvwxyz012345678"}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"abcdefghijklmnopqrstuvwxyz012345678"}
+client-step 10 screen_key {"key":"enter"}
+cmd time query gametime
+expect ^The game time is 34 tick\(s\)$
+client assert_chat {"text":"Saved as abcdefghijklmnopqrstuvwxyz012345678.nbt"}
+client assert_result {"pointer":"/message","equals":"Saved as abcdefghijklmnopqrstuvwxyz012345678.nbt"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{PromptOwnership:9711}}}] unless data entity TestClient Inventory[{id:"create:schematic"}] if block 4 151 6 minecraft:orange_concrete if block 6 151 6 minecraft:polished_andesite unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=8,dz=15,nbt={Item:{id:"create:schematic"}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=8,dz=15,nbt={Item:{id:"create:schematic_and_quill"}}] run say PromptEnterLocalOne
+expect ^PromptEnterLocalOne$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd setblock 4 151 6 minecraft:lime_concrete
+cmd tp TestClient 4.5 151 3.5 0 12
+client wait_position {"pos":[4.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+client look_at {"pos":[4.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+cmd time query gametime
+expect ^The game time is 42 tick\(s\)$
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"First position set."}
+cmd tp TestClient 6.5 151 3.5 0 12
+client wait_position {"pos":[6.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+client look_at {"pos":[6.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,6]}
+client-step 8 use {"ticks":1}
+cmd time query gametime
+expect ^The game time is 50 tick\(s\)$
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Second position set."}
+client-step 8 use {"ticks":1}
+cmd time query gametime
+expect ^The game time is 58 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"abcdefghijklmnopqrstuvwxyz012345678"}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"abcdefghijklmnopqrstuvwxyz012345678"}
+client-step 10 screen_key {"key":"enter"}
+cmd time query gametime
+expect ^The game time is 68 tick\(s\)$
+client assert_chat {"text":"Saved as abcdefghijklmnopqrstuvwxyz012345678_1.nbt"}
+client assert_result {"pointer":"/message","equals":"Saved as abcdefghijklmnopqrstuvwxyz012345678_1.nbt"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{PromptOwnership:9711}}}] unless data entity TestClient Inventory[{id:"create:schematic"}] if block 4 151 6 minecraft:lime_concrete if block 6 151 6 minecraft:polished_andesite unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=8,dz=15,nbt={Item:{id:"create:schematic"}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=8,dz=15,nbt={Item:{id:"create:schematic_and_quill"}}] run say PromptEnterLocalTwoDifferentScene
+expect ^PromptEnterLocalTwoDifferentScene$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd setblock 6 151 6 minecraft:red_concrete
+cmd tp TestClient 4.5 151 3.5 0 12
+client wait_position {"pos":[4.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+client look_at {"pos":[4.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+cmd time query gametime
+expect ^The game time is 76 tick\(s\)$
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"First position set."}
+cmd tp TestClient 6.5 151 3.5 0 12
+client wait_position {"pos":[6.5,151,3.5],"tolerance":0.05}
+client wait_chunks
+client look_at {"pos":[6.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,6]}
+client-step 8 use {"ticks":1}
+cmd time query gametime
+expect ^The game time is 84 tick\(s\)$
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Second position set."}
+client-step 8 use {"ticks":1}
+cmd time query gametime
+expect ^The game time is 92 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Explicit Upload Witness"}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"Explicit Upload Witness"}
+client-step 10 screen_click {"dx":0,"dy":19}
+cmd time query gametime
+expect ^The game time is 102 tick\(s\)$
+client assert_chat {"text":"Saved as explicit_upload_witness.nbt"}
+client assert_result {"pointer":"/message","equals":"Saved as explicit_upload_witness.nbt"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Explicit Upload Witness",Bounds:[3,1,1],Deployed:0b}}}}] unless data entity TestClient Inventory[{id:"create:schematic_and_quill"}] if block 4 151 6 minecraft:lime_concrete if block 5 151 6 minecraft:air if block 6 151 6 minecraft:red_concrete unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=8,dz=15,nbt={Item:{id:"create:schematic"}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=8,dz=15,nbt={Item:{id:"create:schematic_and_quill"}}] run say PromptOnlyExplicitUploadPays
+expect ^PromptOnlyExplicitUploadPays$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd clear TestClient create:schematic 0
+expect ^Found 1 matching item\b
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd time query gametime
+expect ^The game time is 102 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Explicit Upload Witness",Bounds:[3,1,1],Deployed:0b}}}}] unless data entity TestClient Inventory[{id:"create:schematic_and_quill"}] if block 4 151 6 minecraft:lime_concrete if block 5 151 6 minecraft:air if block 6 151 6 minecraft:red_concrete unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=8,dz=15,nbt={Item:{id:"create:schematic"}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=8,dz=15,nbt={Item:{id:"create:schematic_and_quill"}}] run say PromptColdSameOneBlueprint
+expect ^PromptColdSameOneBlueprint$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd clear TestClient create:schematic 0
+expect ^Found 1 matching item\b
+client assert_no_render_errors
+stop

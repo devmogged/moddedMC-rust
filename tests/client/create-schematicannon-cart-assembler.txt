@@ -37,7 +37,7 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Schematic Name:"}
 client screen_key {"key":"select_all"}
 client type_text {"text":"Detector Workshop"}
-client screen_key {"key":"enter"}
+client screen_click {"dx":0,"dy":19}
 client-step 10 wait_ticks {"ticks":8}
 client camera {"pos":[12.5,151,6.5],"yaw":0,"pitch":25}
 client look_at {"pos":[12.5,150.99,9.5]}
