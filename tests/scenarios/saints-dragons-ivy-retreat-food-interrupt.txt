@@ -22,6 +22,10 @@ await 10 The game is frozen
 # Fixed offline identity, verified before using the serialized ownership record.
 await-cmd 10 following entity data: \[I; -578668020, -1186318689, -1395204654, -2015160306\] && data get entity tester UUID
 
+# Leave starter items alone and use an empty hand to open the merchant dialog.
+bot hotbar 8
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}]
+
 # Control: the same action pays once and heals 8 HP after removing the attacker.
 cmd saintsdragons spawn ivy_oleander 1017 100 1020
 await 20 saintsdragons:ivy_oleander: spawned
