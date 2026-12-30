@@ -560,6 +560,262 @@ jobs:
             exit 1
           fi
 
+      - name: Reproduce and re-adopt only the reviewed Create Chain Conveyor release settings
+        if: github.event_name == 'pull_request' && github.head_ref == 'dot/create-chain-conveyor-capacity-release-codegen-dec30' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'
+        id: chain_release_codegen
+        timeout-minutes: 8
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          "$RUNNER_TEMP/mmc-importer-python/bin/python" -I -B - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import shutil
+          import subprocess
+          import sys
+          import tempfile
+          
+          # This one reviewed release-generation trial is never a general archive runner.
+          if not __debug__ or any(os.environ.get(key) for key in ("PYTHONOPTIMIZE", "PYTHONPATH", "PYTHONHOME")):
+              raise RuntimeError("unexpected Python configuration for exact release proof")
+          prior = "ae47c137f4fa60ab89da1451258c55ea0fa12b24"
+          head = os.environ["PR_HEAD"]
+          assert len(head) == 40 and all(c in "0123456789abcdef" for c in head)
+          assert os.environ["PR_BASE"] == prior
+          repo = Path.cwd().resolve(strict=True)
+          runner = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+          rule = repo / "mods/create/settings-rules.json"
+          generated = repo / "mods/create/src/release_settings.rs"
+          lock = repo / "mods/create/module-lock.json"
+          jar_sha = "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a"
+          jar_sha512 = "11cc8fc049d2f67f6548c7abfada6b82a3adb5c7ca410a742de04bbca76e03862c518721b88d806f6e6d768a4d68531fdb903a85859b25d1484d550cc7bafd4b"
+          jar_size = 19123767
+          jar_url = "https://cdn.modrinth.com/data/LNytGWDc/versions/UjX6dr61/create-1.21.1-6.0.10.jar"
+          old_rule_pin = (4944, "fb2308be2168cab27030297ba435d462947b5ae30883e2dc39860ac72f58c1ea", "e46f143f36d2ae876d57dcc513f62c96630b135b")
+          new_rule_pin = (5141, "2ec8c22c981a49105fcab09628e0814666c63e9f4950a22ef7124f498123ca11", "50705e1c19be8b8882066978ddf2940a8edcaa96")
+          old_rust_pin = (8490, "2f65bf1eea23cefb264a06a55df648d89ac42c3b35b0d2f48bb0386224848aab", "40d498c42ee8268a1db554a985b5f327f68f8b28")
+          # Independent prior source review supplies an expected comparison, never an input file.
+          new_rust_pin = (8897, "9c2ba551844d9b7f9f9161ea7692c7629d9260fb618418c53f4c87a3ae6069f8", "62748786c7f60a1169a1fb106b50617f10cd70f1")
+          old_lock_pin = (9190, "8d9b545ffb0797250703ec5862c6cb99d76114fa8a6fd14c2532d2c6a257bcb5", "d612ffb7c34055ed8cad48154032e14caf490bc1")
+          
+          def git(*args):
+              return subprocess.check_output(["git", "--no-replace-objects", "-c", "core.hooksPath=/dev/null", *args], cwd=repo, timeout=30)
+          
+          def pin(raw):
+              return (len(raw), hashlib.sha256(raw).hexdigest(),
+                      hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest())
+          
+          def read_exact(path, expected):
+              assert path.is_file() and not path.is_symlink()
+              raw = path.read_bytes()
+              assert pin(raw) == expected, str(path)
+              return raw
+          
+          # Existing checkout is the normal PR merge; accept only the intended exact base
+          # and a direct, two-path candidate whose merge tree equals its actual head tree.
+          assert git("rev-parse", "HEAD^1").strip().decode() == prior
+          assert git("rev-parse", "HEAD^2").strip().decode() == head
+          assert git("rev-parse", "HEAD^{tree}") == git("rev-parse", head + "^{tree}")
+          parents = [line for line in git("cat-file", "commit", head).split(b"\n\n", 1)[0].splitlines()
+                     if line.startswith(b"parent ")]
+          assert parents == [b"parent " + prior.encode()]
+          assert set(git("diff", "--name-status", "--no-renames", prior, head).decode().splitlines()) == {
+              "M\t.github/workflows/ci.yml", "M\tmods/create/settings-rules.json"}
+          assert not git("status", "--porcelain=v1", "--untracked-files=normal")
+          # Existing Scripts checkout has intentionally sparse other port roots. Extend
+          # only this already tracked Create source tree; no outside repo or submodule fetch.
+          git("sparse-checkout", "add", "mods/create")
+          assert not git("status", "--porcelain=v1", "--untracked-files=normal")
+          assert git("rev-parse", "HEAD:mods/create/settings-rules.json").strip().decode() == new_rule_pin[2]
+          assert git("rev-parse", prior + ":mods/create/settings-rules.json").strip().decode() == old_rule_pin[2]
+          assert git("rev-parse", "HEAD:mods/create/src/release_settings.rs").strip().decode() == old_rust_pin[2]
+          assert git("rev-parse", "HEAD:mods/create/module-lock.json").strip().decode() == old_lock_pin[2]
+          new_rule = read_exact(rule, new_rule_pin)
+          old_rule = git("cat-file", "blob", old_rule_pin[2])
+          assert pin(old_rule) == old_rule_pin
+          old_rust = read_exact(generated, old_rust_pin)
+          old_lock = read_exact(lock, old_lock_pin)
+          before_lock = json.loads(old_lock)
+          assert before_lock["sha256"] == jar_sha and len(before_lock["modules"]) == 21
+          assert before_lock["modules"]["settings"] == {
+              "path": "src/release_settings.rs",
+              "rules": {"settings-rules.json": old_rule_pin[1]},
+              "sha256": old_rust_pin[1],
+          }
+          
+          with tempfile.TemporaryDirectory(prefix="mmc-create-chain-actual-", dir=runner) as scratch:
+              work = Path(scratch)
+              receipts = work / "text"
+              receipts.mkdir()
+              stages = []
+          
+              def stage(name, expect, argv, timeout=180):
+                  assert name not in stages
+                  stages.append(name)
+                  out = receipts / (name + ".stdout")
+                  err = receipts / (name + ".stderr")
+                  with out.open("xb") as stdout, err.open("xb") as stderr:
+                      proc = subprocess.run(argv, cwd=repo, stdout=stdout, stderr=stderr,
+                                            timeout=timeout, check=False)
+                  (receipts / (name + ".rc")).write_text(str(proc.returncode) + "\n")
+                  if proc.returncode != expect:
+                      print(f"{name}: unexpected exit {proc.returncode}", file=sys.stderr)
+                      for log in (out, err):
+                          with log.open("rb") as fp:
+                              if log.stat().st_size > 8192:
+                                  fp.seek(-8192, os.SEEK_END)
+                              print(fp.read().decode(errors="replace"), file=sys.stderr)
+                      raise RuntimeError(f"{name}: expected {expect}")
+                  assert out.stat().st_size <= 1 << 20 and err.stat().st_size <= 1 << 20
+                  return out.read_bytes(), err.read_bytes()
+          
+              java_home = Path(os.environ["JAVA_HOME"]).resolve(strict=True)
+              java = java_home / "bin/java"
+              javac = java_home / "bin/javac"
+              java_out, java_err = stage("java-version", 0, [str(java), "-version"], timeout=15)
+              javac_out, javac_err = stage("javac-version", 0, [str(javac), "-version"], timeout=15)
+              assert re.search(rb'(?m)^openjdk version "25(?:[.+-]|")', java_out + java_err)
+              assert re.search(rb"(?m)^javac 25(?:[.+-]|\s|$)", javac_out + javac_err)
+              assert Path(shutil.which("java")).resolve() == java.resolve()
+              assert Path(shutil.which("javac")).resolve() == javac.resolve()
+          
+              # Ordinary pinned action above already installed the supported JDK25; no
+              # additional JDK or release is fetched. One exact official CDN payload only.
+              jar = work / "create-1.21.1-6.0.10.jar"
+              curl_text, _ = stage("download", 0, [
+                  "curl", "--disable", "--proto", "=https", "--fail", "--silent", "--show-error",
+                  "--max-time", "90", "--max-filesize", str(jar_size), "--output", str(jar),
+                  "--write-out", "%{http_code}\n", jar_url], timeout=100)
+              assert curl_text == b"200\n" and jar.is_file() and not jar.is_symlink()
+              def verify_jar():
+                  assert jar.stat().st_size == jar_size
+                  with jar.open("rb") as fp:
+                      assert hashlib.file_digest(fp, "sha512").hexdigest() == jar_sha512
+                  with jar.open("rb") as fp:
+                      assert hashlib.file_digest(fp, "sha256").hexdigest() == jar_sha
+              verify_jar()
+          
+              cmd = [sys.executable, "-B", "scripts/port_batch.py", str(jar), "--port-dir",
+                     "mods/create", "--modules", "--json", "-j", "1"]
+              def modules(name, expected_rc, changes, extra=()):
+                  stdout, _ = stage(name, expected_rc, cmd + list(extra))
+                  assert json.loads(stdout) == [{
+                      "port": "mods/create", "sha256": jar_sha,
+                      "modules": sorted(before_lock["modules"]), "changes": changes,
+                  }], name
+                  verify_jar()
+          
+              try:
+                  # This is the ordinary documented revised-policy re-adoption, not a
+                  # relaxation of the narrower --extend-settings section rule.
+                  rule.write_bytes(old_rule)
+                  modules("old-modules", 0, [])
+                  assert read_exact(rule, old_rule_pin) == old_rule
+                  assert read_exact(generated, old_rust_pin) == old_rust
+                  assert read_exact(lock, old_lock_pin) == old_lock
+          
+                  # Both real original-archive renders target fresh missing outputs.
+                  for name, policy, expected in (("old", old_rule, old_rust_pin),
+                                                  ("new", new_rule, new_rust_pin)):
+                      destination = work / name
+                      destination.mkdir()
+                      (destination / "settings-rules.json").write_bytes(policy)
+                      result = destination / "src/release_settings.rs"
+                      assert not result.exists()
+                      stage(name + "-standalone", 0, [sys.executable, "-B",
+                            "scripts/port_settings.py", str(jar), "--port", str(destination), "--write"])
+                      actual = read_exact(result, expected)
+                      verify_jar()
+                      if name == "old":
+                          assert actual == old_rust
+                      else:
+                          actual_new = actual
+          
+                  # Only newly actually generated release bytes enter the adoption.
+                  # The original receipt is still byte-identical; the ordinary adopter
+                  # must prove a match rather than replacing any generated source.
+                  rule.write_bytes(new_rule)
+                  generated.write_bytes(actual_new)
+                  assert read_exact(lock, old_lock_pin) == old_lock
+                  modules("adopt-preview", 1, ["module-lock.json"], ["--adopt", "settings"])
+                  assert read_exact(lock, old_lock_pin) == old_lock
+                  modules("adopt-write", 0, ["module-lock.json"], ["--adopt", "settings", "--write"])
+                  modules("new-modules", 0, [])
+                  actual_lock = lock.read_bytes()
+                  after_lock = json.loads(actual_lock)
+                  # Verify all old sibling rule/resource/output receipts and primary pin.
+                  assert {k:v for k,v in after_lock.items() if k != "modules"} == {
+                      k:v for k,v in before_lock.items() if k != "modules"}
+                  assert {k:v for k,v in after_lock["modules"].items() if k != "settings"} == {
+                      k:v for k,v in before_lock["modules"].items() if k != "settings"}
+                  assert after_lock["modules"]["settings"] == {
+                      "path": "src/release_settings.rs",
+                      "rules": {"settings-rules.json": new_rule_pin[1]},
+                      "sha256": new_rust_pin[1],
+                  }
+                  assert read_exact(rule, new_rule_pin) == new_rule
+                  assert read_exact(generated, new_rust_pin) == actual_new
+                  assert set(git("diff", "--name-only").decode().splitlines()) == {
+                      "mods/create/src/release_settings.rs", "mods/create/module-lock.json"}
+                  stage("settings-tests", 0, [sys.executable, "-B", "scripts/run_port_tests.py",
+                        "-j", "1", "-p", "test_port_settings.py", "--slowest", "3"])
+                  assert read_exact(rule, new_rule_pin) == new_rule
+                  assert read_exact(generated, new_rust_pin) == actual_new
+                  assert lock.read_bytes() == actual_lock
+                  assert set(git("diff", "--name-only").decode().splitlines()) == {
+                      "mods/create/src/release_settings.rs", "mods/create/module-lock.json"}
+                  verify_jar()
+          
+                  # Explicit three generated/policy inputs and bounded raw command receipts
+                  # only. Source, original JAR, classes, assets and caches never uploaded.
+                  (receipts / "settings-rules.json").write_bytes(new_rule)
+                  (receipts / "release_settings.rs").write_bytes(actual_new)
+                  (receipts / "module-lock.json").write_bytes(actual_lock)
+                  (receipts / "summary.json").write_text(json.dumps({
+                      "status": "ACTUAL_ORIGINAL_CREATE_RELEASE_SETTINGS_READOPTION",
+                      "prior": prior, "head": head, "release_sha256": jar_sha,
+                      "release_sha512": jar_sha512, "release_bytes": jar_size,
+                      "old_lock": list(old_lock_pin), "new_lock": list(pin(actual_lock)),
+                      "new_rules": list(new_rule_pin), "actual_new_generated": list(pin(actual_new)),
+                      "unchanged_sibling_lock_rows": 20, "stages": stages,
+                      "gameplay": "not_run", "native_compilation": "not_run",
+                  }, sort_keys=True, indent=2) + "\n")
+                  selected = {"settings-rules.json", "release_settings.rs", "module-lock.json", "summary.json"}
+                  selected |= {name + suffix for name in stages for suffix in (".stdout", ".stderr", ".rc")}
+                  assert {p.name for p in receipts.iterdir()} == selected
+                  assert all((receipts / p).is_file() and not (receipts / p).is_symlink() for p in selected)
+                  assert sum((receipts / p).stat().st_size for p in selected) <= 1 << 20
+                  # Discard all original release/input scratch with TemporaryDirectory;
+                  # preserve only the exact reviewed text directory for upload.
+                  artifact = Path(tempfile.mkdtemp(prefix="mmc-create-chain-text-", dir=runner))
+                  for name in sorted(selected):
+                      shutil.copyfile(receipts / name, artifact / name)
+                  assert {p.name for p in artifact.iterdir()} == selected
+              finally:
+                  # Restore only the three exact ephemeral workspace files, never a broad
+                  # git reset or change to the protected candidate source or a remote ref.
+                  rule.write_bytes(new_rule)
+                  generated.write_bytes(old_rust)
+                  lock.write_bytes(old_lock)
+              assert not git("status", "--porcelain=v1", "--untracked-files=normal")
+          
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as target:
+              target.write("artifact_dir=" + str(artifact) + "\n")
+          print("Actual Create release settings reproduced and re-adopted; only exact text receipts staged.")
+          PY
+      - name: Upload verified Create Chain Conveyor generated text only
+        if: github.event_name == 'pull_request' && github.head_ref == 'dot/create-chain-conveyor-capacity-release-codegen-dec30' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && steps.chain_release_codegen.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: create-chain-release-settings-${{ github.event.pull_request.head.sha }}
+          path: ${{ steps.chain_release_codegen.outputs.artifact_dir }}
+          if-no-files-found: error
+          retention-days: 3
   # This is the required check. Cancellation or an unexplained skip must fail.
   # Add every new job to needs.
   gate:
