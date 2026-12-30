@@ -1,0 +1,45 @@
+# Check the rope model and its neighbors after actual placement and reeling.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd setblock -1 100 0 minecraft:waxed_oxidized_copper_bars
+cmd setblock 1 100 0 minecraft:red_stained_glass_pane
+cmd setblock 0 100 1 minecraft:brick_wall
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
+cmd item replace entity TestClient hotbar.0 with farmersdelight:rope
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 100 0 farmersdelight:rope[east=true,west=true,south=true,north=false] if block -1 100 0 minecraft:waxed_oxidized_copper_bars[east=true] if block 1 100 0 minecraft:red_stained_glass_pane[west=true] if block 0 100 1 minecraft:brick_wall[north=low]
+expect Test passed
+client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/rope_connected_0e","geometry_bounds":true}
+client assert_result {"pointer":"/shape_bounds/selection","equals":[0.0,0.0,0.4375,1.0,1.0,1.0]}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
+client screenshot {"name":"rope-attached","hide_hud":true}
+cmd clear TestClient farmersdelight:rope 0
+expect No items were found
+client-step 6 sneak {"ticks":2,"phase":"hold"}
+client look_at {"pos":[0.5,100.5,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,100,0]}}
+client-step 10 use {"ticks":1}
+client-step 6 sneak {"ticks":1,"phase":"release"}
+cmd execute if block 0 100 0 minecraft:air
+expect Test passed
+cmd execute if block -1 100 0 minecraft:waxed_oxidized_copper_bars[east=false] if block 1 100 0 minecraft:red_stained_glass_pane[west=false] if block 0 100 1 minecraft:brick_wall[north=none]
+expect Test passed
+cmd clear TestClient farmersdelight:rope 0
+expect Found 1 matching item
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
+client screenshot {"name":"rope-detached","hide_hud":true}
+client assert_no_render_errors
+stop

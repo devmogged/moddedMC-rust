@@ -1,0 +1,81 @@
+# RopeBlock extends IronBarsBlock. Bars, panes and walls must attach back to the
+# rope even though it has no collision. Breaking it removes those connections.
+mods target/mods/farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1035 299 1029
+cmd fill 1024 299 1024 1037 299 1031 minecraft:stone
+cmd setblock 1026 300 1028 minecraft:iron_bars
+cmd setblock 1028 300 1028 minecraft:glass_pane
+cmd setblock 1027 300 1029 minecraft:cobblestone_wall
+botstart tester
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+cmd gamemode survival tester
+cmd tp tester 1027.5 300 1025.5 0 0
+await 15 \[bot\] teleported to .*1027\.5.*1025\.5
+cmd item replace entity tester hotbar.0 with farmersdelight:rope 2
+await-cmd 8 Found 2 matching item && clear tester farmersdelight:rope 0
+bot use 1027 299 1028 up
+await-cmd 8 ^Test passed && execute if block 1027 300 1028 farmersdelight:rope[west=true,east=true,south=true,north=false,waterlogged=false]
+await-cmd 8 ^Test passed && execute if block 1026 300 1028 minecraft:iron_bars[east=true]
+await-cmd 8 ^Test passed && execute if block 1028 300 1028 minecraft:glass_pane[west=true]
+await-cmd 8 ^Test passed && execute if block 1027 300 1029 minecraft:cobblestone_wall[north=low]
+# A solid neighbor added later is not a tie. Weathering and waxed bars are.
+cmd setblock 1027 300 1027 minecraft:stone
+await-cmd 8 ^Test passed && execute if block 1027 300 1027 minecraft:stone if block 1027 300 1028 farmersdelight:rope[north=false]
+cmd setblock 1027 300 1027 minecraft:air
+cmd item replace entity tester hotbar.1 with minecraft:copper_bars
+await-cmd 8 Found 1 matching item && clear tester minecraft:copper_bars 0
+bot hotbar 1
+bot use 1027 299 1027 up
+await-cmd 8 ^Test passed && execute if block 1027 300 1028 farmersdelight:rope[north=true] if block 1027 300 1027 minecraft:copper_bars[south=true]
+bot hotbar 0
+cmd setblock 1027 300 1027 minecraft:air
+await-cmd 8 ^Test passed && execute if block 1027 300 1028 farmersdelight:rope[north=false]
+# Place the second rope in a confined source, then place a stained pane adjacent to it.
+cmd tp tester 1034.5 300 1025.5 0 0
+await 15 \[bot\] teleported to .*1034\.5.*1025\.5
+cmd fill 1033 300 1027 1035 300 1029 minecraft:stone
+cmd setblock 1036 300 1028 minecraft:stone
+cmd setblock 1035 300 1028 minecraft:waxed_oxidized_copper_bars
+cmd setblock 1034 300 1028 minecraft:water
+await-cmd 8 ^Test passed && execute if block 1034 300 1028 minecraft:water[level=0]
+bot use 1034 299 1028 up
+await-cmd 8 ^Test passed && execute if block 1034 300 1028 farmersdelight:rope[north=false,east=true,south=false,west=false,waterlogged=true] if block 1035 300 1028 minecraft:waxed_oxidized_copper_bars[west=true]
+await-cmd 8 No items were found && clear tester farmersdelight:rope 0
+cmd setblock 1034 300 1027 minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:red_stained_glass_pane
+await-cmd 8 Found 1 matching item && clear tester minecraft:red_stained_glass_pane 0
+bot use 1034 299 1027 up
+await-cmd 8 ^Test passed && execute if block 1034 300 1028 farmersdelight:rope[north=true,east=true,south=false,west=false,waterlogged=true] if block 1035 300 1028 minecraft:waxed_oxidized_copper_bars[west=true] if block 1034 300 1027 minecraft:red_stained_glass_pane[south=true]
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if block 1027 300 1028 farmersdelight:rope[west=true,east=true,south=true,north=false,waterlogged=false] if block 1026 300 1028 minecraft:iron_bars[east=true] if block 1028 300 1028 minecraft:glass_pane[west=true] if block 1027 300 1029 minecraft:cobblestone_wall[north=low]
+await-cmd 8 ^Test passed && execute if block 1034 300 1028 farmersdelight:rope[north=true,east=true,south=false,west=false,waterlogged=true] if block 1035 300 1028 minecraft:waxed_oxidized_copper_bars[west=true] if block 1034 300 1027 minecraft:red_stained_glass_pane[south=true]
+botstart tester
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,gamemode=survival]
+cmd tp tester 1027.5 300 1025.5 0 0
+await 15 \[bot\] teleported to .*1027\.5.*1025\.5
+bot dig start 1027 300 1028 north
+wait 0.8
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 1027 300 1028 minecraft:air if block 1026 300 1028 minecraft:iron_bars[east=false] if block 1028 300 1028 minecraft:glass_pane[west=false] if block 1027 300 1029 minecraft:cobblestone_wall[north=none]
+cmd tp tester 1027.5 300 1028.5
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:rope 0
+cmd tp tester 1034.5 301 1027.5 0 50
+await 15 \[bot\] teleported to .*1034\.5.*1027\.5
+bot dig start 1034 300 1028 up
+wait 0.8
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 1034 300 1028 minecraft:water[level=0] if block 1034 300 1027 minecraft:red_stained_glass_pane[south=false] if block 1035 300 1028 minecraft:waxed_oxidized_copper_bars[west=false]
+cmd tp tester 1034.5 300 1028.5
+await-cmd 8 Found 2 matching item && clear tester farmersdelight:rope 0
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"farmersdelight:rope"}}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

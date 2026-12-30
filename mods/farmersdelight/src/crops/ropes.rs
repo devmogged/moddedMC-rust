@@ -49,7 +49,7 @@ pub(super) fn waterlogged(state: u32, ids: &States) -> bool {
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     placement::require()?;
-    block_physics::require()?;
+    block_physics::require()?.require_connection_overrides()?;
     multi_entity_cas::require_player_removal()?;
     player_transactions::require_archive_transfers()?;
     moddedmc_api::effects::require()?.require_block_break_sound()?;
@@ -96,18 +96,15 @@ pub(super) fn register(
     )?;
     content.allow_sneak_use(registry, ID)?;
     let invalid = RegistrationError::InvalidDefinition;
-    block_physics::require().map_err(|_| invalid)?.set(
-        registry,
-        ID,
-        0.2,
-        0.2,
-        false,
-        "minecraft:brown_carpet",
-    )?;
+    let physics = block_physics::require().map_err(|_| invalid)?;
+    physics.set(registry, ID, 0.2, 0.2, false, "minecraft:brown_carpet")?;
     let placement = placement::require().map_err(|_| invalid)?;
     // RopeBlock's support box is (7,0,7)-(9,1,9). Only the bottom center
     // supports an attachment, independently of the empty collision shape.
     const DOWN_CENTER: u8 = 1 << 6;
+    // RopeBlock extends IronBarsBlock. Vanilla bars, panes and walls attach
+    // to it from every horizontal side, even with an empty collision shape.
+    const ALL_SIDES: u8 = 0b1111;
     for bits in 0..64 {
         let bounds = |min: [f64; 3], max: [f64; 3]| CollisionBox {
             min: min.map(|n| n / 16.),
@@ -129,6 +126,9 @@ pub(super) fn register(
         let state = selector(bits);
         content.set_state_shapes(registry, &state, &[], &outline, None)?;
         placement.set_face_support(registry, &state, DOWN_CENTER)?;
+        physics.set_connection_overrides(
+            registry, &state, ALL_SIDES, ALL_SIDES, ALL_SIDES, ALL_SIDES,
+        )?;
     }
     Ok(())
 }
@@ -149,7 +149,20 @@ fn ties(state: u32, sturdy: bool) -> bool {
             .is_some_and(|tags| tags.contains("block", tag, &name))
     };
     name == ID
-        || name == "minecraft:iron_bars"
+        // tieToRopeAndWalls tests instanceof IronBarsBlock. The target
+        // game also uses that class for waxed and weathering copper bars.
+        || matches!(
+            name.as_str(),
+            "minecraft:iron_bars"
+                | "minecraft:copper_bars"
+                | "minecraft:exposed_copper_bars"
+                | "minecraft:weathered_copper_bars"
+                | "minecraft:oxidized_copper_bars"
+                | "minecraft:waxed_copper_bars"
+                | "minecraft:waxed_exposed_copper_bars"
+                | "minecraft:waxed_weathered_copper_bars"
+                | "minecraft:waxed_oxidized_copper_bars"
+        )
         || name == "minecraft:glass_pane"
         || name.ends_with("_stained_glass_pane")
         || in_tag("c:glass_panes")
