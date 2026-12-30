@@ -53,6 +53,9 @@ expect following entity data: \[4\.5d,\s*150(?:\.0)?d,\s*6\.5d\]$
 client look_at {"pos":[4.5,150.375,4.9]}
 client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
 client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Chain Conveyor selected"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 40 tick\(s\)$
@@ -66,6 +69,9 @@ expect following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*6\.5d\]$
 client look_at {"pos":[10.5,150.375,4.9]}
 client assert_result {"pointer":"/target/block_pos","equals":[10,150,4]}
 client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Chain Conveyors connected"}
 completed-clock
 cmd time query gametime
 expect ^The game time is 40 tick\(s\)$

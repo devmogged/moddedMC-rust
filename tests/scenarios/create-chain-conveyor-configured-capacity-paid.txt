@@ -43,7 +43,7 @@ bot expect pos 4.5 150 6.5 within 0.01
 await 8 ^\[bot\] expect pos ok .*$
 await-cmd 30 following entity data: \[4\.5d,\s*150(?:\.0)?d,\s*6\.5d\]$ && data get entity tester Pos
 bot use 4 150 4 south main 0.5 0.5 1
-await 8 ^\[bot\] did: use 4 150 4 south main 0\.5 0\.5 1$
+await-all 30 ^\[bot\] did: use 4 150 4 south main 0\.5 0\.5 1$ && ^\[bot\] chat: Chain Conveyor selected$
 await-cmd 45 ^Completed overworld game time 7962004: 40 tick\(s\)$ && tick query completed 7962004
 await-cmd 30 ^The game time is 40 tick\(s\)$ && time query gametime
 await-cmd 30 \bChainCapacityLinkSelected$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_chain",count:2,components:{"minecraft:custom_data":{ChainCapacityLink:9700}}}] unless data entity tester Inventory[1] if data block 4 150 4 {Connections:[]} if data block 10 150 4 {Connections:[]} run say ChainCapacityLinkSelected
@@ -53,7 +53,7 @@ bot expect pos 10.5 150 6.5 within 0.01
 await 8 ^\[bot\] expect pos ok .*$
 await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*6\.5d\]$ && data get entity tester Pos
 bot use 10 150 4 south main 0.5 0.5 1
-await 8 ^\[bot\] did: use 10 150 4 south main 0\.5 0\.5 1$
+await-all 30 ^\[bot\] did: use 10 150 4 south main 0\.5 0\.5 1$ && ^\[bot\] chat: Chain Conveyors connected$
 await-cmd 45 ^Completed overworld game time 7962005: 40 tick\(s\)$ && tick query completed 7962005
 await-cmd 30 ^The game time is 40 tick\(s\)$ && time query gametime
 cmd tick sprint 20t
