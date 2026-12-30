@@ -320,13 +320,18 @@ jobs:
           # equivalence instead of switching it, so no new historical exit trap.
           test "$(git cat-file commit "$merged" | sed -n '/^$/q; s/^parent //p')" = "$(printf '%s\n%s' "$base" "$PR_HEAD")"
           test "$(git ls-remote --exit-code --refs origin refs/heads/dot/create-chain-conveyor-configured-capacity-paid-dec30)" = "$(printf '%s\t%s' "$product" 'refs/heads/dot/create-chain-conveyor-configured-capacity-paid-dec30')"
-          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$product"
-          test "$(git cat-file commit "$PR_HEAD" | sed -n '/^$/q; s/^parent //p')" = "$product"
+          # Preserve the first failed trial as the exact direct predecessor.
+          prior_trial=c7040712e17f1346f050345123efa700ff1412bf
+          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_trial" "$product"
+          test "$(git cat-file commit "$PR_HEAD" | sed -n '/^$/q; s/^parent //p')" = "$prior_trial"
+          test "$(git cat-file commit "$prior_trial" | sed -n '/^$/q; s/^parent //p')" = "$product"
+          test "$(git rev-parse "$prior_trial^{tree}")" = f57daf31b97ce3869d5bcdd217e234cc809ac42d
           test "$(git rev-parse "$product^{tree}")" = 430009b3a32a767865d6e26bf861dcf586e98c19
           test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$PR_HEAD^{tree}")"
           test "$(git diff --name-status --no-renames "$product" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml'
+          test "$(git diff --name-status --no-renames "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml'
           test "$(git rev-parse HEAD)" = "$merged"
-          test "$(git rev-parse HEAD:mods/create)" = fddca742da012f418b313c29823a6a5d4c3b1a5c
+          test "$(git rev-parse HEAD:mods/create)" = 086942d6b719a26e6c89cc9b9b71f6c9c934168b
           test "$(git rev-parse 'HEAD:engine/pumpkin')" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
           test "$(git -C engine/pumpkin rev-parse HEAD)" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
           test "$(git rev-parse HEAD:Cargo.lock)" = 2006b6a67cebb3898b7edb895abbc6b7894feb44
