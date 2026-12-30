@@ -4,6 +4,9 @@
 use crate::{
     craft::Pattern,
     processing::ProcessingPattern,
+    release_saved_fields::{
+        autocrafter_configuration as saved_configuration, autocrafter_state as saved_state,
+    },
     special::{SmithingPattern, StonecutterPattern},
     stack::Stack,
     storage_policy::Redstone,
@@ -529,6 +532,58 @@ mod resource_tests {
     use super::*;
 
     #[test]
+    fn released_autocrafter_defaults_preserve_native_flag_custody() {
+        fn saved(root: &mut Compound) -> &mut Compound {
+            let Value::Compound(fields) = root.get_mut(KEY).unwrap() else {
+                panic!("autocrafter compound");
+            };
+            fields
+        }
+
+        let mut root = Compound::new();
+        Autocrafter::default().encode(&mut root).unwrap();
+        for key in ["locked", "wp", "vaum"] {
+            saved(&mut root).remove(key);
+        }
+        let defaults = Autocrafter::decode(&root).unwrap();
+        assert!(!defaults.locked && !defaults.was_powered && !defaults.hidden_from_manager);
+
+        // Existing native nonzero-byte behavior, and only visibility treats a
+        // malformed value as the released default. Do not coerce lock bits.
+        saved(&mut root).insert("locked".into(), Value::Byte(-7));
+        saved(&mut root).insert("wp".into(), Value::Byte(2));
+        saved(&mut root).insert("vaum".into(), Value::Byte(0));
+        let present = Autocrafter::decode(&root).unwrap();
+        assert!(present.locked && present.was_powered && present.hidden_from_manager);
+        saved(&mut root).insert("vaum".into(), Value::Int(0));
+        assert!(!Autocrafter::decode(&root).unwrap().hidden_from_manager);
+        for key in ["locked", "wp"] {
+            let mut invalid = root.clone();
+            saved(&mut invalid).insert(key.into(), Value::Int(0));
+            assert!(Autocrafter::decode(&invalid).is_none());
+        }
+
+        let mut encoded = Compound::new();
+        defaults.encode(&mut encoded).unwrap();
+        for (key, value) in [("locked", 0), ("wp", 0), ("vaum", 1)] {
+            assert_eq!(saved(&mut encoded).get(key), Some(&Value::Byte(value)));
+        }
+        present.encode(&mut encoded).unwrap();
+        for (key, value) in [("locked", 1), ("wp", 1), ("vaum", 0)] {
+            assert_eq!(saved(&mut encoded).get(key), Some(&Value::Byte(value)));
+        }
+
+        // The surgical lock writer canonicalizes its own bit, not any other
+        // saved configuration or unrelated root field.
+        root.insert("unrelated".into(), Value::Int(42));
+        let raw = fastnbt::to_bytes(&root).unwrap();
+        let changed = with_lock(&raw, true).unwrap();
+        saved(&mut root).insert("locked".into(), Value::Byte(1));
+        assert_eq!(fastnbt::from_bytes::<Compound>(&changed).unwrap(), root);
+        assert_eq!(with_lock(&changed, true).unwrap(), changed);
+    }
+
+    #[test]
     fn pending_sink_ids_roundtrip_western_and_eastern_machines() {
         let west = crate::sink_id(moddedmc_api::Pos {
             x: -1,
@@ -616,6 +671,7 @@ mod resource_tests {
             cancelled: false,
             measured_chain: false,
             guarded_items: true,
+            guarded_counted_items: false,
             patterns: vec![TaskPattern {
                 mapping: Some(id),
                 layout,
@@ -631,9 +687,44 @@ mod resource_tests {
         let mapped = decode_task(&saved).ok_or("mapped")?;
         assert_eq!(mapped.patterns[0].mapping, Some(id));
         assert!(mapped.guarded_items);
+        assert!(!mapped.guarded_counted_items);
+        let mut counted = task.clone();
+        counted.guarded_counted_items = true;
+        let mut counted = encode_task(&counted).ok_or("counted saved")?;
+        assert!(
+            decode_task(&counted)
+                .ok_or("counted restored")?
+                .guarded_counted_items
+        );
+        let Value::Compound(fields) = &mut counted else {
+            return Err("counted fields");
+        };
+        fields.remove("guardedItems");
+        assert!(decode_task(&counted).is_none());
         let Value::Compound(fields) = &mut saved else {
             return Err("saved fields");
         };
+        assert!(!fields.contains_key("guardedCountedItems"));
+        fields.insert("guardedCountedItems".into(), Value::Byte(0));
+        assert!(
+            !decode_task(&saved)
+                .ok_or("explicit false counted flag")?
+                .guarded_counted_items
+        );
+        let Value::Compound(fields) = &mut saved else {
+            return Err("saved fields");
+        };
+        fields.insert("guardedCountedItems".into(), Value::Byte(2));
+        assert!(decode_task(&saved).is_none());
+        let Value::Compound(fields) = &mut saved else {
+            return Err("saved fields");
+        };
+        fields.insert("guardedCountedItems".into(), Value::String("invalid".into()));
+        assert!(decode_task(&saved).is_none());
+        let Value::Compound(fields) = &mut saved else {
+            return Err("saved fields");
+        };
+        fields.remove("guardedCountedItems");
         fields.insert("guardedItems".into(), Value::String("invalid".into()));
         assert!(decode_task(&saved).is_none());
         let Value::Compound(fields) = &mut saved else {
@@ -756,10 +847,10 @@ pub(crate) fn with_lock(raw: &[u8], locked: bool) -> Option<Vec<u8>> {
     let Value::Compound(saved) = root.get_mut(KEY)? else {
         return None;
     };
-    if saved.get("locked") == Some(&Value::Byte(i8::from(locked))) {
+    if saved.get(saved_state::LOCKED_KEY) == Some(&Value::Byte(i8::from(locked))) {
         return Some(raw.to_vec());
     }
-    saved.insert("locked".into(), Value::Byte(i8::from(locked)));
+    saved_state::set_locked(saved, locked);
     fastnbt::to_bytes(&root).ok()
 }
 
@@ -1025,11 +1116,6 @@ impl Autocrafter {
             }
             _ => return None,
         };
-        let flag = |key| match saved.get(key) {
-            None => Some(false),
-            Some(Value::Byte(value)) => Some(*value != 0),
-            _ => None,
-        };
         let lock_mode = match saved.get("lm") {
             None => LockMode::Never,
             Some(Value::Int(id)) => LockMode::from_id(*id),
@@ -1069,12 +1155,12 @@ impl Autocrafter {
                 Some(Value::Int(priority)) => *priority,
                 _ => return None,
             },
-            hidden_from_manager: matches!(saved.get("vaum"), Some(Value::Byte(0))),
+            hidden_from_manager: !saved_configuration::read_visible(saved),
             tasks,
             redstone,
             lock_mode,
-            locked: flag("locked")?,
-            was_powered: flag("wp")?,
+            locked: saved_state::read_locked(saved)?,
+            was_powered: saved_state::read_was_powered(saved)?,
             upgrades,
         };
         if patterns.len() > MAX_PATTERNS || !patterns.into_iter().all(|p| state.install(p)) {
@@ -1134,13 +1220,19 @@ impl Autocrafter {
                     )),
                 ),
                 (
-                    "vaum".into(),
+                    saved_configuration::VISIBLE_KEY.into(),
                     Value::Byte(i8::from(!self.hidden_from_manager)),
                 ),
                 ("tasks".into(), Value::List(tasks)),
                 ("lm".into(), Value::Int(self.lock_mode.id() as i32)),
-                ("locked".into(), Value::Byte(i8::from(self.locked))),
-                ("wp".into(), Value::Byte(i8::from(self.was_powered))),
+                (
+                    saved_state::LOCKED_KEY.into(),
+                    Value::Byte(i8::from(self.locked)),
+                ),
+                (
+                    saved_state::WAS_POWERED_KEY.into(),
+                    Value::Byte(i8::from(self.was_powered)),
+                ),
                 (
                     "speedUpgrades".into(),
                     Value::Byte(i8::try_from(self.speed_upgrades()).ok()?),
@@ -1400,6 +1492,12 @@ fn encode_task(task: &Task<Resource>) -> Option<Value> {
     if task.guarded_items {
         fields.insert("guardedItems".into(), Value::Byte(1));
     }
+    if task.guarded_counted_items {
+        if !task.guarded_items {
+            return None;
+        }
+        fields.insert("guardedCountedItems".into(), Value::Byte(1));
+    }
     Some(Value::Compound(fields))
 }
 
@@ -1494,6 +1592,12 @@ fn decode_task(value: &Value) -> Option<Task<Resource>> {
     let Value::Byte(state) = fields.get("state")? else {
         return None;
     };
+    let guarded_items = fields.get("guardedItems").is_some() && get_flag(fields, "guardedItems")?;
+    let guarded_counted_items = match fields.get("guardedCountedItems") {
+        None | Some(Value::Byte(0)) => false,
+        Some(Value::Byte(1)) if guarded_items => true,
+        _ => return None,
+    };
     Some(Task {
         resource: Resource::decode(fields.get("resource")?)?,
         amount: get_long(fields, "amount")?,
@@ -1503,7 +1607,8 @@ fn decode_task(value: &Value) -> Option<Task<Resource>> {
         state: task_state(*state)?,
         cancelled: get_flag(fields, "cancelled")?,
         measured_chain: fields.get("measuredChain").is_some() && get_flag(fields, "measuredChain")?,
-        guarded_items: fields.get("guardedItems").is_some() && get_flag(fields, "guardedItems")?,
+        guarded_items,
+        guarded_counted_items,
         id: get_long(fields, "id").unwrap_or_else(new_task_id),
         started: get_long(fields, "started").unwrap_or_else(now_millis),
         completed_weight: get_long(fields, "completedWeight").unwrap_or(0),

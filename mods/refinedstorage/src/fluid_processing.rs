@@ -4,7 +4,11 @@ use crate::{
     Runtime,
     autocrafting::{self, Resource},
     blocks, chaining_root, interface, loaded_node, network, sink_id,
-    task::{Layout, SinkDetails, SinkResult, Sinks, Step, Storage, Task, TaskPattern, TaskState},
+    stack::Stack,
+    task::{
+        Layout, MappingId, SinkDetails, SinkResult, Sinks, Step, Storage, Task, TaskPattern,
+        TaskState,
+    },
 };
 use moddedmc_api::{
     Pos,
@@ -102,6 +106,7 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
         patterns.iter().map(|p| &p.layout),
         |consumer, index| Some(patterns.get(consumer)?.ingredients.get(&index)?.entries()),
         shared_water_coproduct(task, root).is_some(),
+        shared_marked_item_coproduct(task, root),
     )
 }
 
@@ -180,12 +185,112 @@ fn shared_water_coproduct(task: &Task<Resource>, root: usize) -> Option<()> {
     (necessary_item(first, second) && necessary_item(second, first)).then_some(())
 }
 
+fn exact_single_input(
+    pattern: &TaskPattern<Resource>,
+    index: usize,
+    amount: u64,
+) -> Option<&Resource> {
+    let ingredient = pattern.layout.ingredients.get(index)?;
+    let [key] = ingredient.inputs.as_slice() else {
+        return None;
+    };
+    let [(selected, selected_amount)] = pattern.ingredients.get(&index)?.entries() else {
+        return None;
+    };
+    (ingredient.amount == amount && selected == key && *selected_amount == amount).then_some(key)
+}
+
+/// Only the ordinary measured three-pattern case: two separately paid item
+/// inputs feed two independently needed children. Each emits its own unique
+/// item and one identical marked item; the ordered root consumes both unique
+/// outputs and exactly both shared outputs, returning one full plain water
+/// measure. The fluid result retains measured custody through final settlement.
+/// The released task list already attributes receipts to dispatched children
+/// by exact key.
+/// A different component, initial shared credit or any other ambiguous
+/// measured graph does not receive this admission exception.
+fn shared_marked_item_coproduct(task: &Task<Resource>, root: usize) -> Option<&Resource> {
+    let consumer = task.patterns.get(root)?;
+    let mut children = task
+        .patterns
+        .iter()
+        .enumerate()
+        .filter_map(|(index, pattern)| (index != root).then_some(pattern));
+    let mut first = children.next()?;
+    let mut second = children.next()?;
+    if children.next().is_some()
+        || task.amount != 1_000
+        || !plain_water(&task.resource)
+        || ![consumer, first, second].iter().all(|pattern| {
+            pattern.layout.external
+                && pattern.layout.byproducts.is_empty()
+                && pattern.ingredients.len() == pattern.layout.ingredients.len()
+                && matches!(&pattern.progress, crate::task::Progress::External(work)
+                    if work.original_iterations == 1)
+        })
+        || consumer.layout.ingredients.len() != 3
+        || consumer.layout.outputs.len() != 1
+        || output_amount(&consumer.layout, &task.resource) != Some(1_000)
+    {
+        return None;
+    }
+    let first_item = exact_single_input(consumer, 0, 1)?;
+    let second_item = exact_single_input(consumer, 1, 1)?;
+    let common = exact_single_input(consumer, 2, 2)?;
+    let common_item = common.item()?;
+    let fastnbt::Value::Compound(components) = common_item.key.get("components")? else {
+        return None;
+    };
+    let fastnbt::Value::Compound(mark) = components.get("minecraft:custom_data")? else {
+        return None;
+    };
+    if mark.is_empty() || components.len() != 1 || common_item.key.len() != 2 {
+        return None;
+    }
+
+    if output_amount(&first.layout, first_item) != Some(1) {
+        std::mem::swap(&mut first, &mut second);
+    }
+    if first.layout.ingredients.len() != 1
+        || second.layout.ingredients.len() != 1
+        || first.layout.outputs.len() != 2
+        || second.layout.outputs.len() != 2
+        || output_amount(&first.layout, first_item) != Some(1)
+        || output_amount(&second.layout, second_item) != Some(1)
+        || output_amount(&first.layout, common) != Some(1)
+        || output_amount(&second.layout, common) != Some(1)
+    {
+        return None;
+    }
+    let first_paid = exact_single_input(first, 0, 1)?;
+    let second_paid = exact_single_input(second, 0, 1)?;
+    let ids = [
+        &first_item.item()?.id,
+        &second_item.item()?.id,
+        &common_item.id,
+        &first_paid.item()?.id,
+        &second_paid.item()?.id,
+    ];
+    if ids
+        .iter()
+        .enumerate()
+        .any(|(index, id)| !id.starts_with("minecraft:") || ids[..index].contains(id))
+        || task.initial_requirements.entries().len() != 2
+        || task.initial_requirements.get(first_paid) != 1
+        || task.initial_requirements.get(second_paid) != 1
+    {
+        return None;
+    }
+    Some(common)
+}
+
 fn connected_intermediates<'a>(
     root: usize,
     count: usize,
     layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
     selected: impl Fn(usize, usize) -> Option<&'a [(Resource, u64)]>,
     shared_water: bool,
+    shared_marked_item: Option<&Resource>,
 ) -> bool {
     fn identity(key: &Resource) -> (bool, &str) {
         match key {
@@ -235,13 +340,15 @@ fn connected_intermediates<'a>(
                     if produced != wanted {
                         continue;
                     }
-                    // The single measured co-product exception already proves
-                    // both producers have their own unique item dependency.
-                    // It needs no new graph edge or return attribution.
+                    // The measured co-product exceptions already prove both
+                    // producers have their own unique item dependency. They
+                    // need no new graph edge or return attribution.
                     if provider == consumer
                         || provider == root
                         || (supplier.is_some_and(|known| known != provider)
-                            && !(shared_water && consumer == root && plain_water(wanted)))
+                            && !(consumer == root
+                                && ((shared_water && plain_water(wanted))
+                                    || shared_marked_item == Some(wanted))))
                     {
                         return false;
                     }
@@ -438,6 +545,8 @@ impl SinkLocks {
 
 struct Machines<'a, 'w> {
     patterns: &'a mut crate::Patterns<'w>,
+    net: &'a network::Network,
+    counted: Option<(Stack, u64, Option<MappingId>)>,
     locks: SinkLocks,
     staged: &'a RefCell<Option<Staged>>,
     failed: &'a Flag<bool>,
@@ -526,6 +635,29 @@ impl Machines<'_, '_> {
         let mut state = [UNLOADED_STATE];
         if !world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
             return None;
+        }
+        // A waiting counted task stays narrow even after its guarded bit was
+        // saved. Demand whole retained input on the actual captured owner;
+        // only the Empty policy additionally requires an empty machine.
+        if let Some((expected, quantity, _)) = &self.counted {
+            let [(Resource::Item(item), amount)] = inputs else {
+                return None;
+            };
+            if item != expected || amount != quantity {
+                return None;
+            }
+            let before = world
+                .entity_snapshot(pos)
+                .filter(|cell| cell.state == state[0])?;
+            let target = crate::transfer::Endpoint { pos, face: side };
+            let slots = native_batch::counted_storage_slots(api, world, target, &before)?;
+            if lock == autocrafting::LockMode::UntilConnectedMachineIsEmpty
+                && crate::machine_empty(api, world, root) != Some(true)
+            {
+                return None;
+            }
+            let after = slots.machine_batch(api, &before, inputs, true)?;
+            return Some(Staged::Storage(Cell { pos, before, after }));
         }
         if blocks::node(api.content, state[0])
             .is_some_and(|node| node.role == crate::Role::Interface)
@@ -738,6 +870,21 @@ impl Machines<'_, '_> {
         let Some((before, mut crafter)) = self.locks.read(self.patterns.world, root) else {
             return SinkResult::Skipped;
         };
+        if let Some((_, _, mapping)) = &self.counted
+            && (sink != 0
+                || site != root
+                || !native_batch::counted_root_current(
+                    self.patterns.api,
+                    self.patterns.world,
+                    self.net,
+                    layout,
+                    *mapping,
+                    root,
+                    &crafter,
+                ))
+        {
+            return SinkResult::Skipped;
+        }
         if crafter.locked {
             return SinkResult::Locked;
         }
@@ -846,7 +993,7 @@ pub(crate) fn tick(
     world: World<'_>,
     site: Pos,
     net: &network::Network,
-    admitted_orders: &std::collections::HashSet<u64>,
+    admitted_orders: &native_batch::GuardedOrders,
     steps: &mut dyn FnMut(&TaskPattern<Resource>) -> u32,
 ) {
     let Some(before) = world.entity_snapshot(site) else {
@@ -906,7 +1053,7 @@ struct Frame<'a, 'w> {
     state: autocrafting::Autocrafter,
     root: crate::settings::Compound,
     providers: crate::Patterns<'w>,
-    admitted_orders: &'a std::collections::HashSet<u64>,
+    admitted_orders: &'a native_batch::GuardedOrders,
 }
 
 impl Frame<'_, '_> {
@@ -956,15 +1103,45 @@ impl Frame<'_, '_> {
             net: self.net,
             staged: &staged,
         };
+        let mut next = self.state.tasks[index].clone();
+        let pin = !next.guarded_items && self.admitted_orders.contains(&next.id);
+        let counted_pin = pin && self.admitted_orders.counted(&next.id);
+        let counted = if (next.guarded_counted_items || counted_pin) && pattern.is_some() {
+            let [only] = next.patterns.as_slice() else {
+                return Some(Step::Idle);
+            };
+            let crate::task::Progress::External(progress) = &only.progress else {
+                return Some(Step::Idle);
+            };
+            if pattern != Some(0) {
+                return Some(Step::Idle);
+            }
+            if progress.iterations_to_send != 0 || counted_pin {
+                let Some((item, amount, mapping)) =
+                    native_batch::counted_current_input(self.api, &next)
+                else {
+                    return Some(Step::Idle);
+                };
+                Some((item.clone(), amount, mapping))
+            } else {
+                None
+            }
+        } else {
+            if counted_pin {
+                return Some(Step::Idle);
+            }
+            None
+        };
         let mut machines = Machines {
             patterns: &mut self.providers,
+            net: self.net,
+            counted,
             locks: SinkLocks::default(),
             staged: &staged,
             failed: &failed,
         };
-        let mut next = self.state.tasks[index].clone();
-        let pin = !next.guarded_items && self.admitted_orders.contains(&next.id);
         next.guarded_items |= pin;
+        next.guarded_counted_items |= counted_pin;
         let result = if let Some(slot) = pattern {
             next.step_pattern(slot, &mut stock, &mut machines)
         } else if next.step(&mut stock, &mut machines, &mut |_| 0)

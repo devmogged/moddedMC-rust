@@ -1076,6 +1076,9 @@ pub struct Task<K> {
     /// on that executor even when a saved route is cut or the last pattern
     /// retires.
     pub guarded_items: bool,
+    /// A newly admitted exact ordinary counted order, not the older grouped
+    /// executor. Keep its first physical dispatch scoped after a saved wait.
+    pub guarded_counted_items: bool,
     /// The source's `TaskId`.
     pub id: u64,
     /// Unix milliseconds, as `startTime`.
@@ -1192,6 +1195,7 @@ impl<K: Clone + PartialEq> Task<K> {
             cancelled: false,
             measured_chain: false,
             guarded_items: false,
+            guarded_counted_items: false,
             id: 0,
             started: 0,
             completed_weight: 0,
