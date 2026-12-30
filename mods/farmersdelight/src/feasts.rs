@@ -481,6 +481,26 @@ mod portion_order_tests {
     use super::{Feast, RICE_ROLL_MEDLEY, max_servings, portion_item};
 
     #[test]
+    fn serving_sound_uses_the_release_event_and_subtitle() {
+        let sounds: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/assets/farmersdelight/sounds.json"
+        ))
+        .unwrap();
+        let lang: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/assets/farmersdelight/lang/en_us.json"
+        ))
+        .unwrap();
+        let event = &sounds["block.food.take_portion"];
+        assert_eq!(
+            event["sounds"],
+            serde_json::json!([{"type": "event", "name": "item.armor.equip_generic"}])
+        );
+        let subtitle = event["subtitle"].as_str().unwrap();
+        assert_eq!(subtitle, "subtitles.farmersdelight.block.food.take_portion");
+        assert_eq!(lang[subtitle], "Portion served");
+    }
+
+    #[test]
     fn rice_roll_medley_indexes_remaining_servings_in_release_order() {
         let feast = |servings| Feast {
             kind: RICE_ROLL_MEDLEY,

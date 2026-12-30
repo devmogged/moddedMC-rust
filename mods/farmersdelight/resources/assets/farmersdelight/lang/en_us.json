@@ -128,6 +128,7 @@
   "advancements.farmersdelight.hit_raider_with_rotten_tomato.title": "Boo! Hiss!",
   "advancements.farmersdelight.hit_raider_with_rotten_tomato.description": "Throw a Rotten Tomato at one of these pesky raiders!",
   "subtitles.farmersdelight.block.cooking_pot.boil": "Cooking Pot boils",
+  "subtitles.farmersdelight.block.food.take_portion": "Portion served",
   "subtitles.farmersdelight.entity.rotten_tomato.throw": "Rotten Tomato flies",
   "subtitles.farmersdelight.entity.rotten_tomato.hit": "Rotten Tomato splatters",
   "tooltip.farmersdelight.dog_food.when_feeding": "When fed to a tamed Wolf:",
