@@ -1,0 +1,18 @@
+{
+  "namespace": "alexscaves",
+  "effects": {
+    "magnetizing": {
+      "dialect": "forge",
+      "holder": [
+        "com/github/alexmodguy/alexscaves/server/potion/ACEffectRegistry",
+        "MAGNETIZING"
+      ],
+      "registry": [
+        "com/github/alexmodguy/alexscaves/server/potion/ACEffectRegistry",
+        "DEF_REG"
+      ],
+      "class": "com/github/alexmodguy/alexscaves/server/potion/MagnetizedEffect",
+      "modifier_ids": {}
+    }
+  }
+}

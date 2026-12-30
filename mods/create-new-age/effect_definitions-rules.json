@@ -1,0 +1,18 @@
+{
+  "namespace": "create_new_age",
+  "effects": {
+    "radiation_poisoning": {
+      "dialect": "registrate",
+      "holder": [
+        "org/antarcticgardens/cna/CNAEffects",
+        "RADIATION_POISONING"
+      ],
+      "registry": [
+        "org/antarcticgardens/cna/CreateNewAge",
+        "REGISTRATE"
+      ],
+      "class": "org/antarcticgardens/cna/content/nuclear/RadiationPoisoningEffect",
+      "modifier_ids": {}
+    }
+  }
+}

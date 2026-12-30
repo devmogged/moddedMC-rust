@@ -2,7 +2,7 @@
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, Content, UNLOADED_STATE, World, WorldExtension},
-    effects::{self, EffectCategory, EffectInstance, Effects, SOUND_PLAYERS},
+    effects::{self, EffectInstance, Effects, SOUND_PLAYERS},
     entities::{
         self, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entities, EntitiesExtension, Entity,
     },
@@ -13,7 +13,7 @@ use moddedmc_api::{
 use rand::Rng;
 use std::sync::OnceLock;
 
-pub const ID: &str = "create_new_age:radiation_poisoning";
+pub const ID: &str = crate::release_effect_definitions::RADIATION_POISONING_ID;
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
@@ -131,17 +131,8 @@ pub(crate) fn pulse(content: Content, world: World<'_>, pos: Pos, range: i32) {
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    EFFECTS
-        .get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .register_custom_effect(
-            registry,
-            ID,
-            EffectCategory::Harmful,
-            4781378,
-            &[],
-            effect_tick,
-        )
+    let effects = *EFFECTS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    crate::release_effect_definitions::register_radiation_poisoning(effects, registry, effect_tick)
 }
 
 fn effect_tick(world: World<'_>, entity: Entity<'_>, instance: EffectInstance) -> bool {

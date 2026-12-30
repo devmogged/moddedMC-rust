@@ -4,6 +4,13 @@
     "create_new_age"
   ],
   "modules": {
+    "effect_definitions": {
+      "path": "src/release_effect_definitions.rs",
+      "rules": {
+        "effect_definitions-rules.json": "14b717dd4e8b4cb143828f1602a00e3cd7d719ef6b3af463e40ba0b590d094a1"
+      },
+      "sha256": "938fa9bfec9b8a28251ba37a1b2d0bd8e1949a7d8761c7cf8c224994b65224e7"
+    },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
