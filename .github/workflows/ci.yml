@@ -450,13 +450,15 @@ jobs:
           test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/main)" = "$(printf '%s\t%s' "$base" refs/heads/main)"
           test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/encounters-vallumraptor-elder-native-public-trial-dec30)" = "$(printf '%s\t%s' "$PR_HEAD" refs/heads/dot/encounters-vallumraptor-elder-native-public-trial-dec30)"
           test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/encounters-vallumraptor-ordinary-elder-source-only-dec30)" = "$(printf '%s\t%s' "$product" refs/heads/dot/encounters-vallumraptor-ordinary-elder-source-only-dec30)"
-          # Keep the actual first prepayment red and the exact corrected product.
-          # The second parent is the immutable tested scheduler candidate, not
-          # a released pin or moving candidate branch. Do not alter the product.
+          # Preserve both actual red trials and the exact corrected product.
+          # The prior paid trial already binds the immutable scheduler candidate.
+          # This child only overlays the reviewed two observation-only fixtures.
           original_product=6c93fc9115357543cfd249a697ce02008a593aa6
           prior_trial=5a8cbe1b02ac8f1bb14799767a12fa1f00b9b3ba
-          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_trial" "$product" "$original_product" "$candidate" "$candidate_prior" "$base" "$old_base"
-          test "$(raw_parents "$PR_HEAD")" = "$(printf '%s\n%s' "$prior_trial" "$candidate")"
+          prior_paid_trial=9d46d3644dd7ab075c550012fadc58f992921c5b
+          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_paid_trial" "$prior_trial" "$product" "$original_product" "$candidate" "$candidate_prior" "$base" "$old_base"
+          test "$(raw_parents "$PR_HEAD")" = "$prior_paid_trial"
+          test "$(raw_parents "$prior_paid_trial")" = "$(printf '%s\n%s' "$prior_trial" "$candidate")"
           test "$(raw_parents "$prior_trial")" = "$original_product"
           test "$(raw_parents "$product")" = "$original_product"
           test "$(raw_parents "$candidate")" = "$(printf '%s\n%s' "$candidate_prior" "$base")"
@@ -465,6 +467,7 @@ jobs:
           test "$(git --no-replace-objects rev-parse "$candidate^{tree}")" = 0a940fb220e304f904d3d09384df7de9e682680e
           test "$(git --no-replace-objects rev-parse "$original_product^{tree}")" = 305d8eb6e5ce527a92e89d6fc7f990ccd0954214
           test "$(git --no-replace-objects rev-parse "$prior_trial^{tree}")" = c3fe968cf3b145aee56dea6355689ed1086e11d3
+          test "$(git --no-replace-objects rev-parse "$prior_paid_trial^{tree}")" = c7c01e895c4a478efc1721dc8e20084e31b20327
           test "$(git --no-replace-objects rev-parse "$product^{tree}")" = 2f1e115f18914f007ce47d89cfe091d06e1ddcff
           test "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")"
           test "$(exact_diff "$original_product" "$prior_trial")" = $'M\t.github/workflows/ci.yml'
@@ -475,9 +478,14 @@ jobs:
           test "$(exact_diff "$candidate" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tmods/alexscaves/src/lib.rs\nM\tmods/alexscaves/src/mob_catalog.rs\nM\tmods/alexscaves/src/release_entities.rs\nA\tmods/alexscaves/src/vallumraptor_elder.rs\nA\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt\nA\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt'
           test "$(exact_diff "$base" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tmods/alexscaves/src/lib.rs\nM\tmods/alexscaves/src/mob_catalog.rs\nM\tmods/alexscaves/src/release_entities.rs\nA\tmods/alexscaves/src/vallumraptor_elder.rs\nA\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt\nA\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt'
           test "$(exact_diff "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nA\ttests/fixtures/public-native-catalogue.json\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
-          test "$(exact_diff "$product" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
-          # Exact eight reviewed product leaves are unchanged from the corrected draft.
-          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$product" "$PR_HEAD" -- mods/alexscaves/src/lib.rs mods/alexscaves/src/mob_catalog.rs mods/alexscaves/src/release_entities.rs mods/alexscaves/src/vallumraptor_elder.rs tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt
+          test "$(exact_diff "$product" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nA\ttests/fixtures/public-native-catalogue.json\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          test "$(exact_diff "$prior_paid_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          # Six reviewed product leaves are unchanged. The only two diagnostic fixture overlays have exact separately reviewed pins.
+          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$product" "$PR_HEAD" -- mods/alexscaves/src/lib.rs mods/alexscaves/src/mob_catalog.rs mods/alexscaves/src/release_entities.rs mods/alexscaves/src/vallumraptor_elder.rs tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt
+          test "$(git rev-parse "$product:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 0dded0d4b615dce967a7c19916c42b0b524ab520
+          test "$(git rev-parse "$product:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 56821731ae2602b4db43e1cafc681ab2884f867d
+          test "$(git rev-parse "$prior_paid_trial:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 0dded0d4b615dce967a7c19916c42b0b524ab520
+          test "$(git rev-parse "$prior_paid_trial:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 56821731ae2602b4db43e1cafc681ab2884f867d
           test "$(git --no-replace-objects rev-parse HEAD)" = "$merged"
           test "$(git --no-replace-objects rev-parse HEAD:mods/alexscaves)" = 6d8a04b4f2bc1ca47ca23892284c751e066f17e2
           test "$(git --no-replace-objects rev-parse "$base:engine/pumpkin")" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
@@ -497,8 +505,8 @@ jobs:
           test "$(git rev-parse HEAD:mods/alexscaves/src/mob_catalog.rs)" = f98456b370a52aecff8feac4d4a2a0423cabe2ef
           test "$(git rev-parse HEAD:mods/alexscaves/src/release_entities.rs)" = 3eaf2897255480c58c8943e8530cd5de55870dd9
           test "$(git rev-parse HEAD:mods/alexscaves/src/vallumraptor_elder.rs)" = 4f2b59b10e45e2dddd23b569f28710c1c2f4126c
-          test "$(git rev-parse HEAD:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt)" = 0dded0d4b615dce967a7c19916c42b0b524ab520
-          test "$(git rev-parse HEAD:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt)" = 56821731ae2602b4db43e1cafc681ab2884f867d
+          test "$(git rev-parse HEAD:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt)" = e9ebe055c334224df69d29fc8261e55b32ed9ecd
+          test "$(git rev-parse HEAD:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt)" = 8a253730a1d23bb26dfb0846385b5ba34a626218
           test "$(git rev-parse HEAD:tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt)" = c2aba2540d0bb10e37ce097fd9b75eef4a561193
           test "$(git rev-parse HEAD:tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt)" = 2920a4c99234abd16718a7827d61406858c6ce97
           root=$(pwd -P)
@@ -529,15 +537,15 @@ jobs:
           2a0f22ff2c1eb7fd612a0487fd145d594840b377ccde7aae219ac8891125dcdb  mods/alexscaves/src/mob_catalog.rs
           815fd21313458862e03343ed51f55de2e0dea40c8f7029e37d97ddfe61a2997d  mods/alexscaves/src/release_entities.rs
           46526f697d6b54726e5d0ed4fedb292cbb804eab993be1be4d5e0c780db29c7b  mods/alexscaves/src/vallumraptor_elder.rs
-          4a97a7f2ca6a52bdd34155510b8aace28c7dbb2ce305633f52b6a14a36444f74  tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
-          836592a9a2eba5da12cf3c5747eeac21d2207d2efda2f05cab8b240f79b96daf  tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
+          35448d6ae0cfce8286635960d1ca031fb37ce9c9aefc23379b7f9edbfca04e3c  tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
+          b6440115856228ae79d640c2acc377fb01acafe80dc648ec30504732691f2396  tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
           73e5f0cf981ae9853671ccc30338b94795703264718de8b34adb598a7b145de9  tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt
           7a0f795acf373a89146b31cbd13b0381dc2a5942740fdc6bbe2728a8d2728c34  tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt
           ELDER_FROZEN_INPUTS
           python3 -B scripts/fast_scenario.py --validate-only tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
           source_hashes=$(sha256sum -- "${source_inputs[@]}")
           {
-            printf 'diagnostic_only=true\nreleased_pin=false\nprotected_base=%s\ncandidate_app=%s\nproduct=%s\ntrial=%s\nmerge=%s\n' "$base" "$candidate" "$product" "$PR_HEAD" "$merged"
+            printf 'diagnostic_only=true\nreleased_pin=false\nprotected_base=%s\ncandidate_app=%s\nproduct=%s\nprior_paid_trial=%s\nfixture_diagnostic=r5\ntrial=%s\nmerge=%s\n' "$base" "$candidate" "$product" "$prior_paid_trial" "$PR_HEAD" "$merged"
             git rev-parse 'HEAD^{tree}'
             git -C engine/pumpkin rev-parse HEAD
             rustc --version
