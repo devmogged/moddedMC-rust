@@ -1778,11 +1778,15 @@ mod equipment_drop_actor_tests {
         let identity = OnceLock::new();
         assert!(claim_equipment_drop_actor_handler::<FirstPolicy>(&identity));
         assert!(claim_equipment_drop_actor_handler::<FirstPolicy>(&identity));
-        assert!(!claim_equipment_drop_actor_handler::<OtherPolicy>(&identity));
+        assert!(!claim_equipment_drop_actor_handler::<OtherPolicy>(
+            &identity
+        ));
         assert!(claim_equipment_drop_actor_handler::<FirstPolicy>(&identity));
         let opposite = OnceLock::new();
         assert!(claim_equipment_drop_actor_handler::<OtherPolicy>(&opposite));
-        assert!(!claim_equipment_drop_actor_handler::<FirstPolicy>(&opposite));
+        assert!(!claim_equipment_drop_actor_handler::<FirstPolicy>(
+            &opposite
+        ));
     }
 
     #[test]
