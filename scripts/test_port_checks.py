@@ -359,7 +359,7 @@ class PublicNativeCatalogueChecks(unittest.TestCase):
                 files[name] = path
             runtime = nb.public_runtime(files)
             with patch.object(nb, "public_source_intact", return_value=None):
-                actual = nb.public_finish(root, {}, case, "synthetic", {}, runtime, files, initial,
+                actual = nb.public_finish(root, {"rows": []}, case, "synthetic", {}, runtime, files, initial,
                                           tmp, runner, rc, {"PR_HEAD": "a"*40, "GITHUB_OUTPUT": str(output),
                                                             "CARGO_HOME": str(tmp)})
             self.assertEqual(actual, want)

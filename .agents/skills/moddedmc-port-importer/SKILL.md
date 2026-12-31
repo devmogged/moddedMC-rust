@@ -28,7 +28,6 @@ python scripts/port_batch.py cache/changed.json --methods
 
 - **Preflight**: `mmc_port.py preflight`/`checks` before builds. Stock: `# packages:` not `mods`; trusted `--harness`; original 26.4.1 donor/cofit `--stock-controls` (guide); authorized private inputs only.
 - Strict Native sprint: keep report/ack; `tick query completed` fences exact intended frozen age before mutation. No extra tick/gesture/tolerance.
-- **Fixed public Native CI**: for a separately approved ordinary same-repo trial, use only an existing `native_batch.PUBLIC_CASES` descriptor and a temporary direct child of the exact reviewed product that changes `tests/fixtures/public-native-catalogue.json` alone. Bind its fixed source paths to full Git/size/SHA pins; its branch is `dot/public-native-catalogue-<case>-<full-product-sha>`. Do not edit workflow/runner or add arbitrary input/command parameters. Preserve prior red trials, validate the four exact raw texts, and report Native separately from Stock.
 - **Async 2-3 items**: never block on `queue wait`: submit -> switch worktree -> `queue pipeline --lane LANE --ack`.
 - **Local-only**: `MMC_PORT_BACKEND=local` (default) beats job hints; no remote discovery/spillover or unapproved laptop heavy jobs. Authorize remote separately; warm isn't cold proof.
 - [Isolated client](../../../docs/PORT-IMPORT.md#run-a-batch-on-the-real-client) for Stock; native-only isn't Stock-qualified. Report release/artifact/checks/failures/gaps.
