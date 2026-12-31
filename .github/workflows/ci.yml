@@ -318,7 +318,7 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           [[ "$PR_HEAD" =~ ^[a-f0-9]{40}$ && "$PR_BASE" =~ ^[a-f0-9]{40}$ ]]
           [[ "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust && "$PR_HEAD_REPO" = "$GITHUB_REPOSITORY" && "$PR_BASE_REF" = main && "$PR_DRAFT" = true ]]
-          [[ "$PR_TRIAL_BRANCH" =~ ^dot/public-native-catalogue-(backpack-tool-cycle|chain-capacity|storage-cooking|vallumraptor-elder)-[a-f0-9]{40}$ ]]
+          [[ "$PR_TRIAL_BRANCH" =~ ^dot/public-native-catalogue-(backpack-tool-cycle|backpack-mob-loot|chain-capacity|ssn-cradle-whole-input|storage-cooking|vallumraptor-elder)-[a-f0-9]{40}$ ]]
           root=$(pwd -P)
           [[ "$(realpath -e -- "$GITHUB_WORKSPACE")" = "$root" ]]
           merged=$(git --no-replace-objects rev-parse HEAD)
@@ -419,7 +419,7 @@ jobs:
           retention-days: 14
           if-no-files-found: error
       # Temporary candidate-only Elder Native diagnostic, one same-repository draft branch only.
-      - name: Check ordinary paid Vallumraptor elder classes on unreleased scheduler candidate
+      - name: Check ordinary paid Vallumraptor elder classes on unreleased combined owner candidate
         if: github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.event.pull_request.base.ref == 'main' && github.head_ref == 'dot/encounters-vallumraptor-elder-native-public-trial-dec30' && github.event.pull_request.head.repo.full_name == github.repository
         id: elder_native
         timeout-minutes: 20
@@ -434,10 +434,12 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           test "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust
           product=ff378c313cfa06c584d91e32df94b29cb2fb0b08
-          base=f0fe2c57dca8d66af2dde65eb3a76c97050adb6c
+          base=0f9bdcc26214e78dab1393f9b720c23526e024ed
+          old_protected=f0fe2c57dca8d66af2dde65eb3a76c97050adb6c
           old_base=ae47c137f4fa60ab89da1451258c55ea0fa12b24
-          candidate=5bba1286d5a3ba3a9c80e8780480b150bbd3f98b
-          candidate_prior=4d14c781b3eda586c7728bb27bed4ade73fde1bf
+          candidate=8e2df4ae544d758e928461b87376e3b5b15613b5
+          old_candidate=5bba1286d5a3ba3a9c80e8780480b150bbd3f98b
+          old_candidate_prior=4d14c781b3eda586c7728bb27bed4ade73fde1bf
           test "$PR_BASE" = "$base"
           origin=$(git config --get remote.origin.url)
           [[ "$origin" = https://github.com/devmogged/moddedMC-rust || "$origin" = https://github.com/devmogged/moddedMC-rust.git ]]
@@ -450,49 +452,65 @@ jobs:
           test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/main)" = "$(printf '%s\t%s' "$base" refs/heads/main)"
           test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/encounters-vallumraptor-elder-native-public-trial-dec30)" = "$(printf '%s\t%s' "$PR_HEAD" refs/heads/dot/encounters-vallumraptor-elder-native-public-trial-dec30)"
           test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/encounters-vallumraptor-ordinary-elder-source-only-dec30)" = "$(printf '%s\t%s' "$product" refs/heads/dot/encounters-vallumraptor-ordinary-elder-source-only-dec30)"
-          # Preserve both actual red trials and the exact corrected product.
-          # The prior paid trial already binds the immutable scheduler candidate.
-          # This child only overlays the reviewed two observation-only fixtures.
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/host-scheduler-owner-pin-dec31)" = "$(printf '%s\t%s' "$candidate" refs/heads/dot/host-scheduler-owner-pin-dec31)"
+          # Preserve every actual red trial and the exact corrected product.
+          # Keep both reviewed R5 observation fixtures and all paid actions unchanged.
+          # This two-parent continuation changes only the runtime candidate and protected controls.
           original_product=6c93fc9115357543cfd249a697ce02008a593aa6
           prior_trial=5a8cbe1b02ac8f1bb14799767a12fa1f00b9b3ba
           prior_paid_trial=9d46d3644dd7ab075c550012fadc58f992921c5b
-          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_paid_trial" "$prior_trial" "$product" "$original_product" "$candidate" "$candidate_prior" "$base" "$old_base"
-          test "$(raw_parents "$PR_HEAD")" = "$prior_paid_trial"
-          test "$(raw_parents "$prior_paid_trial")" = "$(printf '%s\n%s' "$prior_trial" "$candidate")"
+          prior_diagnostic=7bb7c8f96ae2335c536ffa4a4520cb872d48a59f
+          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_diagnostic" "$prior_paid_trial" "$prior_trial" "$product" "$original_product" "$candidate" "$old_candidate" "$old_candidate_prior" "$base" "$old_protected" "$old_base"
+          test "$(raw_parents "$PR_HEAD")" = "$(printf '%s\n%s' "$prior_diagnostic" "$candidate")"
+          test "$(raw_parents "$prior_diagnostic")" = "$prior_paid_trial"
+          test "$(raw_parents "$prior_paid_trial")" = "$(printf '%s\n%s' "$prior_trial" "$old_candidate")"
           test "$(raw_parents "$prior_trial")" = "$original_product"
           test "$(raw_parents "$product")" = "$original_product"
-          test "$(raw_parents "$candidate")" = "$(printf '%s\n%s' "$candidate_prior" "$base")"
+          test "$(raw_parents "$candidate")" = "$(printf '%s\n%s' "$old_candidate" "$base")"
+          test "$(raw_parents "$old_candidate")" = "$(printf '%s\n%s' "$old_candidate_prior" "$old_protected")"
           test "$(git --no-replace-objects rev-parse "$old_base^{tree}")" = 9b1f7512a43147500f3ade92f0d7b2ee1e8c63af
-          test "$(git --no-replace-objects rev-parse "$base^{tree}")" = 40d9ae0369c226bde65f23cc0f985e37e254d63a
-          test "$(git --no-replace-objects rev-parse "$candidate^{tree}")" = 0a940fb220e304f904d3d09384df7de9e682680e
+          test "$(git --no-replace-objects rev-parse "$old_protected^{tree}")" = 40d9ae0369c226bde65f23cc0f985e37e254d63a
+          test "$(git --no-replace-objects rev-parse "$base^{tree}")" = 34e7165a93407fa79ba5d1ebb35fb13761e3177e
+          test "$(git --no-replace-objects rev-parse "$old_candidate^{tree}")" = 0a940fb220e304f904d3d09384df7de9e682680e
+          test "$(git --no-replace-objects rev-parse "$candidate^{tree}")" = 526932c43205321521f3666df7dcfe5902885b85
           test "$(git --no-replace-objects rev-parse "$original_product^{tree}")" = 305d8eb6e5ce527a92e89d6fc7f990ccd0954214
           test "$(git --no-replace-objects rev-parse "$prior_trial^{tree}")" = c3fe968cf3b145aee56dea6355689ed1086e11d3
           test "$(git --no-replace-objects rev-parse "$prior_paid_trial^{tree}")" = c7c01e895c4a478efc1721dc8e20084e31b20327
+          test "$(git --no-replace-objects rev-parse "$prior_diagnostic^{tree}")" = 6f0dba49ed2b4dd964e27c8ee4cbc2c723c6eff9
           test "$(git --no-replace-objects rev-parse "$product^{tree}")" = 2f1e115f18914f007ce47d89cfe091d06e1ddcff
           test "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")"
           test "$(exact_diff "$original_product" "$prior_trial")" = $'M\t.github/workflows/ci.yml'
           test "$(exact_diff "$original_product" "$product")" = $'M\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
-          test "$(exact_diff "$old_base" "$base")" = $'M\t.github/workflows/ci.yml\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
+          test "$(exact_diff "$old_base" "$old_protected")" = $'M\t.github/workflows/ci.yml\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
+          test "$(exact_diff "$old_protected" "$base")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py'
+          test "$(exact_diff "$old_protected" "$old_candidate")" = $'M\tengine/pumpkin'
           test "$(exact_diff "$base" "$candidate")" = $'M\tengine/pumpkin'
+          test "$(exact_diff "$old_candidate" "$candidate")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py'
           test "$(exact_diff "$old_base" "$product")" = $'M\tmods/alexscaves/src/lib.rs\nM\tmods/alexscaves/src/mob_catalog.rs\nM\tmods/alexscaves/src/release_entities.rs\nA\tmods/alexscaves/src/vallumraptor_elder.rs\nA\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt\nA\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt'
           test "$(exact_diff "$candidate" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tmods/alexscaves/src/lib.rs\nM\tmods/alexscaves/src/mob_catalog.rs\nM\tmods/alexscaves/src/release_entities.rs\nA\tmods/alexscaves/src/vallumraptor_elder.rs\nA\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt\nA\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt'
           test "$(exact_diff "$base" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tmods/alexscaves/src/lib.rs\nM\tmods/alexscaves/src/mob_catalog.rs\nM\tmods/alexscaves/src/release_entities.rs\nA\tmods/alexscaves/src/vallumraptor_elder.rs\nA\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt\nA\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt'
-          test "$(exact_diff "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nA\ttests/fixtures/public-native-catalogue.json\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
-          test "$(exact_diff "$product" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nA\ttests/fixtures/public-native-catalogue.json\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
-          test "$(exact_diff "$prior_paid_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
-          # Six reviewed product leaves are unchanged. The only two diagnostic fixture overlays have exact separately reviewed pins.
+          test "$(exact_diff "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nA\ttests/fixtures/public-native-catalogue.json\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          test "$(exact_diff "$product" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nA\ttests/fixtures/public-native-catalogue.json\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          test "$(exact_diff "$prior_paid_trial" "$prior_diagnostic")" = $'M\t.github/workflows/ci.yml\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          test "$(exact_diff "$prior_paid_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          test "$(exact_diff "$prior_diagnostic" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tdocs/MECHANICS.md\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py'
+          # Six reviewed product leaves and the exact two R5 observation fixture overlays are unchanged from their independently reviewed custody.
           git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$product" "$PR_HEAD" -- mods/alexscaves/src/lib.rs mods/alexscaves/src/mob_catalog.rs mods/alexscaves/src/release_entities.rs mods/alexscaves/src/vallumraptor_elder.rs tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt
           test "$(git rev-parse "$product:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 0dded0d4b615dce967a7c19916c42b0b524ab520
           test "$(git rev-parse "$product:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 56821731ae2602b4db43e1cafc681ab2884f867d
           test "$(git rev-parse "$prior_paid_trial:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 0dded0d4b615dce967a7c19916c42b0b524ab520
           test "$(git rev-parse "$prior_paid_trial:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 56821731ae2602b4db43e1cafc681ab2884f867d
+          test "$(git rev-parse "$prior_diagnostic:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = e9ebe055c334224df69d29fc8261e55b32ed9ecd
+          test "$(git rev-parse "$prior_diagnostic:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt")" = 8a253730a1d23bb26dfb0846385b5ba34a626218
           test "$(git --no-replace-objects rev-parse HEAD)" = "$merged"
           test "$(git --no-replace-objects rev-parse HEAD:mods/alexscaves)" = 6d8a04b4f2bc1ca47ca23892284c751e066f17e2
           test "$(git --no-replace-objects rev-parse "$base:engine/pumpkin")" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
-          test "$(git --no-replace-objects rev-parse "$candidate:engine/pumpkin")" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
-          test "$(git --no-replace-objects rev-parse 'HEAD:engine/pumpkin')" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
-          test "$(git --no-replace-objects -C engine/pumpkin rev-parse HEAD)" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
-          test "$(git --no-replace-objects -C engine/pumpkin rev-parse 'HEAD^{tree}')" = b30fbe1138ee59a1df93a94542ad75cd7715fedb
+          test "$(git --no-replace-objects rev-parse "$old_candidate:engine/pumpkin")" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects rev-parse "$prior_diagnostic:engine/pumpkin")" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects rev-parse "$candidate:engine/pumpkin")" = ffb0c7a817eb5a056f8c14bb807ce7028e45aa3a
+          test "$(git --no-replace-objects rev-parse 'HEAD:engine/pumpkin')" = ffb0c7a817eb5a056f8c14bb807ce7028e45aa3a
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse HEAD)" = ffb0c7a817eb5a056f8c14bb807ce7028e45aa3a
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse 'HEAD^{tree}')" = 0a3e1d25f3e4dbc7b858a05bab4aa1c48af27f33
           test "$(git rev-parse HEAD:Cargo.lock)" = 2006b6a67cebb3898b7edb895abbc6b7894feb44
           test "$(git rev-parse HEAD:engine/Cargo.lock)" = 789bbd9b3a56ae95ba2516dbf5eccc983bdaf903
           test "$(git rev-parse HEAD:scripts/scenario.ps1)" = 0d5811f39a87a7830f9563abcf33e2b5e8a8ac5e
@@ -545,7 +563,7 @@ jobs:
           python3 -B scripts/fast_scenario.py --validate-only tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
           source_hashes=$(sha256sum -- "${source_inputs[@]}")
           {
-            printf 'diagnostic_only=true\nreleased_pin=false\nprotected_base=%s\ncandidate_app=%s\nproduct=%s\nprior_paid_trial=%s\nfixture_diagnostic=r5\ntrial=%s\nmerge=%s\n' "$base" "$candidate" "$product" "$prior_paid_trial" "$PR_HEAD" "$merged"
+            printf 'diagnostic_only=true\nreleased_pin=false\nprotected_base=%s\ncandidate_app=%s\nproduct=%s\nprior_paid_trial=%s\nprior_diagnostic=%s\nfixture_diagnostic=r5\ntrial=%s\nmerge=%s\n' "$base" "$candidate" "$product" "$prior_paid_trial" "$prior_diagnostic" "$PR_HEAD" "$merged"
             git rev-parse 'HEAD^{tree}'
             git -C engine/pumpkin rev-parse HEAD
             rustc --version
