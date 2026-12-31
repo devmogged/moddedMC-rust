@@ -727,15 +727,8 @@ mod current_target_tests {
         assert_eq!(entities.target("wolf", anchor)?.0, id);
         assert!(entities.current_target("wolf", current).is_err());
 
-        let sync = CEntityPositionSync::new(
-            VarInt(id),
-            current,
-            Vector3::default(),
-            0.0,
-            0.0,
-            0.0,
-            true,
-        );
+        let sync =
+            CEntityPositionSync::new(VarInt(id), current, Vector3::default(), 0.0, 0.0, 0.0, true);
         let mut bytes = Vec::new();
         sync.write_packet_data(&mut bytes, &CURRENT_MC_VERSION)
             .map_err(|error| error.to_string())?;
