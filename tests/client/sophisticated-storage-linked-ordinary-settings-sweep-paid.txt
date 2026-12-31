@@ -1,0 +1,601 @@
+# Ordinary same-tier linked Barrel settings; paid graphical Memory/No Sort sweeps across canonical members.
+# packages: sophisticated-backpacks.mmc sophisticated-storage.mmc
+properties save-player-data=true
+seed 26711
+area 0 148 0 15 159 15
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+completed-clock
+tick 5
+completed-clock
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 10 150 4 run say LINK_SWEEP_LOADED
+expect \bLINK_SWEEP_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+cmd execute if block 4 149 4 minecraft:smooth_stone if block 10 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 10 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LINK_SWEEP_ARENA
+expect \bLINK_SWEEP_ARENA$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:barrel 1
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:barrel 1
+cmd item replace entity TestClient hotbar.6 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkedSweepKey:6716}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={LinkedSweep:6711}] 3
+cmd item replace entity TestClient hotbar.2 with minecraft:emerald[minecraft:custom_data={LinkedSweep:6712}] 4
+cmd item replace entity TestClient hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={LinkedSweep:6713}] 5
+cmd item replace entity TestClient hotbar.4 with minecraft:iron_nugget[minecraft:custom_data={LinkedSweep:6714}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:barrel",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedSweepKey:6716}}}] unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] unless data entity TestClient Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LINK_SWEEP_FUNDED
+expect \bLINK_SWEEP_FUNDED$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:barrel",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedSweepKey:6716}}}] unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LINK_SWEEP_PRIMARY_PLACED
+expect \bLINK_SWEEP_PRIMARY_PLACED$
+cmd tp TestClient 10.5 150 1.5 0 25
+client wait_position {"pos":[10.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":5}
+client look_at {"pos":[10.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 10 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedSweepKey:6716}}}] unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LINK_SWEEP_ALIAS_PLACED
+expect \bLINK_SWEEP_ALIAS_PLACED$
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":6}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 10 150 4 "sophisticatedstorage:shared_bank" if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedSweepKey:6716,"moddedmc:data":[B;83b,83b,66b,49b,1b,0b,0b,0b,0b,0b,0b,0b]}}}] unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LINK_SWEEP_BOUND_KEY_PAID
+expect \bLINK_SWEEP_BOUND_KEY_PAID$
+cmd tp TestClient 10.5 150 1.5 0 25
+client wait_position {"pos":[10.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client look_at {"pos":[10.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_ALIAS_KEY_CONSUMED
+expect \bLINK_SWEEP_ALIAS_KEY_CONSUMED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get block 10 150 4
+expect \b10, 150, 4 has the following block data: \{.*\}$
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":7}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/64/count","equals":3}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/65/count","equals":4}
+client assert_result {"pointer":"/slots/66/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/66/count","equals":5}
+client-step 20 slot_click {"slot":64,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/64/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_CARGO_1_PAID
+expect \bLINK_SWEEP_CARGO_1_PAID$
+client-step 20 slot_click {"slot":65,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/65/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{LinkedSweep:6711}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_CARGO_2_PAID
+expect \bLINK_SWEEP_CARGO_2_PAID$
+client-step 20 slot_click {"slot":66,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":5}
+client assert_result {"pointer":"/slots/66/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/66/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{LinkedSweep:6711}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{LinkedSweep:6712}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{LinkedSweep:6713}}}]  if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_CARGO_3_PAID
+expect \bLINK_SWEEP_CARGO_3_PAID$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":5}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client assert_result {"pointer":"/slots/33/tooltip/0","equals":"Upgrade Settings (shift-click for Slot Memory)"}
+client-step 20 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Left-click to remember slot"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Left-click to remember slot"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Left-click to remember slot"}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 20 slot_click {"slot":85,"button":0}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client-step 20 slot_click {"slot":2,"button":0}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Left-click to remember slot"}
+client-step 20 slot_click {"slot":85,"button":0}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Left-click to remember slot"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{LinkedSweep:6711}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{LinkedSweep:6712}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_OCCUPIED_CURSOR_REFUSED
+expect \bLINK_SWEEP_OCCUPIED_CURSOR_REFUSED$
+client-step 24 screen_click {"slot":0,"button":0,"drag_to":[-54,-85]}
+completed-clock
+client assert_result {"pointer":"/handled","equals":true}
+client-step 24 wait_ticks {"ticks":12}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Remembered (right-click to clear)"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Remembered (right-click to clear)"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Left-click to remember slot"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{LinkedSweep:6711}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{LinkedSweep:6712}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_MEMORY_SELECTED_AT_PRIMARY
+expect \bLINK_SWEEP_MEMORY_SELECTED_AT_PRIMARY$
+client close_screen
+cmd tp TestClient 10.5 150 1.5 0 25
+client wait_position {"pos":[10.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":7}
+client look_at {"pos":[10.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":5}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client-step 20 screen_key {"key":"key.keyboard.2","slot":0}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/64/count","equals":3}
+client-step 20 screen_key {"key":"key.keyboard.3","slot":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/65/count","equals":4}
+client-step 20 screen_key {"key":"key.keyboard.4","slot":2}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/66/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/66/count","equals":5}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_ALIAS_ALL_CARGO_RETURNED
+expect \bLINK_SWEEP_ALIAS_ALL_CARGO_RETURNED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get block 10 150 4
+expect \b10, 150, 4 has the following block data: \{.*\}$
+client-step 20 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Remembered (right-click to clear)"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Remembered (right-click to clear)"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_ALIAS_CANONICAL_MEMORY_GHOSTS
+expect \bLINK_SWEEP_ALIAS_CANONICAL_MEMORY_GHOSTS$
+client-step 20 slot_click {"slot":48,"button":0}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Click to keep this empty slot in place"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Click to keep this empty slot in place"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Click to keep this empty slot in place"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 24 screen_click {"slot":0,"button":0,"drag_to":[-54,-85]}
+completed-clock
+client assert_result {"pointer":"/handled","equals":true}
+client-step 24 wait_ticks {"ticks":12}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Kept in place (right-click to clear)"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Kept in place (right-click to clear)"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Click to keep this empty slot in place"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/tooltip/0","equals":"Click to keep this empty slot in place"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_ALIAS_NOSORT_SELECTED_EMPTY
+expect \bLINK_SWEEP_ALIAS_NOSORT_SELECTED_EMPTY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get block 10 150 4
+expect \b10, 150, 4 has the following block data: \{.*\}$
+client close_screen
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+completed-clock
+cmd execute if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} run say LINK_SWEEP_COLD_MEMBERS_READY
+expect \bLINK_SWEEP_COLD_MEMBERS_READY$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_COLD_PAYER_AND_SHELLS
+expect \bLINK_SWEEP_COLD_PAYER_AND_SHELLS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get block 10 150 4
+expect \b10, 150, 4 has the following block data: \{.*\}$
+client hotbar_select {"slot":7}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client-step 20 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Remembered (right-click to clear)"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Remembered (right-click to clear)"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_COLD_PRIMARY_MEMORY_EXACT
+expect \bLINK_SWEEP_COLD_PRIMARY_MEMORY_EXACT$
+client-step 20 slot_click {"slot":48,"button":0}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Kept in place (right-click to clear)"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Kept in place (right-click to clear)"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Click to keep this empty slot in place"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/tooltip/0","equals":"Click to keep this empty slot in place"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_COLD_PRIMARY_NOSORT_EXACT
+expect \bLINK_SWEEP_COLD_PRIMARY_NOSORT_EXACT$
+client-step 24 screen_click {"slot":0,"button":1,"drag_to":[-54,-85]}
+completed-clock
+client assert_result {"pointer":"/handled","equals":true}
+client-step 24 wait_ticks {"ticks":12}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Click to keep this empty slot in place"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Click to keep this empty slot in place"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Click to keep this empty slot in place"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/tooltip/0","equals":"Click to keep this empty slot in place"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_PRIMARY_NOSORT_CLEAR
+expect \bLINK_SWEEP_PRIMARY_NOSORT_CLEAR$
+client-step 20 slot_click {"slot":48,"button":0}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Remembered (right-click to clear)"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Remembered (right-click to clear)"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 24 screen_click {"slot":0,"button":1,"drag_to":[-54,-85]}
+completed-clock
+client assert_result {"pointer":"/handled","equals":true}
+client-step 24 wait_ticks {"ticks":12}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_PRIMARY_MEMORY_CLEAR
+expect \bLINK_SWEEP_PRIMARY_MEMORY_CLEAR$
+client close_screen
+cmd tp TestClient 10.5 150 1.5 0 25
+client wait_position {"pos":[10.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":7}
+client look_at {"pos":[10.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client-step 20 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client-step 20 slot_click {"slot":48,"button":0}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":false,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Click to keep this empty slot in place"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Click to keep this empty slot in place"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Click to keep this empty slot in place"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/tooltip/0","equals":"Click to keep this empty slot in place"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 Items[0] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 controllerPos if block 10 150 4 sophisticatedstorage:barrel[facing=north] unless data block 10 150 4 Items[0] unless data block 10 150 4 UpgradeItems[0] unless data block 10 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 10 150 4 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedSweep:6711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{LinkedSweep:6712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{LinkedSweep:6713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{LinkedSweep:6714}}}] run say LINK_SWEEP_ALIAS_BOTH_CLEARED_NO_COPY
+expect \bLINK_SWEEP_ALIAS_BOTH_CLEARED_NO_COPY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get block 10 150 4
+expect \b10, 150, 4 has the following block data: \{.*\}$
+client close_screen
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+stop
