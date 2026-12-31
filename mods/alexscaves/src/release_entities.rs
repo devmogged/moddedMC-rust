@@ -140,6 +140,7 @@ pub(crate) const SPECIES: &[Species] = &[
             ("minecraft:movement_speed", 0.2),
             ("minecraft:follow_range", 32.0),
             ("minecraft:max_health", 28.0),
+            ("minecraft:armor", 0.0),
         ] },
         dimensions: [0.8f32, 1.5f32, 1.275f32],
         fire_immune: false,

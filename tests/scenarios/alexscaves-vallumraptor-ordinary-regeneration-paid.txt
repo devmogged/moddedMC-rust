@@ -1,4 +1,4 @@
-# Vallumraptor ordinary released lifetime regeneration. No hidden or elder profile claim. Real marked paid logical egg and ordinary Cow egg publish at the same frozen clock without gameplay ticks. Real marked Survival wounds, exact +99/+1 passive healing boundaries and unchanged Cow, normal cold custody.
+# Vallumraptor ordinary released lifetime regeneration. No hidden or elder profile claim. Twelve real marked logical eggs sample the actual saved non-group flag at age zero; a real false-flag ordinary actor and ordinary Cow egg publish at the same frozen clock without gameplay ticks. Real marked Survival wounds, exact +99/+1 passive healing boundaries and unchanged Cow, normal cold custody. All sampled actors remain in world with their actual identities; no flag, health or actor age is authored.
 # -Seed 12345
 mods target/mods/alexscaves.mmc
 start frozen
@@ -21,7 +21,7 @@ await 15 \[bot\] teleported to .*1032\.5.*1029\.5
 cmd gamemode survival regen_striker
 await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity regen_striker UUID
 await-cmd 20 entity data: 20(?:\.0)?f$ && data get entity regen_striker Health
-cmd item replace entity regen_striker hotbar.0 with alexscaves:spawn_egg_vallumraptor[minecraft:custom_data={RegenMark:1931}]
+cmd item replace entity regen_striker hotbar.0 with alexscaves:spawn_egg_vallumraptor[minecraft:custom_data={RegenMark:1931}] 12
 cmd item replace entity regen_striker hotbar.1 with minecraft:cow_spawn_egg[minecraft:custom_data={RegenMark:1932}]
 cmd item replace entity regen_striker hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={RegenMark:1933}]
 cmd item replace entity regen_striker hotbar.6 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={RegenMark:1934}]
@@ -35,14 +35,195 @@ cmd tp regen_striker 1032.5 150 1029.5 0 0
 await 15 \[bot\] teleported to .*1032\.5.*1029\.5
 bot hotbar 0
 await 8 ^\[bot\] did: hotbar 0$
-await-cmd 20 \bRAPTOR_REGEN_REAL_EGG_1_PREIMAGE$ && execute if entity @a[name=regen_striker,gamemode=survival,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:1,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=alexscaves:vallumraptor,tag=!regen_known] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_REAL_EGG_1_PREIMAGE
+await-cmd 20 \bRAPTOR_REGEN_REAL_EGG_1_PREIMAGE$ && execute if entity @a[name=regen_striker,gamemode=survival,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:12,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=alexscaves:vallumraptor,tag=!regen_known] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_REAL_EGG_1_PREIMAGE
+# Sample genuine saved Elder decisions in the already frozen world. Every paid actor is moved to an isolated coordinate before the next actual click; all share the same creation clock, with no tick or age/flag/health edit.
+await-cmd 20 ^The game time is 25 tick\(s\)$ && time query gametime
 bot look-at 1032.5 149.99 1032.5
 await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
 bot use 1032 149 1032 up
 await 8 ^\[bot\] did: use 1032 149 1032 up$
 await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
-cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_vallum
-cmd tag @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] add regen_known
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_sample_01
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] Age
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] 1026.5 150 1025.5
+await-cmd 20 \bRAPTOR_REGEN_SAMPLE_01$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:11,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SAMPLE_01
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_sample_02
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] Age
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] 1030.5 150 1025.5
+await-cmd 20 \bRAPTOR_REGEN_SAMPLE_02$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:10,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SAMPLE_02
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_sample_03
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] Age
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] 1034.5 150 1025.5
+await-cmd 20 \bRAPTOR_REGEN_SAMPLE_03$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:9,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SAMPLE_03
+await-cmd 20 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_sample_04
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] Age
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] 1038.5 150 1025.5
+await-cmd 20 \bRAPTOR_REGEN_SAMPLE_04$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:8,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SAMPLE_04
+await-cmd 20 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_sample_05
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] Age
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] 1042.5 150 1025.5
+await-cmd 20 \bRAPTOR_REGEN_SAMPLE_05$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:7,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SAMPLE_05
+await-cmd 20 ^Test passed\. Count: 5$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_sample_06
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] Age
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] 1046.5 150 1025.5
+await-cmd 20 \bRAPTOR_REGEN_SAMPLE_06$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:6,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SAMPLE_06
+await-cmd 20 ^Test passed\. Count: 6$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_sample_07
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] Age
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] 1026.5 150 1036.5
+await-cmd 20 \bRAPTOR_REGEN_SAMPLE_07$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:5,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SAMPLE_07
+await-cmd 20 ^Test passed\. Count: 7$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_sample_08
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] Age
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] 1030.5 150 1036.5
+await-cmd 20 \bRAPTOR_REGEN_SAMPLE_08$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:4,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SAMPLE_08
+await-cmd 20 ^Test passed\. Count: 8$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_sample_09
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] Age
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] 1034.5 150 1036.5
+await-cmd 20 \bRAPTOR_REGEN_SAMPLE_09$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:3,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SAMPLE_09
+await-cmd 20 ^Test passed\. Count: 9$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_sample_10
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] Age
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] 1038.5 150 1036.5
+await-cmd 20 \bRAPTOR_REGEN_SAMPLE_10$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:2,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SAMPLE_10
+await-cmd 20 ^Test passed\. Count: 10$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_sample_11
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] Age
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] 1042.5 150 1036.5
+await-cmd 20 \bRAPTOR_REGEN_SAMPLE_11$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:1,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SAMPLE_11
+await-cmd 20 ^Test passed\. Count: 11$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_sample_12
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] Age
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] 1046.5 150 1036.5
+await-cmd 20 \bRAPTOR_REGEN_SAMPLE_12$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SAMPLE_12
+await-cmd 20 ^Test passed\. Count: 12$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+await-cmd 20 \bRAPTOR_REGEN_ORDINARY_SAMPLE_PRESENT$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known,nbt={data:{"alexscaves:vallumraptor_elder":[B;0b]},Health:28f},limit=1] run say RAPTOR_REGEN_ORDINARY_SAMPLE_PRESENT
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_known,nbt={data:{"alexscaves:vallumraptor_elder":[B;0b]},Health:28f},sort=nearest,limit=1] add regen_vallum
+cmd tp @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] 1032.5 150 1032.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_vallum]
+await-cmd 20 \bRAPTOR_REGEN_ORIGINAL_ORDINARY_SELECTED$ && execute if data entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] {data:{"alexscaves:vallumraptor_elder":[B;0b]},Health:28f,NoAI:1b,Age:0} unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_ORIGINAL_ORDINARY_SELECTED
+await-cmd 20 ^The game time is 25 tick\(s\)$ && time query gametime
 await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] UUID
 await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Pos
 await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Health
@@ -143,6 +324,66 @@ await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=
 await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity regen_striker UUID
 await-cmd 20 entity data: 20(?:\.0)?f$ && data get entity regen_striker Health
 await-cmd 20 \bRAPTOR_REGEN_SECOND_100_CAPPED_CONTROL_WOUNDED$ && execute if data entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] {Health:28f} if data entity @e[type=minecraft:cow,tag=regen_control,limit=1] {Health:6f} if data entity regen_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1933}}}] if data entity regen_striker Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1934}}}] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1931}}}] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1932}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SECOND_100_CAPPED_CONTROL_WOUNDED
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] attributes[{id:"minecraft:armor"}].base
 await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
 bot quit
 stop
@@ -163,7 +404,69 @@ await-cmd 20 entity data: 6(?:\.0)?f$ && data get entity @e[type=minecraft:cow,t
 await-cmd 20 following entity data: 0$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Age
 await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity regen_striker UUID
 await-cmd 20 entity data: 20(?:\.0)?f$ && data get entity regen_striker Health
-await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_vallum]
+await-cmd 20 ^Test passed\. Count: 12$ && execute if entity @e[type=alexscaves:vallumraptor,tag=regen_known]
+await-cmd 20 ^Test passed\. Count: 12$ && execute if entity @e[type=alexscaves:vallumraptor]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_01,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_02,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_03,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_04,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_05,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_06,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_07,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_08,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_09,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_10,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_11,limit=1] attributes[{id:"minecraft:armor"}].base
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] UUID
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] data."alexscaves:vallumraptor_elder"[0]
+await-cmd 20 entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] Health
+await-cmd 20 following entity data: (?:28|32)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] attributes[{id:"minecraft:max_health"}].base
+await-cmd 20 following entity data: (?:0|5)d$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_sample_12,limit=1] attributes[{id:"minecraft:armor"}].base
 await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow]
 await-cmd 20 \bRAPTOR_REGEN_COLD_SAME_ACTORS_PAID_NO_COPY$ && execute if entity @a[name=regen_striker,gamemode=survival,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] {Health:28f,NoAI:1b} if data entity @e[type=minecraft:cow,tag=regen_control,limit=1] {Health:6f,NoAI:1b} if data entity regen_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1933}}}] if data entity regen_striker Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1934}}}] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1931}}}] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1932}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_COLD_SAME_ACTORS_PAID_NO_COPY
 bot quit
