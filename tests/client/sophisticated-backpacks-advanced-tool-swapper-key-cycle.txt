@@ -1,0 +1,266 @@
+# Paid Survival Advanced Tool Swapper key cycle refuses a separately retained original's different marked same-ID substitute, then performs the next paid swap.
+# packages: sophisticated-backpacks.mmc
+seed 6207
+area 1024 98 1024 1039 107 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1030 100 1033
+cmd forceload add 1024 1024 1039 1039
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 1030 100 1030 run say BP_TOOL_CYCLE_ARENA_LOADED
+expect \bBP_TOOL_CYCLE_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1030 99 1030 minecraft:grass_block
+cmd setblock 1031 99 1030 minecraft:water[level=0]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1030.5 100 1031.5 180 58
+client wait_position {"pos":[1030.5,100,1031.5],"tolerance":0.1}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={ToolShell:6201}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:advanced_tool_swapper_upgrade[minecraft:custom_data={ToolUpgrade:6202}]
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_hoe[minecraft:custom_data={ToolMark:61},minecraft:damage=7]
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond_hoe[minecraft:custom_data={ToolMark:63},minecraft:damage=11]
+cmd item replace entity TestClient hotbar.4 with minecraft:stick[minecraft:custom_data={ToolMark:64}]
+cmd item replace entity TestClient hotbar.5 with minecraft:iron_hoe[minecraft:custom_data={ToolMark:62},minecraft:damage=7]
+cmd item replace entity TestClient hotbar.7 with minecraft:bread[minecraft:custom_data={ToolMark:65}]
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:grass_block if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade",count:1,components:{"minecraft:custom_data":{ToolUpgrade:6202}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:63},"minecraft:damage":11}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ToolMark:64}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_REAL_FUNDS
+expect \bBP_TOOL_CYCLE_REAL_FUNDS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 29 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 18 slot_click {"slot":83,"button":0, "mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 47 tick\(s\)$
+client-step 18 slot_click {"slot":84,"button":0, "mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 65 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_hoe"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond_hoe"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 83 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 18 slot_click {"slot":82,"button":0, "mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 101 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 109 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:grass_block if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:iron_hoe",components:{"minecraft:custom_data":{ToolMark:61}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond_hoe"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ToolMark:64}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_INSTALLED_AND_PAID_CARGO
+expect \bBP_TOOL_CYCLE_INSTALLED_AND_PAID_CARGO$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1030.5,99.98,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,99,1030]}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.tool_swap","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 121 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:grass_block if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":7}}] unless data entity TestClient Inventory[{id:"minecraft:diamond_hoe"}] unless data entity TestClient Inventory[{id:"minecraft:stick"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_FIRST_EXACT_A1
+expect \bBP_TOOL_CYCLE_FIRST_EXACT_A1$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1030.5,99.98,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,99,1030]}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.tool_swap","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 133 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:grass_block if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:63},"minecraft:damage":11}}] unless data entity TestClient Inventory[{id:"minecraft:iron_hoe",components:{"minecraft:custom_data":{ToolMark:62}}}] unless data entity TestClient Inventory[{id:"minecraft:stick"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_SECOND_DIAMOND_A2_BANK
+expect \bBP_TOOL_CYCLE_SECOND_DIAMOND_A2_BANK$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client look_at {"pos":[1030.5,99.98,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,99,1030]}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.tool_swap","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 145 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:grass_block if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:63},"minecraft:damage":11}}] unless data entity TestClient Inventory[{id:"minecraft:iron_hoe",components:{"minecraft:custom_data":{ToolMark:62}}}] unless data entity TestClient Inventory[{id:"minecraft:stick"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_STALE_MARKED_SUBSTITUTE_REFUSED
+expect \bBP_TOOL_CYCLE_STALE_MARKED_SUBSTITUTE_REFUSED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client look_at {"pos":[1030.5,99.98,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,99,1030]}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.tool_swap","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 157 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:grass_block if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":7}}] unless data entity TestClient Inventory[{id:"minecraft:diamond_hoe"}] unless data entity TestClient Inventory[{id:"minecraft:stick"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_NEXT_PAID_A2
+expect \bBP_TOOL_CYCLE_NEXT_PAID_A2$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client look_at {"pos":[1030.5,99.98,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,99,1030]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 169 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:farmland if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":8}}] unless data entity TestClient Inventory[{id:"minecraft:diamond_hoe"}] unless data entity TestClient Inventory[{id:"minecraft:stick"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_A2_ACTUAL_HOE_DURABILITY
+expect \bBP_TOOL_CYCLE_A2_ACTUAL_HOE_DURABILITY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 193 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond_hoe"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 211 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 219 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:farmland if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":8}}] unless data entity TestClient Inventory[{id:"minecraft:diamond_hoe"}] unless data entity TestClient Inventory[{id:"minecraft:stick"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_WARM_CUSTODY
+expect \bBP_TOOL_CYCLE_WARM_CUSTODY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 219 tick\(s\)$
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[1030.5,100,1031.5],"tolerance":0.1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:farmland if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":8}}] unless data entity TestClient Inventory[{id:"minecraft:diamond_hoe"}] unless data entity TestClient Inventory[{id:"minecraft:stick"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_COLD_CUSTODY
+expect \bBP_TOOL_CYCLE_COLD_CUSTODY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,106,1031.5]}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 243 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond_hoe"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 18 slot_click {"slot":0,"button":0, "mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 261 tick\(s\)$
+client-step 18 slot_click {"slot":1,"button":0, "mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 279 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 18 slot_click {"slot":49,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 297 tick\(s\)$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"sophisticatedbackpacks:advanced_tool_swapper_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client-step 18 slot_click {"slot":0,"button":0, "mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 315 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 323 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1030 99 1030 minecraft:farmland if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{ToolShell:6201}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:61},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:62},"minecraft:damage":8}}] if data entity TestClient Inventory[{id:"minecraft:diamond_hoe",count:1,components:{"minecraft:custom_data":{ToolMark:63},"minecraft:damage":11}}] if data entity TestClient Inventory[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ToolMark:64}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_tool_swapper_upgrade",count:1,components:{"minecraft:custom_data":{ToolUpgrade:6202}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bread",count:1,components:{"minecraft:custom_data":{ToolMark:65}}}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say BP_TOOL_CYCLE_FINAL_PHYSICAL_RETURNS
+expect \bBP_TOOL_CYCLE_FINAL_PHYSICAL_RETURNS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop
