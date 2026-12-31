@@ -1726,6 +1726,7 @@ enum OpenRequest {
     },
     ToggleBed {
         context: Context,
+        key_setting: bool,
     },
     ReleaseMob {
         context: Context,
@@ -2416,12 +2417,20 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                     OpenRequest::XpExchange { context, slot, tag } => {
                         return xp::exchange(world, e, context, slot, tag);
                     }
-                    OpenRequest::ToggleBed { context } => {
+                    OpenRequest::ToggleBed {
+                        context,
+                        key_setting,
+                    } => {
                         if pending_upgrade_redraw(context).is_some() {
                             queue_upgrade_redraw(world, context);
                             return false;
                         }
-                        return sleeping::toggle(world, e, context) == Some(true);
+                        let toggled = if key_setting {
+                            sleeping::toggle_key_menu(world, e, context)
+                        } else {
+                            sleeping::toggle(world, e, context)
+                        };
+                        return toggled == Some(true);
                     }
                     OpenRequest::ReleaseMob { context, uuid } => {
                         if !mob_catcher::release_from_menu(world, e, context, uuid) {

@@ -128,6 +128,8 @@ use moddedmc_api::{
 };
 
 pub(super) const TOGGLE: u64 = 7450;
+pub(super) const KEY_INTERACTION: u64 = 7451;
+const KEY_ENABLED: &str = "sophisticatedbackpacks:sleeping_key_interaction";
 const DEFAULT_COLOR: i32 = 7_308_696;
 const SHAPE: &[content::ShapeBox] = &[content::ShapeBox {
     min: [0; 3],
@@ -211,6 +213,49 @@ pub(super) fn is_bed(state: u32) -> bool {
 
 pub(super) fn upgrade(slot: &Stack) -> bool {
     slot.as_deref().and_then(item_id).as_deref() == Some(SLEEPING_UPGRADE.0)
+}
+
+// The released Sleeping attachment itself cannot be disabled. Its distinct
+// Inventory Interaction opt-in is false when absent and accepts only a byte
+// boolean in the actual installed upgrade's lossless custom-data carrier.
+pub(super) fn key_interaction(raw: &[u8]) -> Option<bool> {
+    if single_item_id(raw).as_deref() != Some(SLEEPING_UPGRADE.0) {
+        return None;
+    }
+    match tank::field(raw, KEY_ENABLED)? {
+        None | Some(Value::Byte(0)) => Some(false),
+        Some(Value::Byte(1)) => Some(true),
+        Some(_) => None,
+    }
+}
+
+fn key_upgrade(bag: &Bag) -> Option<(usize, &[u8])> {
+    let mut matches = bag
+        .upgrades
+        .iter()
+        .enumerate()
+        .filter(|(_, raw)| upgrade(raw));
+    let (index, raw) = matches.next()?;
+    matches.next().is_none().then_some((index, raw.as_deref()?))
+}
+
+fn key_enabled(bag: &Bag) -> bool {
+    key_upgrade(bag).and_then(|(_, raw)| key_interaction(raw)) == Some(true)
+}
+
+pub(super) fn key_icon(enabled: bool) -> Stack {
+    linked::control_icon(
+        if enabled {
+            "minecraft:lime_dye"
+        } else {
+            "minecraft:gray_dye"
+        },
+        if enabled {
+            "Sleeping Bag key interaction: enabled"
+        } else {
+            "Sleeping Bag key interaction: disabled"
+        },
+    )
 }
 
 pub(super) fn unchanged(before: &[Stack], after: &[Stack]) -> bool {
@@ -529,6 +574,138 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
         store,
         &snapshot,
     )
+}
+
+// The separate key preference edits only the installed wrapper. Keep this
+// fixed-layout Upgrades view and its actual cursor, rather than closing or
+// remapping the screen. This runs on the deferred action tick, outside the
+// original native click callback.
+pub(super) fn toggle_key_menu(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Option<bool> {
+    let player = actor.as_player()?;
+    let host = HOST.get()?;
+    let kind = *KIND.get()?;
+    let key = *KEY.get()?;
+    if ctx.page != UPGRADES
+        || ctx.parent.is_some()
+        || ctx.guest_holder.is_some()
+        || ctx.infinity != 0
+        || !ctx.owner.matches(actor)
+        || !actor.may_build()
+        || !authorized_context(world, actor, ctx)
+        || ctx
+            .placed
+            .is_some_and(|cell| !accessible(world, actor, cell.pos()))
+    {
+        return None;
+    }
+    host.cursor.get(&player, kind, ctx.menu)?;
+    let (store, saved_before, old_projection, projection, snapshot, enabled) = {
+        let _lock = STORE_LOCK.try_lock().ok()?;
+        let saved_before = host.saved.read(&world, key)?;
+        let mut store = Store::decode(&saved_before)?;
+        if !store.live_context(world, ctx) || store.canonical(ctx.bag) != ctx.bag {
+            return None;
+        }
+        let bag = store.bags.get(&ctx.bag)?;
+        if bag.infinity() != 0 || bag.upgrades.len() != ctx.slots {
+            return None;
+        }
+        let (slot, raw) = key_upgrade(bag)?;
+        let was_enabled = key_interaction(raw)?;
+        let enabled = !was_enabled;
+        let after = tank::set_field(raw, KEY_ENABLED, Value::Byte(i8::from(enabled)))?;
+        let control = usize::from(MAX_UPGRADES) * 3 + slot;
+        let views = ACTIVE.lock().ok()?;
+        let view = views
+            .get(&ctx.root().0)
+            .filter(|view| view.context == ctx && !view.pending_upgrade_redraw)?;
+        let old_projection = view.projection.clone();
+        if old_projection.len() != SLOTS
+            || !old_projection[..ctx.slots]
+                .iter()
+                .zip(&bag.upgrades)
+                .all(|(a, b)| same_stack(a, b))
+            || !same_stack(old_projection.get(control)?, &Some(key_icon(was_enabled)?))
+        {
+            return None;
+        }
+        let mut projection = old_projection.clone();
+        projection[slot] = Some(after.clone());
+        projection[control] = Some(key_icon(enabled)?);
+        let bag = store.bags.get_mut(&ctx.bag)?;
+        bag.upgrades[slot] = Some(after);
+        let snapshot = bag.clone();
+        (
+            store,
+            saved_before,
+            old_projection,
+            projection,
+            snapshot,
+            enabled,
+        )
+    };
+    let mut access = vec![
+        Access {
+            take: false,
+            insert: false,
+        };
+        SLOTS
+    ];
+    access[..ctx.slots].fill(Access {
+        take: true,
+        insert: true,
+    });
+    let mut limits = vec![0; SLOTS];
+    limits[..ctx.slots].fill(1);
+    let applied = host.menus.mutate_wide_recovery(
+        world,
+        kind,
+        ctx.menu,
+        &access,
+        &old_projection,
+        &projection,
+        &limits,
+        || {
+            let Ok(_lock) = STORE_LOCK.try_lock() else {
+                return false;
+            };
+            if host.saved.read(&world, key).as_deref() != Some(saved_before.as_slice())
+                || !store.live_context(world, ctx)
+            {
+                return false;
+            }
+            let Ok(mut views) = ACTIVE.lock() else {
+                return false;
+            };
+            let Some(view) = views
+                .get_mut(&ctx.root().0)
+                .filter(|view| view.context == ctx && !view.pending_upgrade_redraw)
+            else {
+                return false;
+            };
+            if view.projection.len() != old_projection.len()
+                || !view
+                    .projection
+                    .iter()
+                    .zip(&old_projection)
+                    .all(|(a, b)| same_stack(a, b))
+                || !write(world, &store)
+            {
+                return false;
+            }
+            view.bag = Some(snapshot);
+            view.projection.clone_from(&projection);
+            true
+        },
+    );
+    if applied {
+        player.action_bar(if enabled {
+            "Sleeping Bag key interaction enabled"
+        } else {
+            "Sleeping Bag key interaction disabled"
+        });
+    }
+    Some(applied)
 }
 
 // The upgrade UI and the in-world Inventory Interaction key must pay the same
@@ -926,13 +1103,23 @@ pub(super) fn key_roll(world: World<'_>, actor: Entity<'_>) -> Option<()> {
     let _lock = STORE_LOCK.try_lock().ok()?;
     let before = HOST.get()?.transfers.read(world, *KEY.get()?)??;
     let mut store = Store::decode(&before)?;
-    let id = owner(world, &store, hit.block)?;
+    // The released key also accepts the matching physical backpack cell.
+    let id = owner(world, &store, hit.block).or_else(|| {
+        store
+            .sleeping
+            .keys()
+            .copied()
+            .find(|&id| origin(world, &store, id) == Some(hit.block))
+    })?;
+    if !store.bags.get(&id).is_some_and(key_enabled) {
+        return None;
+    }
     let carrier = origin(world, &store, id)?;
     let parts = halves(world, &store, id)?;
     live(world, &store, id, &parts)?;
     if !placed_transfer::within_reach(actor, carrier)
         || !accessible(world, actor, carrier)
-        || !parts.iter().any(|(pos, _)| *pos == hit.block)
+        || (hit.block != carrier && !parts.iter().any(|(pos, _)| *pos == hit.block))
     {
         return None;
     }
@@ -980,7 +1167,10 @@ pub(super) fn key_deploy(world: World<'_>, actor: Entity<'_>) -> Option<()> {
         store.canonical(id) == id
             && store.root_lockout(id, tier).is_none()
             && !store.sleeping.contains_key(&id)
-            && store.bags.get(&id).and_then(color).is_some()
+            && store
+                .bags
+                .get(&id)
+                .is_some_and(|bag| key_enabled(bag) && color(bag).is_some())
     };
     let view = read_shared(world)?;
     let bag = worn::find(
@@ -993,10 +1183,7 @@ pub(super) fn key_deploy(world: World<'_>, actor: Entity<'_>) -> Option<()> {
                 .cloned()
                 .filter(|raw| !raw.is_empty())
         },
-        |bag| match bag.identity {
-            Identity::Existing(id) => has_camp(&view, id, bag.tier),
-            Identity::Fresh => false,
-        },
+        |_| true,
     )?;
     let (worn::Location::Inventory(slot), Identity::Existing(id)) = (bag.location, bag.identity)
     else {
@@ -1004,7 +1191,10 @@ pub(super) fn key_deploy(world: World<'_>, actor: Entity<'_>) -> Option<()> {
         // accessory must not be replaced or ignored as if it were that slot.
         return None;
     };
-    if !closed_root(host, world, actor, id)?
+    // The released Inventory Interaction payload chooses the first physical
+    // carried backpack, not the first later bag that happens to opt in.
+    if !has_camp(&view, id, bag.tier)
+        || !closed_root(host, world, actor, id)?
         || !has_unique_loaded_carrier(world, actor, id, bag.tier)
     {
         return None;
@@ -1197,6 +1387,43 @@ mod dye_component_tests {
             data.insert("components".to_string(), Value::Compound(components));
         }
         fastnbt::to_bytes(&data).unwrap()
+    }
+
+    #[test]
+    fn sleeping_key_preference_defaults_off_and_keeps_the_exact_upgrade() {
+        let raw = saved(
+            SLEEPING_UPGRADE.0,
+            1,
+            HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([("kept_marker".into(), Value::Int(17))])),
+            )]),
+        );
+        assert_eq!(key_interaction(&raw), Some(false));
+        let enabled = tank::set_field(&raw, KEY_ENABLED, Value::Byte(1)).unwrap();
+        assert_eq!(key_interaction(&enabled), Some(true));
+        let disabled = tank::set_field(&enabled, KEY_ENABLED, Value::Byte(0)).unwrap();
+        assert_eq!(key_interaction(&disabled), Some(false));
+        assert_eq!(
+            single_item_id(&disabled).as_deref(),
+            Some(SLEEPING_UPGRADE.0)
+        );
+        assert_eq!(
+            custom_data(&disabled).unwrap().get("kept_marker"),
+            Some(&Value::Int(17))
+        );
+        for malformed in [Value::Byte(2), Value::Int(1), Value::String("true".into())] {
+            let invalid = tank::set_field(&raw, KEY_ENABLED, malformed).unwrap();
+            assert_eq!(key_interaction(&invalid), None);
+        }
+        assert_eq!(
+            key_interaction(&saved(SLEEPING_UPGRADE.0, 2, HashMap::new())),
+            None
+        );
+        assert_eq!(
+            key_interaction(&saved("minecraft:stick", 1, HashMap::new())),
+            None
+        );
     }
 
     fn dye_result(id: &str, patch: Option<(&str, Value)>) -> Option<Finished> {

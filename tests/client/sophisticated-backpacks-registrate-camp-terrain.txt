@@ -30,6 +30,11 @@ client-step 10 slot_click {"slot":49,"button":0}
 client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
+client-step 10 slot_click {"slot":30,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
 client-step 8 close_screen
 client camera {"pos":[2.5,150,7.1],"yaw":180,"pitch":45}
 client look_at {"pos":[2.5,149.45,5.5]}
@@ -56,6 +61,11 @@ client-step 10 slot_click {"slot":49,"button":0}
 client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
+client-step 10 slot_click {"slot":30,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
 client-step 8 close_screen
 client camera {"pos":[9.5,150,7.1],"yaw":180,"pitch":45}
 client look_at {"pos":[9.5,149.95,5.5]}
@@ -76,6 +86,11 @@ client-step 10 slot_click {"slot":49,"button":0}
 client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_dye"}
+client-step 10 slot_click {"slot":30,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
 client-step 8 close_screen
 client camera {"pos":[13.5,150,7.1],"yaw":180,"pitch":45}
 client look_at {"pos":[13.5,149.95,5.5]}
