@@ -299,7 +299,127 @@ jobs:
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           bash scripts/qualify-alex-enderiophage.sh "$before" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
-      - name: Check ordinary paid Vallumraptor elder classes across cold restart
+      # Only the fixed public Native catalogue can elect this ordinary CI step.
+      - name: Run the exact reviewed public Native catalogue case
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && startsWith(github.head_ref, 'dot/public-native-catalogue-')
+        id: public_native_catalogue
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_TRIAL_BRANCH: ${{ github.head_ref }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          [[ "$PR_HEAD" =~ ^[a-f0-9]{40}$ && "$PR_BASE" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust && "$PR_HEAD_REPO" = "$GITHUB_REPOSITORY" && "$PR_BASE_REF" = main && "$PR_DRAFT" = true ]]
+          [[ "$PR_TRIAL_BRANCH" =~ ^dot/public-native-catalogue-(backpack-tool-cycle|chain-capacity|storage-cooking|vallumraptor-elder)-[a-f0-9]{40}$ ]]
+          root=$(pwd -P)
+          [[ "$(realpath -e -- "$GITHUB_WORKSPACE")" = "$root" ]]
+          merged=$(git --no-replace-objects rev-parse HEAD)
+          [[ "$(git --no-replace-objects cat-file commit "$merged" | sed -n '/^$/q; s/^parent //p')" = "$(printf '%s\n%s' "$PR_BASE" "$PR_HEAD")" ]]
+          origin=$(git config --get remote.origin.url)
+          [[ "$origin" = https://github.com/devmogged/moddedMC-rust || "$origin" = https://github.com/devmogged/moddedMC-rust.git ]]
+          [[ "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/main)" = "$(printf '%s\trefs/heads/main' "$PR_BASE")" ]]
+          [[ "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin "refs/heads/$PR_TRIAL_BRANCH")" = "$(printf '%s\trefs/heads/%s' "$PR_HEAD" "$PR_TRIAL_BRANCH")" ]]
+          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_BASE" "$PR_HEAD"
+          [[ "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")" ]]
+          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$PR_BASE" HEAD -- scripts .github
+          runner=$(realpath -e -- "$RUNNER_TEMP")
+          public_tmp=$(mktemp -d --tmpdir="$runner" mmc-public-native.XXXXXXXX)
+          # public-native trusted tree begin
+          public_native_trusted_tree() {
+            local root="$1" base="$2" dir="$3" row meta rel path mode kind oid bytes
+            git --no-replace-objects -C "$root" ls-tree -rtlz "$base" -- scripts .github > "$dir/expected-tree" || return 1
+            [[ -s "$dir/expected-tree" ]] || return 1
+            : > "$dir/expected-files" || return 1
+            : > "$dir/expected-oids" || return 1
+            : > "$dir/physical-paths" || return 1
+            while IFS= read -r -d '' row; do
+              meta=${row%%$'\t'*}; rel=${row#*$'\t'}
+              read -r mode kind oid bytes <<< "$meta"
+              case "$rel" in scripts|scripts/*|.github|.github/*) ;; *) return 1 ;; esac
+              [[ "$rel" != *$'\n'* && "$rel" != *$'\r'* ]] || return 1
+              path="$root/$rel"
+              [[ ! -L "$path" && "$(realpath -e -- "$path")" = "$path" ]] || return 1
+              if [[ "$mode:$kind" = 040000:tree ]]; then
+                [[ -d "$path" ]] || return 1
+                printf 'd %s\0' "$rel" >> "$dir/expected-files" || return 1
+              else
+                [[ "$kind" = blob && ( "$mode" = 100644 || "$mode" = 100755 ) && -f "$path" ]] || return 1
+                [[ "$(stat -c '%s' -- "$path")" = "$bytes" ]] || return 1
+                printf '%s\n' "$oid" >> "$dir/expected-oids" || return 1
+                printf '%s\n' "$path" >> "$dir/physical-paths" || return 1
+                if [[ "$mode" = 100755 ]]; then [[ -x "$path" ]] || return 1; else [[ ! -x "$path" ]] || return 1; fi
+                printf 'f %s\0' "$rel" >> "$dir/expected-files" || return 1
+              fi
+            done < "$dir/expected-tree"
+            git --no-replace-objects -C "$root" hash-object --no-filters --stdin-paths < "$dir/physical-paths" > "$dir/actual-oids" || return 1
+            cmp --silent "$dir/expected-oids" "$dir/actual-oids" || return 1
+            LC_ALL=C sort -z "$dir/expected-files" > "$dir/want" || return 1
+            (cd "$root" && find -P scripts .github -printf '%y %p\0') | LC_ALL=C sort -z > "$dir/actual" || return 1
+            cmp --silent "$dir/want" "$dir/actual"
+          }
+          # public-native trusted tree end
+          public_native_trusted_tree "$root" "$PR_BASE" "$public_tmp"
+          # The hosted job already has the ordinary, public Cargo/Rustup caches.
+          # Use only those known paths and fixed tools, not the ambient login environment.
+          runner_home=$(realpath -e -- "$HOME")
+          [[ "$runner_home" = /home/runner ]]
+          cargo_home="$runner_home/.cargo"; rustup_home="$runner_home/.rustup"
+          [[ "$(realpath -e -- "$cargo_home")" = "$cargo_home" && "$(realpath -e -- "$rustup_home")" = "$rustup_home" ]]
+          [[ -z "${CARGO_HOME:-}" || "${CARGO_HOME:-}" = "$cargo_home" ]]
+          [[ -z "${RUSTUP_HOME:-}" || "${RUSTUP_HOME:-}" = "$rustup_home" ]]
+          for forbidden in credentials credentials.toml config config.toml; do
+            [[ ! -e "$cargo_home/$forbidden" && ! -L "$cargo_home/$forbidden" ]]
+          done
+          [[ "$CARGO_INCREMENTAL" = 0 && "$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS" = '-C link-arg=-fuse-ld=lld' ]]
+          # The first Rustup call must also use the protected root pin, with no alternate toolchain path.
+          for forbidden in rust-toolchain engine/rust-toolchain engine/rust-toolchain.toml; do
+            [[ ! -e "$root/$forbidden" && ! -L "$root/$forbidden" ]]
+          done
+          [[ -f "$root/rust-toolchain.toml" && ! -L "$root/rust-toolchain.toml" && "$(realpath -e -- "$root/rust-toolchain.toml")" = "$root/rust-toolchain.toml" ]]
+          [[ "$(git --no-replace-objects hash-object --no-filters "$root/rust-toolchain.toml")" = "$(git --no-replace-objects rev-parse "$PR_BASE:rust-toolchain.toml")" ]]
+          sysroot=$(env -i PATH="$cargo_home/bin:/usr/bin:/bin" HOME="$runner_home" CARGO_HOME="$cargo_home" RUSTUP_HOME="$rustup_home" "$cargo_home/bin/rustc" --print sysroot)
+          [[ "$(realpath -e -- "$sysroot")" = "$sysroot" && "$sysroot" = "$rustup_home"/toolchains/* ]]
+          lld="$sysroot/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld"
+          [[ -d "$lld" && "$(realpath -e -- "$lld")" = "$lld" ]]
+          python=$(realpath -e -- "$(command -v python3)")
+          pwsh=$(realpath -e -- "$(command -v pwsh)")
+          [[ -x "$python" && -x "$pwsh" && -f "$python" && -f "$pwsh" ]]
+          case "$python" in /usr/bin/python3*|/opt/hostedtoolcache/Python/*/bin/python3*) ;; *) exit 1 ;; esac
+          case "$pwsh" in /usr/bin/pwsh|/opt/microsoft/powershell/*/pwsh) ;; *) exit 1 ;; esac
+          path="$cargo_home/bin:$lld:$(dirname -- "$python"):$(dirname -- "$pwsh"):/usr/local/bin:/usr/bin:/bin"
+          [[ "$(realpath -e -- "$GITHUB_OUTPUT")" = "$GITHUB_OUTPUT" && "$GITHUB_OUTPUT" = "$runner"/* && -f "$GITHUB_OUTPUT" && ! -L "$GITHUB_OUTPUT" ]]
+          mkdir -- "$public_tmp/home" "$public_tmp/tmp"
+          env -i PATH="$path" HOME="$public_tmp/home" TMPDIR="$public_tmp/tmp" LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+            GIT_TERMINAL_PROMPT=0 CARGO_HOME="$cargo_home" RUSTUP_HOME="$rustup_home" CARGO_BUILD_JOBS=2 \
+            CARGO_INCREMENTAL=0 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS='-C link-arg=-fuse-ld=lld' \
+            GITHUB_WORKSPACE="$root" GITHUB_OUTPUT="$GITHUB_OUTPUT" RUNNER_TEMP="$runner" \
+            GITHUB_EVENT_NAME=pull_request GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_HEAD="$PR_HEAD" PR_BASE="$PR_BASE" \
+            PR_HEAD_REPO="$PR_HEAD_REPO" PR_BASE_REF="$PR_BASE_REF" PR_TRIAL_BRANCH="$PR_TRIAL_BRANCH" PR_DRAFT="$PR_DRAFT" \
+            MC_VERSION="$MC_VERSION" PUMPKIN_MINECRAFT_SERVER_JAR="$PUMPKIN_MINECRAFT_SERVER_JAR" \
+            PUBLIC_NATIVE_TMP="$public_tmp" PUBLIC_NATIVE_PYTHON="$python" PUBLIC_NATIVE_PWSH="$pwsh" \
+            "$python" -I -S -B -c 'import importlib.util, sys; from pathlib import Path; script=Path.cwd()/"scripts/native_batch.py"; sys.path.append(str(script.parent)); spec=importlib.util.spec_from_file_location("native_batch", script); m=importlib.util.module_from_spec(spec); sys.modules[spec.name]=m; spec.loader.exec_module(m); sys.exit(m.public_native_ci())'
+      - name: Retain exact public Native catalogue evidence
+        if: always() && steps.public_native_catalogue.outputs.evidence_ready == 'true' && github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && startsWith(github.head_ref, 'dot/public-native-catalogue-')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: public-native-catalogue-${{ github.event.pull_request.head.sha }}
+          path: |
+            run/ci-public-native-evidence/scenario.log
+            run/ci-public-native-evidence/inputs.txt
+            run/ci-public-native-evidence/scenario.stdout
+            run/ci-public-native-evidence/terminal.txt
+          retention-days: 14
+          if-no-files-found: error
+      # Temporary candidate-only Elder Native diagnostic, one same-repository draft branch only.
+      - name: Check ordinary paid Vallumraptor elder classes on unreleased scheduler candidate
         if: github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.event.pull_request.base.ref == 'main' && github.head_ref == 'dot/encounters-vallumraptor-elder-native-public-trial-dec30' && github.event.pull_request.head.repo.full_name == github.repository
         id: elder_native
         timeout-minutes: 20
@@ -310,24 +430,61 @@ jobs:
           CARGO_BUILD_JOBS: '2'
         run: |
           set -euo pipefail
-          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
-          product=6c93fc9115357543cfd249a697ce02008a593aa6
-          base=ae47c137f4fa60ab89da1451258c55ea0fa12b24
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ && "$PR_BASE" =~ ^[0-9a-f]{40}$ ]]
+          export GIT_TERMINAL_PROMPT=0
+          test "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust
+          product=ff378c313cfa06c584d91e32df94b29cb2fb0b08
+          base=f0fe2c57dca8d66af2dde65eb3a76c97050adb6c
+          old_base=ae47c137f4fa60ab89da1451258c55ea0fa12b24
+          candidate=5bba1286d5a3ba3a9c80e8780480b150bbd3f98b
+          candidate_prior=4d14c781b3eda586c7728bb27bed4ade73fde1bf
           test "$PR_BASE" = "$base"
-          merged=$(git rev-parse HEAD)
-          # This job has already checked the merge checkout. Require its exact
-          # trial tree instead of switching the historical checkout.
-          test "$(git cat-file commit "$merged" | sed -n '/^$/q; s/^parent //p')" = "$(printf '%s\n%s' "$base" "$PR_HEAD")"
-          test "$(git ls-remote --exit-code --refs origin refs/heads/dot/encounters-vallumraptor-ordinary-elder-source-only-dec30)" = "$(printf '%s\t%s' "$product" 'refs/heads/dot/encounters-vallumraptor-ordinary-elder-source-only-dec30')"
-          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$product"
-          test "$(git cat-file commit "$PR_HEAD" | sed -n '/^$/q; s/^parent //p')" = "$product"
-          test "$(git rev-parse "$product^{tree}")" = 305d8eb6e5ce527a92e89d6fc7f990ccd0954214
-          test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$PR_HEAD^{tree}")"
-          test "$(git diff --name-status --no-renames "$product" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml'
-          test "$(git rev-parse HEAD)" = "$merged"
-          test "$(git rev-parse HEAD:mods/alexscaves)" = 6d8a04b4f2bc1ca47ca23892284c751e066f17e2
-          test "$(git rev-parse 'HEAD:engine/pumpkin')" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
-          test "$(git -C engine/pumpkin rev-parse HEAD)" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
+          origin=$(git config --get remote.origin.url)
+          [[ "$origin" = https://github.com/devmogged/moddedMC-rust || "$origin" = https://github.com/devmogged/moddedMC-rust.git ]]
+          merged=$(git --no-replace-objects rev-parse HEAD)
+          raw_parents() { git --no-replace-objects cat-file commit "$1" | sed -n '/^$/q; s/^parent //p'; }
+          exact_diff() { git --no-replace-objects diff --name-status --no-renames --no-ext-diff --no-textconv "$1" "$2"; }
+          # The job already compiled this merge checkout. Verify exact source-tree
+          # equivalence instead of switching it, so no new historical exit trap.
+          test "$(raw_parents "$merged")" = "$(printf '%s\n%s' "$base" "$PR_HEAD")"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/main)" = "$(printf '%s\t%s' "$base" refs/heads/main)"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/encounters-vallumraptor-elder-native-public-trial-dec30)" = "$(printf '%s\t%s' "$PR_HEAD" refs/heads/dot/encounters-vallumraptor-elder-native-public-trial-dec30)"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/encounters-vallumraptor-ordinary-elder-source-only-dec30)" = "$(printf '%s\t%s' "$product" refs/heads/dot/encounters-vallumraptor-ordinary-elder-source-only-dec30)"
+          # Keep the actual first prepayment red and the exact corrected product.
+          # The second parent is the immutable tested scheduler candidate, not
+          # a released pin or moving candidate branch. Do not alter the product.
+          original_product=6c93fc9115357543cfd249a697ce02008a593aa6
+          prior_trial=5a8cbe1b02ac8f1bb14799767a12fa1f00b9b3ba
+          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_trial" "$product" "$original_product" "$candidate" "$candidate_prior" "$base" "$old_base"
+          test "$(raw_parents "$PR_HEAD")" = "$(printf '%s\n%s' "$prior_trial" "$candidate")"
+          test "$(raw_parents "$prior_trial")" = "$original_product"
+          test "$(raw_parents "$product")" = "$original_product"
+          test "$(raw_parents "$candidate")" = "$(printf '%s\n%s' "$candidate_prior" "$base")"
+          test "$(git --no-replace-objects rev-parse "$old_base^{tree}")" = 9b1f7512a43147500f3ade92f0d7b2ee1e8c63af
+          test "$(git --no-replace-objects rev-parse "$base^{tree}")" = 40d9ae0369c226bde65f23cc0f985e37e254d63a
+          test "$(git --no-replace-objects rev-parse "$candidate^{tree}")" = 0a940fb220e304f904d3d09384df7de9e682680e
+          test "$(git --no-replace-objects rev-parse "$original_product^{tree}")" = 305d8eb6e5ce527a92e89d6fc7f990ccd0954214
+          test "$(git --no-replace-objects rev-parse "$prior_trial^{tree}")" = c3fe968cf3b145aee56dea6355689ed1086e11d3
+          test "$(git --no-replace-objects rev-parse "$product^{tree}")" = 2f1e115f18914f007ce47d89cfe091d06e1ddcff
+          test "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")"
+          test "$(exact_diff "$original_product" "$prior_trial")" = $'M\t.github/workflows/ci.yml'
+          test "$(exact_diff "$original_product" "$product")" = $'M\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          test "$(exact_diff "$old_base" "$base")" = $'M\t.github/workflows/ci.yml\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
+          test "$(exact_diff "$base" "$candidate")" = $'M\tengine/pumpkin'
+          test "$(exact_diff "$old_base" "$product")" = $'M\tmods/alexscaves/src/lib.rs\nM\tmods/alexscaves/src/mob_catalog.rs\nM\tmods/alexscaves/src/release_entities.rs\nA\tmods/alexscaves/src/vallumraptor_elder.rs\nA\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt\nA\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt'
+          test "$(exact_diff "$candidate" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tmods/alexscaves/src/lib.rs\nM\tmods/alexscaves/src/mob_catalog.rs\nM\tmods/alexscaves/src/release_entities.rs\nA\tmods/alexscaves/src/vallumraptor_elder.rs\nA\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt\nA\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt'
+          test "$(exact_diff "$base" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tmods/alexscaves/src/lib.rs\nM\tmods/alexscaves/src/mob_catalog.rs\nM\tmods/alexscaves/src/release_entities.rs\nA\tmods/alexscaves/src/vallumraptor_elder.rs\nA\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt\nA\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt'
+          test "$(exact_diff "$prior_trial" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nM\ttests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt\nA\ttests/fixtures/public-native-catalogue.json\nM\ttests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt'
+          test "$(exact_diff "$product" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
+          # Exact eight reviewed product leaves are unchanged from the corrected draft.
+          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$product" "$PR_HEAD" -- mods/alexscaves/src/lib.rs mods/alexscaves/src/mob_catalog.rs mods/alexscaves/src/release_entities.rs mods/alexscaves/src/vallumraptor_elder.rs tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt
+          test "$(git --no-replace-objects rev-parse HEAD)" = "$merged"
+          test "$(git --no-replace-objects rev-parse HEAD:mods/alexscaves)" = 6d8a04b4f2bc1ca47ca23892284c751e066f17e2
+          test "$(git --no-replace-objects rev-parse "$base:engine/pumpkin")" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
+          test "$(git --no-replace-objects rev-parse "$candidate:engine/pumpkin")" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects rev-parse 'HEAD:engine/pumpkin')" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse HEAD)" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse 'HEAD^{tree}')" = b30fbe1138ee59a1df93a94542ad75cd7715fedb
           test "$(git rev-parse HEAD:Cargo.lock)" = 2006b6a67cebb3898b7edb895abbc6b7894feb44
           test "$(git rev-parse HEAD:engine/Cargo.lock)" = 789bbd9b3a56ae95ba2516dbf5eccc983bdaf903
           test "$(git rev-parse HEAD:scripts/scenario.ps1)" = 0d5811f39a87a7830f9563abcf33e2b5e8a8ac5e
@@ -340,8 +497,8 @@ jobs:
           test "$(git rev-parse HEAD:mods/alexscaves/src/mob_catalog.rs)" = f98456b370a52aecff8feac4d4a2a0423cabe2ef
           test "$(git rev-parse HEAD:mods/alexscaves/src/release_entities.rs)" = 3eaf2897255480c58c8943e8530cd5de55870dd9
           test "$(git rev-parse HEAD:mods/alexscaves/src/vallumraptor_elder.rs)" = 4f2b59b10e45e2dddd23b569f28710c1c2f4126c
-          test "$(git rev-parse HEAD:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt)" = 19be183acc0a02db119d85e6a100eeca0c8797d7
-          test "$(git rev-parse HEAD:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt)" = 9842833525a62b10f46ba565cd7dd6a01e8f37d0
+          test "$(git rev-parse HEAD:tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt)" = 0dded0d4b615dce967a7c19916c42b0b524ab520
+          test "$(git rev-parse HEAD:tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt)" = 56821731ae2602b4db43e1cafc681ab2884f867d
           test "$(git rev-parse HEAD:tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt)" = c2aba2540d0bb10e37ce097fd9b75eef4a561193
           test "$(git rev-parse HEAD:tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt)" = 2920a4c99234abd16718a7827d61406858c6ce97
           root=$(pwd -P)
@@ -372,15 +529,15 @@ jobs:
           2a0f22ff2c1eb7fd612a0487fd145d594840b377ccde7aae219ac8891125dcdb  mods/alexscaves/src/mob_catalog.rs
           815fd21313458862e03343ed51f55de2e0dea40c8f7029e37d97ddfe61a2997d  mods/alexscaves/src/release_entities.rs
           46526f697d6b54726e5d0ed4fedb292cbb804eab993be1be4d5e0c780db29c7b  mods/alexscaves/src/vallumraptor_elder.rs
-          89a25145c9a0606bd68387d425bd5575962447ecbc45bb39298f24243dee05b0  tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
-          7a784f006c68b4f429dd2b579fdef24bccbdd22fead1208cf6fd0a80c56623f7  tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
+          4a97a7f2ca6a52bdd34155510b8aace28c7dbb2ce305633f52b6a14a36444f74  tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
+          836592a9a2eba5da12cf3c5747eeac21d2207d2efda2f05cab8b240f79b96daf  tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
           73e5f0cf981ae9853671ccc30338b94795703264718de8b34adb598a7b145de9  tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt
           7a0f795acf373a89146b31cbd13b0381dc2a5942740fdc6bbe2728a8d2728c34  tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt
           ELDER_FROZEN_INPUTS
           python3 -B scripts/fast_scenario.py --validate-only tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt
           source_hashes=$(sha256sum -- "${source_inputs[@]}")
           {
-            printf 'product=%s\ntrial=%s\nmerge=%s\n' "$product" "$PR_HEAD" "$merged"
+            printf 'diagnostic_only=true\nreleased_pin=false\nprotected_base=%s\ncandidate_app=%s\nproduct=%s\ntrial=%s\nmerge=%s\n' "$base" "$candidate" "$product" "$PR_HEAD" "$merged"
             git rev-parse 'HEAD^{tree}'
             git -C engine/pumpkin rev-parse HEAD
             rustc --version
@@ -609,11 +766,11 @@ jobs:
           # Exact retained failure evidence may upload, but never converts a failure to success.
           if (( scenario_rc != 0 )); then exit "$scenario_rc"; fi
           (( evidence_ready == 1 ))
-      - name: Retain exact Vallumraptor Elder Native evidence
+      - name: Retain exact candidate-only Vallumraptor Elder Native evidence
         if: always() && steps.elder_native.outputs.evidence_ready == 'true' && github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.event.pull_request.base.ref == 'main' && github.head_ref == 'dot/encounters-vallumraptor-elder-native-public-trial-dec30' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: vallumraptor-elder-native-${{ github.event.pull_request.head.sha }}
+          name: vallumraptor-elder-native-candidate-${{ github.event.pull_request.head.sha }}
           path: |
             run/ci-vallumraptor-elder-evidence/scenario.log
             run/ci-vallumraptor-elder-evidence/inputs.txt
