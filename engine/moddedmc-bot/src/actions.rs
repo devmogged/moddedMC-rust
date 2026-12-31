@@ -748,6 +748,15 @@ pub async fn perform(
             let entity_id = player.lock().await.entities.target(name, anchor)?;
             send(writer, &SAttack { entity_id }).await
         }
+        ("attack-current", [name, coords @ ..]) => {
+            let position = vector(coords)?;
+            let (entity_id, uuid, observed) =
+                player.lock().await.entities.current_target(name, position)?;
+            send(writer, &SAttack { entity_id }).await?;
+            #[expect(clippy::print_stdout, reason = "scenario packet observation")]
+            println!("[bot] attack-current sent {name} {uuid} at {observed:?}");
+            Ok(())
+        }
         ("attack-dragon-part", [part, coords @ ..]) => {
             let part = part
                 .parse::<i32>()
