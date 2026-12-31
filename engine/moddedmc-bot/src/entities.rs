@@ -454,6 +454,29 @@ impl Entities {
         Ok(VarInt(id))
     }
 
+    /// Select a single observed carrier at its current wire position, not its spawn anchor.
+    pub fn current_target(
+        &self,
+        name: &str,
+        position: Vector3<f64>,
+    ) -> Result<(VarInt, uuid::Uuid, Vector3<f64>), String> {
+        let kind =
+            EntityType::from_name(name).ok_or_else(|| format!("unknown entity type {name}"))?;
+        let mut targets = self.tracked.iter().filter(|(_, entity)| {
+            entity.kind.id == kind.id
+                && (entity.position.x - position.x).abs() <= 1e-6
+                && (entity.position.y - position.y).abs() <= 1e-6
+                && (entity.position.z - position.z).abs() <= 1e-6
+        });
+        let (&id, entity) = targets
+            .next()
+            .ok_or_else(|| format!("no visible {name} currently at {position:?}"))?;
+        if targets.next().is_some() {
+            return Err(format!("multiple visible {name} currently at {position:?}"));
+        }
+        Ok((VarInt(id), entity.uuid, entity.position))
+    }
+
     pub fn nearby_target(&self, name: &str, position: Vector3<f64>) -> Result<VarInt, String> {
         let kind =
             EntityType::from_name(name).ok_or_else(|| format!("unknown entity type {name}"))?;
@@ -658,4 +681,104 @@ fn invalid_path<T>() -> Result<T, ReadingError> {
 
 fn unpack_degrees(angle: u8) -> f32 {
     f32::from(angle as i8) * (360.0 / 256.0)
+}
+
+#[cfg(test)]
+mod current_target_tests {
+    use super::*;
+    use pumpkin_protocol::{ClientPacket, java::client::play::CEntityPositionSync};
+
+    fn spawn(
+        entities: &mut Entities,
+        id: i32,
+        uuid: uuid::Uuid,
+        kind: &EntityType,
+        position: Vector3<f64>,
+    ) -> Result<(), String> {
+        let packet = CSpawnEntity::new_packed(
+            VarInt(id),
+            uuid,
+            VarInt(i32::from(kind.id)),
+            position,
+            0,
+            0,
+            0,
+            VarInt(0),
+            Vector3::default(),
+        );
+        let mut bytes = Vec::new();
+        packet
+            .write_packet_data(&mut bytes, &CURRENT_MC_VERSION)
+            .map_err(|error| error.to_string())?;
+        entities
+            .observe(p::ADD_ENTITY.0, &bytes)
+            .map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn current_attack_target_uses_unique_live_packet_position_without_anchor_fallback()
+    -> Result<(), String> {
+        let mut entities = Entities::default();
+        let id = 11;
+        let uuid = uuid::Uuid::from_u128(11);
+        let anchor = Vector3::new(1032.5, 150.0, 1032.5);
+        let current = Vector3::new(1034.5, 150.0, 1032.5);
+        spawn(&mut entities, id, uuid, &EntityType::WOLF, anchor)?;
+        assert_eq!(entities.target("wolf", anchor)?.0, id);
+        assert!(entities.current_target("wolf", current).is_err());
+
+        let sync =
+            CEntityPositionSync::new(VarInt(id), current, Vector3::default(), 0.0, 0.0, 0.0, true);
+        let mut bytes = Vec::new();
+        sync.write_packet_data(&mut bytes, &CURRENT_MC_VERSION)
+            .map_err(|error| error.to_string())?;
+        entities
+            .observe(p::ENTITY_POSITION_SYNC.0, &bytes)
+            .map_err(|error| error.to_string())?;
+
+        assert_eq!(entities.target("wolf", anchor)?.0, id);
+        assert!(entities.target("wolf", current).is_err());
+        assert!(entities.current_target("wolf", anchor).is_err());
+        let (selected, selected_uuid, selected_position) =
+            entities.current_target("wolf", current)?;
+        assert_eq!(selected.0, id);
+        assert_eq!(selected_uuid, uuid);
+        assert_eq!(selected_position, current);
+        assert!(entities.current_target("pig", current).is_err());
+        assert!(
+            entities
+                .current_target("wolf", Vector3::new(1034.51, 150.0, 1032.5))
+                .is_err()
+        );
+
+        spawn(
+            &mut entities,
+            13,
+            uuid::Uuid::from_u128(13),
+            &EntityType::PIG,
+            current,
+        )?;
+        let (wolf, _, _) = entities.current_target("wolf", current)?;
+        let (pig, _, _) = entities.current_target("pig", current)?;
+        assert_eq!(wolf.0, id);
+        assert_eq!(pig.0, 13);
+        spawn(
+            &mut entities,
+            12,
+            uuid::Uuid::from_u128(12),
+            &EntityType::WOLF,
+            current,
+        )?;
+        assert!(entities.current_target("wolf", current).is_err());
+        entities
+            .observe(p::REMOVE_ENTITIES.0, &[1, 12])
+            .map_err(|error| error.to_string())?;
+        let (wolf, _, _) = entities.current_target("wolf", current)?;
+        assert_eq!(wolf.0, id);
+        entities
+            .observe(p::REMOVE_ENTITIES.0, &[1, 11])
+            .map_err(|error| error.to_string())?;
+        assert!(entities.current_target("wolf", current).is_err());
+        Ok(())
+    }
 }
