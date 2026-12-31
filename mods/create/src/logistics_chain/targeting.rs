@@ -187,20 +187,15 @@ pub(super) fn ordinary_loop_player(player: Entity<'_>) -> bool {
             == Some(0)
 }
 
-fn paid_loop_image(
-    before: &[u8],
-    live: &Data,
-    angle: f32,
-    item: &Value,
-) -> Option<(Data, Vec<u8>)> {
+fn stopped_saved_fields(before: &[u8], live: &Data) -> Option<HashMap<String, Value>> {
     let saved = fastnbt::from_bytes::<Data>(before).ok()?;
     // The complete stopped serial chain row must already agree; unlike
     // moving pickup, there is no interpolation exception. Ignore only the
     // explicit serde-skipped visual handles/flip scratch state.
-    if fastnbt::to_value(&saved).ok()? != fastnbt::to_value(live).ok()? || !angle.is_finite() {
+    if fastnbt::to_value(&saved).ok()? != fastnbt::to_value(live).ok()? {
         return None;
     }
-    let mut fields = fastnbt::from_bytes::<HashMap<String, Value>>(before).ok()?;
+    let fields = fastnbt::from_bytes::<HashMap<String, Value>>(before).ok()?;
     if fields.get("Speed") != Some(&Value::Float(0.0)) {
         return None;
     }
@@ -215,6 +210,19 @@ fn paid_loop_image(
     {
         return None;
     }
+    Some(fields)
+}
+
+fn paid_loop_image(
+    before: &[u8],
+    live: &Data,
+    angle: f32,
+    item: &Value,
+) -> Option<(Data, Vec<u8>)> {
+    if !angle.is_finite() {
+        return None;
+    }
+    let mut fields = stopped_saved_fields(before, live)?;
     let mut after = live.clone();
     after.looping_packages.push(ChainPackage {
         position: angle,
@@ -346,6 +354,249 @@ pub(super) fn insert_loop(world: World<'_>, from: Pos, angle: f32, item: Value) 
         });
         be.dirty = true;
         crate::flush(world, kinetics);
+        true
+    })
+}
+
+// A real pre-use ray is already clipped by the owner. Never extend it
+// to a client-supplied target or beyond the native player's current reach.
+fn bounded_package_ray(eye: [f64; 3], end: [f64; 3], reach: f64) -> Option<[f64; 3]> {
+    if !eye.iter().chain(&end).all(|v| v.is_finite())
+        || !reach.is_finite()
+        || !(0.0..=64.0).contains(&reach)
+        || reach == 0.0
+    {
+        return None;
+    }
+    let delta = sub(end, eye);
+    let distance = norm(delta);
+    if !distance.is_finite() || distance == 0.0 {
+        return None;
+    }
+    if distance > reach {
+        Some(std::array::from_fn(|i| {
+            eye[i] + delta[i] * reach / distance
+        }))
+    } else {
+        Some(end)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct PackageTarget {
+    from: Pos,
+    step: Option<Offset>,
+    position: f32,
+}
+
+fn pick_package(kinetics: &Kinetics, eye: [f64; 3], end: [f64; 3]) -> Option<PackageTarget> {
+    let strand = pick(kinetics, eye, end);
+    // Same selection and tie priority as the existing ordinary item-use route.
+    if let Some((from, angle, _, hit)) = pick_loop(kinetics, eye, end)
+        && strand.is_none_or(|target| hit <= target.hit)
+    {
+        return Some(PackageTarget {
+            from,
+            step: None,
+            position: angle,
+        });
+    }
+    strand.map(|target| PackageTarget {
+        from: target.from,
+        step: Some(target.step),
+        position: target.position,
+    })
+}
+
+/// Build only the source after-image. A local offer counts the source;
+/// a directed offer counts the exact reciprocal destination, not the source.
+/// Neither image is changed by an offered or rejected transaction.
+fn connected_package_image(
+    before: &[u8],
+    source: &Conveyor,
+    destination: Option<(&[u8], &Conveyor)>,
+    step: Option<Offset>,
+    position: f32,
+    item: &Value,
+    capacity: usize,
+) -> Option<(Data, Vec<u8>)> {
+    if !package_valid(item) || !position.is_finite() || position < 0.0 {
+        return None;
+    }
+    let Some(step) = step else {
+        return (position < 360.0 && source.can_accept_at_capacity(capacity))
+            .then(|| paid_loop_image(before, &source.data, position, item))
+            .flatten();
+    };
+    let (destination_image, destination) = destination?;
+    if !source.connected(step)
+        || !destination.connected(step.map(|v| -v))
+        || !destination.can_accept_at_capacity(capacity)
+        || position > stats(step, source.reversed).length
+    {
+        return None;
+    }
+    let mut fields = stopped_saved_fields(before, &source.data)?;
+    stopped_saved_fields(destination_image, &destination.data)?;
+    let mut after = source.clone();
+    after.add_travel(
+        step,
+        ChainPackage {
+            position,
+            item: item.clone(),
+            just_flipped: false,
+            visual_id: 0,
+        },
+    );
+    fields.extend(
+        fastnbt::from_bytes::<HashMap<String, Value>>(&fastnbt::to_bytes(&after.data).ok()?)
+            .ok()?,
+    );
+    Some((after.data, fastnbt::to_bytes(&fields).ok()?))
+}
+
+fn stopped_connected_snapshot(world: World<'_>, pos: Pos) -> Option<EntitySnapshot> {
+    let snapshot = world.entity_snapshot(pos)?;
+    (snapshot.incarnation != 0
+        && crate::states()?.kind(snapshot.state) == Some(Kind::ChainConveyor))
+        .then_some(snapshot)
+}
+
+fn stopped_single(kinetics: &Kinetics, pos: Pos) -> Option<(&Conveyor, Offset, bool)> {
+    let be = kinetics.get(pos)?;
+    let conveyor = be.conveyor.as_ref()?;
+    if be.kind != Kind::ChainConveyor
+        || be.speed.to_bits() != 0.0f32.to_bits()
+        || be.get_speed().to_bits() != 0.0f32.to_bits()
+        || conveyor.data.connections.len() != 1
+    {
+        return None;
+    }
+    Some((conveyor, conveyor.connections().next()?, be.dirty))
+}
+
+fn settle_stopped_package(
+    ctx: &PreUseRay<'_>,
+    target: PackageTarget,
+    source: &Conveyor,
+    destination: &Conveyor,
+    to: Pos,
+    item: &Value,
+) -> Option<Data> {
+    if !canonical_package(ctx.stack_nbt, item) {
+        return None;
+    }
+    let slot = ctx.player.player_selected_slot().filter(|&slot| slot < 9)?;
+    let before = stopped_connected_snapshot(ctx.world, target.from)?;
+    let other_before = if target.step.is_some() {
+        Some(stopped_connected_snapshot(ctx.world, to)?)
+    } else {
+        None
+    };
+    let (after, replacement) = connected_package_image(
+        &before.nbt,
+        source,
+        other_before
+            .as_ref()
+            .map(|snapshot| (snapshot.nbt.as_slice(), destination)),
+        target.step,
+        target.position,
+        item,
+        crate::server_settings::chain_conveyor_capacity(),
+    )?;
+    let mut participants = vec![multi_entity_cas::Participant {
+        position: target.from,
+        expected: &before,
+        replacement: &replacement,
+    }];
+    if let Some(snapshot) = other_before.as_ref() {
+        // The receiver is a read witness, not a second mutation.
+        participants.push(multi_entity_cas::Participant {
+            position: to,
+            expected: snapshot,
+            replacement: &snapshot.nbt,
+        });
+    }
+    if ctx.player.player_selected_slot() != Some(slot)
+        || ctx.player.player_inventory_stack(slot).as_deref() != Some(ctx.stack_nbt)
+    {
+        return None;
+    }
+    let paid = multi_entity_cas::require_player().ok()?.compare_player(
+        ctx.world,
+        ctx.player,
+        &[SlotEdit {
+            slot,
+            expected: ctx.stack_nbt,
+            replacement: &[],
+        }],
+        &participants,
+        None,
+    );
+    paid.then_some(after)
+}
+
+/// The released click sends the dedicated chain packet and cancels ordinary
+/// item use even when capacity refuses. Keep this exact stopped, connected,
+/// ordinary survival slice ahead of generic timed package use and pickup.
+/// Other player/profile or kinetic topologies retain their old handlers.
+pub(super) fn pre_use_stopped_package(ctx: &PreUseRay<'_>) -> bool {
+    if !ctx.may_build
+        || !ctx.main_hand
+        || ctx.sneaking
+        || !ctx.player.may_build()
+        || ctx.player.flags() & ENTITY_ALIVE == 0
+        || !ordinary_loop_player(ctx.player)
+    {
+        return false;
+    }
+    let Ok(item) = fastnbt::from_bytes::<Value>(ctx.stack_nbt) else {
+        return false;
+    };
+    if !item_id(&item).is_some_and(package::is_package) {
+        return false;
+    }
+    let Some(end) = bounded_package_ray(ctx.eye, ctx.end, ctx.reach) else {
+        return false;
+    };
+    crate::with_world(ctx.world, |kinetics| {
+        let Some(target) = pick_package(kinetics, ctx.eye, end) else {
+            return false;
+        };
+        // Admit only the same finite, mutually-connected single strand
+        // stopped topology. Moving, unconnected, and multi-link paths are
+        // still handled by the existing code.
+        let Some((source, step, dirty)) = stopped_single(kinetics, target.from) else {
+            return false;
+        };
+        let to = offset(target.from, step);
+        let Some((destination, reverse, other_dirty)) = stopped_single(kinetics, to) else {
+            return false;
+        };
+        if reverse != step.map(|v| -v) {
+            return false;
+        }
+
+        // From here the gesture belongs to this chain, including every
+        // refusal. No missed CAS, stale cell or full capacity may fall
+        // through to ordinary package charge or package pickup.
+        if dirty
+            || (target.step.is_some() && other_dirty)
+            || target.step.is_some_and(|selected| selected != step)
+        {
+            return true;
+        }
+        let committed = settle_stopped_package(ctx, target, source, destination, to, &item);
+        if let Some(after) = committed {
+            // The same Kinetics lock covered the preimage and settlement.
+            // Only the committed source changes in the live projection.
+            if let Some(conveyor) = kinetics
+                .get_mut(target.from)
+                .and_then(|be| be.conveyor.as_mut())
+            {
+                conveyor.data = after;
+            }
+        }
         true
     })
 }
@@ -694,6 +945,140 @@ mod stopped_paid_loop_tests {
         assert!(!conveyor.can_accept_at_capacity(capacity));
         assert!(conveyor.disconnect(step).is_empty());
         assert!(conveyor.can_accept_at_capacity(capacity));
+    }
+
+    fn saved_image(conveyor: &Conveyor) -> Vec<u8> {
+        let mut fields = fastnbt::from_bytes::<HashMap<String, Value>>(
+            &fastnbt::to_bytes(&conveyor.data).unwrap(),
+        )
+        .unwrap();
+        fields.insert("Speed".to_owned(), Value::Float(0.0));
+        fields.insert("Other".to_owned(), Value::Int(9910));
+        fastnbt::to_bytes(&fields).unwrap()
+    }
+
+    #[test]
+    fn connected_pre_use_full_local_refuses_but_same_strand_appends_again() {
+        let step = [6, 0, 0];
+        let make = |mark| ChainPackage {
+            position: 0.0,
+            item: package(mark),
+            just_flipped: false,
+            visual_id: 0,
+        };
+        let mut source = Conveyor::default();
+        let mut destination = Conveyor::default();
+        source.connect(step);
+        destination.connect(step.map(|v| -v));
+        source.add_loop(make(9704));
+        source.add_travel(step, make(9703));
+        source.data.travelling_packages[0].packages[0].visual_id = 71;
+        destination.add_loop(make(9702));
+        let before = saved_image(&source);
+        let other = saved_image(&destination);
+        let held = package(9705);
+        let original = source.data.clone();
+        let peer_original = destination.data.clone();
+        let mut available = source.clone();
+        available.data.looping_packages.clear();
+        let (local, _) = connected_package_image(
+            &saved_image(&available),
+            &available,
+            None,
+            None,
+            0.0,
+            &held,
+            2,
+        )
+        .unwrap();
+        assert_eq!(local.looping_packages[0].item, held);
+        assert_eq!(local.travelling_packages, available.data.travelling_packages);
+        assert!(
+            connected_package_image(&before, &source, None, None, 180.0, &held, 2).is_none()
+        );
+        let (after, replacement) = connected_package_image(
+            &before,
+            &source,
+            Some((&other, &destination)),
+            Some(step),
+            1.5,
+            &held,
+            2,
+        )
+        .unwrap();
+        assert_eq!(source.data, original);
+        assert_eq!(destination.data, peer_original);
+        assert_eq!(after.looping_packages, original.looping_packages);
+        assert_eq!(after.travelling_packages.len(), 1);
+        let packages = &after.travelling_packages[0].packages;
+        assert_eq!(packages.len(), 2);
+        assert_eq!(packages[0], original.travelling_packages[0].packages[0]);
+        assert_eq!(packages[1].item, held);
+        let mut fields = fastnbt::from_bytes::<HashMap<String, Value>>(&before).unwrap();
+        fields.extend(
+            fastnbt::from_bytes::<HashMap<String, Value>>(&fastnbt::to_bytes(&after).unwrap())
+                .unwrap(),
+        );
+        assert_eq!(
+            fastnbt::from_bytes::<HashMap<String, Value>>(&replacement).unwrap(),
+            fields
+        );
+
+        // Invalid direction, absent peer, stale receiver, stale source and
+        // full receiver are all refusals without a source after-image.
+        let mut stale_destination = destination.clone();
+        stale_destination.data.looping_packages[0].position = 90.0;
+        let mut stale_source = source.clone();
+        stale_source.data.looping_packages[0].position = 90.0;
+        for (source, destination, direction, position) in [
+            (&source, Some((&other[..], &destination)), [-6, 0, 0], 1.5),
+            (&source, None, step, 1.5),
+            (&source, Some((&other[..], &stale_destination)), step, 1.5),
+            (&stale_source, Some((&other[..], &destination)), step, 1.5),
+            (&source, Some((&other[..], &destination)), step, f32::NAN),
+            (&source, Some((&other[..], &destination)), step, 100.0),
+        ] {
+            assert!(
+                connected_package_image(
+                    &before, source, destination, Some(direction), position, &held, 2,
+                )
+                .is_none()
+            );
+        }
+        destination.add_loop(make(9701));
+        assert!(
+            connected_package_image(
+                &before,
+                &source,
+                Some((&saved_image(&destination), &destination)),
+                Some(step),
+                1.5,
+                &held,
+                2,
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn connected_pre_use_ray_never_extends_past_native_reach() {
+        let from = Pos {
+            x: 4,
+            y: 150,
+            z: 4,
+        };
+        let step = [6, 0, 0];
+        let eye = [7.5, 151.62, 8.5];
+        let end = [7.5, 149.7, 3.5];
+        assert!(pick_strand(from, step, false, eye, end).is_some());
+        let near = bounded_package_ray(eye, end, 4.5).unwrap();
+        assert!(pick_strand(from, step, false, eye, near).is_some());
+        let distant = bounded_package_ray(eye, end, 2.0).unwrap();
+        assert!(pick_strand(from, step, false, eye, distant).is_none());
+        assert!(bounded_package_ray(eye, end, 0.0).is_none());
+        assert!(bounded_package_ray(eye, end, f64::NAN).is_none());
+        assert!(bounded_package_ray(eye, [f64::INFINITY, 0.0, 0.0], 4.5).is_none());
+        assert!(bounded_package_ray(eye, eye, 4.5).is_none());
     }
 
     #[test]
