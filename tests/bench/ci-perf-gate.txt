@@ -6,10 +6,14 @@ start
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:random_tick_speed 0
 cmd gamerule minecraft:advance_time false
+# Use the seeded shared spawn, not an independent random respawn search offset.
+cmd gamerule minecraft:respawn_radius 0
+await-cmd 10 Game rule respawn_radius is currently set to 0$ && gamerule minecraft:respawn_radius
 cmd time set 6000
 cmd weather clear 100000
 cmd forceload add 4096 4096 4159 4159
-await-cmd 120 Test passed && execute if loaded 4096 260 4096 if loaded 4159 260 4096 if loaded 4096 260 4159 if loaded 4159 260 4159
+# All 16 already-forceloaded arena chunks must be present before the join.
+await-cmd 120 Test passed && execute if loaded 4096 260 4096 if loaded 4159 260 4096 if loaded 4096 260 4159 if loaded 4159 260 4159 if loaded 4120 260 4104 if loaded 4136 260 4104 if loaded 4104 260 4120 if loaded 4120 260 4120 if loaded 4136 260 4120 if loaded 4152 260 4120 if loaded 4104 260 4136 if loaded 4120 260 4136 if loaded 4136 260 4136 if loaded 4152 260 4136 if loaded 4120 260 4152 if loaded 4136 260 4152
 botstart observer
 await 120 \[bot\] joined as observer
 cmd gamemode creative observer
@@ -26,7 +30,26 @@ cmd function perf_items:setup
 await 180 (Executed [0-9]+ command|perf-item-flood-ready)
 await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,tag=perf_item]
 await-cmd 10 Test passed && execute if entity @e[type=minecraft:experience_orb,tag=perf_xp]
+# Check the ordinary received floor state in every arena chunk during the existing warmup.
+# At its fixed boundary require all acknowledgements; do not wait for quieter traffic.
+bot expect block-within 5 4104 260 4104 minecraft:stone
+bot expect block-within 5 4120 260 4104 minecraft:stone
+bot expect block-within 5 4136 260 4104 minecraft:stone
+bot expect block-within 5 4152 260 4104 minecraft:stone
+bot expect block-within 5 4104 260 4120 minecraft:stone
+bot expect block-within 5 4120 260 4120 minecraft:stone
+bot expect block-within 5 4136 260 4120 minecraft:stone
+bot expect block-within 5 4152 260 4120 minecraft:stone
+bot expect block-within 5 4104 260 4136 minecraft:stone
+bot expect block-within 5 4120 260 4136 minecraft:stone
+bot expect block-within 5 4136 260 4136 minecraft:stone
+bot expect block-within 5 4152 260 4136 minecraft:stone
+bot expect block-within 5 4104 260 4152 minecraft:stone
+bot expect block-within 5 4120 260 4152 minecraft:stone
+bot expect block-within 5 4136 260 4152 minecraft:stone
+bot expect block-within 5 4152 260 4152 minecraft:stone
 wait 5
+expect-all \[bot\] did: expect block-within 5 4104 260 4104 minecraft:stone$ && \[bot\] did: expect block-within 5 4120 260 4104 minecraft:stone$ && \[bot\] did: expect block-within 5 4136 260 4104 minecraft:stone$ && \[bot\] did: expect block-within 5 4152 260 4104 minecraft:stone$ && \[bot\] did: expect block-within 5 4104 260 4120 minecraft:stone$ && \[bot\] did: expect block-within 5 4120 260 4120 minecraft:stone$ && \[bot\] did: expect block-within 5 4136 260 4120 minecraft:stone$ && \[bot\] did: expect block-within 5 4152 260 4120 minecraft:stone$ && \[bot\] did: expect block-within 5 4104 260 4136 minecraft:stone$ && \[bot\] did: expect block-within 5 4120 260 4136 minecraft:stone$ && \[bot\] did: expect block-within 5 4136 260 4136 minecraft:stone$ && \[bot\] did: expect block-within 5 4152 260 4136 minecraft:stone$ && \[bot\] did: expect block-within 5 4104 260 4152 minecraft:stone$ && \[bot\] did: expect block-within 5 4120 260 4152 minecraft:stone$ && \[bot\] did: expect block-within 5 4136 260 4152 minecraft:stone$ && \[bot\] did: expect block-within 5 4152 260 4152 minecraft:stone$
 bot bytes
 await 10 \[bot\] bytes received: [0-9]+
 measure 30
