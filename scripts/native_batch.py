@@ -539,6 +539,8 @@ PUBLIC_CASES = json.loads(r'''{
   "chain-capacity": {"product_branch":"dot/create-chain-conveyor-configured-capacity-paid-dec30","crate":"create","fixture":"create-chain-conveyor-configured-capacity-paid","profile":"strict-fast","preflight":true,"actor":"tester","seed":20270113,"view":3,"simulation":3,"port":31132,"source_paths":["mods/create/settings-rules.json","mods/create/src/logistics_chain.rs","mods/create/src/logistics_chain/targeting.rs","mods/create/src/release_settings.rs","mods/create/src/server_settings.rs","tests/client/create-chain-conveyor-configured-capacity-paid.txt","tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-three.toml","tests/fixtures/create-chain-conveyor-configured-capacity-paid/capacity-two.toml","tests/scenarios/create-chain-conveyor-configured-capacity-paid.txt"],"cues":["ChainCapacityLinkSelected","ChainCapacityLinkedStopped","ChainCapacityOfferFirst","ChainCapacityFirstPaid","ChainCapacityOfferSecond","ChainCapacityDestinationFull","ChainCapacityTargetFullPreimage","ChainCapacityStrandRefusedAtTarget","ChainCapacityTargetRefusalCold","ChainCapacityRecoveryPreimage","ChainCapacityRecoveredFirst","ChainCapacityStrandRetryPreimage","ChainCapacityFirstStrandPaid","ChainCapacitySourceLoopOffer","ChainCapacitySourceOneLoopOneGroup","ChainCapacityFullSourcePreimage","ChainCapacityLocalRefusalAtSource","ChainCapacitySameHeldStrandPreimage","ChainCapacitySecondStrandPaidDespiteFullSource","ChainCapacityTwoGroupItemsPreimage","ChainCapacityStillRefusesAtTwo","ChainCapacityExpandedConfigCold","ChainCapacitySameHeldThirdUnitPreimage","ChainCapacityExpandedThirdUnitPaid","ChainCapacityExactThreePreimage","ChainCapacityRefusesFourthUnit","ChainCapacityFinalColdExact"]},
   "backpack-tool-cycle": {"product_branch":"dot/pack-bp-advanced-tool-swapper-marked-key-cycle-source-only-dec30","crate":"sophisticated-backpacks","fixture":"sophisticated-backpacks-advanced-tool-swapper-key-cycle","profile":"pwsh","preflight":false,"actor":"ToolCycle","seed":6207,"view":3,"simulation":3,"port":31132,"source_paths":["engine/moddedmc-bot/src/actions.rs","engine/moddedmc-bot/src/main.rs","mods/sophisticated-backpacks/src/tool_swapper.rs","tests/client/sophisticated-backpacks-advanced-tool-swapper-key-cycle.txt","tests/scenarios/sophisticated-backpacks-advanced-tool-swapper-key-cycle.txt"],"cues":["BP_TOOL_CYCLE_ARENA_LOADED","BP_TOOL_CYCLE_REAL_FUNDS","BP_TOOL_CYCLE_INSTALLED_AND_PAID_CARGO","BP_TOOL_CYCLE_FIRST_EXACT_A1","BP_TOOL_CYCLE_SECOND_DIAMOND_A2_BANK","BP_TOOL_CYCLE_STALE_MARKED_SUBSTITUTE_REFUSED","BP_TOOL_CYCLE_NEXT_PAID_A2","BP_TOOL_CYCLE_A2_ACTUAL_HOE_DURABILITY","BP_TOOL_CYCLE_WARM_CUSTODY","BP_TOOL_CYCLE_COLD_CUSTODY","BP_TOOL_CYCLE_FINAL_PHYSICAL_RETURNS"]},
   "storage-cooking": {"product_branch":"dot/stateful-storage-manual-cooking-awards-current-main-source-dec30","crate":"sophisticated-storage","fixture":"sophisticated-storage-manual-recipe-award-paid","profile":"pwsh","preflight":false,"actor":"CookAwardPay","seed":6681,"view":3,"simulation":3,"port":31134,"datapack":"storage-cooking-awards","source_paths":["engine/moddedmc-bot/src/actions.rs","engine/moddedmc-bot/src/main.rs","engine/moddedmc-host/src/inventory_menu/cooking_awards.rs","mods/sophisticated-storage/src/cooking.rs","mods/sophisticated-storage/src/upgrade_menu.rs","tests/client/sophisticated-storage-manual-recipe-award-paid.txt","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/gold_ore.json","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/ingredient_blocked.json","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/raw_gold.json","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/advancement/unrelated.json","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/ore_recipe_reward.json","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/data/storage_awards/loot_table/raw_recipe_reward.json","tests/fixtures/sophisticated-storage-manual-recipe-award-paid/pack.mcmeta","tests/scenarios/sophisticated-storage-manual-recipe-award-paid.txt"],"cues":["CA_LOADED","CA_INITIAL_FUNDS","CA_PAID_BARREL","CA_PAID_WORKSHOP","CA_RAW_FUEL_DEBIT","CA_TWO_COMPLETIONS_NO_AWARD","CA_DISTINCT_SAME_OUTPUT_NO_AWARD","CA_LOADED_16","CA_COLD_EXACT_HISTORY","CA_WRONG_CURSOR_REFUSED","CA_PARTIAL_PAID_AWARDS_ALL_USED_ONCE","CA_FIRST_TWO_REAL_PAYER","CA_REMAINING_RESULT_NO_REPEAT","CA_LOADED_29","CA_SECOND_COLD_NO_REPLAY","CA_EMPTY_RESULT_NO_DUPLICATE"],"datapack_members":["data/storage_awards/advancement/gold_ore.json","data/storage_awards/advancement/ingredient_blocked.json","data/storage_awards/advancement/raw_gold.json","data/storage_awards/advancement/unrelated.json","data/storage_awards/loot_table/ore_recipe_reward.json","data/storage_awards/loot_table/raw_recipe_reward.json","pack.mcmeta"]},
+  "ssn-cradle-whole-input": {"product_branch":"dot/stateful-ssn-builder-collector-cradle-current-main-source-dec30","crate":"storagenetwork","fixture":"storagenetwork-processing-cradle-whole-input-shortage-paid","profile":"pwsh","preflight":true,"actor":"CradleBatchPay","seed":47,"view":4,"simulation":4,"port":31136,"source_paths":["engine/moddedmc-bot/src/actions.rs","engine/moddedmc-bot/src/main.rs","mods/storagenetwork/src/builder.rs","mods/storagenetwork/src/collector.rs","mods/storagenetwork/src/process.rs","tests/client/storagenetwork-builder-ordinary-air-liquid-paid.txt","tests/client/storagenetwork-collector-first-worn-blank-paid.txt","tests/client/storagenetwork-processing-cradle-whole-input-shortage-paid.txt","tests/scenarios/storagenetwork-builder-ordinary-air-liquid-paid.txt","tests/scenarios/storagenetwork-collector-first-worn-blank-paid.txt","tests/scenarios/storagenetwork-processing-cradle-whole-input-shortage-paid.txt"],"cues":["SSN_CRADLE_WHOLE_ARENA","SSN_CRADLE_WHOLE_EMPTY_SETUP","SSN_CRADLE_WHOLE_INITIAL_FUNDS","SSN_CRADLE_WHOLE_SIX_REAL_ITEMS_MOUNTED","SSN_CRADLE_WHOLE_EXACT_REAL_QUEUED_SAMPLE","SSN_CRADLE_WHOLE_SHORTAGE_WARM_REFUSES_PREFIX","SSN_CRADLE_WHOLE_COLD_ARENA_6827","SSN_CRADLE_WHOLE_SHORTAGE_COLD_REFUSES_PREFIX","SSN_CRADLE_WHOLE_EXACT_TEN_NOW_PHYSICALLY_FUNDED","SSN_CRADLE_WHOLE_WHOLE_TEN_ARRIVES_NO_DUPLICATE","SSN_CRADLE_WHOLE_REAL_MARKED_OUTPUT_PAID","SSN_CRADLE_WHOLE_OUTPUT_RETURNED_CYCLE_FINISHED","SSN_CRADLE_WHOLE_COLD_ARENA_6841","SSN_CRADLE_WHOLE_COLD_COMPLETE_NO_REPLAY","SSN_CRADLE_WHOLE_FULL_PAID_CUSTODY_RETURNED"],"completed_clock":{"first_id":6801,"deltas":[12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,0,180,null,180,0,12,12,12,0,240,0,12,12,12,0,180,null,180,12,12,12,12,12,12,12,12,12,12]}},
+  "backpack-mob-loot": {"product_branch":"dot/pack-bp-configured-mob-loot-source-paid-dec31","crate":"sophisticated-backpacks","fixture":"sophisticated-backpacks-configured-mob-loot-paid","profile":"strict-fast","preflight":true,"actor":"MobMapKeeper","seed":7635,"view":3,"simulation":3,"port":31132,"source_paths":["engine/moddedmc-bot/src/actions.rs","engine/moddedmc-bot/src/main.rs","mods/sophisticated-backpacks/src/mob_backpacks.rs","tests/client/sophisticated-backpacks-configured-mob-loot-paid.txt","tests/fixtures/sophisticated-backpacks-configured-mob-loot-paid.json","tests/scenarios/sophisticated-backpacks-configured-mob-loot-paid.txt"],"cues":["MOBMAP_ARENA_READY","MOBMAP_REAL_FUNDS","MOBMAP_MAPARROWS_PRE","MOBMAP_MAPARROWS_PAID","MOBMAP_MAPEMPTY_PRE","MOBMAP_MAPEMPTY_PAID","MOBMAP_MAPEXCLUDED_PRE","MOBMAP_MAPEXCLUDED_PAID","MOBMAP_WARM_ALL","MOBMAP_COLD_ALL","MOBMAP_COLD_TICKED_NO_DUPLICATE"],"config_file":{"source":"tests/fixtures/sophisticated-backpacks-configured-mob-loot-paid.json","destination":"sophisticated-backpacks/entity-backpacks.json"}},
   "vallumraptor-elder": {"product_branch":"dot/encounters-vallumraptor-ordinary-elder-source-only-dec30","crate":"alexscaves","fixture":"alexscaves-vallumraptor-ordinary-paid-egg-elder","profile":"pwsh","preflight":true,"actor":"elder_keeper","seed":12345,"view":4,"simulation":4,"port":31134,"source_paths":["mods/alexscaves/src/lib.rs","mods/alexscaves/src/mob_catalog.rs","mods/alexscaves/src/release_entities.rs","mods/alexscaves/src/vallumraptor_elder.rs","tests/client/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt","tests/client/alexscaves-vallumraptor-ordinary-regeneration-paid.txt","tests/scenarios/alexscaves-vallumraptor-ordinary-paid-egg-elder.txt","tests/scenarios/alexscaves-vallumraptor-ordinary-regeneration-paid.txt"],"cues":["RE_ARENA_LOADED","RE_SAFE_SPAWN","RE_REAL_PAYER","RE_PAID_01","RE_PAID_02","RE_PAID_03","RE_PAID_04","RE_PAID_05","RE_PAID_06","RE_PAID_07","RE_PAID_08","RE_PAID_09","RE_PAID_10","RE_PAID_11","RE_PAID_12","RE_DERIVED_BOTH_CLASSES","RE_WITNESS_PREIMAGES","RE_ELDER_REAL_SWORD","RE_ELDER_ACTUAL_ARMOR","RE_PLAIN_REAL_SWORD","RE_WARM_WOUNDS","RE_COLD_CHUNKS","RE_COLD_WOUNDS","RE_ELDER_FIRST_COLD_TICK"]}
 }''')
 PUBLIC_MAX_TEXT = 64 << 20
@@ -709,6 +711,20 @@ def public_datapack(case, rows, directory):
     return True
 
 
+def public_staged_config(case, rows, work):
+    """Require the exact fixed config bytes after gameplay before disposing of its run."""
+    spec = case.get("config_file")
+    if spec is None:
+        return True
+    matched = [row for row in rows if row["path"] == spec["source"]]
+    need(len(matched) == 1, "public staged config source differs")
+    row = matched[0]
+    raw = public_read(work / "config" / spec["destination"], row["bytes"])
+    need(len(raw) == row["bytes"] and hashlib.sha256(raw).hexdigest() == row["sha256"],
+         "public staged config bytes differ")
+    return True
+
+
 def public_argv(case, root, work, server, bot, mods, python, pwsh):
     fixture = "tests/scenarios/" + case["fixture"] + ".txt"
     if case["profile"] == "strict-fast":
@@ -772,6 +788,27 @@ def public_screen(raws, case, public_jar):
         observations.extend("synthetic normal-boot loaded-mmc-count=" + v for v in
                             re.findall(r"(?m)^\s*ok: moddedmc: loaded (\d+) mods in [^\r\n]+$", cleaned["scenario.stdout"]))
     return observations
+
+def public_completed_clock(case, observations):
+    """Grade the fixed completed-time windows without loosening a numeric fixture regex."""
+    spec = case.get("completed_clock")
+    if spec is None:
+        return True
+    stamps = []
+    for obs in observations:
+        match = re.fullmatch(r"synthetic fixture observation: Completed overworld game time ([0-9]+): ([0-9]+) tick\(s\)", obs)
+        if match:
+            if any(len(value) > 20 for value in match.groups()):
+                return False
+            stamps.append(tuple(map(int, match.groups())))
+    deltas = spec["deltas"]
+    first = spec["first_id"]
+    if [serial for serial, _ in stamps] != list(range(first, first + len(deltas) + 1)):
+        return False
+    # None identifies a normal cold start before freeze, not a measured frozen interval.
+    return all(delta is None or after[1] - before[1] == delta
+               for before, after, delta in zip(stamps, stamps[1:], deltas))
+
 
 def public_trusted_current(root, base):
     """Recheck fixed trusted code after ordinary builds; the workflow does this before Python imports."""
@@ -968,6 +1005,8 @@ def public_finish(root, row, case, merged, source, runtime, files, initial, tmp,
     stdout, jar = tmp / "scenario.stdout", files["server.jar"]
     # A finite real run may fail before a world/log exists. Never publish unverified partials.
     source_ok = runtime_ok = stage_ok = retained = public_ok = False
+    config_ok = "config_file" not in case
+    clock_ok = "completed_clock" not in case
     try:
         public_source_intact(root, row, case, merged, source, env["PR_HEAD"], Path(env["CARGO_HOME"]))
         source_ok = True
@@ -976,6 +1015,10 @@ def public_finish(root, row, case, merged, source, runtime, files, initial, tmp,
         pass
     try:
         stage_ok = public_datapack(case, row["rows"], work / "world/datapacks" / case.get("datapack", ""))
+    except (OSError, ValueError):
+        pass
+    try:
+        config_ok = public_staged_config(case, row["rows"], work)
     except (OSError, ValueError):
         pass
     raw = {}
@@ -989,6 +1032,7 @@ def public_finish(root, row, case, merged, source, runtime, files, initial, tmp,
         need(raw["inputs.txt"] == initial and sum(map(len, raw.values())) <= PUBLIC_MAX_TEXT,
              "public evidence size or input changed")
         observations = public_screen(raw, case, jar)
+        clock_ok = public_completed_clock(case, observations)
         public_ok = True
         for name in ("scenario.log", "scenario.stdout"):
             with (evidence / name).open("xb") as handle:
@@ -1009,6 +1053,10 @@ def public_finish(root, row, case, merged, source, runtime, files, initial, tmp,
               f"source_inputs_unchanged={int(source_ok)}\nruntime_inputs_unchanged={int(runtime_ok)}\n")
     if "datapack" in case:
         status += f"staged_datapack_exact={int(stage_ok)}\n"
+    if "config_file" in case:
+        status += f"staged_config_exact={int(config_ok)}\n"
+    if "completed_clock" in case:
+        status += f"completed_clock_exact={int(clock_ok)}\n"
     status += f"cleanup_status={cleanup}\n"
     if retained and public_ok and source_ok and runtime_ok:
         status += "".join(f"{hashlib.sha256(raw[n]).hexdigest()}  {n}\n" for n in sorted(raw))
@@ -1037,7 +1085,7 @@ def public_finish(root, row, case, merged, source, runtime, files, initial, tmp,
         print("\n".join(observations), flush=True)
     except (OSError, ValueError):
         print("Public Native exact artifact not admitted.", flush=True)
-    return public_outcome(rc, ready, stage_ok)
+    return public_outcome(rc, ready, stage_ok and config_ok and clock_ok)
 
 
 if __name__ == "__main__":
