@@ -26,8 +26,9 @@ use pumpkin_inventory::{
     },
     player::player_inventory::PlayerInventory,
     screen_handler::{
-        InventoryPlayer, MenuAction, PlayerReturnBefore, PlayerReturnClick, PlayerReturnCommitFence,
-        ScreenHandler, ScreenHandlerBehaviour, SlotClickEffect, SlotClickEffects,
+        InventoryPlayer, MenuAction, PlayerReturnBefore, PlayerReturnClick,
+        PlayerReturnCommitFence, ScreenHandler, ScreenHandlerBehaviour, SlotClickEffect,
+        SlotClickEffects,
     },
     slot::{NormalSlot, Slot},
     wide_stack::WideStack,
@@ -1163,7 +1164,10 @@ impl ManagedScreen {
             | self.offhand_actions
             | self.cursor_debit_mask
             | self.paid_control_mask
-            | self.actions.iter().fold(0, |mask, (slot, _)| mask | (1 << slot));
+            | self
+                .actions
+                .iter()
+                .fold(0, |mask, (slot, _)| mask | (1 << slot));
         self.access
             .try_lock()
             .is_ok_and(|access| *access == state.access)
@@ -1549,7 +1553,7 @@ impl ManagedScreen {
                     && actual.inventory_slot == expected.inventory_slot
                     && actual.player.same_state(&expected.player)
                     && same_stack(&actual.cursor, &expected.cursor))
-                    .then_some(actual.inventory_slot)
+                .then_some(actual.inventory_slot)
             })
         } else {
             None

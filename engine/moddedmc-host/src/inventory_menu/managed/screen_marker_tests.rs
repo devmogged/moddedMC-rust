@@ -748,7 +748,10 @@ fn capture_return_context(
         return None;
     }
     if case == ReturnCase::MissingFullCursor {
-        screen.get_behaviour_mut().previous_cursor_stack.received_stack = None;
+        screen
+            .get_behaviour_mut()
+            .previous_cursor_stack
+            .received_stack = None;
     }
     if case == ReturnCase::NoPacketContext {
         None
