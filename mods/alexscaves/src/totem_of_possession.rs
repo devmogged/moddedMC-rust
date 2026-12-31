@@ -28,6 +28,7 @@ const KIND_KEY: &str = "BoundEntityTag";
 const CUE: &str = "alexscaves:totem_of_possession_use";
 const SIGHTLESS: &str = "alexscaves:sightless";
 const RAPID: &str = "alexscaves:rapid_possession";
+const ASTRAL: &str = "alexscaves:astral_transferring";
 const DURATION: NonZeroU32 = NonZeroU32::new(72_000).unwrap();
 type Nbt = HashMap<String, Value>;
 type Point = [f64; 3];
@@ -44,8 +45,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     equipment::require()?.require_living_hands()?;
     equipment::require()?.require_successful_weapon_hit()?;
-    player_transactions::require()?;
-    mob_ai::require()?;
+    player_transactions::require()?.require_item_use()?;
+    mob_ai::require()?.require_idle_ticks()?;
     mobs::require()?;
     stacks::require()?.require_damage()?;
     tags::require()?;
@@ -236,13 +237,15 @@ fn aim_at(
     }))
 }
 
-fn pursue_nearby(world: World<'_>, player: Entity<'_>, target: Entity<'_>) {
-    let (Ok(es), Ok(mobs), Ok(ai), Some(body)) = (
-        entities::require(),
-        mobs::require(),
-        mob_ai::require(),
-        target.body(),
-    ) else {
+// Share the ordinary pursuit eligibility with Astral's read-only candidate scan.
+fn nearby_targets(
+    world: World<'_>,
+    player: Entity<'_>,
+    target: Entity<'_>,
+    mut visit: impl FnMut(Entity<'_>),
+) {
+    let (Ok(es), Ok(mobs), Some(body)) = (entities::require(), mobs::require(), target.body())
+    else {
         return;
     };
     let min = body.min.map(|v| v - 3.);
@@ -259,10 +262,180 @@ fn pursue_nearby(world: World<'_>, player: Entity<'_>, target: Entity<'_>) {
                 && !mobs.allied(other, target)
                 && !(vehicle.is_some() && other.vehicle() == vehicle)
             {
-                ai.set_target(world, target, Some(id));
+                visit(other);
             }
         });
     }
+}
+
+type Binding = ([u8; 16], &'static str);
+
+#[derive(Default)]
+struct Transfers {
+    last: Option<Binding>,
+    count: usize,
+}
+
+impl Transfers {
+    fn record(&mut self, binding: Binding) {
+        self.last = Some(binding);
+        self.count += 1;
+    }
+}
+
+fn astral_due(elapsed: u32, level: u8) -> bool {
+    // Forge invokes onUseTick before decrementing the remaining duration.
+    // The native Tick callback includes this tick in elapsed (Start is zero).
+    level != 0
+        && elapsed
+            .checked_sub(1)
+            .is_some_and(|used| used.is_multiple_of(4))
+}
+
+fn stronger(from: f32, other: f32) -> bool {
+    from.is_finite() && other.is_finite() && from > 0. && other > from
+}
+
+fn find_transfers(
+    world: World<'_>,
+    player: Entity<'_>,
+    target: Entity<'_>,
+    current: [u8; 16],
+) -> Transfers {
+    let mut result = Transfers::default();
+    let (Ok(ai), Ok(mobs)) = (mob_ai::require(), mobs::require()) else {
+        return result;
+    };
+    // This existing read-only native accessor returns a value only for a Mob,
+    // unlike a generic living target. Do not grant player steering.
+    if ai.idle_ticks(target).is_none() {
+        return result;
+    }
+    let Some((from, _)) = mobs.health(target) else {
+        return result;
+    };
+    nearby_targets(world, player, target, |other| {
+        if other.flags() & ENTITY_IS_PLAYER == 0
+            && ai.idle_ticks(other).is_some()
+            && eligible(other)
+            && let Some((health, _)) = mobs.health(other)
+            && stronger(from, health)
+            && let Some(uuid) = mobs.uuid(other)
+            && uuid != current
+        {
+            // The release visits the whole eligible list, rebinding to each
+            // stronger target in turn. Keep the final target in native order.
+            result.record((uuid, mob_catalog::logical_entity_id(other)));
+        }
+    });
+    result
+}
+
+fn transferred_stack(stack: &[u8], current: [u8; 16], binding: Binding) -> Option<Vec<u8>> {
+    let mut archive = fastnbt::from_bytes::<Nbt>(stack).ok()?;
+    if !is_totem(&archive) || bound(&archive) != Some(current) || binding.0 == current {
+        return None;
+    }
+    bind(&mut archive, Some(binding))?;
+    fastnbt::to_bytes(&archive).ok()
+}
+
+struct Steering {
+    origin: Point,
+    direction: Point,
+    speed: f32,
+    astral: u8,
+}
+
+fn control_tick(
+    ctx: &mut ItemUse<'_, ItemUseStagePhase>,
+    player: Entity<'_>,
+    target: Entity<'_>,
+    before: &[u8],
+    uuid: [u8; 16],
+    elapsed: u32,
+    steering: Steering,
+) -> ItemUseControl {
+    let mut worn = if !ctx.creative && elapsed.is_multiple_of(2) {
+        let Some(worn) = stacks::require().ok().and_then(|api| api.damage(before, 1)) else {
+            return ItemUseControl::Stop;
+        };
+        if worn.is_empty() {
+            ctx.stack.write(&worn);
+            return ItemUseControl::Stop;
+        }
+        Some(worn)
+    } else {
+        None
+    };
+    let transfer_due = astral_due(elapsed, steering.astral);
+    // Keep ordinary wear before navigation. On an Astral window, defer only
+    // the local hand write until the read-only observation selects a binding.
+    if !transfer_due
+        && let Some(paid) = worn.take()
+        && !ctx.stack.write(&paid)
+    {
+        return ItemUseControl::Stop;
+    }
+    let ramp = f32::from(elapsed.min(15) as u8) / 15.;
+    let world = ctx.world;
+    let point = aim_at(
+        world,
+        player,
+        target,
+        steering.origin,
+        steering.direction,
+        32. * f64::from(ramp),
+    );
+    let transfers = if transfer_due && point.is_some() {
+        find_transfers(world, player, target, uuid)
+    } else {
+        Transfers::default()
+    };
+    if let Some(binding) = transfers.last {
+        let Some(replacement) = transferred_stack(worn.as_deref().unwrap_or(before), uuid, binding)
+        else {
+            return ItemUseControl::Stop;
+        };
+        let slot = if ctx.main_hand {
+            player.player_selected_slot().filter(|slot| *slot < 9)
+        } else {
+            Some(40)
+        };
+        let (Some(slot), Ok(inventory)) = (slot, player_transactions::require()) else {
+            return ItemUseControl::Stop;
+        };
+        // Commit the full original physical staged hand once, including any
+        // ordinary wear, with no callback-stack mutation before the compare.
+        // A refused compare neither rebinds the item nor plays a transfer cue.
+        if !inventory.compare_item_use(
+            world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: before,
+                replacement: &replacement,
+            }],
+        ) {
+            return ItemUseControl::Stop;
+        }
+    } else if let Some(paid) = worn
+        && !ctx.stack.write(&paid)
+    {
+        return ItemUseControl::Stop;
+    }
+    if let (Ok(ai), Some(point)) = (mob_ai::require(), point) {
+        ai.walk_to(target, point, f64::from(steering.speed * ramp));
+        nearby_targets(world, player, target, |other| {
+            ai.set_target(world, target, Some(other.id()));
+        });
+    }
+    // All cues follow the single successful exact-hand commit. The old actor's
+    // pursuit is unchanged for this callback; the next Tick reads the new UUID.
+    for _ in 0..transfers.count {
+        cue(world, player);
+    }
+    ItemUseControl::Handled
 }
 
 pub(crate) fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> ItemUseControl {
@@ -294,6 +467,7 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -
     let levels = Levels::from_stack(&archive);
     let sightless = levels.level(SIGHTLESS, 1) > 0;
     let speed = 1.25_f32 + 0.35_f32 * f32::from(levels.level(RAPID, u8::MAX));
+    let astral = levels.level(ASTRAL, 1);
     let world = ctx.world;
     let outcome = mobs
         .by_uuid(world, &uuid)
@@ -318,33 +492,20 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -
                     cue(world, player);
                     return Some(ItemUseControl::Start(DURATION));
                 }
-                if !ctx.creative && elapsed.is_multiple_of(2) {
-                    let worn = stacks::require()
-                        .ok()
-                        .and_then(|api| api.damage(&before, 1));
-                    let Some(worn) = worn.filter(|worn| ctx.stack.write(worn)) else {
-                        return Some(ItemUseControl::Stop);
-                    };
-                    if worn.is_empty() {
-                        return Some(ItemUseControl::Stop);
-                    }
-                }
-                let ramp = f32::from(elapsed.min(15) as u8) / 15.;
-                if let (Ok(ai), Some(point)) = (
-                    mob_ai::require(),
-                    aim_at(
-                        world,
-                        player,
-                        target,
+                Some(control_tick(
+                    ctx,
+                    player,
+                    target,
+                    &before,
+                    uuid,
+                    elapsed,
+                    Steering {
                         origin,
                         direction,
-                        32. * f64::from(ramp),
-                    ),
-                ) {
-                    ai.walk_to(target, point, f64::from(speed * ramp));
-                    pursue_nearby(world, player, target);
-                }
-                Some(ItemUseControl::Handled)
+                        speed,
+                        astral,
+                    },
+                ))
             })
         })
         .flatten();
@@ -366,6 +527,72 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn astral_uses_released_pre_decrement_phase_and_strict_live_health() {
+        let due: Vec<_> = (0..=13).filter(|&tick| astral_due(tick, 1)).collect();
+        assert_eq!(due, vec![1, 5, 9, 13]);
+        assert!((0..=13).all(|tick| !astral_due(tick, 0)));
+        assert!(stronger(9., 10.));
+        assert!(!stronger(10., 10.));
+        assert!(!stronger(10., 9.));
+        assert!(!stronger(0., 10.));
+        assert!(!stronger(f32::NAN, 10.));
+        assert!(!stronger(9., f32::INFINITY));
+    }
+
+    #[test]
+    fn astral_rebind_preserves_paid_wear_and_other_components() {
+        let current = [44; 16];
+        let first = ([55; 16], "minecraft:pig");
+        let last = ([66; 16], "minecraft:cow");
+        let mut transfers = Transfers::default();
+        transfers.record(first);
+        transfers.record(last);
+        assert_eq!(transfers.last, Some(last));
+        assert_eq!(transfers.count, 2);
+        let mut before = fastnbt::from_bytes::<Nbt>(
+            &fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": ID, "count": 1,
+                "components": {
+                    "minecraft:damage": 8,
+                    "minecraft:enchantments": {"alexscaves:astral_transferring": 1},
+                    "minecraft:custom_data": {"PaidTotem": 81}
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        bind(&mut before, Some((current, "minecraft:sheep"))).unwrap();
+        let data = compound_mut(
+            compound_mut(&mut before, "components").unwrap(),
+            "minecraft:custom_data",
+        )
+        .unwrap();
+        data.insert("ControllingEntityID".into(), Value::Int(34));
+        let raw = fastnbt::to_bytes(&before).unwrap();
+        let updated = transferred_stack(&raw, current, last).unwrap();
+        let after: Nbt = fastnbt::from_bytes(&updated).unwrap();
+        let mut expected = before.clone();
+        bind(&mut expected, Some(last)).unwrap();
+        assert_eq!(after, expected);
+        assert_eq!(bound(&after), Some(last.0));
+        let components = compound(&after["components"]).unwrap();
+        assert_eq!(components["minecraft:damage"], Value::Int(8));
+        let data = compound(&components["minecraft:custom_data"]).unwrap();
+        assert_eq!(data["PaidTotem"], Value::Int(81));
+        assert_eq!(data["BoundEntityTag"], fastnbt::nbt!({"id": "minecraft:cow"}));
+        assert!(!data.contains_key("ControllingEntityID"));
+        assert_eq!(after["count"], Value::Int(1));
+        assert_eq!(Levels::from_stack(&after).level(ASTRAL, 1), 1);
+        assert!(transferred_stack(&raw, [99; 16], last).is_none());
+        assert!(transferred_stack(&raw, current, (current, last.1)).is_none());
+        let mut other_item = before;
+        other_item.insert("id".into(), Value::String("minecraft:stick".into()));
+        assert!(
+            transferred_stack(&fastnbt::to_bytes(&other_item).unwrap(), current, last).is_none()
+        );
+    }
 
     #[test]
     fn binding_retains_the_exact_existing_item_and_clears_only_owned_fields() {
