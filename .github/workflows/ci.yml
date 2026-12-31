@@ -318,7 +318,7 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           [[ "$PR_HEAD" =~ ^[a-f0-9]{40}$ && "$PR_BASE" =~ ^[a-f0-9]{40}$ ]]
           [[ "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust && "$PR_HEAD_REPO" = "$GITHUB_REPOSITORY" && "$PR_BASE_REF" = main && "$PR_DRAFT" = true ]]
-          [[ "$PR_TRIAL_BRANCH" =~ ^dot/public-native-catalogue-(backpack-tool-cycle|chain-capacity|storage-cooking|vallumraptor-elder)-[a-f0-9]{40}$ ]]
+          [[ "$PR_TRIAL_BRANCH" =~ ^dot/public-native-catalogue-(backpack-tool-cycle|backpack-mob-loot|chain-capacity|ssn-cradle-whole-input|storage-cooking|vallumraptor-elder)-[a-f0-9]{40}$ ]]
           root=$(pwd -P)
           [[ "$(realpath -e -- "$GITHUB_WORKSPACE")" = "$root" ]]
           merged=$(git --no-replace-objects rev-parse HEAD)
