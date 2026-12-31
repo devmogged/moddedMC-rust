@@ -395,7 +395,7 @@ client-step 8 close_screen
 completed-clock
 cmd time query gametime
 expect ^The game time is 637 tick\(s\)$
-cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1030 100 1030 sophisticatedbackpacks:netherite_backpack_block if block 1030 100 1029 minecraft:air if block 1030 100 1028 minecraft:air if data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{CampKeyUpgrade:8802,"sophisticatedbackpacks:sleeping_key_interaction":0b}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{CampKeyCargo:8803}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] run say SLEEP_KEY_PAID_UPGRADE_AND_CARGO_RETURN
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1030 100 1030 sophisticatedbackpacks:netherite_backpack_block if block 1030 100 1029 minecraft:air if block 1030 100 1028 minecraft:air if data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{CampKeyUpgrade:8802,"sophisticatedbackpacks:sleeping_key_interaction":0b}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{CampKeyCargo:8803}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless entity @e[type=minecraft:item,x=1024,y=95,z=1024,dx=15,dy=15,dz=15] unless data entity TestClient Inventory[{Slot:0b}] run say SLEEP_KEY_PAID_UPGRADE_AND_CARGO_RETURN
 expect \bSLEEP_KEY_PAID_UPGRADE_AND_CARGO_RETURN$
 cmd data get entity TestClient Inventory
 expect TestClient has the following entity data: \[.*\]$
@@ -406,7 +406,7 @@ client wait_position {"pos":[1030.5,100,1032.5],"tolerance":0.1}
 client wait_chunks
 client look_at {"pos":[1030.5,100.3,1030.97]}
 client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1030]}
-client hotbar_select {"slot":8}
+client hotbar_select {"slot":0}
 client-step 8 sneak {"ticks":4,"phase":"hold"}
 completed-clock
 cmd time query gametime

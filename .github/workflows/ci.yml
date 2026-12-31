@@ -299,35 +299,196 @@ jobs:
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           bash scripts/qualify-alex-enderiophage.sh "$before" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
-      - name: Check paid Backpack Sleeping key opt-in across cold restart
-        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.base_ref == 'main' && github.head_ref == 'dot/pack-bp-sleeping-key-opt-in-native-public-trial-dec30' && github.event.pull_request.head.repo.full_name == github.repository
+      # Only the fixed public Native catalogue can elect this ordinary CI step.
+      - name: Run the exact reviewed public Native catalogue case
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && startsWith(github.head_ref, 'dot/public-native-catalogue-')
+        id: public_native_catalogue
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_TRIAL_BRANCH: ${{ github.head_ref }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          [[ "$PR_HEAD" =~ ^[a-f0-9]{40}$ && "$PR_BASE" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust && "$PR_HEAD_REPO" = "$GITHUB_REPOSITORY" && "$PR_BASE_REF" = main && "$PR_DRAFT" = true ]]
+          [[ "$PR_TRIAL_BRANCH" =~ ^dot/public-native-catalogue-(backpack-tool-cycle|chain-capacity|storage-cooking|vallumraptor-elder)-[a-f0-9]{40}$ ]]
+          root=$(pwd -P)
+          [[ "$(realpath -e -- "$GITHUB_WORKSPACE")" = "$root" ]]
+          merged=$(git --no-replace-objects rev-parse HEAD)
+          [[ "$(git --no-replace-objects cat-file commit "$merged" | sed -n '/^$/q; s/^parent //p')" = "$(printf '%s\n%s' "$PR_BASE" "$PR_HEAD")" ]]
+          origin=$(git config --get remote.origin.url)
+          [[ "$origin" = https://github.com/devmogged/moddedMC-rust || "$origin" = https://github.com/devmogged/moddedMC-rust.git ]]
+          [[ "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/main)" = "$(printf '%s\trefs/heads/main' "$PR_BASE")" ]]
+          [[ "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin "refs/heads/$PR_TRIAL_BRANCH")" = "$(printf '%s\trefs/heads/%s' "$PR_HEAD" "$PR_TRIAL_BRANCH")" ]]
+          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_BASE" "$PR_HEAD"
+          [[ "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")" ]]
+          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$PR_BASE" HEAD -- scripts .github
+          runner=$(realpath -e -- "$RUNNER_TEMP")
+          public_tmp=$(mktemp -d --tmpdir="$runner" mmc-public-native.XXXXXXXX)
+          # public-native trusted tree begin
+          public_native_trusted_tree() {
+            local root="$1" base="$2" dir="$3" row meta rel path mode kind oid bytes
+            git --no-replace-objects -C "$root" ls-tree -rtlz "$base" -- scripts .github > "$dir/expected-tree" || return 1
+            [[ -s "$dir/expected-tree" ]] || return 1
+            : > "$dir/expected-files" || return 1
+            : > "$dir/expected-oids" || return 1
+            : > "$dir/physical-paths" || return 1
+            while IFS= read -r -d '' row; do
+              meta=${row%%$'\t'*}; rel=${row#*$'\t'}
+              read -r mode kind oid bytes <<< "$meta"
+              case "$rel" in scripts|scripts/*|.github|.github/*) ;; *) return 1 ;; esac
+              [[ "$rel" != *$'\n'* && "$rel" != *$'\r'* ]] || return 1
+              path="$root/$rel"
+              [[ ! -L "$path" && "$(realpath -e -- "$path")" = "$path" ]] || return 1
+              if [[ "$mode:$kind" = 040000:tree ]]; then
+                [[ -d "$path" ]] || return 1
+                printf 'd %s\0' "$rel" >> "$dir/expected-files" || return 1
+              else
+                [[ "$kind" = blob && ( "$mode" = 100644 || "$mode" = 100755 ) && -f "$path" ]] || return 1
+                [[ "$(stat -c '%s' -- "$path")" = "$bytes" ]] || return 1
+                printf '%s\n' "$oid" >> "$dir/expected-oids" || return 1
+                printf '%s\n' "$path" >> "$dir/physical-paths" || return 1
+                if [[ "$mode" = 100755 ]]; then [[ -x "$path" ]] || return 1; else [[ ! -x "$path" ]] || return 1; fi
+                printf 'f %s\0' "$rel" >> "$dir/expected-files" || return 1
+              fi
+            done < "$dir/expected-tree"
+            git --no-replace-objects -C "$root" hash-object --no-filters --stdin-paths < "$dir/physical-paths" > "$dir/actual-oids" || return 1
+            cmp --silent "$dir/expected-oids" "$dir/actual-oids" || return 1
+            LC_ALL=C sort -z "$dir/expected-files" > "$dir/want" || return 1
+            (cd "$root" && find -P scripts .github -printf '%y %p\0') | LC_ALL=C sort -z > "$dir/actual" || return 1
+            cmp --silent "$dir/want" "$dir/actual"
+          }
+          # public-native trusted tree end
+          public_native_trusted_tree "$root" "$PR_BASE" "$public_tmp"
+          # The hosted job already has the ordinary, public Cargo/Rustup caches.
+          # Use only those known paths and fixed tools, not the ambient login environment.
+          runner_home=$(realpath -e -- "$HOME")
+          [[ "$runner_home" = /home/runner ]]
+          cargo_home="$runner_home/.cargo"; rustup_home="$runner_home/.rustup"
+          [[ "$(realpath -e -- "$cargo_home")" = "$cargo_home" && "$(realpath -e -- "$rustup_home")" = "$rustup_home" ]]
+          [[ -z "${CARGO_HOME:-}" || "${CARGO_HOME:-}" = "$cargo_home" ]]
+          [[ -z "${RUSTUP_HOME:-}" || "${RUSTUP_HOME:-}" = "$rustup_home" ]]
+          for forbidden in credentials credentials.toml config config.toml; do
+            [[ ! -e "$cargo_home/$forbidden" && ! -L "$cargo_home/$forbidden" ]]
+          done
+          [[ "$CARGO_INCREMENTAL" = 0 && "$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS" = '-C link-arg=-fuse-ld=lld' ]]
+          # The first Rustup call must also use the protected root pin, with no alternate toolchain path.
+          for forbidden in rust-toolchain engine/rust-toolchain engine/rust-toolchain.toml; do
+            [[ ! -e "$root/$forbidden" && ! -L "$root/$forbidden" ]]
+          done
+          [[ -f "$root/rust-toolchain.toml" && ! -L "$root/rust-toolchain.toml" && "$(realpath -e -- "$root/rust-toolchain.toml")" = "$root/rust-toolchain.toml" ]]
+          [[ "$(git --no-replace-objects hash-object --no-filters "$root/rust-toolchain.toml")" = "$(git --no-replace-objects rev-parse "$PR_BASE:rust-toolchain.toml")" ]]
+          sysroot=$(env -i PATH="$cargo_home/bin:/usr/bin:/bin" HOME="$runner_home" CARGO_HOME="$cargo_home" RUSTUP_HOME="$rustup_home" "$cargo_home/bin/rustc" --print sysroot)
+          [[ "$(realpath -e -- "$sysroot")" = "$sysroot" && "$sysroot" = "$rustup_home"/toolchains/* ]]
+          lld="$sysroot/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld"
+          [[ -d "$lld" && "$(realpath -e -- "$lld")" = "$lld" ]]
+          python=$(realpath -e -- "$(command -v python3)")
+          pwsh=$(realpath -e -- "$(command -v pwsh)")
+          [[ -x "$python" && -x "$pwsh" && -f "$python" && -f "$pwsh" ]]
+          case "$python" in /usr/bin/python3*|/opt/hostedtoolcache/Python/*/bin/python3*) ;; *) exit 1 ;; esac
+          case "$pwsh" in /usr/bin/pwsh|/opt/microsoft/powershell/*/pwsh) ;; *) exit 1 ;; esac
+          path="$cargo_home/bin:$lld:$(dirname -- "$python"):$(dirname -- "$pwsh"):/usr/local/bin:/usr/bin:/bin"
+          [[ "$(realpath -e -- "$GITHUB_OUTPUT")" = "$GITHUB_OUTPUT" && "$GITHUB_OUTPUT" = "$runner"/* && -f "$GITHUB_OUTPUT" && ! -L "$GITHUB_OUTPUT" ]]
+          mkdir -- "$public_tmp/home" "$public_tmp/tmp"
+          env -i PATH="$path" HOME="$public_tmp/home" TMPDIR="$public_tmp/tmp" LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+            GIT_TERMINAL_PROMPT=0 CARGO_HOME="$cargo_home" RUSTUP_HOME="$rustup_home" CARGO_BUILD_JOBS=2 \
+            CARGO_INCREMENTAL=0 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS='-C link-arg=-fuse-ld=lld' \
+            GITHUB_WORKSPACE="$root" GITHUB_OUTPUT="$GITHUB_OUTPUT" RUNNER_TEMP="$runner" \
+            GITHUB_EVENT_NAME=pull_request GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_HEAD="$PR_HEAD" PR_BASE="$PR_BASE" \
+            PR_HEAD_REPO="$PR_HEAD_REPO" PR_BASE_REF="$PR_BASE_REF" PR_TRIAL_BRANCH="$PR_TRIAL_BRANCH" PR_DRAFT="$PR_DRAFT" \
+            MC_VERSION="$MC_VERSION" PUMPKIN_MINECRAFT_SERVER_JAR="$PUMPKIN_MINECRAFT_SERVER_JAR" \
+            PUBLIC_NATIVE_TMP="$public_tmp" PUBLIC_NATIVE_PYTHON="$python" PUBLIC_NATIVE_PWSH="$pwsh" \
+            "$python" -I -S -B -c 'import importlib.util, sys; from pathlib import Path; script=Path.cwd()/"scripts/native_batch.py"; sys.path.append(str(script.parent)); spec=importlib.util.spec_from_file_location("native_batch", script); m=importlib.util.module_from_spec(spec); sys.modules[spec.name]=m; spec.loader.exec_module(m); sys.exit(m.public_native_ci())'
+      - name: Retain exact public Native catalogue evidence
+        if: always() && steps.public_native_catalogue.outputs.evidence_ready == 'true' && github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && startsWith(github.head_ref, 'dot/public-native-catalogue-')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: public-native-catalogue-${{ github.event.pull_request.head.sha }}
+          path: |
+            run/ci-public-native-evidence/scenario.log
+            run/ci-public-native-evidence/inputs.txt
+            run/ci-public-native-evidence/scenario.stdout
+            run/ci-public-native-evidence/terminal.txt
+          retention-days: 14
+          if-no-files-found: error
+      # Temporary candidate-only Sleeping Native diagnostic, one same-repository draft branch only.
+      - name: Check paid Backpack Sleeping key opt-in on unreleased scheduler candidate
+        if: github.event_name == 'pull_request' && github.head_ref == 'dot/pack-bp-sleeping-key-opt-in-native-public-trial-dec30' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && github.event.pull_request.draft == true
         id: bp_sleep_native
         timeout-minutes: 20
         shell: bash
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
           CARGO_BUILD_JOBS: '2'
         run: |
           set -euo pipefail
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
-          product=b5d49d104ea30f6561a8bd705a1ebce574793606
-          test "$(git ls-remote --exit-code --refs origin refs/heads/dot/pack-bp-sleeping-key-opt-in-source-only-dec30)" = "$(printf '%s\t%s' "$product" 'refs/heads/dot/pack-bp-sleeping-key-opt-in-source-only-dec30')"
-          git fetch --no-tags --depth=1 origin "$PR_HEAD" "$product"
-          test "$(git rev-parse "$product^{tree}")" = 7dc5ac1461a78e4d8bb114aec52b6ad08ac00d48
-          merged=$(git rev-parse HEAD)
-          trap 'rc=$?; if ! git checkout --quiet --detach "$merged" || ! python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack; then if (( rc == 0 )); then rc=1; fi; fi; exit "$rc"' EXIT
-          git checkout --quiet --detach "$PR_HEAD"
-          test "$(git rev-parse HEAD)" = "$PR_HEAD"
-          test "$(git cat-file -p HEAD | awk 'BEGIN {headers=1} /^$/ {headers=0} headers && /^parent / {print $2}')" = "$product"
-          [[ "$(git diff --name-status --no-renames "$product" "$PR_HEAD")" = $'M\t.github/scripts/test-ci-cache-helper.py\nM\t.github/workflows/ci.yml' ]]
-          test "$(git rev-parse 'HEAD:engine/pumpkin')" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
-          test "$(git -C engine/pumpkin rev-parse HEAD)" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
+          export GIT_TERMINAL_PROMPT=0
+          test "$GITHUB_REPOSITORY" = devmogged/moddedMC-rust
+          product=db43af3ccb2bdc4626d54538cd24d82467754318
+          base=f0fe2c57dca8d66af2dde65eb3a76c97050adb6c
+          old_base=ae47c137f4fa60ab89da1451258c55ea0fa12b24
+          candidate=5bba1286d5a3ba3a9c80e8780480b150bbd3f98b
+          candidate_prior=4d14c781b3eda586c7728bb27bed4ade73fde1bf
+          test "$PR_BASE" = "$base"
+          origin=$(git config --get remote.origin.url)
+          [[ "$origin" = https://github.com/devmogged/moddedMC-rust || "$origin" = https://github.com/devmogged/moddedMC-rust.git ]]
+          merged=$(git --no-replace-objects rev-parse HEAD)
+          raw_parents() { git --no-replace-objects cat-file commit "$1" | sed -n '/^$/q; s/^parent //p'; }
+          exact_diff() { git --no-replace-objects diff --name-status --no-renames --no-ext-diff --no-textconv "$1" "$2"; }
+          # Prove the already compiled merge checkout. No historical checkout or exit trap.
+          test "$(raw_parents "$merged")" = "$(printf '%s\n%s' "$base" "$PR_HEAD")"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/main)" = "$(printf '%s\t%s' "$base" refs/heads/main)"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/pack-bp-sleeping-key-opt-in-native-public-trial-dec30)" = "$(printf '%s\t%s' "$PR_HEAD" refs/heads/dot/pack-bp-sleeping-key-opt-in-native-public-trial-dec30)"
+          test "$(git -c credential.helper= -c core.hooksPath=/dev/null ls-remote --exit-code --refs origin refs/heads/dot/pack-bp-sleeping-key-opt-in-source-only-dec30)" = "$(printf '%s\t%s' "$product" refs/heads/dot/pack-bp-sleeping-key-opt-in-source-only-dec30)"
+          # Preserve the first actual red trial and the separately reviewed corrected product.
+          # The second parent is the exact tested, unreleased candidate app; product ref is unchanged.
+          original_product=b5d49d104ea30f6561a8bd705a1ebce574793606
+          prior_trial=aefcf9eef5d9cac1561b847e88234ef1141ae7e0
+          git -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules --depth=1 origin "$PR_HEAD" "$prior_trial" "$product" "$original_product" "$candidate" "$candidate_prior" "$base" "$old_base"
+          test "$(raw_parents "$PR_HEAD")" = "$(printf '%s\n%s' "$prior_trial" "$candidate")"
+          test "$(raw_parents "$prior_trial")" = "$original_product"
+          test "$(raw_parents "$product")" = "$original_product"
+          test "$(raw_parents "$candidate")" = "$(printf '%s\n%s' "$candidate_prior" "$base")"
+          test "$(git --no-replace-objects rev-parse "$old_base^{tree}")" = 9b1f7512a43147500f3ade92f0d7b2ee1e8c63af
+          test "$(git --no-replace-objects rev-parse "$base^{tree}")" = 40d9ae0369c226bde65f23cc0f985e37e254d63a
+          test "$(git --no-replace-objects rev-parse "$candidate^{tree}")" = 0a940fb220e304f904d3d09384df7de9e682680e
+          test "$(git --no-replace-objects rev-parse "$original_product^{tree}")" = 7dc5ac1461a78e4d8bb114aec52b6ad08ac00d48
+          test "$(git --no-replace-objects rev-parse "$prior_trial^{tree}")" = 49d20e1db481f5bd2b91c467f44b183ea08a3c89
+          test "$(git --no-replace-objects rev-parse "$product^{tree}")" = 65ee7d167b48507badd6058003881c0d5e5d65b6
+          test "$(git --no-replace-objects rev-parse 'HEAD^{tree}')" = "$(git --no-replace-objects rev-parse "$PR_HEAD^{tree}")"
+          test "$(exact_diff "$original_product" "$product")" = $'M\ttests/client/sophisticated-backpacks-sleeping-key-opt-in-paid.txt\nM\ttests/scenarios/sophisticated-backpacks-sleeping-key-opt-in-paid.txt'
+          test "$(exact_diff "$original_product" "$prior_trial")" = $'M\t.github/scripts/test-ci-cache-helper.py\nM\t.github/workflows/ci.yml'
+          test "$(exact_diff "$old_base" "$base")" = $'M\t.github/workflows/ci.yml\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nA\ttests/fixtures/public-native-catalogue.json'
+          test "$(exact_diff "$base" "$candidate")" = $'M\tengine/pumpkin'
+          test "$(exact_diff "$old_base" "$product")" = $'M\tmods/sophisticated-backpacks/src/lib.rs\nM\tmods/sophisticated-backpacks/src/menu.rs\nM\tmods/sophisticated-backpacks/src/menu_actions.rs\nM\tmods/sophisticated-backpacks/src/sleeping.rs\nM\ttests/client/sophisticated-backpacks-guarded-interaction.txt\nM\ttests/client/sophisticated-backpacks-imported-camp-terrain.txt\nM\ttests/client/sophisticated-backpacks-registrate-camp-terrain.txt\nM\ttests/client/sophisticated-backpacks-sleeping-direct-roll.txt\nA\ttests/client/sophisticated-backpacks-sleeping-key-opt-in-paid.txt\nM\ttests/scenarios/sophisticated-backpacks-guarded-interaction.txt\nM\ttests/scenarios/sophisticated-backpacks-imported-camp-terrain.txt\nM\ttests/scenarios/sophisticated-backpacks-registrate-camp-terrain.txt\nM\ttests/scenarios/sophisticated-backpacks-sleeping-direct-roll.txt\nA\ttests/scenarios/sophisticated-backpacks-sleeping-key-opt-in-paid.txt'
+          test "$(exact_diff "$candidate" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tmods/sophisticated-backpacks/src/lib.rs\nM\tmods/sophisticated-backpacks/src/menu.rs\nM\tmods/sophisticated-backpacks/src/menu_actions.rs\nM\tmods/sophisticated-backpacks/src/sleeping.rs\nM\ttests/client/sophisticated-backpacks-guarded-interaction.txt\nM\ttests/client/sophisticated-backpacks-imported-camp-terrain.txt\nM\ttests/client/sophisticated-backpacks-registrate-camp-terrain.txt\nM\ttests/client/sophisticated-backpacks-sleeping-direct-roll.txt\nA\ttests/client/sophisticated-backpacks-sleeping-key-opt-in-paid.txt\nM\ttests/scenarios/sophisticated-backpacks-guarded-interaction.txt\nM\ttests/scenarios/sophisticated-backpacks-imported-camp-terrain.txt\nM\ttests/scenarios/sophisticated-backpacks-registrate-camp-terrain.txt\nM\ttests/scenarios/sophisticated-backpacks-sleeping-direct-roll.txt\nA\ttests/scenarios/sophisticated-backpacks-sleeping-key-opt-in-paid.txt'
+          test "$(exact_diff "$base" "$PR_HEAD")" = $'M\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tmods/sophisticated-backpacks/src/lib.rs\nM\tmods/sophisticated-backpacks/src/menu.rs\nM\tmods/sophisticated-backpacks/src/menu_actions.rs\nM\tmods/sophisticated-backpacks/src/sleeping.rs\nM\ttests/client/sophisticated-backpacks-guarded-interaction.txt\nM\ttests/client/sophisticated-backpacks-imported-camp-terrain.txt\nM\ttests/client/sophisticated-backpacks-registrate-camp-terrain.txt\nM\ttests/client/sophisticated-backpacks-sleeping-direct-roll.txt\nA\ttests/client/sophisticated-backpacks-sleeping-key-opt-in-paid.txt\nM\ttests/scenarios/sophisticated-backpacks-guarded-interaction.txt\nM\ttests/scenarios/sophisticated-backpacks-imported-camp-terrain.txt\nM\ttests/scenarios/sophisticated-backpacks-registrate-camp-terrain.txt\nM\ttests/scenarios/sophisticated-backpacks-sleeping-direct-roll.txt\nA\ttests/scenarios/sophisticated-backpacks-sleeping-key-opt-in-paid.txt'
+          test "$(exact_diff "$prior_trial" "$PR_HEAD")" = $'M\t.github/scripts/test-ci-cache-helper.py\nM\t.github/workflows/ci.yml\nM\tengine/pumpkin\nM\tscripts/native_batch.py\nM\tscripts/test_port_checks.py\nM\ttests/bench/ci-perf-gate.txt\nM\ttests/bench/optimised-paths.txt\nM\ttests/client/sophisticated-backpacks-sleeping-key-opt-in-paid.txt\nA\ttests/fixtures/public-native-catalogue.json\nM\ttests/scenarios/sophisticated-backpacks-sleeping-key-opt-in-paid.txt'
+          # Every one of the corrected product's fourteen leaves must be exact.
+          git --no-replace-objects diff --quiet --no-ext-diff --no-textconv "$product" "$PR_HEAD" -- mods/sophisticated-backpacks/src/lib.rs mods/sophisticated-backpacks/src/menu.rs mods/sophisticated-backpacks/src/menu_actions.rs mods/sophisticated-backpacks/src/sleeping.rs tests/client/sophisticated-backpacks-guarded-interaction.txt tests/client/sophisticated-backpacks-imported-camp-terrain.txt tests/client/sophisticated-backpacks-registrate-camp-terrain.txt tests/client/sophisticated-backpacks-sleeping-direct-roll.txt tests/client/sophisticated-backpacks-sleeping-key-opt-in-paid.txt tests/scenarios/sophisticated-backpacks-guarded-interaction.txt tests/scenarios/sophisticated-backpacks-imported-camp-terrain.txt tests/scenarios/sophisticated-backpacks-registrate-camp-terrain.txt tests/scenarios/sophisticated-backpacks-sleeping-direct-roll.txt tests/scenarios/sophisticated-backpacks-sleeping-key-opt-in-paid.txt
+          test "$(git --no-replace-objects rev-parse HEAD)" = "$merged"
+          test "$(git --no-replace-objects rev-parse HEAD:mods/sophisticated-backpacks)" = bc1cfbc5fddd4ab013dc6bffac6891986f0bf07d
+          test "$(git --no-replace-objects rev-parse HEAD:.github/scripts/test-ci-cache-helper.py)" = 0ae96c5613204a653325efc2901609a1579e7b28
+          test "$(git --no-replace-objects rev-parse "$base:engine/pumpkin")" = 8619917b0f2ba9c49119889b81b03e6a001c09d1
+          test "$(git --no-replace-objects rev-parse "$candidate:engine/pumpkin")" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects rev-parse 'HEAD:engine/pumpkin')" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse HEAD)" = 4b512c77e86852580d0ce6a850a1fc52978b37a8
+          test "$(git --no-replace-objects -C engine/pumpkin rev-parse 'HEAD^{tree}')" = b30fbe1138ee59a1df93a94542ad75cd7715fedb
           test "$(git rev-parse HEAD:mods/sophisticated-backpacks/src/lib.rs)" = 79de87455557e3ba8937635ba24569d7840f9782
           test "$(git rev-parse HEAD:mods/sophisticated-backpacks/src/menu.rs)" = f0439bf2d0ac9ac96b3c9d0b9ef6fbae1643572b
           test "$(git rev-parse HEAD:mods/sophisticated-backpacks/src/menu_actions.rs)" = 6fc32c283238653385303bb5f2a1a048a0ab6bb4
           test "$(git rev-parse HEAD:mods/sophisticated-backpacks/src/sleeping.rs)" = 7d1113655c3570d9a4e090fb9bf5b9b10fd607b6
-          test "$(git rev-parse HEAD:tests/scenarios/sophisticated-backpacks-sleeping-key-opt-in-paid.txt)" = 02f473a4bf23df0233d5aaeb550319a82936eb7c
-          test "$(git rev-parse HEAD:tests/client/sophisticated-backpacks-sleeping-key-opt-in-paid.txt)" = 32df06502d3df79bdd7311a69dde0133abdcc17d
+          test "$(git rev-parse HEAD:tests/scenarios/sophisticated-backpacks-sleeping-key-opt-in-paid.txt)" = c0c134b1a8ab61b235da72e556d9010e6dae4d1f
+          test "$(git rev-parse HEAD:tests/client/sophisticated-backpacks-sleeping-key-opt-in-paid.txt)" = d797320a345ceceb1353089211c67af11415e427
           test "$(git rev-parse HEAD:engine/moddedmc-bot/src/main.rs)" = af7d9b78304df56d8c9e482ceb980dc52f43584b
           test "$(git rev-parse HEAD:engine/moddedmc-bot/src/actions.rs)" = df2c1ac96fc002db3c637635d15e398cca941d81
           test "$(git rev-parse HEAD:Cargo.lock)" = 2006b6a67cebb3898b7edb895abbc6b7894feb44
@@ -336,7 +497,6 @@ jobs:
           test "$(git rev-parse HEAD:scripts/pack-mod.ps1)" = bf725865e6867631b8ac414e23e4ef4ec2ed03fd
           test "$(git rev-parse HEAD:mods/sophisticated-backpacks/Cargo.toml)" = 90fc2ecfdfb953f0aa8b94ed560ed9ee4a3ae362
           test "$(git rev-parse HEAD:mods/sophisticated-backpacks/src/registration.rs)" = 7e76d48236b0edd02478e7352e79b30ca3c1ce9a
-          python3 -B "$RUNNER_TEMP/mmc-ci-cache-helper.py" refresh-local-mtimes --target-root engine/target/debug --source-root . --source-root engine/pumpkin --generated-root engine/pumpkin/assets/datapack
           root=$(pwd -P)
           test "$(realpath -e -- "$GITHUB_WORKSPACE")" = "$root"
           run_root="$root/run"
@@ -359,8 +519,8 @@ jobs:
           6347bc430cba12c81f72ffd4f5ad01b4d630e28b4c78d8ce48e2616727755ffb  mods/sophisticated-backpacks/src/menu.rs
           83d92dbdd6ef11ba8e5cb6869f97aa17f0afa2f7f420ab605fbaed1d6eabc0b3  mods/sophisticated-backpacks/src/menu_actions.rs
           253dfe894257f05bfb37ebc7d05c838a9169714726712f36cdad713fb64195c5  mods/sophisticated-backpacks/src/sleeping.rs
-          265b8c920215ae1583da1a6ebcc4dfed71817d406fc8295773d4017fd3e21211  tests/scenarios/sophisticated-backpacks-sleeping-key-opt-in-paid.txt
-          8641520156d9e3d1af32e8b4d441634ffaba050573a2bafef6546f036334cf59  tests/client/sophisticated-backpacks-sleeping-key-opt-in-paid.txt
+          9c44fd4b1d8a437c0ea6486a1ae268dafa8cbe5c48528bd8623050b95bffcfe4  tests/scenarios/sophisticated-backpacks-sleeping-key-opt-in-paid.txt
+          1211c129f9d72d640006f12ee881ee9a26c13d7a09ab5e39ac9166fd46f1d5af  tests/client/sophisticated-backpacks-sleeping-key-opt-in-paid.txt
           b0665a7b82d450316427721206bfeaf5946c3cd5007c53691271bd7462b0154a  engine/moddedmc-bot/src/main.rs
           eac19e0fa0e61e8de62f8e6293e771c7360599599a3f61111e15df6727f310ce  engine/moddedmc-bot/src/actions.rs
           02d28f56644ce9f563adbcd7ad21635aca21b0d1fc2357e956eca927ffa2defc  scripts/scenario.ps1
@@ -370,8 +530,10 @@ jobs:
           BP_SLEEP_FROZEN_INPUTS
           source_hashes=$(sha256sum -- "${source_inputs[@]}")
           {
-            git rev-parse HEAD
+            printf 'diagnostic_only=true\nreleased_pin=false\nprotected_base=%s\ncandidate_app=%s\nproduct=%s\ntrial=%s\nmerge=%s\n' "$base" "$candidate" "$product" "$PR_HEAD" "$merged"
+            git rev-parse 'HEAD^{tree}'
             git -C engine/pumpkin rev-parse HEAD
+            git -C engine/pumpkin rev-parse 'HEAD^{tree}'
             rustc --version
             cargo --version
             pwsh --version
@@ -430,7 +592,7 @@ jobs:
           }
           bounded_text "$evidence/inputs.txt"
           [[ "$(find "$evidence" -mindepth 1 -maxdepth 1 -printf '%f\n')" = inputs.txt ]]
-          [[ "$(sha256sum -- "${source_inputs[@]}")" = "$source_hashes" ]]
+          [[ "$(git --no-replace-objects rev-parse HEAD)" = "$merged" && "$(git --no-replace-objects -C engine/pumpkin rev-parse HEAD)" = "4b512c77e86852580d0ce6a850a1fc52978b37a8" && "$(sha256sum -- "${source_inputs[@]}")" = "$source_hashes" ]]
           inputs_hash=$(sha256sum -- "$evidence/inputs.txt")
           stdout=$(mktemp --tmpdir="$temp_root" bp-sleep-native-trial.XXXXXXXX.stdout)
           # The fresh runner binds loopback and uses the sole synthetic fixture identity.
@@ -467,7 +629,7 @@ jobs:
             retained=1
           fi
           source_inputs_unchanged=0
-          if [[ "$(sha256sum -- "${source_inputs[@]}")" = "$source_hashes" ]]; then
+          if [[ "$(git --no-replace-objects rev-parse HEAD)" = "$merged" && "$(git --no-replace-objects -C engine/pumpkin rev-parse HEAD)" = "4b512c77e86852580d0ce6a850a1fc52978b37a8" && "$(sha256sum -- "${source_inputs[@]}")" = "$source_hashes" ]]; then
             source_inputs_unchanged=1
           fi
           runtime_inputs_unchanged=0
@@ -595,11 +757,11 @@ jobs:
           # Exact retained failure evidence may upload, but never converts a failure to success.
           if (( scenario_rc != 0 )); then exit "$scenario_rc"; fi
           (( evidence_ready == 1 ))
-      - name: Retain exact Backpack Sleeping key Native evidence
+      - name: Retain exact Backpack Sleeping key candidate-only Native evidence
         if: always() && steps.bp_sleep_native.outputs.evidence_ready == 'true' && github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.base_ref == 'main' && github.head_ref == 'dot/pack-bp-sleeping-key-opt-in-native-public-trial-dec30' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: bp-sleep-key-native-public-trial
+          name: bp-sleep-key-scheduler-candidate-native
           path: |
             run/ci-bp-sleep-key-evidence/scenario.log
             run/ci-bp-sleep-key-evidence/inputs.txt
