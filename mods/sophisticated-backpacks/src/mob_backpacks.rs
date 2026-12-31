@@ -110,10 +110,41 @@ impl Default for Config {
 }
 
 static CONFIG: OnceLock<Config> = OnceLock::new();
+static LOOT_TABLES: OnceLock<HashMap<String, Option<String>>> = OnceLock::new();
+
+// Presence controls eligibility independently of the optional loot table. Only
+// the existing vanilla spawn callback domain is supported here.
+fn entity_loot_tables(data: Option<&[u8]>) -> HashMap<String, Option<String>> {
+    let document = data.and_then(|raw| serde_json::from_slice::<serde_json::Value>(raw).ok());
+    let Some(configured) = document.as_ref().and_then(|doc| doc.get("entityLootTableList")) else {
+        return MOBS
+            .iter()
+            .map(|(kind, table, ..)| (kind.to_string(), Some(format!("minecraft:chests/{table}"))))
+            .collect();
+    };
+    let mut tables = HashMap::new();
+    let Some(entries) = configured.as_array() else {
+        return tables;
+    };
+    for entry in entries {
+        let Some((kind, table)) = entry.as_str().and_then(|entry| entry.split_once('|')) else {
+            continue;
+        };
+        if !MOBS.iter().any(|(id, ..)| *id == kind) {
+            continue;
+        }
+        if table == "null" {
+            tables.insert(kind.to_string(), None);
+        } else if table.len() <= 256 && storage_config::valid_id(table) {
+            tables.insert(kind.to_string(), Some(table.to_string()));
+        }
+    }
+    tables
+}
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let dir = moddedmc_api::data_dir();
-    let config = std::fs::read(dir.join("entity-backpacks.json"))
+    let data = std::fs::read(dir.join("entity-backpacks.json"))
         .or_else(|error| {
             if error.kind() == std::io::ErrorKind::NotFound {
                 std::fs::read(dir.join("mob-backpacks.json"))
@@ -121,10 +152,13 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 Err(error)
             }
         })
-        .ok()
-        .and_then(|data| serde_json::from_slice(&data).ok())
+        .ok();
+    let config = data
+        .as_deref()
+        .and_then(|data| serde_json::from_slice(data).ok())
         .unwrap_or_default();
     let _ = CONFIG.set(config);
+    let _ = LOOT_TABLES.set(entity_loot_tables(data.as_deref()));
     let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (kind, ..) in MOBS {
         equipment.on_vanilla_spawn(registry, kind, spawn)?;
@@ -225,6 +259,7 @@ fn spawn_backpack(
 ) -> Option<()> {
     let config = CONFIG.get().copied().unwrap_or_default();
     let kind = mob.type_id();
+    let loot = LOOT_TABLES.get()?.get(kind)?;
     if config.chance <= 0.0
         || matches!(
             reason,
@@ -251,7 +286,7 @@ fn spawn_backpack(
     if equipment.living_armor(mob)?[1] != "minecraft:air" {
         return None;
     }
-    let (_, loot, main, accent) = MOBS.iter().find(|(id, ..)| *id == kind)?;
+    let (_, _, main, accent) = MOBS.iter().find(|(id, ..)| *id == kind)?;
     let regional_difficulty = equipment.regional_difficulty(mob)?;
     let (first, weights) = tier_weights(config, regional_difficulty);
     let tier = roll_index(&weights[first..], random)? + first;
@@ -272,14 +307,16 @@ fn spawn_backpack(
     };
     if config.add_loot {
         let rolls = u32::from(difficulty) + (random.next_u64() % 3) as u32;
-        contents.extend(roll_contents(
-            world,
-            mob,
-            loot,
-            rolls,
-            size - contents.len(),
-            random,
-        ));
+        if let Some(loot) = loot.as_deref() {
+            contents.extend(roll_contents(
+                world,
+                mob,
+                loot,
+                rolls,
+                size - contents.len(),
+                random,
+            ));
+        }
     }
     if !contents.is_empty() {
         let values = contents
@@ -515,13 +552,12 @@ fn roll_contents(
     };
     let [x, y, z] = view.position.map(|p| p.floor() as i32);
     let pos = Pos { x, y, z };
-    let name = format!("minecraft:chests/{table}");
     let mut contents = Vec::new();
     for portion in (0..thirds.div_ceil(3)).map(|i| (thirds - 3 * i).min(3)) {
         let Some(mut items) = loot.roll_entity(
             world,
             pos,
-            &name,
+            table,
             mob.type_id(),
             "minecraft:generic",
             random.next_u64() as i64,
@@ -703,4 +739,67 @@ pub(super) fn bind(raw: &[u8], bag: &mut Bag) -> Option<Vec<u8>> {
     };
     clear_spawn_metadata(custom);
     fastnbt::to_bytes(&fields).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn absent_entity_loot_list_preserves_all_default_tables() {
+        let defaults = entity_loot_tables(None);
+        assert_eq!(defaults.len(), 17);
+        for (kind, table, ..) in MOBS {
+            assert_eq!(
+                defaults.get(*kind),
+                Some(&Some(format!("minecraft:chests/{table}")))
+            );
+        }
+        assert_eq!(entity_loot_tables(Some(br#"{"chance":1}"#)), defaults);
+    }
+
+    #[test]
+    fn configured_mobs_distinguish_eligibility_from_optional_qualified_loot() {
+        let tables = entity_loot_tables(Some(
+            br#"{"entityLootTableList":[
+                "minecraft:creeper|null",
+                "minecraft:creeper|minecraft:chests/jungle_temple_dispenser",
+                "minecraft:witch|null",
+                "minecraft:zombie|pack_example:mob/zombie",
+                "pack_example:other|null"
+            ]}"#,
+        ));
+        assert_eq!(tables.len(), 3);
+        assert_eq!(
+            tables.get("minecraft:creeper").and_then(Option::as_deref),
+            Some("minecraft:chests/jungle_temple_dispenser")
+        );
+        assert_eq!(tables.get("minecraft:witch"), Some(&None));
+        assert_eq!(
+            tables.get("minecraft:zombie").and_then(Option::as_deref),
+            Some("pack_example:mob/zombie")
+        );
+        assert!(!tables.contains_key("minecraft:enderman"));
+        assert!(!tables.contains_key("pack_example:other"));
+    }
+
+    #[test]
+    fn explicit_invalid_entries_do_not_expand_the_callback_domain() {
+        let tables = entity_loot_tables(Some(
+            br#"{"entityLootTableList":[
+                "minecraft:creeper|null",
+                "minecraft:creeper|bad_unqualified",
+                "minecraft:zombie|x:bad|extra",
+                "minecraft:witch|UPPER:case",
+                "minecraft:skeleton|",
+                7
+            ]}"#,
+        ));
+        assert_eq!(
+            tables,
+            HashMap::from([("minecraft:creeper".to_string(), None)])
+        );
+        assert!(entity_loot_tables(Some(br#"{"entityLootTableList":[]}"#)).is_empty());
+        assert!(entity_loot_tables(Some(br#"{"entityLootTableList":null}"#)).is_empty());
+    }
 }
