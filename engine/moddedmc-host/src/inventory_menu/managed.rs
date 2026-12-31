@@ -1034,6 +1034,37 @@ fn apply_mutation_with_before(
     true
 }
 
+// Narrow read-only diagnostic of an ordinary cursor-to-player return.
+// No container, overflow, drop, conversion or return-slot operation is observed.
+fn observes_player_return(
+    transfer: &super::MenuTransfer<'_>,
+    wide: Option<(&[WideStack], &[WideStack])>,
+    converted: Option<usize>,
+    return_slot: Option<usize>,
+    ground: bool,
+) -> bool {
+    tracing::enabled!(
+        target: "moddedmc::managed_menu_outcome",
+        tracing::Level::DEBUG
+    ) && wide.is_none()
+        && converted.is_none()
+        && return_slot.is_none()
+        && !ground
+        && !transfer.before_cursor.is_empty()
+        && transfer.after_cursor.is_empty()
+        && transfer.drops.is_empty()
+        && transfer.overflow.is_empty()
+        && !transfer.container_changed()
+}
+
+fn log_player_return_outcome(outcome: &'static str) {
+    tracing::debug!(
+        target: "moddedmc::managed_menu_outcome",
+        outcome = outcome,
+        "managed player-only persistence"
+    );
+}
+
 #[allow(clippy::too_many_arguments)] // Mirrors the managed-inventory callback ABI one-to-one.
 fn persist_managed(
     kind: Kind,
@@ -1061,36 +1092,20 @@ fn persist_managed(
     if !transfer.drops.is_empty() && transfer.player_save.is_none() {
         return false;
     }
-    // Narrow read-only diagnostic of an ordinary cursor-to-player return.
-    // No container, overflow, drop, conversion or return-slot operation is observed.
-    let observe_player_return = tracing::enabled!(
-        target: "moddedmc::managed_menu_outcome",
-        tracing::Level::DEBUG
-    ) && wide.is_none()
-        && converted.is_none()
-        && return_slot.is_none()
-        && !ground
-        && !transfer.before_cursor.is_empty()
-        && transfer.after_cursor.is_empty()
-        && transfer.drops.is_empty()
-        && transfer.overflow.is_empty()
-        && !transfer.container_changed();
+    let observe_player_return =
+        observes_player_return(transfer, wide, converted, return_slot, ground);
     let checkpoint = match transfer.player_save {
-        Some(_) => match crate::menu_checkpoint::Pending::prepare_with_conversion(
-            player, transfer, wide, converted, ground,
-        ) {
-            Some(checkpoint) => Some(checkpoint),
-            None => {
+        Some(_) => {
+            let Some(checkpoint) = crate::menu_checkpoint::Pending::prepare_with_conversion(
+                player, transfer, wide, converted, ground,
+            ) else {
                 if observe_player_return {
-                    tracing::debug!(
-                        target: "moddedmc::managed_menu_outcome",
-                        outcome = "player_checkpoint_prepare_refused",
-                        "managed player-only persistence"
-                    );
+                    log_player_return_outcome("player_checkpoint_prepare_refused");
                 }
                 return false;
-            }
-        },
+            };
+            Some(checkpoint)
+        }
         None if converted.is_some() => return false,
         None => None,
     };
@@ -1107,11 +1122,7 @@ fn persist_managed(
                 (false, true) => "player_no_checkpoint_accepted",
                 (false, false) => "player_required_checkpoint_missing",
             };
-            tracing::debug!(
-                target: "moddedmc::managed_menu_outcome",
-                outcome = outcome,
-                "managed player-only persistence"
-            );
+            log_player_return_outcome(outcome);
         }
         return committed;
     }

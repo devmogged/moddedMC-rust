@@ -1611,7 +1611,7 @@ mod tests {
             insert: false,
         };
         let mut state = State {
-            stacks: vec![old.clone(), ItemStack::EMPTY.clone()],
+            stacks: vec![old, ItemStack::EMPTY.clone()],
             access: vec![closed, closed],
             policies: vec![0, 0],
             controls: 0,
@@ -1645,7 +1645,7 @@ mod tests {
                 ItemStack::EMPTY.clone()
             ]
         ));
-        let mut changed_component = new.clone();
+        let mut changed_component = new;
         let mut data = pumpkin_nbt::compound::NbtCompound::new();
         data.put_int("unrelated", 1);
         changed_component.set_data_component(CustomDataImpl::new(data));
