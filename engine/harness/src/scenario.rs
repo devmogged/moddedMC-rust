@@ -947,7 +947,7 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
                     .parse::<f32>()
                     .is_ok_and(|pitch| (-90.0..=90.0).contains(&pitch))
         }
-        ("attack", [entity, position @ ..]) => {
+        ("attack" | "attack-current", [entity, position @ ..]) => {
             pumpkin_data::entity::EntityType::from_name(entity).is_some() && coords(position)
         }
         ("attack-dragon-part", [part, position @ ..]) => {
@@ -1321,6 +1321,24 @@ fn uncomment(raw: &str) -> (&str, &str) {
 #[cfg(test)]
 mod one_tunnel_scenario_tests {
     use super::{Action, Path, fixture, fixture_destination_prefix, parse, parse_client};
+
+    #[test]
+    fn current_attack_grammar_requires_exact_carrier_and_finite_position() {
+        assert!(super::valid_bot_action("attack", "wolf 1034.5 150 1032.5"));
+        assert!(super::valid_bot_action(
+            "attack-current",
+            "wolf 1034.5 150 1032.5"
+        ));
+        for invalid in [
+            "wolf 1034.5 150",
+            "wolf 1034.5 150 1032.5 1",
+            "wolf NaN 150 1032.5",
+            "wolf 1034.5 inf 1032.5",
+            "not_an_entity 1034.5 150 1032.5",
+        ] {
+            assert!(!super::valid_bot_action("attack-current", invalid));
+        }
+    }
 
     #[test]
     fn unicode_stock_expectations_and_comments_keep_exact_utf8_boundaries() -> Result<(), String> {
