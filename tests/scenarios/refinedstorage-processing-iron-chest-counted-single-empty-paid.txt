@@ -1,0 +1,519 @@
+# Exact paid single-kind counted item Processing order: ordinary 54-slot single Iron Storage Chest, Empty mode
+# packages: refinedstorage.mmc sophisticated-storage.mmc
+# -Seed 6754
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6754001: 0 tick\(s\)$ && tick query completed 6754001
+cmd forceload add 1018 1018 1032 1032
+cmd tick sprint 8t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6754002: 8 tick\(s\)$ && tick query completed 6754002
+await-cmd 45 \bRF_CHEST_IRON_COUNT_ARENA$ && execute if loaded 1018 99 1018 if loaded 1026 100 1023 if loaded 1022 100 1025 if loaded 1025 100 1026 run say RF_CHEST_IRON_COUNT_ARENA
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1018 99 1018 1032 99 1032 minecraft:smooth_stone
+cmd fill 1018 100 1018 1032 106 1032 minecraft:air
+cmd setworldspawn 1026 100 1029
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1025 100 1024 refinedstorage:1k_storage_block
+cmd setblock 1024 100 1025 refinedstorage:grid[facing=south]
+cmd setblock 1025 100 1026 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1026 100 1024 refinedstorage:autocrafter[facing=north]
+cmd setblock 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false]
+cmd setblock 1023 100 1025 refinedstorage:importer[facing=west]
+cmd setblock 1022 100 1025 minecraft:barrel[facing=west]
+cmd data merge block 1025 100 1026 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675401}}},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675404}}},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd tick sprint 12t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6754003: 20 tick\(s\)$ && tick query completed 6754003
+await-cmd 45 \bRF_CHEST_IRON_COUNT_EMPTY_WORLD$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] if block 1026 100 1024 refinedstorage:autocrafter if block 1024 100 1025 refinedstorage:grid[active=true] unless data block 1026 100 1023 Items[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[0] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] unless data block 1026 100 1023 UpgradeItems[0] run say RF_CHEST_IRON_COUNT_EMPTY_WORLD
+botstart IronChestCount
+await 30 \[bot\] joined as IronChestCount
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival IronChestCount
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754004: 32 tick\(s\)$ && tick query completed 6754004
+await-cmd 35 IronChestCount has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity IronChestCount UUID
+cmd item replace entity IronChestCount hotbar.0 with refinedstorage:pattern 1
+cmd item replace entity IronChestCount hotbar.1 with minecraft:amethyst_shard[minecraft:custom_data={CountBatch:675401}] 20
+cmd item replace entity IronChestCount hotbar.4 with minecraft:emerald[minecraft:custom_data={CountBatch:675404}] 2
+cmd item replace entity IronChestCount hotbar.5 with minecraft:diamond[minecraft:custom_data={CountBatch:675405}] 3
+await-cmd 45 \bRF_CHEST_IRON_COUNT_FUNDS$ && execute if entity @a[name=IronChestCount,gamemode=survival] if data entity IronChestCount Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675401}}}] if data entity IronChestCount Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675404}}}] if data entity IronChestCount Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675405}}}] if data entity IronChestCount {Health:20.0f} unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_FUNDS
+await-cmd 35 has the following (block|entity) data: .+ && data get entity IronChestCount Inventory
+cmd tp IronChestCount 1022.5 100 1024.5 270 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754005: 36 tick\(s\)$ && tick query completed 6754005
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754006: 40 tick\(s\)$ && tick query completed 6754006
+bot look-at 1025.05 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1025\.05 100\.5 1024\.5$
+bot use 1025 100 1024 west
+await 15 ^\[bot\] did: use 1025 100 1024 west$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754007: 52 tick\(s\)$ && tick query completed 6754007
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754008: 64 tick\(s\)$ && tick query completed 6754008
+await-cmd 45 \bRF_CHEST_IRON_COUNT_DIGITAL_REAL_INPUTS$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675401}}},amount:20L}] unless data entity IronChestCount Inventory[{id:"minecraft:amethyst_shard"}] unless data block 1026 100 1023 UpgradeItems[0] unless data block 1026 100 1023 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_DIGITAL_REAL_INPUTS
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity IronChestCount Inventory
+cmd tp IronChestCount 1025.5 100 1029.5 180 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754009: 68 tick\(s\)$ && tick query completed 6754009
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754010: 72 tick\(s\)$ && tick query completed 6754010
+bot look-at 1025.5 100.5 1026.95
+await 15 ^\[bot\] did: look-at 1025\.5 100\.5 1026\.95$
+bot use 1025 100 1026 south
+await 15 ^\[bot\] did: use 1025 100 1026 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754011: 84 tick\(s\)$ && tick query completed 6754011
+cmd tp IronChestCount 1029.5 100 1024.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754012: 88 tick\(s\)$ && tick query completed 6754012
+bot look-at 1026.95 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1024\.5$
+bot use 1026 100 1024 east
+await 15 ^\[bot\] did: use 1026 100 1024 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754013: 100 tick\(s\)$ && tick query completed 6754013
+await-cmd 45 \bRF_CHEST_IRON_COUNT_PATTERN_PAID$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1024 refinedstorage_autocrafting.patterns[0] unless data entity IronChestCount Inventory[{id:"refinedstorage:pattern"}] unless data block 1026 100 1023 UpgradeItems[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_PATTERN_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754014: 104 tick\(s\)$ && tick query completed 6754014
+bot look-at 1026.95 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1024\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1024 east
+await 15 ^\[bot\] did: use 1026 100 1024 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754015: 116 tick\(s\)$ && tick query completed 6754015
+bot expect inventory-within 12 slot 0 minecraft:emerald 1
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754016: 128 tick\(s\)$ && tick query completed 6754016
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754017: 140 tick\(s\)$ && tick query completed 6754017
+await-cmd 45 \bRF_CHEST_IRON_COUNT_EMPTY_MODE$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:0b} unless data block 1026 100 1023 Items[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675401}}},amount:20L}] run say RF_CHEST_IRON_COUNT_EMPTY_MODE
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754018: 152 tick\(s\)$ && tick query completed 6754018
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754019: 160 tick\(s\)$ && tick query completed 6754019
+cmd tick sprint 70t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754020: 230 tick\(s\)$ && tick query completed 6754020
+await-cmd 45 \bRF_CHEST_IRON_COUNT_FIRST_WHOLE$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675401}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675404}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675401}}},amount:10L}] unless data entity IronChestCount Inventory[{id:"minecraft:amethyst_shard"}] if data entity IronChestCount Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675404}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_FIRST_WHOLE
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity IronChestCount Inventory
+bot quit
+stop
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6754021: 230 tick\(s\)$ && tick query completed 6754021
+botstart IronChestCount
+await 30 \[bot\] joined as IronChestCount
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival IronChestCount
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754022: 242 tick\(s\)$ && tick query completed 6754022
+await-cmd 35 IronChestCount has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity IronChestCount UUID
+await-cmd 45 \bRF_CHEST_IRON_COUNT_FIRST_COLD$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] if entity @a[name=IronChestCount,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675401}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675404}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675401}}},amount:10L}] if data entity IronChestCount Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675404}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_FIRST_COLD
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity IronChestCount Inventory
+cmd tp IronChestCount 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754023: 246 tick\(s\)$ && tick query completed 6754023
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754024: 250 tick\(s\)$ && tick query completed 6754024
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754025: 262 tick\(s\)$ && tick query completed 6754025
+bot expect inventory-within 12 menu 90
+bot expect inventory-within 12 slot 44 minecraft:air 0
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 10
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754026: 270 tick\(s\)$ && tick query completed 6754026
+cmd tp IronChestCount 1019.5 100 1025.5 270 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754027: 274 tick\(s\)$ && tick query completed 6754027
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754028: 278 tick\(s\)$ && tick query completed 6754028
+bot look-at 1022.05 100.5 1025.5
+await 15 ^\[bot\] did: look-at 1022\.05 100\.5 1025\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1022 100 1025 west
+await 15 ^\[bot\] did: use 1022 100 1025 west$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754029: 290 tick\(s\)$ && tick query completed 6754029
+bot expect inventory-within 12 slot 58 minecraft:emerald 2
+bot inventory-click 58 right
+await 15 ^\[bot\] did: inventory-click 58 right$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754030: 302 tick\(s\)$ && tick query completed 6754030
+bot expect inventory-within 12 cursor minecraft:emerald 1
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754031: 314 tick\(s\)$ && tick query completed 6754031
+bot expect inventory-within 12 cursor minecraft:air 0
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754032: 322 tick\(s\)$ && tick query completed 6754032
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754033: 402 tick\(s\)$ && tick query completed 6754033
+await-cmd 45 \bRF_CHEST_IRON_COUNT_FIRST_RECEIPT_LOCKED$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675401}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675404}}},amount:1L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675401}}},amount:10L}] if data entity IronChestCount Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675404}}}] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_FIRST_RECEIPT_LOCKED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+cmd tp IronChestCount 1029.5 100 1024.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754034: 406 tick\(s\)$ && tick query completed 6754034
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754035: 410 tick\(s\)$ && tick query completed 6754035
+bot look-at 1026.95 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1024\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1024 east
+await 15 ^\[bot\] did: use 1026 100 1024 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754036: 422 tick\(s\)$ && tick query completed 6754036
+bot expect inventory-within 12 slot 0 minecraft:emerald 1
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754037: 434 tick\(s\)$ && tick query completed 6754037
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754038: 442 tick\(s\)$ && tick query completed 6754038
+cmd tick sprint 55t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754039: 497 tick\(s\)$ && tick query completed 6754039
+await-cmd 45 \bRF_CHEST_IRON_COUNT_SECOND_ESCROW$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675401}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CountBatch:675401}}}}] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675404}}},amount:1L}] unless data entity IronChestCount Inventory[{id:"minecraft:amethyst_shard"}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_SECOND_ESCROW
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+cmd tp IronChestCount 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754040: 501 tick\(s\)$ && tick query completed 6754040
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754041: 505 tick\(s\)$ && tick query completed 6754041
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754042: 517 tick\(s\)$ && tick query completed 6754042
+bot expect inventory-within 12 menu 90
+bot expect inventory-within 12 slot 44 minecraft:air 0
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 10
+bot expect inventory-within 12 slot 86 minecraft:diamond 3
+bot expect inventory-within 12 cursor minecraft:air 0
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 53 left
+await 15 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754043: 537 tick\(s\)$ && tick query completed 6754043
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+bot expect inventory-within 12 slot 0 minecraft:air 0
+bot inventory-click 86 left
+await 15 ^\[bot\] did: inventory-click 86 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754044: 549 tick\(s\)$ && tick query completed 6754044
+bot expect inventory-within 12 cursor minecraft:diamond 3
+bot inventory-click 8 left
+await 15 ^\[bot\] did: inventory-click 8 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754045: 561 tick\(s\)$ && tick query completed 6754045
+bot expect inventory-within 12 slot 8 minecraft:diamond 3
+bot expect inventory-within 12 cursor minecraft:air 0
+await-cmd 45 \bRF_CHEST_IRON_COUNT_TAIL_DECOY_PAID$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675401}}}] if data block 1026 100 1023 Items[{Slot:53b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675405}}}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CountBatch:675401}}}}] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675404}}},amount:1L}] unless data entity IronChestCount Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CountBatch:675405}}}] unless data entity IronChestCount Inventory[{id:"minecraft:amethyst_shard"}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_TAIL_DECOY_PAID
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity IronChestCount Inventory
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 53 left
+await 15 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754046: 581 tick\(s\)$ && tick query completed 6754046
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 10
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754047: 593 tick\(s\)$ && tick query completed 6754047
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754048: 613 tick\(s\)$ && tick query completed 6754048
+await-cmd 45 \bRF_CHEST_IRON_COUNT_TAIL_ONLY_REMAINS_LOCKED$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] unless data block 1026 100 1023 Items[{Slot:0b}] if data block 1026 100 1023 Items[{Slot:53b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675405}}}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CountBatch:675401}}}}] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675404}}},amount:1L}] if data entity IronChestCount Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675401}}}] unless data entity IronChestCount Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CountBatch:675405}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_TAIL_ONLY_REMAINS_LOCKED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity IronChestCount Inventory
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 53 left
+await 15 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754049: 633 tick\(s\)$ && tick query completed 6754049
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 8 minecraft:diamond 3
+bot inventory-click 8 left
+await 15 ^\[bot\] did: inventory-click 8 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754050: 645 tick\(s\)$ && tick query completed 6754050
+bot expect inventory-within 12 cursor minecraft:diamond 3
+bot inventory-click 86 left
+await 15 ^\[bot\] did: inventory-click 86 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754051: 657 tick\(s\)$ && tick query completed 6754051
+bot expect inventory-within 12 cursor minecraft:air 0
+bot expect inventory-within 12 slot 86 minecraft:diamond 3
+await-cmd 45 \bRF_CHEST_IRON_COUNT_TAIL_DECOY_RETURNED$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] unless data block 1026 100 1023 Items[{Slot:53b}] if data entity IronChestCount Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675405}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_TAIL_DECOY_RETURNED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity IronChestCount Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754052: 665 tick\(s\)$ && tick query completed 6754052
+cmd tick sprint 70t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754053: 735 tick\(s\)$ && tick query completed 6754053
+await-cmd 45 \bRF_CHEST_IRON_COUNT_SECOND_WHOLE_ON_EMPTY$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675401}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675404}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675404}}},amount:1L}] if data entity IronChestCount Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675401}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_SECOND_WHOLE_ON_EMPTY
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity IronChestCount Inventory
+bot quit
+stop
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6754054: 735 tick\(s\)$ && tick query completed 6754054
+botstart IronChestCount
+await 30 \[bot\] joined as IronChestCount
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival IronChestCount
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754055: 747 tick\(s\)$ && tick query completed 6754055
+await-cmd 35 IronChestCount has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity IronChestCount UUID
+await-cmd 45 \bRF_CHEST_IRON_COUNT_SECOND_COLD$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] if entity @a[name=IronChestCount,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675401}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675404}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675404}}},amount:1L}] if data entity IronChestCount Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675401}}}] if data entity IronChestCount Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675404}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_SECOND_COLD
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity IronChestCount Inventory
+cmd tp IronChestCount 1019.5 100 1025.5 270 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754056: 751 tick\(s\)$ && tick query completed 6754056
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754057: 755 tick\(s\)$ && tick query completed 6754057
+bot look-at 1022.05 100.5 1025.5
+await 15 ^\[bot\] did: look-at 1022\.05 100\.5 1025\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1022 100 1025 west
+await 15 ^\[bot\] did: use 1022 100 1025 west$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754058: 767 tick\(s\)$ && tick query completed 6754058
+bot expect inventory-within 12 slot 58 minecraft:emerald 1
+bot inventory-click 58 right
+await 15 ^\[bot\] did: inventory-click 58 right$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754059: 779 tick\(s\)$ && tick query completed 6754059
+bot expect inventory-within 12 cursor minecraft:emerald 1
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754060: 791 tick\(s\)$ && tick query completed 6754060
+bot expect inventory-within 12 cursor minecraft:air 0
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754061: 799 tick\(s\)$ && tick query completed 6754061
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754062: 879 tick\(s\)$ && tick query completed 6754062
+await-cmd 45 \bRF_CHEST_IRON_COUNT_SECOND_RECEIPT_LOCKED$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675401}}}] unless data block 1026 100 1023 Items[{Slot:1b}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675404}}},amount:2L}] unless data entity IronChestCount Inventory[{id:"minecraft:emerald"}] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_SECOND_RECEIPT_LOCKED
+cmd tp IronChestCount 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754063: 883 tick\(s\)$ && tick query completed 6754063
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754064: 887 tick\(s\)$ && tick query completed 6754064
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754065: 899 tick\(s\)$ && tick query completed 6754065
+bot expect inventory-within 12 menu 90
+bot expect inventory-within 12 slot 44 minecraft:air 0
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 10
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754066: 911 tick\(s\)$ && tick query completed 6754066
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754067: 919 tick\(s\)$ && tick query completed 6754067
+cmd tick sprint 30t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754068: 949 tick\(s\)$ && tick query completed 6754068
+await-cmd 45 \bRF_CHEST_IRON_COUNT_FINAL_FREE_LOCK$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] unless data block 1026 100 1023 Items[0] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675404}}},amount:2L}] if data entity IronChestCount Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675401}}}] unless data entity IronChestCount Inventory[{id:"minecraft:emerald"}] if data entity IronChestCount Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675405}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_FINAL_FREE_LOCK
+cmd tp IronChestCount 1024.5 100 1028.5 180 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754069: 953 tick\(s\)$ && tick query completed 6754069
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754070: 957 tick\(s\)$ && tick query completed 6754070
+bot look-at 1024.5 100.5 1025.95
+await 15 ^\[bot\] did: look-at 1024\.5 100\.5 1025\.95$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1024 100 1025 south
+await 15 ^\[bot\] did: use 1024 100 1025 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754071: 969 tick\(s\)$ && tick query completed 6754071
+bot expect inventory-within 12 slot 0 minecraft:emerald 2
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754072: 981 tick\(s\)$ && tick query completed 6754072
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754073: 989 tick\(s\)$ && tick query completed 6754073
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6754074: 1009 tick\(s\)$ && tick query completed 6754074
+await-cmd 45 \bRF_CHEST_IRON_COUNT_FINAL_ALL_PAID$ && execute if block 1026 100 1023 sophisticatedstorage:iron_chest[facing=east,type=single,waterlogged=false] unless data block 1026 100 1023 Items[0] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[0] unless data block 1022 100 1025 Items[0] if data entity IronChestCount Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675401}}}] if data entity IronChestCount Inventory[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675404}}}] if data entity IronChestCount Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675405}}}] if data entity IronChestCount {Health:20.0f} unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_CHEST_IRON_COUNT_FINAL_ALL_PAID
+await-cmd 35 has the following (block|entity) data: .+ && data get entity IronChestCount Inventory
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1022 100 1025
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:

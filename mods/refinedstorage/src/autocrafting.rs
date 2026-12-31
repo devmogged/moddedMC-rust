@@ -671,6 +671,7 @@ mod resource_tests {
             cancelled: false,
             measured_chain: false,
             guarded_items: true,
+            guarded_counted_items: false,
             patterns: vec![TaskPattern {
                 mapping: Some(id),
                 layout,
@@ -686,9 +687,47 @@ mod resource_tests {
         let mapped = decode_task(&saved).ok_or("mapped")?;
         assert_eq!(mapped.patterns[0].mapping, Some(id));
         assert!(mapped.guarded_items);
+        assert!(!mapped.guarded_counted_items);
+        let mut counted = task.clone();
+        counted.guarded_counted_items = true;
+        let mut counted = encode_task(&counted).ok_or("counted saved")?;
+        assert!(
+            decode_task(&counted)
+                .ok_or("counted restored")?
+                .guarded_counted_items
+        );
+        let Value::Compound(fields) = &mut counted else {
+            return Err("counted fields");
+        };
+        fields.remove("guardedItems");
+        assert!(decode_task(&counted).is_none());
         let Value::Compound(fields) = &mut saved else {
             return Err("saved fields");
         };
+        assert!(!fields.contains_key("guardedCountedItems"));
+        fields.insert("guardedCountedItems".into(), Value::Byte(0));
+        assert!(
+            !decode_task(&saved)
+                .ok_or("explicit false counted flag")?
+                .guarded_counted_items
+        );
+        let Value::Compound(fields) = &mut saved else {
+            return Err("saved fields");
+        };
+        fields.insert("guardedCountedItems".into(), Value::Byte(2));
+        assert!(decode_task(&saved).is_none());
+        let Value::Compound(fields) = &mut saved else {
+            return Err("saved fields");
+        };
+        fields.insert(
+            "guardedCountedItems".into(),
+            Value::String("invalid".into()),
+        );
+        assert!(decode_task(&saved).is_none());
+        let Value::Compound(fields) = &mut saved else {
+            return Err("saved fields");
+        };
+        fields.remove("guardedCountedItems");
         fields.insert("guardedItems".into(), Value::String("invalid".into()));
         assert!(decode_task(&saved).is_none());
         let Value::Compound(fields) = &mut saved else {
@@ -1456,6 +1495,12 @@ fn encode_task(task: &Task<Resource>) -> Option<Value> {
     if task.guarded_items {
         fields.insert("guardedItems".into(), Value::Byte(1));
     }
+    if task.guarded_counted_items {
+        if !task.guarded_items {
+            return None;
+        }
+        fields.insert("guardedCountedItems".into(), Value::Byte(1));
+    }
     Some(Value::Compound(fields))
 }
 
@@ -1550,6 +1595,12 @@ fn decode_task(value: &Value) -> Option<Task<Resource>> {
     let Value::Byte(state) = fields.get("state")? else {
         return None;
     };
+    let guarded_items = fields.get("guardedItems").is_some() && get_flag(fields, "guardedItems")?;
+    let guarded_counted_items = match fields.get("guardedCountedItems") {
+        None | Some(Value::Byte(0)) => false,
+        Some(Value::Byte(1)) if guarded_items => true,
+        _ => return None,
+    };
     Some(Task {
         resource: Resource::decode(fields.get("resource")?)?,
         amount: get_long(fields, "amount")?,
@@ -1559,7 +1610,8 @@ fn decode_task(value: &Value) -> Option<Task<Resource>> {
         state: task_state(*state)?,
         cancelled: get_flag(fields, "cancelled")?,
         measured_chain: fields.get("measuredChain").is_some() && get_flag(fields, "measuredChain")?,
-        guarded_items: fields.get("guardedItems").is_some() && get_flag(fields, "guardedItems")?,
+        guarded_items,
+        guarded_counted_items,
         id: get_long(fields, "id").unwrap_or_else(new_task_id),
         started: get_long(fields, "started").unwrap_or_else(now_millis),
         completed_weight: get_long(fields, "completedWeight").unwrap_or(0),

@@ -1,0 +1,443 @@
+# Exact paid single-kind counted item Processing order: ordinary 45-slot Copper Storage Barrel, Never lock, retained nonempty ordinary machine
+# packages: refinedstorage.mmc sophisticated-storage.mmc
+# -Seed 6758
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6758001: 0 tick\(s\)$ && tick query completed 6758001
+cmd forceload add 1018 1018 1032 1032
+cmd tick sprint 8t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6758002: 8 tick\(s\)$ && tick query completed 6758002
+await-cmd 45 \bRF_COUNT_NEVER_ARENA$ && execute if loaded 1018 99 1018 if loaded 1026 100 1023 if loaded 1022 100 1025 if loaded 1025 100 1026 run say RF_COUNT_NEVER_ARENA
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1018 99 1018 1032 99 1032 minecraft:smooth_stone
+cmd fill 1018 100 1018 1032 106 1032 minecraft:air
+cmd setworldspawn 1026 100 1029
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1025 100 1024 refinedstorage:1k_storage_block
+cmd setblock 1024 100 1025 refinedstorage:grid[facing=south]
+cmd setblock 1025 100 1026 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1026 100 1024 refinedstorage:autocrafter[facing=north]
+cmd setblock 1026 100 1023 sophisticatedstorage:copper_barrel[facing=east,vertical_facing=no]
+cmd setblock 1023 100 1025 refinedstorage:importer[facing=west]
+cmd setblock 1022 100 1025 minecraft:barrel[facing=west]
+cmd data merge block 1025 100 1026 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675801}}},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675804}}},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd tick sprint 12t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6758003: 20 tick\(s\)$ && tick query completed 6758003
+await-cmd 45 \bRF_COUNT_NEVER_EMPTY_WORLD$ && execute if block 1026 100 1023 sophisticatedstorage:copper_barrel if block 1026 100 1024 refinedstorage:autocrafter if block 1024 100 1025 refinedstorage:grid[active=true] unless data block 1026 100 1023 Items[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[0] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] unless data block 1026 100 1023 UpgradeItems[0] run say RF_COUNT_NEVER_EMPTY_WORLD
+botstart NeverCountPay
+await 30 \[bot\] joined as NeverCountPay
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival NeverCountPay
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758004: 32 tick\(s\)$ && tick query completed 6758004
+await-cmd 35 NeverCountPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity NeverCountPay UUID
+cmd item replace entity NeverCountPay hotbar.0 with refinedstorage:pattern 1
+cmd item replace entity NeverCountPay hotbar.1 with minecraft:amethyst_shard[minecraft:custom_data={CountBatch:675801}] 20
+cmd item replace entity NeverCountPay hotbar.4 with minecraft:emerald[minecraft:custom_data={CountBatch:675804}] 2
+cmd item replace entity NeverCountPay hotbar.5 with minecraft:diamond[minecraft:custom_data={CountBatch:675805}] 3
+await-cmd 45 \bRF_COUNT_NEVER_FUNDS$ && execute if entity @a[name=NeverCountPay,gamemode=survival] if data entity NeverCountPay Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675801}}}] if data entity NeverCountPay Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675804}}}] if data entity NeverCountPay Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675805}}}] if data entity NeverCountPay {Health:20.0f} unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_FUNDS
+await-cmd 35 has the following (block|entity) data: .+ && data get entity NeverCountPay Inventory
+cmd tp NeverCountPay 1022.5 100 1024.5 270 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758005: 36 tick\(s\)$ && tick query completed 6758005
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758006: 40 tick\(s\)$ && tick query completed 6758006
+bot look-at 1025.05 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1025\.05 100\.5 1024\.5$
+bot use 1025 100 1024 west
+await 15 ^\[bot\] did: use 1025 100 1024 west$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758007: 52 tick\(s\)$ && tick query completed 6758007
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758008: 64 tick\(s\)$ && tick query completed 6758008
+await-cmd 45 \bRF_COUNT_NEVER_DIGITAL_REAL_INPUTS$ && execute if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675801}}},amount:20L}] unless data entity NeverCountPay Inventory[{id:"minecraft:amethyst_shard"}] unless data block 1026 100 1023 UpgradeItems[0] unless data block 1026 100 1023 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_DIGITAL_REAL_INPUTS
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity NeverCountPay Inventory
+cmd tp NeverCountPay 1025.5 100 1029.5 180 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758009: 68 tick\(s\)$ && tick query completed 6758009
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758010: 72 tick\(s\)$ && tick query completed 6758010
+bot look-at 1025.5 100.5 1026.95
+await 15 ^\[bot\] did: look-at 1025\.5 100\.5 1026\.95$
+bot use 1025 100 1026 south
+await 15 ^\[bot\] did: use 1025 100 1026 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758011: 84 tick\(s\)$ && tick query completed 6758011
+cmd tp NeverCountPay 1029.5 100 1024.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758012: 88 tick\(s\)$ && tick query completed 6758012
+bot look-at 1026.95 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1024\.5$
+bot use 1026 100 1024 east
+await 15 ^\[bot\] did: use 1026 100 1024 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758013: 100 tick\(s\)$ && tick query completed 6758013
+await-cmd 45 \bRF_COUNT_NEVER_PATTERN_PAID$ && execute if data block 1026 100 1024 refinedstorage_autocrafting.patterns[0] unless data entity NeverCountPay Inventory[{id:"refinedstorage:pattern"}] unless data block 1026 100 1023 UpgradeItems[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_PATTERN_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758014: 104 tick\(s\)$ && tick query completed 6758014
+bot look-at 1026.95 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1024\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1024 east
+await 15 ^\[bot\] did: use 1026 100 1024 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758015: 116 tick\(s\)$ && tick query completed 6758015
+bot expect inventory-within 12 slot 0 minecraft:emerald 1
+bot expect inventory-within 12 slot 52 minecraft:tripwire_hook 1
+await-cmd 45 \bRF_COUNT_NEVER_NEVER_MODE$ && execute if data block 1026 100 1024 refinedstorage_autocrafting{lm:0,locked:0b} unless data block 1026 100 1023 Items[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675801}}},amount:20L}] run say RF_COUNT_NEVER_NEVER_MODE
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758016: 128 tick\(s\)$ && tick query completed 6758016
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758017: 136 tick\(s\)$ && tick query completed 6758017
+cmd tick sprint 70t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758018: 206 tick\(s\)$ && tick query completed 6758018
+await-cmd 45 \bRF_COUNT_NEVER_FIRST_WHOLE$ && execute if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675801}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:0,locked:0b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675804}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675801}}},amount:10L}] unless data entity NeverCountPay Inventory[{id:"minecraft:amethyst_shard"}] if data entity NeverCountPay Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675804}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_FIRST_WHOLE
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity NeverCountPay Inventory
+bot quit
+stop
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6758019: 206 tick\(s\)$ && tick query completed 6758019
+botstart NeverCountPay
+await 30 \[bot\] joined as NeverCountPay
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival NeverCountPay
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758020: 218 tick\(s\)$ && tick query completed 6758020
+await-cmd 35 NeverCountPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity NeverCountPay UUID
+await-cmd 45 \bRF_COUNT_NEVER_FIRST_COLD$ && execute if entity @a[name=NeverCountPay,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675801}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:0,locked:0b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675804}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675801}}},amount:10L}] if data entity NeverCountPay Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675804}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_FIRST_COLD
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity NeverCountPay Inventory
+cmd tp NeverCountPay 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758021: 222 tick\(s\)$ && tick query completed 6758021
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758022: 226 tick\(s\)$ && tick query completed 6758022
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758023: 238 tick\(s\)$ && tick query completed 6758023
+bot expect inventory-within 12 menu 90
+bot expect inventory-within 12 slot 44 minecraft:air 0
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 10
+bot expect inventory-within 12 slot 86 minecraft:diamond 3
+bot expect inventory-within 12 cursor minecraft:air 0
+bot inventory-click 86 left
+await 15 ^\[bot\] did: inventory-click 86 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758024: 250 tick\(s\)$ && tick query completed 6758024
+bot expect inventory-within 12 cursor minecraft:diamond 3
+bot inventory-click 44 left
+await 15 ^\[bot\] did: inventory-click 44 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758025: 262 tick\(s\)$ && tick query completed 6758025
+bot expect inventory-within 12 slot 44 minecraft:diamond 3
+bot expect inventory-within 12 cursor minecraft:air 0
+await-cmd 45 \bRF_COUNT_NEVER_TAIL_DECOY_PAID$ && execute if entity @a[name=NeverCountPay,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675801}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1023 Items[{Slot:44b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675805}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:0,locked:0b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675804}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[1] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675801}}},amount:10L}] if data entity NeverCountPay Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675804}}}] unless data entity NeverCountPay Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CountBatch:675805}}}] unless data entity NeverCountPay Inventory[{id:"minecraft:amethyst_shard"}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_TAIL_DECOY_PAID
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity NeverCountPay Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758026: 270 tick\(s\)$ && tick query completed 6758026
+cmd tp NeverCountPay 1019.5 100 1025.5 270 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758027: 274 tick\(s\)$ && tick query completed 6758027
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758028: 278 tick\(s\)$ && tick query completed 6758028
+bot look-at 1022.05 100.5 1025.5
+await 15 ^\[bot\] did: look-at 1022\.05 100\.5 1025\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1022 100 1025 west
+await 15 ^\[bot\] did: use 1022 100 1025 west$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758029: 290 tick\(s\)$ && tick query completed 6758029
+bot expect inventory-within 12 slot 58 minecraft:emerald 2
+bot inventory-click 58 right
+await 15 ^\[bot\] did: inventory-click 58 right$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758030: 302 tick\(s\)$ && tick query completed 6758030
+bot expect inventory-within 12 cursor minecraft:emerald 1
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758031: 314 tick\(s\)$ && tick query completed 6758031
+bot expect inventory-within 12 cursor minecraft:air 0
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758032: 322 tick\(s\)$ && tick query completed 6758032
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758033: 402 tick\(s\)$ && tick query completed 6758033
+await-cmd 45 \bRF_COUNT_NEVER_FIRST_RECEIPT_NEVER_UNLOCKED$ && execute if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675801}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:0,locked:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675804}}},amount:1L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675801}}},amount:10L}] if data entity NeverCountPay Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675804}}}] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] if data block 1026 100 1023 Items[{Slot:44b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675805}}}] unless data entity NeverCountPay Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CountBatch:675805}}}] run say RF_COUNT_NEVER_FIRST_RECEIPT_NEVER_UNLOCKED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+cmd tp NeverCountPay 1029.5 100 1024.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758034: 406 tick\(s\)$ && tick query completed 6758034
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758035: 410 tick\(s\)$ && tick query completed 6758035
+bot look-at 1026.95 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1024\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1024 east
+await 15 ^\[bot\] did: use 1026 100 1024 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758036: 422 tick\(s\)$ && tick query completed 6758036
+bot expect inventory-within 12 slot 0 minecraft:emerald 1
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758037: 434 tick\(s\)$ && tick query completed 6758037
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758038: 442 tick\(s\)$ && tick query completed 6758038
+cmd tick sprint 55t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758039: 497 tick\(s\)$ && tick query completed 6758039
+await-cmd 45 \bRF_COUNT_NEVER_SECOND_WHOLE_WITH_NONEMPTY$ && execute if entity @a[name=NeverCountPay,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675801}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1023 Items[{Slot:44b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675805}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:0,locked:0b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675804}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[1] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675804}}},amount:1L}] if data entity NeverCountPay Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675804}}}] unless data entity NeverCountPay Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CountBatch:675805}}}] unless data entity NeverCountPay Inventory[{id:"minecraft:amethyst_shard"}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_SECOND_WHOLE_WITH_NONEMPTY
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity NeverCountPay Inventory
+bot quit
+stop
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6758040: 497 tick\(s\)$ && tick query completed 6758040
+botstart NeverCountPay
+await 30 \[bot\] joined as NeverCountPay
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival NeverCountPay
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758041: 509 tick\(s\)$ && tick query completed 6758041
+await-cmd 35 NeverCountPay has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity NeverCountPay UUID
+await-cmd 45 \bRF_COUNT_NEVER_SECOND_COLD_RETAINS_BOTH$ && execute if entity @a[name=NeverCountPay,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675801}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1023 Items[{Slot:44b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675805}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:0,locked:0b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675804}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[1] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675804}}},amount:1L}] if data entity NeverCountPay Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675804}}}] unless data entity NeverCountPay Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CountBatch:675805}}}] unless data entity NeverCountPay Inventory[{id:"minecraft:amethyst_shard"}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_SECOND_COLD_RETAINS_BOTH
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity NeverCountPay Inventory
+cmd tp NeverCountPay 1019.5 100 1025.5 270 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758042: 513 tick\(s\)$ && tick query completed 6758042
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758043: 517 tick\(s\)$ && tick query completed 6758043
+bot look-at 1022.05 100.5 1025.5
+await 15 ^\[bot\] did: look-at 1022\.05 100\.5 1025\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1022 100 1025 west
+await 15 ^\[bot\] did: use 1022 100 1025 west$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758044: 529 tick\(s\)$ && tick query completed 6758044
+bot expect inventory-within 12 slot 58 minecraft:emerald 1
+bot inventory-click 58 right
+await 15 ^\[bot\] did: inventory-click 58 right$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758045: 541 tick\(s\)$ && tick query completed 6758045
+bot expect inventory-within 12 cursor minecraft:emerald 1
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758046: 553 tick\(s\)$ && tick query completed 6758046
+bot expect inventory-within 12 cursor minecraft:air 0
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758047: 561 tick\(s\)$ && tick query completed 6758047
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758048: 641 tick\(s\)$ && tick query completed 6758048
+await-cmd 45 \bRF_COUNT_NEVER_SECOND_RECEIPT_NEVER_UNLOCKED$ && execute if entity @a[name=NeverCountPay,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675801}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1023 Items[{Slot:44b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675805}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:0,locked:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675804}}},amount:2L}] unless data entity NeverCountPay Inventory[{id:"minecraft:emerald"}] unless data block 1022 100 1025 Items[0] unless data entity NeverCountPay Inventory[{id:"minecraft:amethyst_shard"}] unless data entity NeverCountPay Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CountBatch:675805}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_SECOND_RECEIPT_NEVER_UNLOCKED
+cmd tp NeverCountPay 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758049: 645 tick\(s\)$ && tick query completed 6758049
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758050: 649 tick\(s\)$ && tick query completed 6758050
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758051: 661 tick\(s\)$ && tick query completed 6758051
+bot expect inventory-within 12 menu 90
+bot expect inventory-within 12 slot 44 minecraft:diamond 3
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 20
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758052: 673 tick\(s\)$ && tick query completed 6758052
+await-cmd 45 \bRF_COUNT_NEVER_PAID_TWENTY_RETURNED_TAIL_RETAINED$ && execute if entity @a[name=NeverCountPay,gamemode=survival] unless data block 1026 100 1023 Items[{Slot:0b}] if data block 1026 100 1023 Items[{Slot:44b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675805}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:0,locked:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675804}}},amount:2L}] if data entity NeverCountPay Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675801}}}] unless data entity NeverCountPay Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CountBatch:675805}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_PAID_TWENTY_RETURNED_TAIL_RETAINED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity NeverCountPay Inventory
+bot expect inventory-within 12 slot 44 minecraft:diamond 3
+bot expect inventory-within 12 slot 86 minecraft:air 0
+bot inventory-click 44 left
+await 15 ^\[bot\] did: inventory-click 44 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758053: 685 tick\(s\)$ && tick query completed 6758053
+bot expect inventory-within 12 cursor minecraft:diamond 3
+bot inventory-click 86 left
+await 15 ^\[bot\] did: inventory-click 86 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758054: 697 tick\(s\)$ && tick query completed 6758054
+bot expect inventory-within 12 cursor minecraft:air 0
+bot expect inventory-within 12 slot 86 minecraft:diamond 3
+await-cmd 45 \bRF_COUNT_NEVER_TAIL_DECOY_RETURNED$ && execute unless data block 1026 100 1023 Items[{Slot:44b}] if data entity NeverCountPay Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675805}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:0,locked:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_TAIL_DECOY_RETURNED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity NeverCountPay Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758055: 705 tick\(s\)$ && tick query completed 6758055
+cmd tick sprint 30t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758056: 735 tick\(s\)$ && tick query completed 6758056
+await-cmd 45 \bRF_COUNT_NEVER_FINAL_FREE_LOCK$ && execute unless data block 1026 100 1023 Items[0] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:0,locked:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675804}}},amount:2L}] if data entity NeverCountPay Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675801}}}] unless data entity NeverCountPay Inventory[{id:"minecraft:emerald"}] if data entity NeverCountPay Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675805}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_FINAL_FREE_LOCK
+cmd tp NeverCountPay 1024.5 100 1028.5 180 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758057: 739 tick\(s\)$ && tick query completed 6758057
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758058: 743 tick\(s\)$ && tick query completed 6758058
+bot look-at 1024.5 100.5 1025.95
+await 15 ^\[bot\] did: look-at 1024\.5 100\.5 1025\.95$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1024 100 1025 south
+await 15 ^\[bot\] did: use 1024 100 1025 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758059: 755 tick\(s\)$ && tick query completed 6758059
+bot expect inventory-within 12 slot 0 minecraft:emerald 2
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758060: 767 tick\(s\)$ && tick query completed 6758060
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758061: 775 tick\(s\)$ && tick query completed 6758061
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6758062: 795 tick\(s\)$ && tick query completed 6758062
+await-cmd 45 \bRF_COUNT_NEVER_FINAL_ALL_PAID$ && execute unless data block 1026 100 1023 Items[0] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:0,locked:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[0] unless data block 1022 100 1025 Items[0] if data entity NeverCountPay Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675801}}}] if data entity NeverCountPay Inventory[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675804}}}] if data entity NeverCountPay Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675805}}}] if data entity NeverCountPay {Health:20.0f} unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_NEVER_FINAL_ALL_PAID
+await-cmd 35 has the following (block|entity) data: .+ && data get entity NeverCountPay Inventory
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1022 100 1025
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:

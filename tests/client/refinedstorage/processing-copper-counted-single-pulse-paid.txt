@@ -1,0 +1,649 @@
+# Exact paid single-kind counted item Processing order: ordinary 45-slot Copper Storage Barrel, Pulse lock
+# packages: refinedstorage.mmc sophisticated-storage.mmc
+seed 6755
+area 1018 98 1018 1032 108 1032
+properties save-player-data=true
+properties gamemode=survival
+gamerules deterministic
+start
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd forceload add 1018 1018 1032 1032
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+cmd execute if loaded 1018 99 1018 if loaded 1026 100 1023 if loaded 1022 100 1025 if loaded 1025 100 1026 run say RF_COUNT_PULSE_ARENA
+expect \bRF_COUNT_PULSE_ARENA$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1018 99 1018 1032 99 1032 minecraft:smooth_stone
+cmd fill 1018 100 1018 1032 106 1032 minecraft:air
+cmd setworldspawn 1026 100 1029
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1025 100 1024 refinedstorage:1k_storage_block
+cmd setblock 1024 100 1025 refinedstorage:grid[facing=south]
+cmd setblock 1025 100 1026 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1026 100 1024 refinedstorage:autocrafter[facing=north]
+cmd setblock 1026 101 1024 minecraft:lever[face=floor,facing=south,powered=false]
+cmd setblock 1026 100 1023 sophisticatedstorage:copper_barrel[facing=east,vertical_facing=no]
+cmd setblock 1023 100 1025 refinedstorage:importer[facing=west]
+cmd setblock 1022 100 1025 minecraft:barrel[facing=west]
+cmd data merge block 1025 100 1026 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 20 tick\(s\)$
+cmd execute if block 1026 100 1023 sophisticatedstorage:copper_barrel if block 1026 100 1024 refinedstorage:autocrafter if block 1024 100 1025 refinedstorage:grid[active=true] unless data block 1026 100 1023 Items[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[0] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] unless data block 1026 100 1023 UpgradeItems[0] run say RF_COUNT_PULSE_EMPTY_WORLD
+expect \bRF_COUNT_PULSE_EMPTY_WORLD$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 32 tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern 1
+cmd item replace entity TestClient hotbar.1 with minecraft:amethyst_shard[minecraft:custom_data={CountBatch:675501}] 20
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={CountBatch:675504}] 2
+cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:custom_data={CountBatch:675505}] 3
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675501}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675504}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675505}}}] if data entity TestClient {Health:20.0f} unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_PULSE_FUNDS
+expect \bRF_COUNT_PULSE_FUNDS$
+cmd data get entity TestClient Inventory
+expect has the following (block|entity) data: .+
+cmd tp TestClient 1022.5 100 1024.5 270 20
+client wait_position {"pos":[1022.5,100,1024.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 36 tick\(s\)$
+client hotbar_select {"slot":1}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+client look_at {"pos":[1025.05,100.5,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 52 tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 64 tick\(s\)$
+cmd execute if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675501}}},amount:20L}] unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard"}] unless data block 1026 100 1023 UpgradeItems[0] unless data block 1026 100 1023 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_PULSE_DIGITAL_REAL_INPUTS
+expect \bRF_COUNT_PULSE_DIGITAL_REAL_INPUTS$
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd data get entity TestClient Inventory
+expect has the following (block|entity) data: .+
+cmd tp TestClient 1025.5 100 1029.5 180 20
+client wait_position {"pos":[1025.5,100,1029.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 68 tick\(s\)$
+client hotbar_select {"slot":0}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 72 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1026]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 84 tick\(s\)$
+cmd tp TestClient 1029.5 100 1024.5 90 20
+client wait_position {"pos":[1029.5,100,1024.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 88 tick\(s\)$
+client look_at {"pos":[1026.95,100.5,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 100 tick\(s\)$
+cmd execute if data block 1026 100 1024 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{id:"refinedstorage:pattern"}] unless data block 1026 100 1023 UpgradeItems[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_PULSE_PATTERN_PAID
+expect \bRF_COUNT_PULSE_PATTERN_PAID$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 104 tick\(s\)$
+client look_at {"pos":[1026.95,100.5,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 116 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 128 tick\(s\)$
+cmd execute if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:0b,wp:0b} unless data block 1026 100 1023 Items[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675501}}},amount:20L}] if block 1026 101 1024 minecraft:lever[powered=false] run say RF_COUNT_PULSE_PULSE_MODE
+expect \bRF_COUNT_PULSE_PULSE_MODE$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 140 tick\(s\)$
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 148 tick\(s\)$
+tick 70
+completed-clock
+cmd time query gametime
+expect ^The game time is 218 tick\(s\)$
+cmd execute if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675504}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675501}}},amount:10L}] unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675504}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] if block 1026 101 1024 minecraft:lever[powered=false] run say RF_COUNT_PULSE_FIRST_WHOLE
+expect \bRF_COUNT_PULSE_FIRST_WHOLE$
+cmd data get block 1026 100 1023
+expect has the following (block|entity) data: .+
+cmd data get block 1026 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd data get entity TestClient Inventory
+expect has the following (block|entity) data: .+
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 218 tick\(s\)$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 230 tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675504}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675501}}},amount:10L}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675504}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] if block 1026 101 1024 minecraft:lever[powered=false] run say RF_COUNT_PULSE_FIRST_COLD
+expect \bRF_COUNT_PULSE_FIRST_COLD$
+cmd data get block 1026 100 1023
+expect has the following (block|entity) data: .+
+cmd data get block 1026 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd data get entity TestClient Inventory
+expect has the following (block|entity) data: .+
+cmd tp TestClient 1029.5 100 1023.5 90 20
+client wait_position {"pos":[1029.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 234 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 238 tick\(s\)$
+client look_at {"pos":[1026.95,100.5,1023.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1023]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 250 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client assert_result {"pointer":"/slots/44/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:amethyst_shard"}
+client assert_result {"pointer":"/slots/0/count","equals":10}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 258 tick\(s\)$
+cmd tp TestClient 1019.5 100 1025.5 270 20
+client wait_position {"pos":[1019.5,100,1025.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 262 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 266 tick\(s\)$
+client look_at {"pos":[1022.05,100.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1022,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 278 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/58/count","equals":2}
+client-step 12 slot_click {"slot":58,"button":1,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 290 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 302 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 310 tick\(s\)$
+tick 80
+completed-clock
+cmd time query gametime
+expect ^The game time is 390 tick\(s\)$
+cmd execute if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}},amount:1L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CountBatch:675501}}},amount:10L}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}}] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] if block 1026 101 1024 minecraft:lever[powered=false] run say RF_COUNT_PULSE_FIRST_RECEIPT_LOCKED
+expect \bRF_COUNT_PULSE_FIRST_RECEIPT_LOCKED$
+cmd data get block 1026 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd tp TestClient 1029.5 100 1024.5 90 20
+client wait_position {"pos":[1029.5,100,1024.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 394 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 398 tick\(s\)$
+client look_at {"pos":[1026.95,100.5,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 410 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 422 tick\(s\)$
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 430 tick\(s\)$
+tick 55
+completed-clock
+cmd time query gametime
+expect ^The game time is 485 tick\(s\)$
+cmd execute if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CountBatch:675501}}}}] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}},amount:1L}] unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard"}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] if block 1026 101 1024 minecraft:lever[powered=false] run say RF_COUNT_PULSE_SECOND_ESCROW
+expect \bRF_COUNT_PULSE_SECOND_ESCROW$
+cmd data get block 1026 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd tp TestClient 1029.5 100 1023.5 90 20
+client wait_position {"pos":[1029.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 489 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 493 tick\(s\)$
+client look_at {"pos":[1026.95,100.5,1023.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1023]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 505 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client assert_result {"pointer":"/slots/44/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:amethyst_shard"}
+client assert_result {"pointer":"/slots/0/count","equals":10}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 517 tick\(s\)$
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 525 tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 545 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data block 1026 100 1023 Items[0] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1026 101 1024 minecraft:lever[powered=false] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CountBatch:675501}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[1] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}},amount:1L}] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675505}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_PULSE_EMPTY_STILL_LOCKED_BEFORE_PULSE
+expect \bRF_COUNT_PULSE_EMPTY_STILL_LOCKED_BEFORE_PULSE$
+cmd data get block 1026 100 1023
+expect has the following (block|entity) data: .+
+cmd data get block 1026 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd data get entity TestClient Inventory
+expect has the following (block|entity) data: .+
+cmd tp TestClient 1026.5 100 1027.5 180 20
+client wait_position {"pos":[1026.5,100,1027.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 549 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 553 tick\(s\)$
+client look_at {"pos":[1026.5,101.14,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,101,1024]}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 569 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data block 1026 100 1023 Items[0] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:1b,wp:1b} if block 1026 101 1024 minecraft:lever[powered=true] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CountBatch:675501}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[1] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}},amount:1L}] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675505}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_PULSE_RISING_STILL_LOCKED
+expect \bRF_COUNT_PULSE_RISING_STILL_LOCKED$
+cmd data get block 1026 100 1023
+expect has the following (block|entity) data: .+
+cmd data get block 1026 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd data get entity TestClient Inventory
+expect has the following (block|entity) data: .+
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 569 tick\(s\)$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 581 tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data block 1026 100 1023 Items[0] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:1b,wp:1b} if block 1026 101 1024 minecraft:lever[powered=true] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CountBatch:675501}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[1] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}},amount:1L}] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675505}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_PULSE_COLD_HIGH_STILL_LOCKED
+expect \bRF_COUNT_PULSE_COLD_HIGH_STILL_LOCKED$
+cmd data get block 1026 100 1023
+expect has the following (block|entity) data: .+
+cmd data get block 1026 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd data get entity TestClient Inventory
+expect has the following (block|entity) data: .+
+cmd tp TestClient 1026.5 100 1027.5 180 20
+client wait_position {"pos":[1026.5,100,1027.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 585 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 589 tick\(s\)$
+client look_at {"pos":[1026.5,101.14,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,101,1024]}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 605 tick\(s\)$
+tick 70
+completed-clock
+cmd time query gametime
+expect ^The game time is 675 tick\(s\)$
+cmd execute if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675504}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}},amount:1L}] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] if block 1026 101 1024 minecraft:lever[powered=false] run say RF_COUNT_PULSE_SECOND_WHOLE_ON_FALLING_PULSE
+expect \bRF_COUNT_PULSE_SECOND_WHOLE_ON_FALLING_PULSE$
+cmd data get block 1026 100 1023
+expect has the following (block|entity) data: .+
+cmd data get block 1026 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd data get entity TestClient Inventory
+expect has the following (block|entity) data: .+
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 675 tick\(s\)$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 687 tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}}] unless data block 1026 100 1023 Items[{Slot:1b}] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b,guardedCountedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CountBatch:675504}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}},amount:1L}] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] if block 1026 101 1024 minecraft:lever[powered=false] run say RF_COUNT_PULSE_SECOND_COLD
+expect \bRF_COUNT_PULSE_SECOND_COLD$
+cmd data get block 1026 100 1023
+expect has the following (block|entity) data: .+
+cmd data get block 1026 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd data get entity TestClient Inventory
+expect has the following (block|entity) data: .+
+cmd tp TestClient 1019.5 100 1025.5 270 20
+client wait_position {"pos":[1019.5,100,1025.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 691 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 695 tick\(s\)$
+client look_at {"pos":[1022.05,100.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1022,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 707 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/58/count","equals":1}
+client-step 12 slot_click {"slot":58,"button":1,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 719 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 731 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 739 tick\(s\)$
+tick 80
+completed-clock
+cmd time query gametime
+expect ^The game time is 819 tick\(s\)$
+cmd execute if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{CountBatch:675501}}}] unless data block 1026 100 1023 Items[{Slot:1b}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}},amount:2L}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] if block 1026 101 1024 minecraft:lever[powered=false] run say RF_COUNT_PULSE_SECOND_RECEIPT_LOCKED
+expect \bRF_COUNT_PULSE_SECOND_RECEIPT_LOCKED$
+cmd tp TestClient 1029.5 100 1023.5 90 20
+client wait_position {"pos":[1029.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 823 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 827 tick\(s\)$
+client look_at {"pos":[1026.95,100.5,1023.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1023]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 839 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client assert_result {"pointer":"/slots/44/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:amethyst_shard"}
+client assert_result {"pointer":"/slots/0/count","equals":10}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 851 tick\(s\)$
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 859 tick\(s\)$
+tick 30
+completed-clock
+cmd time query gametime
+expect ^The game time is 889 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data block 1026 100 1023 Items[0] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:1b,wp:0b} if block 1026 101 1024 minecraft:lever[powered=false] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}},amount:2L}] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675501}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675505}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_PULSE_FINAL_EMPTY_STILL_LOCKED
+expect \bRF_COUNT_PULSE_FINAL_EMPTY_STILL_LOCKED$
+cmd data get block 1026 100 1023
+expect has the following (block|entity) data: .+
+cmd data get block 1026 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd data get entity TestClient Inventory
+expect has the following (block|entity) data: .+
+cmd tp TestClient 1026.5 100 1027.5 180 20
+client wait_position {"pos":[1026.5,100,1027.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 893 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 897 tick\(s\)$
+client look_at {"pos":[1026.5,101.14,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,101,1024]}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 913 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data block 1026 100 1023 Items[0] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:1b,wp:1b} if block 1026 101 1024 minecraft:lever[powered=true] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}},amount:2L}] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675501}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675505}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_COUNT_PULSE_FINAL_RISING_STILL_LOCKED
+expect \bRF_COUNT_PULSE_FINAL_RISING_STILL_LOCKED$
+cmd data get block 1026 100 1023
+expect has the following (block|entity) data: .+
+cmd data get block 1026 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd data get entity TestClient Inventory
+expect has the following (block|entity) data: .+
+cmd tp TestClient 1026.5 100 1027.5 180 20
+client wait_position {"pos":[1026.5,100,1027.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 917 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 921 tick\(s\)$
+client look_at {"pos":[1026.5,101.14,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,101,1024]}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 937 tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 957 tick\(s\)$
+cmd execute unless data block 1026 100 1023 Items[0] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:0b,wp:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CountBatch:675504}}},amount:2L}] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675501}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675505}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] if block 1026 101 1024 minecraft:lever[powered=false] run say RF_COUNT_PULSE_FINAL_FREE_LOCK
+expect \bRF_COUNT_PULSE_FINAL_FREE_LOCK$
+cmd tp TestClient 1024.5 100 1028.5 180 20
+client wait_position {"pos":[1024.5,100,1028.5],"tolerance":0.35}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 961 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 965 tick\(s\)$
+client look_at {"pos":[1024.5,100.5,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 977 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Grid"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 989 tick\(s\)$
+client-step 8 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 997 tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 1017 tick\(s\)$
+cmd execute unless data block 1026 100 1023 Items[0] unless data block 1026 100 1023 UpgradeItems[0] if data block 1026 100 1024 refinedstorage_autocrafting{lm:1,locked:0b,wp:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[0] unless data block 1022 100 1025 Items[0] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{CountBatch:675501}}}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CountBatch:675504}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CountBatch:675505}}}] if data entity TestClient {Health:20.0f} unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] if block 1026 101 1024 minecraft:lever[powered=false] run say RF_COUNT_PULSE_FINAL_ALL_PAID
+expect \bRF_COUNT_PULSE_FINAL_ALL_PAID$
+cmd data get entity TestClient Inventory
+expect has the following (block|entity) data: .+
+cmd data get block 1026 100 1023
+expect has the following (block|entity) data: .+
+cmd data get block 1026 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1025 100 1024
+expect has the following (block|entity) data: .+
+cmd data get block 1022 100 1025
+expect has the following (block|entity) data: .+
+client assert_no_render_errors
+client disconnect
+stop
