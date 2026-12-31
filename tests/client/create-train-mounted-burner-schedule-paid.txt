@@ -1,0 +1,409 @@
+# packages: create.mmc
+# Ordinary docked assembled Blaze Burner conductor: direct paid schedule application, non-controlling Burner refusal, occupied refusal, pause/cold/resume, real departure and empty-hand returned program. Same scoped physical Stock route.
+seed 20270131
+area -15 146 -8 15 160 10
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add -16 -16 15 15
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded -10 150 0 if loaded 10 155 0
+expect ^Test passed$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative TestClient
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 20 tick\(s\)$
+cmd railway 0 151 0
+expect Create railway: Graphs=1
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+cmd tp TestClient -4.5 151 -0.5 90 36
+client wait_position {"pos":[-4.5,151,-0.5],"tolerance":0.03}
+client wait_chunks
+client look_at {"pos":[-6.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-7,151,0]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client look_at {"pos":[-5.5,150.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,150,1]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+cmd station -6 151 1
+expect Track Station targets -7 151 0 Connected
+cmd tp TestClient 5.5 151 -0.5 90 36
+client wait_position {"pos":[5.5,151,-0.5],"tolerance":0.03}
+client wait_chunks
+client look_at {"pos":[3.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,151,0]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client look_at {"pos":[5.5,150.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,1]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 32 tick\(s\)$
+cmd station 5 151 1
+expect ^Track Station targets .* Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,0]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 5 152 0 minecraft:oak_planks
+cmd setblock 6 152 0 minecraft:oak_planks
+cmd setblock 5 153 0 create:blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 6 153 0 create:blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 5 151 2 minecraft:lever[face=floor,facing=north,powered=false]
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 44 tick\(s\)$
+cmd clear TestClient
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:coal[minecraft:custom_data={BurnerScheduleFuel:9720}] 1
+cmd tp TestClient 5.5 151 2.7 180 0
+client wait_position {"pos":[5.5,151,2.7],"tolerance":0.03}
+client wait_chunks
+client look_at {"pos":[5.5,153.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,153,0]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 48 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] if block 5 153 0 create:blaze_burner[blaze=kindled] if block 6 153 0 create:blaze_burner[blaze=smouldering] run say BurnerScheduleFuelPaid
+expect \bBurnerScheduleFuelPaid$
+cmd data get block 5 153 0
+expect ^.*has the following block data: \{.*\}$
+cmd item replace entity TestClient hotbar.0 with create:super_glue 1
+cmd tp TestClient 5.5 151 2.7 180 0
+client wait_position {"pos":[5.5,151,2.7],"tolerance":0.03}
+client wait_chunks
+client look_at {"pos":[6.5,152.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,152,0]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client look_at {"pos":[4.5,153.5,0.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,0]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 56 tick\(s\)$
+cmd execute if entity @e[type=minecraft:marker,x=5,y=152,z=0.5,distance=..1.75] run say BURNER_STRUCTURE_GLUE
+expect BURNER_STRUCTURE_GLUE$
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+cmd tp TestClient 5.5 151 3.5 180 20
+client wait_position {"pos":[5.5,151,3.5],"tolerance":0.03}
+client wait_chunks
+client look_at {"pos":[5.5,151.5,1.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client use {"ticks":1,"sneaking":true}
+client wait_ticks {"ticks":8}
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 76 tick\(s\)$
+cmd station 5 151 1
+expect ^Track Station targets .* Connected .* Docked Carriages=1 WheelPoints=2$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 5 153 0 minecraft:air if block 6 153 0 minecraft:air if block 4 153 0 minecraft:air if block 5 151 2 minecraft:lever[powered=false] unless data entity TestClient Inventory[{Slot:0b}] run say BurnerScheduleDocked
+expect \bBurnerScheduleDocked$
+cmd item replace entity TestClient hotbar.0 with create:schedule 1
+cmd item replace entity TestClient hotbar.1 with create:schedule[minecraft:custom_data={BurnerScheduleSpare:9722}] 1
+cmd item replace entity TestClient hotbar.8 with minecraft:stick[minecraft:custom_data={BurnerScheduleWitness:9799}] 1
+cmd tp TestClient -5.5 151 3.5 180 35
+client wait_position {"pos":[-5.5,151,3.5],"tolerance":0.03}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[-5.5,151.5,1.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Destination selected"}
+client look_at {"pos":[-5.5,155,3.5]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"key.keyboard.down"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+client wait_ticks {"ticks":8}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Schedule condition saved"}
+tick 6
+completed-clock
+cmd time query gametime
+expect ^The game time is 82 tick\(s\)$
+client hotbar_select {"slot":1}
+client look_at {"pos":[-5.5,151.5,1.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Destination selected"}
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BurnerScheduleSpare:9722}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BurnerScheduleWitness:9799}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18,nbt={Item:{id:"create:schedule"}}] run say BurnerScheduleFunds
+expect \bBurnerScheduleFunds$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd tp TestClient 6.5 151 2.7 180 0
+client wait_position {"pos":[6.5,151,2.7],"tolerance":0.03}
+client wait_chunks
+client look_at {"pos":[6.5,153.5,0.5]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"This Blaze Burner is not a train conductor"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 82 tick\(s\)$
+cmd station 5 151 1
+expect ^Track Station targets .* Connected .* Docked Carriages=1 WheelPoints=2$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BurnerScheduleSpare:9722}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BurnerScheduleWitness:9799}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18,nbt={Item:{id:"create:schedule"}}] run say BurnerScheduleWrongBurnerRefused
+expect \bBurnerScheduleWrongBurnerRefused$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd tp TestClient 5.5 151 2.7 180 0
+client wait_position {"pos":[5.5,151,2.7],"tolerance":0.03}
+client wait_chunks
+client look_at {"pos":[5.5,153.5,0.5]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Train Schedule applied to conductor"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 82 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BurnerScheduleSpare:9722}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BurnerScheduleWitness:9799}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18,nbt={Item:{id:"create:schedule"}}] run say BurnerScheduleApplied
+expect \bBurnerScheduleApplied$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 102 tick\(s\)$
+cmd station 5 151 1
+expect ^Track Station targets .* Connected .* Docked Carriages=1 WheelPoints=2 Waiting for redstone$
+client hotbar_select {"slot":1}
+client look_at {"pos":[5.5,153.5,0.5]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Use an empty hand to reclaim the installed schedule"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 102 tick\(s\)$
+cmd station 5 151 1
+expect ^Track Station targets .* Connected .* Docked Carriages=1 WheelPoints=2 Waiting for redstone$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BurnerScheduleSpare:9722}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BurnerScheduleWitness:9799}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18,nbt={Item:{id:"create:schedule"}}] run say BurnerScheduleOccupiedRefusal
+expect \bBurnerScheduleOccupiedRefusal$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client hotbar_select {"slot":0}
+cmd tp TestClient 4.5 151 2.7 180 0
+client wait_position {"pos":[4.5,151,2.7],"tolerance":0.03}
+client wait_chunks
+client look_at {"pos":[4.5,153.5,0.5]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Drive with W/S and steer with A/D"}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 106 tick\(s\)$
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say BURNER_SCHEDULE_REAL_CAB
+expect BURNER_SCHEDULE_REAL_CAB$
+cmd station 5 151 1
+expect ^Track Station targets .* Connected .* Docked Carriages=1 WheelPoints=2 Schedule paused for manual control$
+client sneak {"ticks":4}
+client wait_ticks {"ticks":8}
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 114 tick\(s\)$
+client wait_ticks {"ticks":8}
+cmd station 5 151 1
+expect ^Track Station targets .* Connected .* Docked Carriages=1 WheelPoints=2 Schedule paused for manual control$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BurnerScheduleSpare:9722}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BurnerScheduleWitness:9799}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18,nbt={Item:{id:"create:schedule"}}] run say BurnerSchedulePaused
+expect \bBurnerSchedulePaused$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 114 tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 134 tick\(s\)$
+cmd station 5 151 1
+expect ^Track Station targets .* Connected .* Docked Carriages=1 WheelPoints=2 Schedule paused for manual control$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BurnerScheduleSpare:9722}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BurnerScheduleWitness:9799}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18,nbt={Item:{id:"create:schedule"}}] run say BurnerSchedulePausedCold
+expect \bBurnerSchedulePausedCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client hotbar_select {"slot":1}
+cmd tp TestClient 5.5 151 2.7 180 0
+client wait_position {"pos":[5.5,151,2.7],"tolerance":0.03}
+client wait_chunks
+client look_at {"pos":[5.5,153.5,0.5]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Train Schedule resumed"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 134 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BurnerScheduleSpare:9722}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BurnerScheduleWitness:9799}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18,nbt={Item:{id:"create:schedule"}}] run say BurnerScheduleResumed
+expect \bBurnerScheduleResumed$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 154 tick\(s\)$
+cmd station 5 151 1
+expect ^Track Station targets .* Connected .* Docked Carriages=1 WheelPoints=2 Waiting for redstone$
+client hotbar_select {"slot":0}
+cmd tp TestClient 5.5 151 3.7 180 35
+client wait_position {"pos":[5.5,151,3.7],"tolerance":0.03}
+client wait_chunks
+client look_at {"pos":[5.5,151.2,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,2]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+tick 180
+completed-clock
+cmd time query gametime
+expect ^The game time is 334 tick\(s\)$
+cmd execute if block 5 151 2 minecraft:lever[powered=true]
+expect ^Test passed$
+cmd station -6 151 1
+expect ^Track Station targets .* Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BurnerScheduleSpare:9722}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BurnerScheduleWitness:9799}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18,nbt={Item:{id:"create:schedule"}}] run say BurnerScheduleArrived
+expect \bBurnerScheduleArrived$
+client hotbar_select {"slot":2}
+cmd tp TestClient -5.5 151 2.7 180 0
+client wait_position {"pos":[-5.5,151,2.7],"tolerance":0.03}
+client wait_chunks
+client look_at {"pos":[-5.5,153.5,0.5]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Reclaimed the Train Schedule"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 334 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BurnerScheduleSpare:9722}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BurnerScheduleWitness:9799}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18,nbt={Item:{id:"create:schedule"}}] run say BurnerScheduleReclaimed
+expect \bBurnerScheduleReclaimed$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 354 tick\(s\)$
+cmd station -6 151 1
+expect ^Track Station targets .* Connected .* Docked Carriages=1 WheelPoints=2$
+client hotbar_select {"slot":3}
+client look_at {"pos":[-5.5,153.5,0.5]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+completed-clock
+cmd time query gametime
+expect ^The game time is 354 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BurnerScheduleSpare:9722}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BurnerScheduleWitness:9799}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18,nbt={Item:{id:"create:schedule"}}] run say BurnerScheduleNoDuplicateWarm
+expect \bBurnerScheduleNoDuplicateWarm$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 354 tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 374 tick\(s\)$
+cmd station -6 151 1
+expect ^Track Station targets .* Connected .* Docked Carriages=1 WheelPoints=2$
+client hotbar_select {"slot":3}
+cmd tp TestClient -5.5 151 2.7 180 0
+client wait_position {"pos":[-5.5,151,2.7],"tolerance":0.03}
+client wait_chunks
+client look_at {"pos":[-5.5,153.5,0.5]}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":8}
+completed-clock
+cmd time query gametime
+expect ^The game time is 374 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BurnerScheduleSpare:9722}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BurnerScheduleWitness:9799}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18,nbt={Item:{id:"create:schedule"}}] run say BurnerScheduleNoDuplicateCold
+expect \bBurnerScheduleNoDuplicateCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd clear TestClient create:schedule 0
+expect ^Found 2 matching item
+client disconnect
+reject-log (?i)panicked|trapped|could not save
+stop

@@ -79,6 +79,20 @@ pub(super) fn message(player: Entity<'_>, text: &str) {
     }
 }
 
+fn mounted_schedule_feedback(ctx: &PreUseRay<'_>, text: &str, sound: &str) {
+    message(ctx.player, text);
+    if let (Some(effects), Some(view)) = (crate::EFFECTS.get(), ctx.player.view()) {
+        effects.play_sound(
+            ctx.world,
+            view.position.map(|axis| axis.floor() + 0.5),
+            sound,
+            moddedmc_api::effects::SOUND_PLAYERS,
+            1.0,
+            1.0,
+        );
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct TrainRuntime {
     trains: Option<Vec<Train>>,
@@ -1246,12 +1260,12 @@ impl TrainRuntime {
         }
     }
 
-    /// Companion's advertised empty-hand use produces an ordinary server ray
-    /// even on an air miss. Only a loaded, unobstructed, aligned Controls
-    /// block at the nearest carriage hit can take over; this does not add a
-    /// general client display allowlist.
+    /// Companion's advertised empty-hand use and ordinary held item use
+    /// produce a server ray even on an air miss. The nearest unobstructed
+    /// carriage hit must be the exact Controls, seat or eligible Burner;
+    /// this does not add a general client display allowlist.
     pub(super) fn use_cab_ray(&mut self, ctx: &PreUseRay<'_>) -> bool {
-        let Some((id, carriage, local, fraction, cab, seat, anchor)) = self
+        let Some((id, carriage, local, fraction, cab, seat, burner, anchor)) = self
             .loaded_trains()
             .iter()
             .filter(|train| self.shown.contains_key(&train.id))
@@ -1270,6 +1284,7 @@ impl TrainRuntime {
                             fraction,
                             car.mounted_cab(local).is_some(),
                             car.mounted_seat(local),
+                            car.mounted_burner(local),
                             car.transform().0.anchor,
                         ))
                     })
@@ -1278,12 +1293,16 @@ impl TrainRuntime {
         else {
             return false;
         };
-        if !cab && !seat {
+        let burner = burner.filter(|_| game_mode(ctx.player) == Some(0));
+        if burner.is_none() && (!ctx.stack_nbt.is_empty() || (!cab && !seat)) {
             return false;
         }
         let hit = std::array::from_fn(|i| ctx.eye[i] + (ctx.end[i] - ctx.eye[i]) * fraction);
         if ctx.world.raycast(ctx.eye, hit, Some(ctx.player.id())) != Some((None, None)) {
             return false;
+        }
+        if let Some(controlling) = burner {
+            return self.use_mounted_burner_schedule(ctx, id, carriage, local, fraction, controlling);
         }
         if seat {
             if crate::seat::leashed_passenger(ctx.world, ctx.player).is_none() {
@@ -1300,6 +1319,118 @@ impl TrainRuntime {
             return false;
         };
         self.operate_cab(ctx.world, train, carriage, local, ctx.player);
+        true
+    }
+
+    fn unique_conductor_target(
+        &self,
+        ctx: &PreUseRay<'_>,
+        id: i32,
+        carriage: usize,
+        local: [i32; 3],
+        fraction: f64,
+    ) -> bool {
+        self.loaded_trains()
+            .iter()
+            .filter(|train| self.shown.contains_key(&train.id))
+            .all(|train| {
+                train.carriages.iter().enumerate().all(|(index, car)| {
+                    if train.id == id && index == carriage {
+                        car.unique_mounted_hit(ctx.world, ctx.eye, ctx.end, fraction, local)
+                    } else {
+                        car.first_mounted_hit(ctx.world, ctx.eye, ctx.end)
+                            .is_none_or(|(distance, _)| distance > fraction)
+                    }
+                })
+            })
+    }
+
+    /// Scope the released Burner interaction to a shown, docked ordinary
+    /// train. Moving trains, portable vehicles and creative uses keep their
+    /// existing paths. Never fall back after a controlling target is admitted.
+    fn use_mounted_burner_schedule(
+        &mut self,
+        ctx: &PreUseRay<'_>,
+        id: i32,
+        carriage: usize,
+        local: [i32; 3],
+        fraction: f64,
+        controlling: bool,
+    ) -> bool {
+        if !self.loaded_trains().iter().any(|train| {
+            train.id == id
+                && train.dock().is_some()
+                && train.portable_definition().is_none()
+                && !train.derailed
+                && train.manual_speed == 0.0
+        }) || self
+            .drivers
+            .get(&id)
+            .is_some_and(|driver| driver.speed != 0.0)
+            || self
+                .schedules
+                .get(&id)
+                .is_some_and(|runner| runner.speed() != 0.0)
+        {
+            return false;
+        }
+        if !self.unique_conductor_target(ctx, id, carriage, local, fraction) {
+            mounted_schedule_feedback(
+                ctx,
+                "The mounted conductor target is ambiguous",
+                "create:deny",
+            );
+            return true;
+        }
+        if !controlling {
+            mounted_schedule_feedback(
+                ctx,
+                "This Blaze Burner is not a train conductor",
+                "create:deny",
+            );
+            return true;
+        }
+        if self.has_driver(ctx.world, id) || !self.flush_dock_cargo(ctx.world) {
+            mounted_schedule_feedback(
+                ctx,
+                "Release the train controls before using the conductor",
+                "create:deny",
+            );
+            return true;
+        }
+        let Some(&content) = crate::CONTENT.get() else {
+            return true;
+        };
+        match station::mounted_burner_schedule(ctx, content, (id, carriage, local, fraction)) {
+            Ok(station::MountedScheduleAction::Applied) => {
+                self.installed_schedule(id);
+                self.refresh(ctx.world);
+                if let Some(mobs) = INPUT.get() {
+                    mobs.award_advancement(ctx.player, "create:conductor", "0");
+                }
+                mounted_schedule_feedback(
+                    ctx,
+                    "Train Schedule applied to conductor",
+                    "create:confirm",
+                );
+            }
+            Ok(station::MountedScheduleAction::Resumed) => {
+                self.reset_schedule_runner(id);
+                self.refresh(ctx.world);
+                mounted_schedule_feedback(ctx, "Train Schedule resumed", "create:confirm");
+            }
+            Ok(station::MountedScheduleAction::Reclaimed) => {
+                self.reset_schedule_runner(id);
+                self.refresh(ctx.world);
+                mounted_schedule_feedback(
+                    ctx,
+                    "Reclaimed the Train Schedule",
+                    "minecraft:entity.item.pickup",
+                );
+            }
+            Ok(station::MountedScheduleAction::Empty) => {}
+            Err(reason) => mounted_schedule_feedback(ctx, reason, "create:deny"),
+        }
         true
     }
 
