@@ -167,11 +167,14 @@ pub(super) fn action(event: Action<'_>) {
         tool_swapper::toggle_from_menu(&event, ctx, (event.tag - tool_swapper::TOGGLE) as usize);
         return;
     }
-    if ctx.page == UPGRADES && event.tag == sleeping::TOGGLE {
+    if ctx.page == UPGRADES && matches!(event.tag, sleeping::TOGGLE | sleeping::KEY_INTERACTION) {
         queue(
             event.world,
             ctx.owner,
-            OpenRequest::ToggleBed { context: ctx },
+            OpenRequest::ToggleBed {
+                context: ctx,
+                key_setting: event.tag == sleeping::KEY_INTERACTION,
+            },
         );
         return;
     }

@@ -1096,6 +1096,7 @@ pub(super) fn open(
             tag if (u64::from(DISPLAY_PAGE)..u64::from(DISPLAY_PAGE + UPGRADES)).contains(&tag) => {
                 linked::control_icon(icon, "Item display settings")
             }
+            sleeping::KEY_INTERACTION => sleeping::key_icon(icon == "minecraft:lime_dye"),
             inception::TOGGLE => linked::control_icon(
                 icon,
                 if inception::active(&bag) {
@@ -1407,6 +1408,20 @@ pub(super) fn open(
                         sleeping::TOGGLE,
                         "minecraft:red_bed",
                     );
+                    if guest_holder.is_none()
+                        && bag.infinity() == 0
+                        && let Some(enabled) = raw.as_deref().and_then(sleeping::key_interaction)
+                    {
+                        control(
+                            MAX_UPGRADES * 3 + slot as u8,
+                            sleeping::KEY_INTERACTION,
+                            if enabled {
+                                "minecraft:lime_dye"
+                            } else {
+                                "minecraft:gray_dye"
+                            },
+                        );
+                    }
                 } else if canonical == bag_id && mob_catcher::installed(std::slice::from_ref(raw)) {
                     control(
                         MAX_UPGRADES + slot as u8,
