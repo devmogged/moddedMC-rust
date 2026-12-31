@@ -256,6 +256,44 @@ cmd data merge entity @e[type=alexscaves:vallumraptor,tag=re_12,limit=1] {NoAI:1
 cmd tp @e[type=alexscaves:vallumraptor,tag=re_12,limit=1] 1062.5 150 1035.5
 await-cmd 30 \bRE_PAID_12$ && execute if entity @e[type=alexscaves:vallumraptor,tag=re_12,limit=1] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{RaptorElder:2911}}}] if data entity elder_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RaptorElder:2912},"minecraft:damage":7}}] if data entity elder_keeper Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{RaptorElder:2913}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorElder:2911}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorElder:2912}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorElder:2913}}}}] run say RE_PAID_12
 await-cmd 30 ^Test passed\. Count: 12$ && execute if entity @e[type=alexscaves:vallumraptor,tag=re_cohort]
+# Read each actual frozen sample after NoAI/Persistence and placement, before deriving classes.
+# These typed diagnostic reads do not establish parity; the following original strict class assertions remain binding.
+await-cmd 30 following entity data: \[B;\s*[01]b\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_01,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 following entity data: -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_01,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_01,limit=1] attributes
+await-cmd 30 following entity data: \[B;\s*[01]b\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_02,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 following entity data: -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_02,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_02,limit=1] attributes
+await-cmd 30 following entity data: \[B;\s*[01]b\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_03,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 following entity data: -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_03,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_03,limit=1] attributes
+await-cmd 30 following entity data: \[B;\s*[01]b\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_04,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 following entity data: -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_04,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_04,limit=1] attributes
+await-cmd 30 following entity data: \[B;\s*[01]b\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_05,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 following entity data: -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_05,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_05,limit=1] attributes
+await-cmd 30 following entity data: \[B;\s*[01]b\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_06,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 following entity data: -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_06,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_06,limit=1] attributes
+await-cmd 30 following entity data: \[B;\s*[01]b\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_07,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 following entity data: -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_07,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_07,limit=1] attributes
+await-cmd 30 following entity data: \[B;\s*[01]b\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_08,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 following entity data: -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_08,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_08,limit=1] attributes
+await-cmd 30 following entity data: \[B;\s*[01]b\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_09,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 following entity data: -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_09,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_09,limit=1] attributes
+await-cmd 30 following entity data: \[B;\s*[01]b\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_10,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 following entity data: -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_10,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_10,limit=1] attributes
+await-cmd 30 following entity data: \[B;\s*[01]b\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_11,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 following entity data: -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_11,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_11,limit=1] attributes
+await-cmd 30 following entity data: \[B;\s*[01]b\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_12,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 following entity data: -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_12,limit=1] Health
+await-cmd 30 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=re_12,limit=1] attributes
 cmd tag @e[type=alexscaves:vallumraptor,tag=re_cohort,nbt={data:{"alexscaves:vallumraptor_elder":[B;1b]},Health:32f,attributes:[{id:"minecraft:max_health",base:32d},{id:"minecraft:armor",base:5d}]}] add re_observed_elder
 cmd tag @e[type=alexscaves:vallumraptor,tag=re_cohort,nbt={data:{"alexscaves:vallumraptor_elder":[B;0b]},Health:28f,attributes:[{id:"minecraft:max_health",base:28d},{id:"minecraft:armor",base:0d}]}] add re_observed_plain
 await-cmd 30 \bRE_DERIVED_BOTH_CLASSES$ && execute if entity @e[type=alexscaves:vallumraptor,tag=re_observed_elder,limit=1] if entity @e[type=alexscaves:vallumraptor,tag=re_observed_plain,limit=1] unless entity @e[type=alexscaves:vallumraptor,tag=re_cohort,tag=!re_observed_elder,tag=!re_observed_plain] unless entity @e[type=alexscaves:vallumraptor,tag=re_observed_elder,tag=re_observed_plain] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{RaptorElder:2911}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorElder:2911}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorElder:2912}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaptorElder:2913}}}}] run say RE_DERIVED_BOTH_CLASSES
@@ -281,8 +319,10 @@ await-cmd 30 ^The game time is 46 tick\(s\)$ && time query gametime
 await-cmd 30 \bRE_ELDER_REAL_SWORD$ && execute if entity @a[name=elder_keeper,gamemode=survival,limit=1] if data entity elder_keeper {SelectedItemSlot:5,Health:20f,fall_distance:0d} if data entity elder_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RaptorElder:2912},"minecraft:damage":7}}] if data entity @e[type=alexscaves:vallumraptor,tag=re_elder_witness,limit=1] {data:{"alexscaves:vallumraptor_elder":[B;1b]},Health:32f,attributes:[{id:"minecraft:max_health",base:32d},{id:"minecraft:armor",base:5d}]} if data entity @e[type=alexscaves:vallumraptor,tag=re_elder_witness,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=re_elder_witness,limit=1] last_hurt_by_mob run say RE_ELDER_REAL_SWORD
 bot look-at 1034.5 150.5 1032.5
 await 8 ^\[bot\] did: look-at .*
-bot attack wolf 1034.5 150 1032.5
-await 8 ^\[bot\] did: attack
+bot expect entity wolf near 1034.5 150 1032.5 within 0.000001 count 1
+await 8 ^\[bot\] expect entity ok wolf near 1034\.5 150 1032\.5 within 0\.000001 count 1 \(1 visible\)$
+bot attack-current wolf 1034.5 150 1032.5
+await 8 ^\[bot\] did: attack-current wolf 1034\.5 150 1032\.5$
 cmd tick sprint 3t
 await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
@@ -304,8 +344,10 @@ await-cmd 30 ^The game time is 69 tick\(s\)$ && time query gametime
 await-cmd 30 \bRE_PLAIN_REAL_SWORD$ && execute if entity @a[name=elder_keeper,gamemode=survival,limit=1] if data entity elder_keeper {SelectedItemSlot:5,Health:20f,fall_distance:0d} if data entity elder_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RaptorElder:2912},"minecraft:damage":8}}] if data entity @e[type=alexscaves:vallumraptor,tag=re_plain_witness,limit=1] {data:{"alexscaves:vallumraptor_elder":[B;0b]},Health:28f,attributes:[{id:"minecraft:max_health",base:28d},{id:"minecraft:armor",base:0d}]} if data entity @e[type=alexscaves:vallumraptor,tag=re_plain_witness,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=re_plain_witness,limit=1] last_hurt_by_mob run say RE_PLAIN_REAL_SWORD
 bot look-at 1038.5 150.5 1032.5
 await 8 ^\[bot\] did: look-at .*
-bot attack wolf 1038.5 150 1032.5
-await 8 ^\[bot\] did: attack
+bot expect entity wolf near 1038.5 150 1032.5 within 0.000001 count 1
+await 8 ^\[bot\] expect entity ok wolf near 1038\.5 150 1032\.5 within 0\.000001 count 1 \(1 visible\)$
+bot attack-current wolf 1038.5 150 1032.5
+await 8 ^\[bot\] did: attack-current wolf 1038\.5 150 1032\.5$
 cmd tick sprint 3t
 await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
